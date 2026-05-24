@@ -87,7 +87,7 @@ void SectionComponent::persistExpandedState()
 
 int SectionComponent::getPreferredHeight() const
 {
-    auto height = buttonHeight;
+    auto height = buttonHeight + (contentFrameInsetY * 2);
 
     if (! headerButton.getToggleState())
         return height;
@@ -99,7 +99,6 @@ int SectionComponent::getPreferredHeight() const
     if (extraRowsBeforeControls == 0 && controls.empty() && extraRowsAfterControls == 0)
         return height;
 
-    height += contentFrameInsetY;
     height += sectionHeaderToContentGap;
 
     for (size_t rowIndex = 0; rowIndex < extraRowsBeforeControls; ++rowIndex)
@@ -129,7 +128,6 @@ int SectionComponent::getPreferredHeight() const
         hasRows = true;
     }
 
-    height += contentFrameInsetY;
     return height;
 }
 
@@ -165,13 +163,11 @@ juce::Rectangle<int> SectionComponent::getExtraControlBounds(const size_t extraC
         .withTrimmedRight(contentFrameInsetX)
         .withTrimmedBottom(contentFrameInsetY);
 
-    bounds.removeFromTop(buttonHeight);
-
     if (extraRowsBeforeControls == 0 && controls.empty() && extraRowsAfterControls == 0)
         return {};
 
     bounds.removeFromTop(contentFrameInsetY);
-
+    bounds.removeFromTop(buttonHeight);
     bounds.removeFromTop(sectionHeaderToContentGap);
 
     auto hasRows = false;
@@ -236,7 +232,7 @@ void SectionComponent::paint(juce::Graphics& graphics)
     if (extraRowsBeforeControls == 0 && controls.empty() && extraRowsAfterControls == 0)
         return;
 
-    const auto frameBounds = getLocalBounds().withTrimmedTop(contentFrameInsetY);
+    const auto frameBounds = getLocalBounds();
 
     if (frameBounds.isEmpty())
         return;
@@ -250,7 +246,8 @@ void SectionComponent::resized()
     auto bounds = getLocalBounds();
 
     bounds = bounds.withTrimmedLeft(contentFrameInsetX).withTrimmedRight(contentFrameInsetX);
-
+    bounds.removeFromTop(contentFrameInsetY);
+    bounds = bounds.withTrimmedBottom(contentFrameInsetY);
     headerButton.setBounds(bounds.removeFromTop(buttonHeight));
 
     if (! headerButton.getToggleState())
@@ -261,9 +258,6 @@ void SectionComponent::resized()
 
     if (extraRowsBeforeControls == 0 && controls.empty() && extraRowsAfterControls == 0)
         return;
-
-    bounds.removeFromTop(contentFrameInsetY);
-    bounds = bounds.withTrimmedBottom(contentFrameInsetY);
 
     auto hasRows = false;
     bounds.removeFromTop(sectionHeaderToContentGap);

@@ -37,6 +37,17 @@ VxAudioProcessorEditor::VxAudioProcessorEditor(VxAudioProcessor& processorToEdit
     };
     addAndMakeVisible(*shellGlobalHeader);
 
+    shellGlobalMiscHeader = std::make_unique<BoxTextButton>(uiAccent);
+    shellGlobalMiscHeader->setButtonText("MISC");
+    shellGlobalMiscHeader->setTextJustification(juce::Justification::centred);
+    shellGlobalMiscHeader->setClickingTogglesState(true);
+    shellGlobalMiscHeader->onClick = [this]
+    {
+        openShellGlobalMiscSection();
+        clearKeyboardFocus(*this);
+    };
+    addAndMakeVisible(*shellGlobalMiscHeader);
+
     moduleAddButton = std::make_unique<BoxTextButton>(uiClip);
     moduleAddButton->setButtonText("ADD-MODULE");
     moduleAddButton->setTextJustification(juce::Justification::centred);
@@ -111,18 +122,21 @@ VxAudioProcessorEditor::VxAudioProcessorEditor(VxAudioProcessor& processorToEdit
     addAndMakeVisible(*footerTab);
 
     eqeModuleFrame = shell_setup_support::createSectionFrameComponent(uiClip);
+    shellGlobalSectionFrame = shell_setup_support::createSectionFrameComponent(uiAccent);
     globalSectionFrame = shell_setup_support::createSectionFrameComponent(uiAccent);
     speMainSectionFrame = shell_setup_support::createSectionFrameComponent(uiAccent);
     filtersSectionFrame = shell_setup_support::createSectionFrameComponent(uiAccent);
     presetsSectionFrame = shell_setup_support::createSectionFrameComponent(uiAccent);
     visualizerSectionFrame = shell_setup_support::createSectionFrameComponent(uiAccent);
     addAndMakeVisible(*eqeModuleFrame);
+    addAndMakeVisible(*shellGlobalSectionFrame);
     addAndMakeVisible(*globalSectionFrame);
     addAndMakeVisible(*speMainSectionFrame);
     addAndMakeVisible(*filtersSectionFrame);
     addAndMakeVisible(*presetsSectionFrame);
     addAndMakeVisible(*visualizerSectionFrame);
     eqeModuleFrame->setVisible(false);
+    shellGlobalSectionFrame->setVisible(false);
 
     startTimerHz(30);
     registerParameterListeners();

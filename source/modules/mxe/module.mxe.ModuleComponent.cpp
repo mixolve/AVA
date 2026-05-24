@@ -217,7 +217,7 @@ void MxeModuleComponent::resized()
     }
 
     if (! bounds.isEmpty())
-        bounds.removeFromTop(mxe::editor::verticalGap);
+        bounds.removeFromTop(mxe::editor::monitorToSectionGap);
 
     auto pageBounds = bounds;
     pageBounds.expand(mxe::editor::contentFrameInsetX, 0);

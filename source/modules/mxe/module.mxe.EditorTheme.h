@@ -28,6 +28,12 @@ inline constexpr int sectionWidth = pageColumnWidth;
 inline constexpr int sectionContentInsetX = fixedEditorInsetX;
 inline constexpr int sectionRowGap = uiGap;
 inline constexpr int sectionHeaderToContentGap = sectionRowGap;
+inline constexpr int sectionComponentGap = sectionRowGap > (contentFrameInsetY * 2)
+    ? sectionRowGap - (contentFrameInsetY * 2)
+    : 0;
+inline constexpr int monitorToSectionGap = verticalGap > contentFrameInsetY
+    ? verticalGap - contentFrameInsetY
+    : 0;
 inline constexpr int controlRowWidth = sectionWidth - (sectionContentInsetX * 2);
 inline constexpr int parameterColumnWidth = (controlRowWidth - parameterGap) / 2;
 inline constexpr int parameterValueWidth = parameterColumnWidth;

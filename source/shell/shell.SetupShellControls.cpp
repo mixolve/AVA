@@ -1,5 +1,33 @@
 #include "shell.EditorParameterControls.h"
 
+#include <atomic>
+#include <cmath>
+
+void VxAudioProcessorEditor::syncGlobalInGainLrControlFromParameters()
+{
+    if (syncingGlobalInGainLrControl || globalInGainLrControl == nullptr)
+        return;
+
+    auto* leftParameter = valueTreeState.getRawParameterValue(VxAudioProcessor::paramGlobalGainLId);
+    auto* rightParameter = valueTreeState.getRawParameterValue(VxAudioProcessor::paramGlobalGainRId);
+
+    if (leftParameter == nullptr || rightParameter == nullptr)
+        return;
+
+    const auto leftValue = leftParameter->load(std::memory_order_relaxed);
+    const auto rightValue = rightParameter->load(std::memory_order_relaxed);
+    const auto linkedValue = (leftValue + rightValue) * 0.5f;
+    const auto linked = std::abs(leftValue - rightValue) < 0.005f;
+
+    juce::ScopedValueSetter<bool> guard(syncingGlobalInGainLrControl, true);
+    globalInGainLrControl->setValue(linked ? leftValue : linkedValue, false);
+
+    if (linked)
+        globalInGainLrControl->clearOverrideText();
+    else
+        globalInGainLrControl->setOverrideText("MIXED");
+}
+
 void VxAudioProcessorEditor::setupShellControls()
 {
     clipControl = std::make_unique<LocalParameterControl>("CLIP",
@@ -26,7 +54,7 @@ void VxAudioProcessorEditor::setupShellControls()
 
     outGainControl = std::make_unique<ParameterControl>(valueTreeState,
                                                         VxAudioProcessor::paramOutGainId,
-                                                        "GAIN.OUT",
+                                                        "OUT-GAIN",
                                                         2);
     outGainControl->setTitleLongPressAction([this]
     {
@@ -39,7 +67,7 @@ void VxAudioProcessorEditor::setupShellControls()
 
     gainLControl = std::make_unique<ParameterControl>(valueTreeState,
                                                       VxAudioProcessor::paramGlobalGainLId,
-                                                      "GAIN.L",
+                                                      "IN-GAIN-L",
                                                       2);
     gainLControl->setTitleLongPressAction([this]
     {
@@ -52,7 +80,7 @@ void VxAudioProcessorEditor::setupShellControls()
 
     gainRControl = std::make_unique<ParameterControl>(valueTreeState,
                                                       VxAudioProcessor::paramGlobalGainRId,
-                                                      "GAIN.R",
+                                                      "IN-GAIN-R",
                                                       2);
     gainRControl->setTitleLongPressAction([this]
     {
@@ -62,6 +90,39 @@ void VxAudioProcessorEditor::setupShellControls()
         clearKeyboardFocus(*this);
     });
     addAndMakeVisible(*gainRControl);
+
+    globalInGainLrControl = std::make_unique<LocalParameterControl>("IN-GAIN-LR",
+                                                                    2,
+                                                                    -48.0,
+                                                                    48.0,
+                                                                    0.01,
+                                                                    0.0);
+    globalInGainLrControl->onValueChanged = [this]
+    {
+        if (syncingGlobalInGainLrControl || globalInGainLrControl == nullptr)
+            return;
+
+        const auto value = globalInGainLrControl->getValue();
+        juce::ScopedValueSetter<bool> guard(syncingGlobalInGainLrControl, true);
+        globalInGainLrControl->clearOverrideText();
+
+        if (gainLControl != nullptr)
+            gainLControl->setValue(value, true);
+
+        if (gainRControl != nullptr)
+            gainRControl->setValue(value, true);
+    };
+    addAndMakeVisible(*globalInGainLrControl);
+
+    gainLControl->onValueChanged = [this]
+    {
+        syncGlobalInGainLrControlFromParameters();
+    };
+    gainRControl->onValueChanged = [this]
+    {
+        syncGlobalInGainLrControlFromParameters();
+    };
+    syncGlobalInGainLrControlFromParameters();
 
     wideControl = std::make_unique<ParameterControl>(valueTreeState,
                                                      VxAudioProcessor::paramGlobalWideId,

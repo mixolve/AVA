@@ -271,6 +271,17 @@ void VxAudioProcessorEditor::openShellGlobalSection()
     resized();
 }
 
+void VxAudioProcessorEditor::openShellGlobalMiscSection()
+{
+    if (! shellGlobalExpanded)
+        return;
+
+    shellGlobalMiscExpanded = ! shellGlobalMiscExpanded;
+    storeEditorStateToValueTree();
+    updateSectionStates();
+    resized();
+}
+
 void VxAudioProcessorEditor::openGlobalSection()
 {
     if (! eqeModuleLoaded && ! speModuleLoaded && ! mxeModuleLoaded && ! tseModuleLoaded)

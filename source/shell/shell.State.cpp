@@ -6,6 +6,7 @@ namespace
 constexpr auto editorBellDisplayOrderStateKey = "editor_bell_display_order";
 constexpr auto editorEqeModuleExpandedStateKey = "editor_eqe_module_expanded";
 constexpr auto editorShellGlobalExpandedStateKey = "editor_shell_global_expanded";
+constexpr auto editorShellGlobalMiscExpandedStateKey = "editor_shell_global_misc_expanded";
 constexpr auto editorGlobalExpandedStateKey = "editor_global_expanded";
 constexpr auto editorSpeMainExpandedStateKey = "editor_spe_main_expanded";
 constexpr auto editorFiltersExpandedStateKey = "editor_filters_expanded";
@@ -237,6 +238,7 @@ void VxAudioProcessorEditor::restoreEditorStateFromValueTree()
     eqeModuleExpanded = (eqeModuleLoaded || speModuleLoaded || mxeModuleLoaded || tseModuleLoaded)
         && static_cast<bool>(state.getProperty(editorEqeModuleExpandedStateKey, true));
     shellGlobalExpanded = static_cast<bool>(state.getProperty(editorShellGlobalExpandedStateKey, false));
+    shellGlobalMiscExpanded = static_cast<bool>(state.getProperty(editorShellGlobalMiscExpandedStateKey, true));
 
     if (shellGlobalExpanded)
         eqeModuleExpanded = false;
@@ -270,11 +272,6 @@ void VxAudioProcessorEditor::restoreEditorStateFromValueTree()
 
     visualizerRangeLowDb = static_cast<float>(state.getProperty(editorVisualizerRangeLowStateKey, -24.0f));
     visualizerRangeHighDb = static_cast<float>(state.getProperty(editorVisualizerRangeHighStateKey, 24.0f));
-
-    const auto storedGlobalWide = static_cast<float>(state.getProperty("global_wide", 100.0f));
-
-    if (auto* wideParam = audioProcessor.getValueTreeState().getRawParameterValue(VxAudioProcessor::paramGlobalWideId))
-        wideParam->store(storedGlobalWide, std::memory_order_relaxed);
 
     lastCollapsedEditorWidth = clampCollapsedEditorWidth(static_cast<int>(state.getProperty(editorLastCollapsedWidthStateKey,
                                                                                             minimumEditorWidth)));
@@ -409,6 +406,7 @@ void VxAudioProcessorEditor::storeEditorStateToValueTree() noexcept
     }
 
     state.setProperty(editorShellGlobalExpandedStateKey, shellGlobalExpanded, nullptr);
+    state.setProperty(editorShellGlobalMiscExpandedStateKey, shellGlobalMiscExpanded, nullptr);
     state.setProperty(editorGlobalExpandedStateKey, globalExpanded, nullptr);
     state.setProperty(editorSpeMainExpandedStateKey, speMainExpanded, nullptr);
     state.setProperty(editorFiltersExpandedStateKey, filtersExpanded, nullptr);

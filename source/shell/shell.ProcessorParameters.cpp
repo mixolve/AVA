@@ -39,7 +39,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout VxAudioProcessor::createPara
 
     parameterLayout.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID { paramGlobalGainLId, 1 },
-        "GLOBAL - GAIN.L",
+        "GLOBAL - IN-GAIN-L",
         juce::NormalisableRange<float> { -48.0f, 48.0f, 0.01f },
         0.0f,
         juce::AudioParameterFloatAttributes().withStringFromValueFunction(
@@ -50,7 +50,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout VxAudioProcessor::createPara
 
     parameterLayout.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID { paramGlobalGainRId, 1 },
-        "GLOBAL - GAIN.R",
+        "GLOBAL - IN-GAIN-R",
         juce::NormalisableRange<float> { -48.0f, 48.0f, 0.01f },
         0.0f,
         juce::AudioParameterFloatAttributes().withStringFromValueFunction(
@@ -72,7 +72,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout VxAudioProcessor::createPara
 
     parameterLayout.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID { paramOutGainId, 1 },
-        "GLOBAL - GAIN.OUT",
+        "GLOBAL - OUT-GAIN",
         juce::NormalisableRange<float> { -48.0f, 48.0f, 0.01f },
         0.0f,
         juce::AudioParameterFloatAttributes().withStringFromValueFunction(

@@ -145,6 +145,7 @@ void VxAudioProcessorEditor::applyHistorySnapshot(const juce::MemoryBlock& snaps
     struct PreservedUiState
     {
         bool shellGlobal = false;
+        bool shellGlobalMisc = true;
         bool global = false;
         bool speMain = false;
         bool filters = false;
@@ -158,6 +159,7 @@ void VxAudioProcessorEditor::applyHistorySnapshot(const juce::MemoryBlock& snaps
     const PreservedUiState preservedUiState
     {
         shellGlobalExpanded,
+        shellGlobalMiscExpanded,
         globalExpanded,
         speMainExpanded,
         filtersExpanded,
@@ -176,6 +178,7 @@ void VxAudioProcessorEditor::applyHistorySnapshot(const juce::MemoryBlock& snaps
     reloadFilterPresetFromProcessor();
 
     shellGlobalExpanded = preservedUiState.shellGlobal;
+    shellGlobalMiscExpanded = preservedUiState.shellGlobalMisc;
     globalExpanded = preservedUiState.global;
     speMainExpanded = preservedUiState.speMain;
     filtersExpanded = preservedUiState.filters;

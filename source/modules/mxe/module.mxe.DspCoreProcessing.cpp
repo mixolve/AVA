@@ -26,13 +26,18 @@ DspCore::StereoSample DspCore::processSample(const double leftInput, const doubl
     const auto posR = std::max(inR, 0.0);
     const auto negR = std::min(inR, 0.0);
 
-    const auto gainLU = posL > derived.thLU ? (derived.thLU / posL) : 1.0;
-    const auto gainLD = -negL > derived.thLD ? (derived.thLD / -negL) : 1.0;
-    const auto gainRU = posR > derived.thRU ? (derived.thRU / posR) : 1.0;
-    const auto gainRD = -negR > derived.thRD ? (derived.thRD / -negR) : 1.0;
+    const auto morphHalfWave = [this] (const double value, const double threshold)
+    {
+        if (threshold <= epsilon)
+            return 0.0;
 
-    auto halfL = posL * gainLU * derived.mkLU + negL * gainLD * derived.mkLD;
-    auto halfR = posR * gainRU * derived.mkRU + negR * gainRD * derived.mkRD;
+        return threshold * satShape(value / threshold, derived.clipKneeDb);
+    };
+
+    auto halfL = morphHalfWave(posL, derived.thLU) * derived.mkLU
+        + morphHalfWave(negL, derived.thLD) * derived.mkLD;
+    auto halfR = morphHalfWave(posR, derived.thRU) * derived.mkRU
+        + morphHalfWave(negR, derived.thRD) * derived.mkRD;
 
     if (derived.hwBypass)
     {

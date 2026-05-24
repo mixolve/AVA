@@ -107,13 +107,17 @@ int VxAudioProcessorEditor::getShellGlobalContentHeight() const
     if (! shellGlobalExpanded)
         return 0;
 
-    return (rowHeight * 5)
+    if (! shellGlobalMiscExpanded)
+        return rowHeight;
+
+    return (rowHeight * 6)
         + clipControl->getPreferredHeight()
         + outGainControl->getPreferredHeight()
+        + globalInGainLrControl->getPreferredHeight()
         + gainLControl->getPreferredHeight()
         + gainRControl->getPreferredHeight()
         + wideControl->getPreferredHeight()
-        + (verticalGap * 9);
+        + (verticalGap * 11);
 }
 
 void VxAudioProcessorEditor::updateVisualizerPanelBounds(juce::Rectangle<int>& bounds)
@@ -175,12 +179,17 @@ void VxAudioProcessorEditor::layoutShellGlobalSection(juce::Rectangle<int>& boun
         bounds.removeFromTop(globalToFilterGap);
 
     if (! shellGlobalExpanded)
+    {
+        placeSectionFrame(shellGlobalSectionFrame.get(), false, {});
         return;
+    }
 
     auto shellGlobalContentBounds = bounds.removeFromTop(getShellGlobalContentHeight());
 
     if (! shellGlobalContentBounds.isEmpty())
     {
+        juce::Rectangle<int> shellMiscFrameBounds;
+
         auto placeShellGlobalControl = [&shellGlobalContentBounds, editorInsetX] (auto& control)
         {
             auto controlBounds = shellGlobalContentBounds.removeFromTop(control.getPreferredHeight());
@@ -203,16 +212,43 @@ void VxAudioProcessorEditor::layoutShellGlobalSection(juce::Rectangle<int>& boun
                 shellGlobalContentBounds.removeFromTop(verticalGap);
         };
 
+        placeShellGlobalButton(*shellGlobalMiscHeader);
+
+        if (! shellGlobalMiscExpanded)
+        {
+            placeSectionFrame(shellGlobalSectionFrame.get(), false, {});
+
+            if (! bounds.isEmpty())
+                bounds.removeFromTop(globalToFilterGap);
+
+            return;
+        }
+
         placeShellGlobalButton(*moduleAddButton);
+        placeShellGlobalControl(*clipControl);
         placeShellGlobalButton(*globalBypassButton);
         placeShellGlobalButton(*globalBypassOutGainOnlyButton);
-        placeShellGlobalButton(*undoButton);
-        placeShellGlobalButton(*redoButton);
-        placeShellGlobalControl(*clipControl);
         placeShellGlobalControl(*outGainControl);
+        placeShellGlobalControl(*wideControl);
+        placeShellGlobalControl(*globalInGainLrControl);
         placeShellGlobalControl(*gainLControl);
         placeShellGlobalControl(*gainRControl);
-        placeShellGlobalControl(*wideControl);
+        placeShellGlobalButton(*undoButton);
+        placeShellGlobalButton(*redoButton);
+
+        includeComponentBounds(shellMiscFrameBounds, shellGlobalMiscHeader.get());
+        includeComponentBounds(shellMiscFrameBounds, moduleAddButton.get());
+        includeComponentBounds(shellMiscFrameBounds, clipControl.get());
+        includeComponentBounds(shellMiscFrameBounds, globalBypassButton.get());
+        includeComponentBounds(shellMiscFrameBounds, globalBypassOutGainOnlyButton.get());
+        includeComponentBounds(shellMiscFrameBounds, outGainControl.get());
+        includeComponentBounds(shellMiscFrameBounds, wideControl.get());
+        includeComponentBounds(shellMiscFrameBounds, globalInGainLrControl.get());
+        includeComponentBounds(shellMiscFrameBounds, gainLControl.get());
+        includeComponentBounds(shellMiscFrameBounds, gainRControl.get());
+        includeComponentBounds(shellMiscFrameBounds, undoButton.get());
+        includeComponentBounds(shellMiscFrameBounds, redoButton.get());
+        placeSectionFrame(shellGlobalSectionFrame.get(), shellGlobalExpanded, shellMiscFrameBounds);
 
         if (! bounds.isEmpty())
             bounds.removeFromTop(globalToFilterGap);
@@ -292,10 +328,12 @@ void VxAudioProcessorEditor::resized()
 {
     if (moduleAddButton == nullptr
         || shellGlobalHeader == nullptr
+        || shellGlobalMiscHeader == nullptr
         || globalHeader == nullptr
         || filtersHeader == nullptr
         || gainLControl == nullptr
         || gainRControl == nullptr
+        || globalInGainLrControl == nullptr
         || wideControl == nullptr
         || outGainControl == nullptr
         || clipControl == nullptr
@@ -313,6 +351,7 @@ void VxAudioProcessorEditor::resized()
         || sortDuoButton == nullptr
         || speStereoBypassButton == nullptr
         || eqeModuleFrame == nullptr
+        || shellGlobalSectionFrame == nullptr
         || footerTab == nullptr)
         return;
 

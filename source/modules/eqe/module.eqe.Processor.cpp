@@ -43,7 +43,35 @@ void EqeModuleProcessor::processBlock(juce::AudioBuffer<float>& buffer)
     const auto processChannels = juce::jmin(buffer.getNumChannels(), preparedNumChannels);
     const auto bellCount = getActiveBellCount();
     auto* splitSource = transientSplitProvider;
-    const auto ttssSourceAvailable = splitSource != nullptr && splitSource->canProvideSplit();
+    const auto filterTargetsTtssSplit = [this] (const int bellIndex)
+    {
+        const auto bandArrayIndex = static_cast<size_t>(bellIndex);
+
+        if (bellBypassParams[bandArrayIndex] != nullptr
+            && bellBypassParams[bandArrayIndex]->load(std::memory_order_relaxed) >= 0.5f)
+            return false;
+
+        const auto ttssMode = filterTtssParams[bandArrayIndex] != nullptr
+            ? ttssModeFromChoiceIndex(static_cast<int>(std::lround(filterTtssParams[bandArrayIndex]->load(std::memory_order_relaxed))))
+            : TtssMode::ts;
+
+        return ttssMode == TtssMode::tt || ttssMode == TtssMode::ss;
+    };
+
+    auto anyFilterTargetsTtssSplit = false;
+
+    for (int bellIndex = 0; bellIndex < bellCount; ++bellIndex)
+    {
+        if (filterTargetsTtssSplit(bellIndex))
+        {
+            anyFilterTargetsTtssSplit = true;
+            break;
+        }
+    }
+
+    const auto ttssSourceAvailable = anyFilterTargetsTtssSplit
+        && splitSource != nullptr
+        && splitSource->canProvideSplit();
 
     auto processLrmsWrapped = [this, processChannels] (juce::AudioBuffer<float>& targetBuffer,
                                                        const int bandIndex,

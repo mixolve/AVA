@@ -37,8 +37,11 @@ void VxAudioProcessorEditor::updateSectionStates()
     if (footerTab != nullptr)
         footerTab->setVisible(true);
 
-    if (moduleAddButton != nullptr)
-        moduleAddButton->setVisible(shellGlobalExpanded);
+    if (shellGlobalMiscHeader != nullptr)
+    {
+        shellGlobalMiscHeader->setVisible(shellGlobalExpanded);
+        shellGlobalMiscHeader->setToggleState(shellGlobalMiscExpanded, juce::dontSendNotification);
+    }
 
     rebuildModuleTabRows();
 
@@ -62,7 +65,13 @@ void VxAudioProcessorEditor::updateSectionStates()
     if (eqeModuleFrame != nullptr)
         eqeModuleFrame->setVisible(shellGlobalExpanded || eqeTabActive || speTabActive || mxeTabActive || tseTabActive);
 
-    const auto shellGlobalsVisible = shellGlobalExpanded;
+    if (shellGlobalSectionFrame != nullptr)
+        shellGlobalSectionFrame->setVisible(shellGlobalExpanded && shellGlobalMiscExpanded);
+
+    const auto shellGlobalsVisible = shellGlobalExpanded && shellGlobalMiscExpanded;
+
+    if (moduleAddButton != nullptr)
+        moduleAddButton->setVisible(shellGlobalsVisible);
 
     if (clipControl != nullptr)
         clipControl->setVisible(shellGlobalsVisible);
@@ -75,6 +84,9 @@ void VxAudioProcessorEditor::updateSectionStates()
 
     if (gainRControl != nullptr)
         gainRControl->setVisible(shellGlobalsVisible);
+
+    if (globalInGainLrControl != nullptr)
+        globalInGainLrControl->setVisible(shellGlobalsVisible);
 
     if (wideControl != nullptr)
         wideControl->setVisible(shellGlobalsVisible);

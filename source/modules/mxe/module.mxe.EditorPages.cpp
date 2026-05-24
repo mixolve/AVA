@@ -140,13 +140,13 @@ void BandPageComponent::refreshExternalState()
 int BandPageComponent::getPreferredHeight() const
 {
     return misc.getPreferredHeight()
-        + sectionRowGap
+        + sectionComponentGap
         + main.getPreferredHeight()
-        + sectionRowGap
+        + sectionComponentGap
         + halfWave.getPreferredHeight()
-        + sectionRowGap
+        + sectionComponentGap
         + dm.getPreferredHeight()
-        + sectionRowGap
+        + sectionComponentGap
         + ff.getPreferredHeight();
 }
 
@@ -156,16 +156,16 @@ void BandPageComponent::resized()
 
     auto sectionBounds = bounds.removeFromTop(misc.getPreferredHeight());
     misc.setBounds(sectionBounds);
-    bounds.removeFromTop(sectionRowGap);
+    bounds.removeFromTop(sectionComponentGap);
     sectionBounds = bounds.removeFromTop(main.getPreferredHeight());
     main.setBounds(sectionBounds);
-    bounds.removeFromTop(sectionRowGap);
+    bounds.removeFromTop(sectionComponentGap);
     sectionBounds = bounds.removeFromTop(halfWave.getPreferredHeight());
     halfWave.setBounds(sectionBounds);
-    bounds.removeFromTop(sectionRowGap);
+    bounds.removeFromTop(sectionComponentGap);
     sectionBounds = bounds.removeFromTop(dm.getPreferredHeight());
     dm.setBounds(sectionBounds);
-    bounds.removeFromTop(sectionRowGap);
+    bounds.removeFromTop(sectionComponentGap);
     sectionBounds = bounds.removeFromTop(ff.getPreferredHeight());
     ff.setBounds(sectionBounds);
 }
@@ -433,7 +433,7 @@ void FullbandPageComponent::refreshLayout()
 int FullbandPageComponent::getPreferredHeight() const
 {
     auto height = misc.getPreferredHeight()
-        + sectionRowGap
+        + sectionComponentGap
         + crossover.getPreferredHeight();
 
     return height;
@@ -458,7 +458,7 @@ void FullbandPageComponent::resized()
     autoSoloButton.setBounds(autoSoloButtonBounds);
     closeModuleButton.setVisible(! closeButtonBounds.isEmpty());
     closeModuleButton.setBounds(closeButtonBounds);
-    bounds.removeFromTop(sectionRowGap);
+    bounds.removeFromTop(sectionComponentGap);
     crossover.setBounds(bounds.removeFromTop(crossover.getPreferredHeight()));
     auto addButtonBounds = crossover.getExtraControlBounds(0, {});
     auto removeButtonBounds = crossover.getExtraControlBounds(0, { crossoverControls.size() });

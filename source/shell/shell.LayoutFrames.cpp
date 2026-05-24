@@ -66,8 +66,10 @@ juce::Rectangle<int> VxAudioProcessorEditor::buildShellGlobalFrameBounds() const
 {
     juce::Rectangle<int> moduleFrameBounds;
     includeComponentBounds(moduleFrameBounds, shellGlobalHeader.get());
+    includeComponentBounds(moduleFrameBounds, shellGlobalMiscHeader.get());
     includeComponentBounds(moduleFrameBounds, clipControl.get());
     includeComponentBounds(moduleFrameBounds, outGainControl.get());
+    includeComponentBounds(moduleFrameBounds, globalInGainLrControl.get());
     includeComponentBounds(moduleFrameBounds, gainLControl.get());
     includeComponentBounds(moduleFrameBounds, gainRControl.get());
     includeComponentBounds(moduleFrameBounds, wideControl.get());

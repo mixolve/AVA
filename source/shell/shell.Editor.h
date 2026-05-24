@@ -36,6 +36,7 @@ private:
 
     void openGlobalSection();
     void openShellGlobalSection();
+    void openShellGlobalMiscSection();
     void openFiltersSection();
     void openSpeMainSection();
     void openPresetsSection();
@@ -106,6 +107,7 @@ private:
     void unregisterActiveEqeParameterListeners();
     void rebindActiveModuleEditors();
     void setupShellControls();
+    void syncGlobalInGainLrControlFromParameters();
     void setupVisualizerControls();
     void setupPresetControls();
     void setupSpeControls(juce::AudioProcessorValueTreeState& speState);
@@ -154,6 +156,7 @@ private:
     juce::AudioProcessorValueTreeState* activeEqeValueTreeState = nullptr;
     std::unique_ptr<VxLookAndFeel> lookAndFeel;
     std::unique_ptr<BoxTextButton> shellGlobalHeader;
+    std::unique_ptr<BoxTextButton> shellGlobalMiscHeader;
     std::unique_ptr<BoxTextButton> moduleAddButton;
     struct ModuleTabRow
     {
@@ -171,6 +174,7 @@ private:
     std::unique_ptr<PresetsSection> presetsSection;
     std::unique_ptr<ParameterControl> gainLControl;
     std::unique_ptr<ParameterControl> gainRControl;
+    std::unique_ptr<LocalParameterControl> globalInGainLrControl;
     std::unique_ptr<ParameterControl> wideControl;
     std::unique_ptr<ParameterControl> outGainControl;
     std::unique_ptr<LocalParameterControl> clipControl;
@@ -242,6 +246,7 @@ private:
     juce::Component filterContent;
     std::unique_ptr<BoxTextButton> footerTab;
     std::unique_ptr<juce::Component> eqeModuleFrame;
+    std::unique_ptr<juce::Component> shellGlobalSectionFrame;
     std::unique_ptr<juce::Component> globalSectionFrame;
     std::unique_ptr<juce::Component> speMainSectionFrame;
     std::unique_ptr<juce::Component> filtersSectionFrame;
@@ -258,12 +263,14 @@ private:
     bool tseModuleLoaded = false;
     bool eqeModuleExpanded = true;
     bool shellGlobalExpanded = false;
+    bool shellGlobalMiscExpanded = true;
     bool globalExpanded = false;
     bool speMainExpanded = false;
     bool filtersExpanded = false;
     bool presetsExpanded = false;
     bool visualizerExpanded = false;
     bool visualizerVisible = false;
+    bool syncingGlobalInGainLrControl = false;
     bool visualizerCursorEnabled = true;
     bool visualizerShowStereo = true;
     bool visualizerShowLeft = true;
