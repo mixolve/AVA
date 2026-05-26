@@ -24,7 +24,7 @@ public:
         float autoInGn = 0.0f;
         float autoInRight = 0.0f;
         float autoInLeft = 0.0f;
-        float wide = 0.0f;
+        float wide = 100.0f;
     };
 
     void prepare(double sampleRate, int maxBlockSize, int numChannels);
@@ -51,10 +51,10 @@ private:
     std::array<int, numBands> bandLatencies {};
     SoloMask soloMask {};
     bool anySoloActive = false;
-    SmoothedValue fullbandInGain;
-    SmoothedValue fullbandOutGain;
-    SmoothedValue fullbandRightGain;
-    SmoothedValue fullbandLeftGain;
+    double fullbandInGain = 1.0;
+    double fullbandOutGain = 1.0;
+    double fullbandRightGain = 1.0;
+    double fullbandLeftGain = 1.0;
     std::array<std::vector<double>, numBands> alignmentLeft;
     std::array<std::vector<double>, numBands> alignmentRight;
     int alignmentBufferSize = 1;

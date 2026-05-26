@@ -56,7 +56,10 @@ public:
     inline static constexpr auto paramDualMonoRightAdaptiveId = "spe_dual_mono_right_adaptive";
     inline static constexpr auto paramDualMonoLeftAdaptiveOffsetId = "spe_dual_mono_left_adaptive_offset";
     inline static constexpr auto paramDualMonoRightAdaptiveOffsetId = "spe_dual_mono_right_adaptive_offset";
-    inline static constexpr auto paramInputGainId = "spe_input_gain";
+    inline static constexpr auto paramInputGainLrId = "spe_input_gain";
+    inline static constexpr auto paramInputGainLId = "spe_input_gain_l";
+    inline static constexpr auto paramInputGainRId = "spe_input_gain_r";
+    inline static constexpr auto paramWideId = "spe_wide";
     inline static constexpr auto paramAttackId = "spe_attack";
     inline static constexpr auto paramReleaseId = "spe_release";
     inline static constexpr auto paramKneeId = "spe_knee";
@@ -88,6 +91,9 @@ public:
     AnalysisSettings getAnalysisSettings() const noexcept;
     int getLatencySamples() const noexcept;
     bool refreshLatencyState() noexcept;
+    juce::ValueTree getAnalyserState() const noexcept;
+    float getAnalyserParameterValue(const juce::String& parameterId) const noexcept;
+    void setAnalyserParameterValue(const juce::String& parameterId, float value);
 
     juce::AudioProcessorValueTreeState& getValueTreeState() noexcept;
     const juce::AudioProcessorValueTreeState& getValueTreeState() const noexcept;
@@ -111,6 +117,9 @@ private:
     int getSelectedDspFftSize() const noexcept;
     int getSelectedOverlapFactor() const noexcept;
     float getSelectedAveragingTimeMs() const noexcept;
+
+    void resetAnalyserState();
+    void applyAnalyserState(juce::ValueTree state);
 
     juce::AudioProcessor& ownerProcessor;
 
@@ -210,14 +219,15 @@ private:
     };
 
     juce::AudioProcessorValueTreeState parameters;
-    std::atomic<float>* fftSizeParam = nullptr;
-    std::atomic<float>* overlapParam = nullptr;
-    std::atomic<float>* leftParam = nullptr;
-    std::atomic<float>* rightParam = nullptr;
-    std::atomic<float>* rangeLowParam = nullptr;
-    std::atomic<float>* rangeHighParam = nullptr;
-    std::atomic<float>* slopeParam = nullptr;
-    std::atomic<float>* timeParam = nullptr;
+    juce::ValueTree analyserState { "spe_analyser_state" };
+    std::atomic<float> analyserFftSizeValue { 3.0f };
+    std::atomic<float> analyserOverlapValue { 4.0f };
+    std::atomic<float> analyserLeftValue { 21.0f };
+    std::atomic<float> analyserRightValue { 20000.0f };
+    std::atomic<float> analyserRangeLowValue { -60.0f };
+    std::atomic<float> analyserRangeHighValue { 10.0f };
+    std::atomic<float> analyserSlopeValue { 4.0f };
+    std::atomic<float> analyserTimeValue { 50.0f };
     std::atomic<float>* thresholdParam = nullptr;
     std::atomic<float>* stereoAdaptiveParam = nullptr;
     std::atomic<float>* stereoAdaptiveOffsetParam = nullptr;
@@ -227,7 +237,10 @@ private:
     std::atomic<float>* dualMonoRightAdaptiveParam = nullptr;
     std::atomic<float>* dualMonoLeftAdaptiveOffsetParam = nullptr;
     std::atomic<float>* dualMonoRightAdaptiveOffsetParam = nullptr;
-    std::atomic<float>* inputGainParam = nullptr;
+    std::atomic<float>* inputGainLrParam = nullptr;
+    std::atomic<float>* inputGainLParam = nullptr;
+    std::atomic<float>* inputGainRParam = nullptr;
+    std::atomic<float>* wideParam = nullptr;
     std::atomic<float>* attackParam = nullptr;
     std::atomic<float>* releaseParam = nullptr;
     std::atomic<float>* kneeParam = nullptr;

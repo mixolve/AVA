@@ -6,10 +6,10 @@ namespace mxe::dsp
 {
 DspCore::StereoSample DspCore::processSample(const double leftInput, const double rightInput)
 {
-    const auto inputGain = derived.inGain * autoInGain.current;
-    const auto inputRightGain = derived.inRightGain * autoInRightGain.current;
-    const auto inputLeftGain = derived.inLeftGain * autoInLeftGain.current;
-    const auto widthGain = 1.0 + wideAmount.current;
+    const auto inputGain = derived.inGain * derived.autoInGain;
+    const auto inputRightGain = derived.inRightGain * derived.autoInRightGain;
+    const auto inputLeftGain = derived.inLeftGain * derived.autoInLeftGain;
+    const auto widthGain = derived.wideAmount;
 
     const auto gainedL = leftInput * inputGain * inputLeftGain;
     const auto gainedR = rightInput * inputGain * inputRightGain;
@@ -31,7 +31,12 @@ DspCore::StereoSample DspCore::processSample(const double leftInput, const doubl
         if (threshold <= epsilon)
             return 0.0;
 
-        return threshold * satShape(value / threshold, derived.clipKneeDb);
+        const auto normalisedValue = value / threshold;
+
+        if (derived.morph >= 1.0 - epsilon)
+            return threshold * clamp1(normalisedValue);
+
+        return threshold * satShape(normalisedValue, derived.clipKneeDb);
     };
 
     auto halfL = morphHalfWave(posL, derived.thLU) * derived.mkLU
@@ -264,7 +269,6 @@ DspCore::StereoSample DspCore::processSample(const double leftInput, const doubl
 
     bufPos = wrapIndex(bufPos + 1, derived.bufferSize);
     bufPosDry = wrapIndex(bufPosDry + 1, derived.dryBufferSize);
-    advanceSmoothedParameters();
 
     return output;
 }

@@ -77,10 +77,10 @@ void MultibandProcessor::setCrossoverFrequencies(const CrossoverFrequencies& new
 void MultibandProcessor::setFullbandParameters(const FullbandParameters& newParameters)
 {
     fullbandParameters = newParameters;
-    fullbandInGain.setTarget(dbToAmp(roundToJsfxStep(fullbandParameters.inGn + fullbandParameters.autoInGn)));
-    fullbandOutGain.setTarget(dbToAmp(roundToJsfxStep(fullbandParameters.outGn)));
-    fullbandRightGain.setTarget(dbToAmp(roundToJsfxStep(fullbandParameters.autoInRight)));
-    fullbandLeftGain.setTarget(dbToAmp(roundToJsfxStep(fullbandParameters.autoInLeft)));
+    fullbandInGain = dbToAmp(roundToJsfxStep(fullbandParameters.inGn + fullbandParameters.autoInGn));
+    fullbandOutGain = dbToAmp(roundToJsfxStep(fullbandParameters.outGn));
+    fullbandRightGain = dbToAmp(roundToJsfxStep(fullbandParameters.autoInRight));
+    fullbandLeftGain = dbToAmp(roundToJsfxStep(fullbandParameters.autoInLeft));
 }
 
 void MultibandProcessor::setSoloMask(const SoloMask& newSoloMask)
@@ -100,20 +100,15 @@ void MultibandProcessor::process(juce::AudioBuffer<float>& buffer)
     for (auto& bandProcessor : bandProcessors)
         bandProcessor.beginBlock(buffer.getNumSamples());
 
-    fullbandInGain.beginBlock(buffer.getNumSamples());
-    fullbandOutGain.beginBlock(buffer.getNumSamples());
-    fullbandRightGain.beginBlock(buffer.getNumSamples());
-    fullbandLeftGain.beginBlock(buffer.getNumSamples());
-
     for (int sampleIndex = 0; sampleIndex < buffer.getNumSamples(); ++sampleIndex)
     {
         const auto leftInput = static_cast<double>(leftChannel[sampleIndex]);
         const auto rightInput = rightChannel != nullptr ? static_cast<double>(rightChannel[sampleIndex]) : leftInput;
-        const auto fullbandGain = fullbandInGain.current;
-        const auto fullbandOut = fullbandOutGain.current;
-        const auto fullbandRight = fullbandRightGain.current;
-        const auto fullbandLeft = fullbandLeftGain.current;
-        const auto widthGain = 1.0 + (roundToJsfxStep(fullbandParameters.wide) * 0.01);
+        const auto fullbandGain = fullbandInGain;
+        const auto fullbandOut = fullbandOutGain;
+        const auto fullbandRight = fullbandRightGain;
+        const auto fullbandLeft = fullbandLeftGain;
+        const auto widthGain = roundToJsfxStep(fullbandParameters.wide) / 100.0;
         const auto gainedLeft = leftInput * fullbandGain * fullbandLeft;
         const auto gainedRight = rightInput * fullbandGain * fullbandRight;
         const auto mid = 0.5 * (gainedLeft + gainedRight);
@@ -149,10 +144,6 @@ void MultibandProcessor::process(juce::AudioBuffer<float>& buffer)
         if (rightChannel != nullptr)
             rightChannel[sampleIndex] = static_cast<float>(sumRight * fullbandOut);
 
-        fullbandInGain.advance();
-        fullbandOutGain.advance();
-        fullbandRightGain.advance();
-        fullbandLeftGain.advance();
         alignmentWritePosition = wrapIndex(alignmentWritePosition + 1, alignmentBufferSize);
     }
 }
@@ -175,10 +166,10 @@ void MultibandProcessor::clearAlignmentBuffers()
 
 void MultibandProcessor::snapFullbandParameters() noexcept
 {
-    fullbandInGain.snapTo(fullbandInGain.target);
-    fullbandOutGain.snapTo(fullbandOutGain.target);
-    fullbandRightGain.snapTo(fullbandRightGain.target);
-    fullbandLeftGain.snapTo(fullbandLeftGain.target);
+    fullbandInGain = dbToAmp(roundToJsfxStep(fullbandParameters.inGn + fullbandParameters.autoInGn));
+    fullbandOutGain = dbToAmp(roundToJsfxStep(fullbandParameters.outGn));
+    fullbandRightGain = dbToAmp(roundToJsfxStep(fullbandParameters.autoInRight));
+    fullbandLeftGain = dbToAmp(roundToJsfxStep(fullbandParameters.autoInLeft));
 }
 
 void MultibandProcessor::updateLatencyCompensation()

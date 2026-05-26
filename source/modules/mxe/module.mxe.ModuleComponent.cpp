@@ -267,6 +267,18 @@ void MxeModuleComponent::refreshCurrentPageLayout()
     updatePageViewport();
 }
 
+void MxeModuleComponent::refreshExternalState()
+{
+    if (! audioProcessor.syncExternalParameterValueTreeState())
+        return;
+
+    if (allBandsPage != nullptr)
+        allBandsPage->refreshExternalState();
+
+    updateMonitorButtons();
+    refreshCurrentPageLayout();
+}
+
 void MxeModuleComponent::selectBand(const size_t bandIndex)
 {
     visibleBandIndex = juce::jmin(bandIndex, getActiveBandCount() - 1);

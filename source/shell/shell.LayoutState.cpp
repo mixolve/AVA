@@ -112,6 +112,21 @@ void VxAudioProcessorEditor::updateSectionStates()
     if (eqeBypassWithGainButton != nullptr)
         eqeBypassWithGainButton->setVisible(globalExpanded && eqeModuleLoaded);
 
+    if (eqeInGainLrControl != nullptr)
+        eqeInGainLrControl->setVisible(globalExpanded && eqeModuleLoaded);
+
+    if (eqeInGainLControl != nullptr)
+        eqeInGainLControl->setVisible(globalExpanded && eqeModuleLoaded);
+
+    if (eqeInGainRControl != nullptr)
+        eqeInGainRControl->setVisible(globalExpanded && eqeModuleLoaded);
+
+    if (eqeWideControl != nullptr)
+        eqeWideControl->setVisible(globalExpanded && eqeModuleLoaded);
+
+    if (eqeOutGainControl != nullptr)
+        eqeOutGainControl->setVisible(globalExpanded && eqeModuleLoaded);
+
     if (speModuleCloseButton != nullptr)
         speModuleCloseButton->setVisible(globalExpanded && speModuleLoaded);
 
@@ -217,6 +232,9 @@ void VxAudioProcessorEditor::updateSectionStates()
         }
 
         if (speInputGainControl != nullptr) speInputGainControl->setVisible(false);
+        if (speInputGainLControl != nullptr) speInputGainLControl->setVisible(false);
+        if (speInputGainRControl != nullptr) speInputGainRControl->setVisible(false);
+        if (speWideControl != nullptr) speWideControl->setVisible(false);
         if (speAttackControl != nullptr) speAttackControl->setVisible(false);
         if (speReleaseControl != nullptr) speReleaseControl->setVisible(false);
         if (speKneeControl != nullptr) speKneeControl->setVisible(false);
@@ -249,6 +267,11 @@ void VxAudioProcessorEditor::updateSectionStates()
         if (moduleCloseButton != nullptr) moduleCloseButton->setVisible(false);
         if (eqeBypassButton != nullptr) eqeBypassButton->setVisible(false);
         if (eqeBypassWithGainButton != nullptr) eqeBypassWithGainButton->setVisible(false);
+        if (eqeInGainLrControl != nullptr) eqeInGainLrControl->setVisible(false);
+        if (eqeInGainLControl != nullptr) eqeInGainLControl->setVisible(false);
+        if (eqeInGainRControl != nullptr) eqeInGainRControl->setVisible(false);
+        if (eqeWideControl != nullptr) eqeWideControl->setVisible(false);
+        if (eqeOutGainControl != nullptr) eqeOutGainControl->setVisible(false);
         if (speModuleCloseButton != nullptr) speModuleCloseButton->setVisible(false);
         if (mxeModuleEditor != nullptr) mxeModuleEditor->setVisible(false);
         if (tseModuleEditor != nullptr) tseModuleEditor->setVisible(false);
@@ -306,6 +329,11 @@ void VxAudioProcessorEditor::updateSectionStates()
         if (moduleCloseButton != nullptr) moduleCloseButton->setVisible(false);
         if (eqeBypassButton != nullptr) eqeBypassButton->setVisible(false);
         if (eqeBypassWithGainButton != nullptr) eqeBypassWithGainButton->setVisible(false);
+        if (eqeInGainLrControl != nullptr) eqeInGainLrControl->setVisible(false);
+        if (eqeInGainLControl != nullptr) eqeInGainLControl->setVisible(false);
+        if (eqeInGainRControl != nullptr) eqeInGainRControl->setVisible(false);
+        if (eqeWideControl != nullptr) eqeWideControl->setVisible(false);
+        if (eqeOutGainControl != nullptr) eqeOutGainControl->setVisible(false);
         if (speModuleCloseButton != nullptr) speModuleCloseButton->setVisible(false);
         if (clearFiltersButton != nullptr) clearFiltersButton->setVisible(false);
         if (sortPlaceButton != nullptr) sortPlaceButton->setVisible(false);
@@ -336,6 +364,9 @@ void VxAudioProcessorEditor::updateSectionStates()
         }
 
         if (speInputGainControl != nullptr) speInputGainControl->setVisible(false);
+        if (speInputGainLControl != nullptr) speInputGainLControl->setVisible(false);
+        if (speInputGainRControl != nullptr) speInputGainRControl->setVisible(false);
+        if (speWideControl != nullptr) speWideControl->setVisible(false);
         if (speAttackControl != nullptr) speAttackControl->setVisible(false);
         if (speReleaseControl != nullptr) speReleaseControl->setVisible(false);
         if (speKneeControl != nullptr) speKneeControl->setVisible(false);
@@ -451,6 +482,9 @@ void VxAudioProcessorEditor::updateSectionStates()
             speModuleCloseButton->setVisible(globalExpanded);
 
         if (speInputGainControl != nullptr) speInputGainControl->setVisible(globalExpanded);
+        if (speInputGainLControl != nullptr) speInputGainLControl->setVisible(globalExpanded);
+        if (speInputGainRControl != nullptr) speInputGainRControl->setVisible(globalExpanded);
+        if (speWideControl != nullptr) speWideControl->setVisible(globalExpanded);
         if (speAttackControl != nullptr) speAttackControl->setVisible(speMainExpanded);
         if (speReleaseControl != nullptr) speReleaseControl->setVisible(speMainExpanded);
         if (speKneeControl != nullptr) speKneeControl->setVisible(speMainExpanded);
@@ -515,6 +549,9 @@ void VxAudioProcessorEditor::updateSectionStates()
     }
 
     if (speInputGainControl != nullptr) speInputGainControl->setVisible(false);
+    if (speInputGainLControl != nullptr) speInputGainLControl->setVisible(false);
+    if (speInputGainRControl != nullptr) speInputGainRControl->setVisible(false);
+    if (speWideControl != nullptr) speWideControl->setVisible(false);
     if (speAttackControl != nullptr) speAttackControl->setVisible(false);
     if (speReleaseControl != nullptr) speReleaseControl->setVisible(false);
     if (speKneeControl != nullptr) speKneeControl->setVisible(false);

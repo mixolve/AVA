@@ -7,12 +7,60 @@
 
 #include <array>
 #include <atomic>
+#include <functional>
 #include <vector>
 
 class MxeAudioProcessor final : public juce::AudioProcessor,
                                 private juce::AudioProcessorValueTreeState::Listener
 {
 public:
+    struct ExternalBandParameters
+    {
+        std::atomic<float>* bypass = nullptr;
+        std::atomic<float>* bypassWithGain = nullptr;
+        std::atomic<float>* inGainLr = nullptr;
+        std::atomic<float>* inGainL = nullptr;
+        std::atomic<float>* inGainR = nullptr;
+        std::atomic<float>* wide = nullptr;
+        std::atomic<float>* outGain = nullptr;
+    };
+
+    enum class ExternalParameterTarget
+    {
+        moduleBypass,
+        moduleBypassWithGain,
+        fullbandInGainLr,
+        fullbandInGainL,
+        fullbandInGainR,
+        fullbandWide,
+        fullbandOutGain,
+        bandInGainLr,
+        bandInGainL,
+        bandInGainR,
+        bandWide,
+        bandOutGain,
+    };
+
+    struct ExternalParameterChange
+    {
+        ExternalParameterTarget target = ExternalParameterTarget::moduleBypass;
+        size_t bandIndex = 0;
+        float value = 0.0f;
+    };
+
+    struct ExternalParameterConnection
+    {
+        std::atomic<float>* moduleBypass = nullptr;
+        std::atomic<float>* moduleBypassWithGain = nullptr;
+        std::atomic<float>* inGainLr = nullptr;
+        std::atomic<float>* inGainL = nullptr;
+        std::atomic<float>* inGainR = nullptr;
+        std::atomic<float>* wide = nullptr;
+        std::atomic<float>* outGain = nullptr;
+        std::array<ExternalBandParameters, mxe::dsp::MultibandProcessor::numBands> bandParameters {};
+        std::function<void(const ExternalParameterChange&)> pushMirroredParameterValue;
+    };
+
     MxeAudioProcessor();
     ~MxeAudioProcessor() override;
 
@@ -47,6 +95,9 @@ public:
     int getModuleLatencySamples() const noexcept;
     bool syncParameters(bool force = false);
     void markParametersDirty() noexcept;
+    void setExternalParameterConnection(ExternalParameterConnection connection);
+    void clearExternalParameterConnection() noexcept;
+    bool syncExternalParameterValueTreeState();
 
 private:
     static constexpr size_t numBands = mxe::dsp::MultibandProcessor::numBands;
@@ -67,6 +118,9 @@ private:
     bool isModuleBypassEnabled() const noexcept;
     bool isModuleBypassWithGainEnabled() const noexcept;
     void applyFullbandOutGain(juce::AudioBuffer<float>& buffer) const noexcept;
+    bool hasExternalParameterConnection() const noexcept;
+    float loadExternalFloat(std::atomic<float>* value, float defaultValue) const noexcept;
+    bool loadExternalBool(std::atomic<float>* value, bool defaultValue = false) const noexcept;
     juce::UndoManager undoManager;
     juce::AudioProcessorValueTreeState valueTreeState;
     mxe::dsp::MultibandProcessor multibandProcessor;
@@ -85,6 +139,9 @@ private:
     mxe::dsp::MultibandProcessor::SoloMask currentSoloMask {};
     int moduleLatencySamples = 0;
     std::atomic<bool> parametersDirty { true };
+    std::atomic<bool> linkedParameterPropagationInProgress { false };
+    bool mirroredExternalStateSyncInProgress = false;
+    ExternalParameterConnection externalParameterConnection {};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MxeAudioProcessor)
 };

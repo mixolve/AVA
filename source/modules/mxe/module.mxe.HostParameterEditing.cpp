@@ -9,9 +9,7 @@ bool setNormalisedParameterValueForHost(juce::RangedAudioParameter& parameter,
                                         juce::UndoManager* const undoManager)
 {
     const auto value = juce::jlimit(0.0f, 1.0f, normalisedValue);
-
-    if (std::abs(parameter.getValue() - value) <= 1.0e-6f)
-        return false;
+    const auto wasDifferent = std::abs(parameter.getValue() - value) > 1.0e-6f;
 
     if (undoManager != nullptr)
         undoManager->beginNewTransaction();
@@ -19,6 +17,7 @@ bool setNormalisedParameterValueForHost(juce::RangedAudioParameter& parameter,
     parameter.beginChangeGesture();
     parameter.setValueNotifyingHost(value);
     parameter.endChangeGesture();
-    return true;
+
+    return wasDifferent;
 }
 } // namespace mxe::editor

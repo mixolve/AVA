@@ -12,11 +12,11 @@ inline constexpr auto bandMiscControls = std::to_array<ControlSpec>({
     { "delTa", "DELTA", true, false },
     { "modBypass", "BYPASS", true, false },
     { "modBypassWithGain", "BYPASS.WT-GAIN", true, false },
-    { "outGn", "OUT-GAIN" },
-    { "wide", "WIDE" },
     { "inGn", "IN-GAIN-LR" },
     { "inLeft", "IN-GAIN-L" },
     { "inRight", "IN-GAIN-R" },
+    { "wide", "WIDE" },
+    { "outGn", "OUT-GAIN" },
 });
 
 inline constexpr auto bandMainControls = std::to_array<ControlSpec>({
@@ -29,11 +29,11 @@ inline constexpr auto bandMainControls = std::to_array<ControlSpec>({
 inline constexpr auto fullbandMiscControls = std::to_array<ControlSpec>({
     { "modBypass", "BYPASS", true, false },
     { "modBypassWithGain", "BYPASS.WT-GAIN", true, false },
-    { "wideVisible", "WIDE" },
-    { "outGnVisible", "OUT-GAIN" },
     { "inGnVisible", "IN-GAIN-LR" },
     { "autoInLeft", "IN-GAIN-L" },
     { "autoInRight", "IN-GAIN-R" },
+    { "wideVisible", "WIDE" },
+    { "outGnVisible", "OUT-GAIN" },
 });
 
 inline const auto bandMiscSection = SectionSpec { "MISC", bandMiscControls, false, false };

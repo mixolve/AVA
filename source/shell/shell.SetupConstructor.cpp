@@ -82,7 +82,7 @@ VxAudioProcessorEditor::VxAudioProcessorEditor(VxAudioProcessor& processorToEdit
     {
         auto& speState = speProcessor->getValueTreeState();
 
-        setupSpeControls(speState);
+        setupSpeControls(speState, *speProcessor);
         speAnalyserComponent = shell_setup_support::createSpeAnalyserComponent(*speProcessor);
         addAndMakeVisible(*speAnalyserComponent);
     }
@@ -152,7 +152,7 @@ VxAudioProcessorEditor::VxAudioProcessorEditor(VxAudioProcessor& processorToEdit
                                             lastCollapsedEditorWidth);
     lastVisualizerWidth = juce::jmax(minimumVisualizerWidth, lastVisualizerWidth);
 
-    if (visualizerVisible)
+    if (shouldShowDetachedVisualizerPanel())
     {
         const auto minimumVisibleWidth = lastCollapsedEditorWidth + visualizerPanelGap + minimumVisualizerWidth;
         const auto preferredVisibleWidth = lastCollapsedEditorWidth + visualizerPanelGap + lastVisualizerWidth;

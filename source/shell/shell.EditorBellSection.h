@@ -10,6 +10,7 @@ struct VxAudioProcessorEditor::BellSection
 
     explicit BellSection(juce::AudioProcessorValueTreeState& state, int bandIndex);
 
+    void detach() noexcept;
     void rebind(juce::AudioProcessorValueTreeState& state);
     FilterType getFilterType() const noexcept;
     int getPlace() const noexcept;

@@ -17,6 +17,7 @@ public:
     explicit BoxTextButton(juce::Colour accent);
 
     void setTextJustification(juce::Justification justification);
+    void setTextColour(juce::Colour colour);
     void setLongPressAction(std::function<void()> action, int delayMs = 500, juce::String confirmationText = "RESET?");
     void paintButton(juce::Graphics& graphics, bool shouldDrawButtonAsHighlighted, bool shouldDrawButtonAsDown) override;
     void mouseDown(const juce::MouseEvent& event) override;
@@ -27,6 +28,7 @@ public:
 
 private:
     juce::Colour accentColour;
+    juce::Colour textColour = uiWhite;
     juce::Justification textJustification = juce::Justification::centred;
     bool pointerDown = false;
     bool dragActive = false;

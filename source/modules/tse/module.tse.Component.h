@@ -7,7 +7,6 @@
 #include <memory>
 
 class BoxTextButton;
-class VxAudioProcessorEditor;
 class ParameterControl;
 
 class TseModuleComponent final : public juce::Component,
@@ -33,7 +32,6 @@ public:
 
     TseModuleProcessor& getProcessor() const noexcept { return processor; }
 
-    void paint(juce::Graphics&) override;
     void resized() override;
     void mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel) override;
     juce::Rectangle<int> getContentBounds() const noexcept;
@@ -99,6 +97,10 @@ private:
     std::unique_ptr<ParameterControl> thresholdControl;
     std::unique_ptr<ParameterControl> kneeControl;
     std::unique_ptr<ParameterControl> retriggerControl;
+    std::unique_ptr<ParameterControl> inGainLrControl;
+    std::unique_ptr<ParameterControl> inGainLControl;
+    std::unique_ptr<ParameterControl> inGainRControl;
+    std::unique_ptr<ParameterControl> wideControl;
     std::unique_ptr<ParameterControl> lookaheadControl;
     std::unique_ptr<ParameterControl> outGainControl;
     bool miscExpanded = false;

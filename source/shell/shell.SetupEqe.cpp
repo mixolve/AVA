@@ -31,6 +31,71 @@ void VxAudioProcessorEditor::setupEqeControls(juce::AudioProcessorValueTreeState
     };
     globalContent.addAndMakeVisible(*eqeBypassWithGainButton);
 
+    eqeInGainLrControl = std::make_unique<ParameterControl>(initialEqeState,
+                                                             EqeModuleProcessor::paramInGainLrId,
+                                                             "IN-GAIN-LR",
+                                                             2);
+    eqeInGainLrControl->setTitleLongPressAction([this]
+    {
+        if (eqeInGainLrControl != nullptr)
+            eqeInGainLrControl->setValue(0.0, true);
+
+        clearKeyboardFocus(*this);
+    });
+    globalContent.addAndMakeVisible(*eqeInGainLrControl);
+
+    eqeInGainLControl = std::make_unique<ParameterControl>(initialEqeState,
+                                                            EqeModuleProcessor::paramInGainLId,
+                                                            "IN-GAIN-L",
+                                                            2);
+    eqeInGainLControl->setTitleLongPressAction([this]
+    {
+        if (eqeInGainLControl != nullptr)
+            eqeInGainLControl->setValue(0.0, true);
+
+        clearKeyboardFocus(*this);
+    });
+    globalContent.addAndMakeVisible(*eqeInGainLControl);
+
+    eqeInGainRControl = std::make_unique<ParameterControl>(initialEqeState,
+                                                            EqeModuleProcessor::paramInGainRId,
+                                                            "IN-GAIN-R",
+                                                            2);
+    eqeInGainRControl->setTitleLongPressAction([this]
+    {
+        if (eqeInGainRControl != nullptr)
+            eqeInGainRControl->setValue(0.0, true);
+
+        clearKeyboardFocus(*this);
+    });
+    globalContent.addAndMakeVisible(*eqeInGainRControl);
+
+    eqeWideControl = std::make_unique<ParameterControl>(initialEqeState,
+                                                         EqeModuleProcessor::paramWideId,
+                                                         "WIDE",
+                                                         0);
+    eqeWideControl->setTitleLongPressAction([this]
+    {
+        if (eqeWideControl != nullptr)
+            eqeWideControl->setValue(100.0, true);
+
+        clearKeyboardFocus(*this);
+    });
+    globalContent.addAndMakeVisible(*eqeWideControl);
+
+    eqeOutGainControl = std::make_unique<ParameterControl>(initialEqeState,
+                                                            EqeModuleProcessor::paramOutGainId,
+                                                            "OUT-GAIN",
+                                                            2);
+    eqeOutGainControl->setTitleLongPressAction([this]
+    {
+        if (eqeOutGainControl != nullptr)
+            eqeOutGainControl->setValue(0.0, true);
+
+        clearKeyboardFocus(*this);
+    });
+    globalContent.addAndMakeVisible(*eqeOutGainControl);
+
     for (int bellIndex = 0; bellIndex < VxAudioProcessor::maxBellFilterCount; ++bellIndex)
     {
         auto section = std::make_unique<BellSection>(initialEqeState, bellIndex);
@@ -192,12 +257,10 @@ void VxAudioProcessorEditor::setupEqeControls(juce::AudioProcessorValueTreeState
 
             updateSectionStates();
         };
-        section->gainControl->onValueChanged = [this, bellIndex]
+        section->gainControl->onValueChanged = [this]
         {
             if (suppressBellSectionValueChangeHandlers)
                 return;
-
-            juce::ignoreUnused(bellIndex);
 
             updateSectionStates();
         };

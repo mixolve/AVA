@@ -90,9 +90,25 @@ void VxAudioProcessorEditor::layoutEqeModuleSections(juce::Rectangle<int>& bound
                 globalBounds.removeFromTop(verticalGap);
         };
 
+        auto placeGlobalControl = [&globalBounds, editorInsetX] (auto& control)
+        {
+            auto controlBounds = globalBounds.removeFromTop(control.getPreferredHeight());
+            controlBounds.removeFromLeft(editorInsetX);
+            controlBounds.removeFromRight(editorInsetX);
+            control.setBounds(controlBounds);
+
+            if (! globalBounds.isEmpty())
+                globalBounds.removeFromTop(verticalGap);
+        };
+
         placeGlobalButton(*moduleCloseButton);
         placeGlobalButton(*eqeBypassButton);
         placeGlobalButton(*eqeBypassWithGainButton);
+        placeGlobalControl(*eqeInGainLrControl);
+        placeGlobalControl(*eqeInGainLControl);
+        placeGlobalControl(*eqeInGainRControl);
+        placeGlobalControl(*eqeWideControl);
+        placeGlobalControl(*eqeOutGainControl);
         placeGlobalButton(*clearFiltersButton);
         placeGlobalButton(*sortPlaceButton);
         placeGlobalButton(*sortFreqButton);
@@ -153,17 +169,12 @@ void VxAudioProcessorEditor::layoutEqeModuleSections(juce::Rectangle<int>& bound
                 filterBounds.removeFromTop(verticalGap);
         };
 
-        auto placeFilterActionButtons = [&filterBounds, editorInsetX] (BoxTextButton& leftButton, BoxTextButton& rightButton)
+        auto placeFilterActionButton = [&filterBounds, editorInsetX] (BoxTextButton& button)
         {
             auto rowBounds = filterBounds.removeFromTop(rowHeight);
             rowBounds.removeFromLeft(editorInsetX);
             rowBounds.removeFromRight(editorInsetX);
-
-            const auto leftWidth = getScaledParameterNameWidth(rowBounds.getWidth());
-            auto leftBounds = rowBounds.removeFromLeft(leftWidth);
-            rowBounds.removeFromLeft(parameterGap);
-            leftButton.setBounds(leftBounds);
-            rightButton.setBounds(rowBounds);
+            button.setBounds(rowBounds);
 
             if (! filterBounds.isEmpty())
                 filterBounds.removeFromTop(verticalGap);
@@ -182,7 +193,8 @@ void VxAudioProcessorEditor::layoutEqeModuleSections(juce::Rectangle<int>& bound
             if (section.bandwidthControl->isVisible())
                 placeFilterControl(*section.bandwidthControl);
             placeFilterControl(*section.gainControl);
-            placeFilterActionButtons(*section.bypassButton, *section.deleteButton);
+            placeFilterActionButton(*section.bypassButton);
+            placeFilterActionButton(*section.deleteButton);
         }
     }
 

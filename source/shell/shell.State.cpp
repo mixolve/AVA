@@ -464,15 +464,22 @@ int VxAudioProcessorEditor::getActiveBellCount() const noexcept
     return 0;
 }
 
+bool VxAudioProcessorEditor::shouldShowDetachedVisualizerPanel() const noexcept
+{
+    return eqeModuleExpanded
+        && visualizerVisible
+        && (eqeModuleLoaded || speModuleLoaded);
+}
+
 int VxAudioProcessorEditor::getCurrentMainPanelWidth() const noexcept
 {
-    return visualizerVisible ? lastCollapsedEditorWidth
-                             : getWidth();
+    return shouldShowDetachedVisualizerPanel() ? lastCollapsedEditorWidth
+                                               : getWidth();
 }
 
 void VxAudioProcessorEditor::updateEditorWidthForVisualizerVisibility()
 {
-    if (visualizerVisible)
+    if (shouldShowDetachedVisualizerPanel())
     {
         lastCollapsedEditorWidth = clampCollapsedEditorWidth(juce::jmax(minimumEditorWidth, lastCollapsedEditorWidth));
         lastVisualizerWidth = juce::jmax(minimumVisualizerWidth, lastVisualizerWidth);

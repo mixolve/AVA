@@ -32,6 +32,11 @@ public:
     inline static constexpr auto activeBellCountStateKey = "active_bell_count";
     inline static constexpr auto paramBypassId = "eqe_bypass";
     inline static constexpr auto paramBypassWithGainId = "eqe_bypass_wt_gn";
+    inline static constexpr auto paramInGainLrId = "eqe_in_gain_lr";
+    inline static constexpr auto paramInGainLId = "eqe_in_gain_l";
+    inline static constexpr auto paramInGainRId = "eqe_in_gain_r";
+    inline static constexpr auto paramWideId = "eqe_wide";
+    inline static constexpr auto paramOutGainId = "eqe_out_gain";
     inline static constexpr float fixedSlopeDbPerOct = 12.0f;
     inline static constexpr auto filterPresetLastSelectedStateKey = "filter_preset_last_selected";
     inline static constexpr auto filterPresetDefaultSelectedStateKey = "filter_preset_default_selected";
@@ -221,6 +226,11 @@ private:
     juce::AudioProcessorValueTreeState parameters;
     std::atomic<float>* bypassParam = nullptr;
     std::atomic<float>* bypassWithGainParam = nullptr;
+    std::atomic<float>* inGainLrParam = nullptr;
+    std::atomic<float>* inGainLParam = nullptr;
+    std::atomic<float>* inGainRParam = nullptr;
+    std::atomic<float>* wideParam = nullptr;
+    std::atomic<float>* outGainParam = nullptr;
     std::array<std::atomic<float>*, maxBellFilterCount> filterTypeParams {};
     std::array<std::atomic<float>*, maxBellFilterCount> filterTtssParams {};
     std::array<std::atomic<float>*, maxBellFilterCount> filterLrmsParams {};

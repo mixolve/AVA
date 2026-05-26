@@ -1,5 +1,13 @@
 #include "module.eqe.ProcessorSupport.h"
 
+namespace
+{
+juce::String makeEqeFilterName(const int filterIndex, const juce::String& parameterName)
+{
+    return "EQE - FILTER " + juce::String(filterIndex + 1) + " - " + parameterName;
+}
+}
+
 juce::String formatDecibelValue(const float value)
 {
     return juce::String::formatted("%.2f dB", static_cast<double>(value));
@@ -17,17 +25,17 @@ juce::String formatBandwidthValue(const float value)
 
 juce::String makeFilterTypeName(const int filterIndex)
 {
-    return "FILTER " + juce::String(filterIndex + 1) + " - TYPE";
+    return makeEqeFilterName(filterIndex, "TYPE");
 }
 
 juce::String makeFilterTtssName(const int filterIndex)
 {
-    return "FILTER " + juce::String(filterIndex + 1) + " - TTSS";
+    return makeEqeFilterName(filterIndex, "TTSS");
 }
 
 juce::String makeFilterLrmsName(const int filterIndex)
 {
-    return "FILTER " + juce::String(filterIndex + 1) + " - PLACE";
+    return makeEqeFilterName(filterIndex, "PLACE");
 }
 
 juce::String makeFilterParameterId(const char* suffix, const int filterIndex)
@@ -37,7 +45,7 @@ juce::String makeFilterParameterId(const char* suffix, const int filterIndex)
 
 juce::String makeBellParameterName(const char* suffix, const int bellIndex)
 {
-    return "FILTER " + juce::String(bellIndex + 1) + " - " + suffix;
+    return makeEqeFilterName(bellIndex, suffix);
 }
 
 int clampActiveBellCount(const int bellCount)

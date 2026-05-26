@@ -6,14 +6,12 @@
 
 namespace
 {
-const std::array<juce::Identifier, 17>& editorWindowAndVisualizerStateProperties()
+const std::array<juce::Identifier, 15>& editorWindowAndVisualizerStateProperties()
 {
-    static const std::array<juce::Identifier, 17> properties
+    static const std::array<juce::Identifier, 15> properties
     {
         VxAudioProcessor::editorWidthStateKey,
         VxAudioProcessor::editorHeightStateKey,
-        VxAudioProcessor::activeModuleStateKey,
-        VxAudioProcessor::moduleChainStateKey,
         "editor_eqe_module_expanded",
         "editor_visualizer_expanded",
         "editor_visualizer_visible",

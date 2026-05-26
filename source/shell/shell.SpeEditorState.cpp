@@ -21,6 +21,7 @@ void VxAudioProcessorEditor::loadSpeModule()
     expandedBellIndex = -1;
 
     rebindActiveModuleEditors();
+    updateEditorWidthForVisualizerVisibility();
     rebuildModuleTabRows();
     storeEditorStateToValueTree();
     updateSectionStates();
@@ -44,6 +45,9 @@ int VxAudioProcessorEditor::getSpeMiscContentHeight() const
     };
 
     return sumHeights({ speInputGainControl != nullptr ? speInputGainControl->getPreferredHeight() : 0,
+                        speInputGainLControl != nullptr ? speInputGainLControl->getPreferredHeight() : 0,
+                        speInputGainRControl != nullptr ? speInputGainRControl->getPreferredHeight() : 0,
+                        speWideControl != nullptr ? speWideControl->getPreferredHeight() : 0,
                         speMakeupControl != nullptr ? speMakeupControl->getPreferredHeight() : 0,
                         rowHeight,
                         rowHeight,

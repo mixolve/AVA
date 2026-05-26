@@ -1,7 +1,7 @@
 #pragma once
 
 #include <JuceHeader.h>
-#include "shell.Constants.h"
+#include "../../shared/shared.UiConstants.h"
 
 #include <cstddef>
 

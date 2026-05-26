@@ -31,8 +31,61 @@ void EqeModuleProcessor::releaseResources()
 
 void EqeModuleProcessor::processBlock(juce::AudioBuffer<float>& buffer)
 {
-    if (isModuleBypassed())
+    const auto bypass = bypassParam != nullptr
+        && bypassParam->load(std::memory_order_relaxed) >= 0.5f;
+    const auto bypassWithGain = bypassWithGainParam != nullptr
+        && bypassWithGainParam->load(std::memory_order_relaxed) >= 0.5f;
+
+    if (bypass)
     {
+        resetTtssSplitState();
+        return;
+    }
+
+    const auto processChannels = juce::jmin(buffer.getNumChannels(), preparedNumChannels);
+
+    if (processChannels > 0)
+    {
+        const auto wideAmount = wideParam != nullptr
+            ? juce::jlimit(0.0f, 4.0f, wideParam->load(std::memory_order_relaxed) / 100.0f)
+            : 1.0f;
+
+        if (processChannels > 1 && std::abs(wideAmount - 1.0f) > 1.0e-6f)
+        {
+            const auto numSamples = buffer.getNumSamples();
+            auto* left = buffer.getWritePointer(0);
+            auto* right = buffer.getWritePointer(1);
+
+            for (int sampleIndex = 0; sampleIndex < numSamples; ++sampleIndex)
+            {
+                const auto mid = 0.5f * (left[sampleIndex] + right[sampleIndex]);
+                const auto side = 0.5f * (left[sampleIndex] - right[sampleIndex]) * wideAmount;
+                left[sampleIndex] = mid + side;
+                right[sampleIndex] = mid - side;
+            }
+        }
+
+        const auto gainLDb = inGainLParam != nullptr ? inGainLParam->load(std::memory_order_relaxed) : 0.0f;
+        const auto gainRDb = inGainRParam != nullptr ? inGainRParam->load(std::memory_order_relaxed) : 0.0f;
+        const auto gainLrDb = inGainLrParam != nullptr ? inGainLrParam->load(std::memory_order_relaxed) : 0.0f;
+
+        const auto effectiveGainLDb = gainLDb + gainLrDb;
+        const auto effectiveGainRDb = gainRDb + gainLrDb;
+
+        if (std::abs(effectiveGainLDb) > 1.0e-6f)
+            buffer.applyGain(0, 0, buffer.getNumSamples(), juce::Decibels::decibelsToGain(effectiveGainLDb));
+
+        if (processChannels > 1 && std::abs(effectiveGainRDb) > 1.0e-6f)
+            buffer.applyGain(1, 0, buffer.getNumSamples(), juce::Decibels::decibelsToGain(effectiveGainRDb));
+    }
+
+    if (bypassWithGain)
+    {
+        const auto outGainDb = outGainParam != nullptr ? outGainParam->load(std::memory_order_relaxed) : 0.0f;
+
+        if (std::abs(outGainDb) > 1.0e-6f)
+            buffer.applyGain(juce::Decibels::decibelsToGain(outGainDb));
+
         resetTtssSplitState();
         return;
     }
@@ -40,7 +93,6 @@ void EqeModuleProcessor::processBlock(juce::AudioBuffer<float>& buffer)
     if (eqeFiltersDirty.exchange(false, std::memory_order_acq_rel))
         updateBellFilters();
 
-    const auto processChannels = juce::jmin(buffer.getNumChannels(), preparedNumChannels);
     const auto bellCount = getActiveBellCount();
     auto* splitSource = transientSplitProvider;
     const auto filterTargetsTtssSplit = [this] (const int bellIndex)
@@ -384,15 +436,18 @@ void EqeModuleProcessor::processBlock(juce::AudioBuffer<float>& buffer)
                 output[sampleIndex] = transientRead[sampleIndex] + sustainRead[sampleIndex];
         }
     }
+
+    const auto outGainDb = outGainParam != nullptr ? outGainParam->load(std::memory_order_relaxed) : 0.0f;
+
+    if (std::abs(outGainDb) > 1.0e-6f)
+        buffer.applyGain(juce::Decibels::decibelsToGain(outGainDb));
 }
 
 bool EqeModuleProcessor::isModuleBypassed() const noexcept
 {
     const auto bypass = bypassParam != nullptr
         && bypassParam->load(std::memory_order_relaxed) >= 0.5f;
-    const auto bypassWithGain = bypassWithGainParam != nullptr
-        && bypassWithGainParam->load(std::memory_order_relaxed) >= 0.5f;
-    return bypass || bypassWithGain;
+    return bypass;
 }
 
 EqeModuleProcessor::FilterType EqeModuleProcessor::getFilterTypeForBand(const size_t bellIndex) const noexcept

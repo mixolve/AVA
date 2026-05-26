@@ -37,6 +37,7 @@ public:
     void mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel) override;
     void scrollPageViewport(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel);
     void refreshCurrentPageLayout();
+    void refreshExternalState();
     void showTextPrompt(const juce::String& currentText,
                         std::function<bool(const juce::String&)> onCommit,
                         std::function<void()> onClose = {},

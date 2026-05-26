@@ -540,6 +540,7 @@ int VxAudioProcessor::createMxeModuleInstance()
         return -1;
 
     auto moduleProcessor = std::make_unique<MxeAudioProcessor>();
+    connectMxeProcessor(*moduleProcessor);
 
     if (currentSampleRate > 0.0 && lastProcessedBlockSize > 0)
         moduleProcessor->prepareToPlay(currentSampleRate, lastProcessedBlockSize);
@@ -656,6 +657,7 @@ void VxAudioProcessor::restoreModuleChainFromStateText(const juce::String& text)
     speModuleProcessors[0] = std::make_unique<SpeModuleProcessor>(*this);
     mxeModuleProcessors.resize(1);
     mxeModuleProcessors[0] = std::make_unique<MxeAudioProcessor>();
+    connectMxeProcessor(*mxeModuleProcessors[0]);
     tseModuleProcessors.resize(1);
     tseModuleProcessors[0] = std::make_unique<TseModuleProcessor>(*this);
 
@@ -717,6 +719,7 @@ void VxAudioProcessor::restoreModuleChainFromStateText(const juce::String& text)
                    && static_cast<int>(mxeModuleProcessors.size()) < maxModuleInstanceCount)
             {
                 auto moduleProcessor = std::make_unique<MxeAudioProcessor>();
+                connectMxeProcessor(*moduleProcessor);
 
                 if (currentSampleRate > 0.0 && lastProcessedBlockSize > 0)
                     moduleProcessor->prepareToPlay(currentSampleRate, lastProcessedBlockSize);

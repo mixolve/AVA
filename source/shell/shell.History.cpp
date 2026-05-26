@@ -1,85 +1,197 @@
 #include "shell.EditorBellSection.h"
 #include "shell.ShellState.h"
+#include "shell.SetupSupport.h"
 #include "../modules/eqe/module.eqe.ProcessorSupport.h"
+#include "../modules/mxe/module.mxe.PluginProcessor.h"
+#include "../modules/spe/module.spe.SpeProcessor.h"
+#include "../modules/tse/module.tse.TseProcessor.h"
 
 void VxAudioProcessorEditor::parameterChanged(const juce::String&, float)
 {
-    if (suppressHistorySnapshots)
-        return;
+    scheduleHistorySnapshot();
+}
 
-    pendingHistorySnapshot.store(true, std::memory_order_relaxed);
-    lastHistoryChangeTimeMs.store(juce::Time::getMillisecondCounter(), std::memory_order_relaxed);
+void VxAudioProcessorEditor::valueTreePropertyChanged(juce::ValueTree&, const juce::Identifier&)
+{
+    scheduleHistorySnapshot();
 }
 
 void VxAudioProcessorEditor::registerParameterListeners()
 {
     valueTreeState.addParameterListener(VxAudioProcessor::paramGlobalGainLId, this);
     valueTreeState.addParameterListener(VxAudioProcessor::paramGlobalGainRId, this);
+    valueTreeState.addParameterListener(VxAudioProcessor::paramGlobalGainLrId, this);
     valueTreeState.addParameterListener(VxAudioProcessor::paramGlobalWideId, this);
     valueTreeState.addParameterListener(VxAudioProcessor::paramOutGainId, this);
     valueTreeState.addParameterListener(VxAudioProcessor::paramGlobalBypassId, this);
     valueTreeState.addParameterListener(VxAudioProcessor::paramGlobalBypassOutGainOnlyId, this);
-    registerActiveEqeParameterListeners();
+    refreshModuleStateListeners();
 }
 
-void VxAudioProcessorEditor::registerActiveEqeParameterListeners()
+void VxAudioProcessorEditor::registerObservedModuleParameterListeners(juce::AudioProcessorValueTreeState& moduleValueTreeState)
 {
-    unregisterActiveEqeParameterListeners();
+    auto observedListeners = ObservedModuleParameterListeners {};
+    observedListeners.valueTreeState = &moduleValueTreeState;
+    observedListeners.parameterIds.reserve(static_cast<size_t>(moduleValueTreeState.state.getNumChildren()));
 
-    auto* eqeProcessor = audioProcessor.getActiveEqeModuleProcessor();
-
-    if (eqeProcessor == nullptr)
-        return;
-
-    activeEqeValueTreeState = &eqeProcessor->getValueTreeState();
-    activeEqeValueTreeState->addParameterListener(EqeModuleProcessor::paramBypassId, this);
-    activeEqeValueTreeState->addParameterListener(EqeModuleProcessor::paramBypassWithGainId, this);
-
-    for (int bellIndex = 0; bellIndex < VxAudioProcessor::maxBellFilterCount; ++bellIndex)
+    for (const auto parameterState : moduleValueTreeState.state)
     {
-        activeEqeValueTreeState->addParameterListener(EqeModuleProcessor::getFilterTypeParamId(bellIndex), this);
-        activeEqeValueTreeState->addParameterListener(EqeModuleProcessor::getFilterTtssParamId(bellIndex), this);
-        activeEqeValueTreeState->addParameterListener(EqeModuleProcessor::getFilterLrmsParamId(bellIndex), this);
-        activeEqeValueTreeState->addParameterListener(EqeModuleProcessor::getBellFrequencyParamId(bellIndex), this);
-        activeEqeValueTreeState->addParameterListener(EqeModuleProcessor::getBellBandwidthParamId(bellIndex), this);
-        activeEqeValueTreeState->addParameterListener(EqeModuleProcessor::getBellSlopeParamId(bellIndex), this);
-        activeEqeValueTreeState->addParameterListener(EqeModuleProcessor::getBellGainParamId(bellIndex), this);
-        activeEqeValueTreeState->addParameterListener(EqeModuleProcessor::getBellBypassParamId(bellIndex), this);
+        const auto parameterId = parameterState.getProperty("id").toString();
+
+        if (parameterId.isEmpty())
+            continue;
+
+        moduleValueTreeState.addParameterListener(parameterId, this);
+        observedListeners.parameterIds.push_back(parameterId);
     }
+
+    observedModuleParameterListeners.push_back(std::move(observedListeners));
 }
 
 void VxAudioProcessorEditor::unregisterParameterListeners()
 {
     valueTreeState.removeParameterListener(VxAudioProcessor::paramGlobalGainLId, this);
     valueTreeState.removeParameterListener(VxAudioProcessor::paramGlobalGainRId, this);
+    valueTreeState.removeParameterListener(VxAudioProcessor::paramGlobalGainLrId, this);
     valueTreeState.removeParameterListener(VxAudioProcessor::paramGlobalWideId, this);
     valueTreeState.removeParameterListener(VxAudioProcessor::paramOutGainId, this);
     valueTreeState.removeParameterListener(VxAudioProcessor::paramGlobalBypassId, this);
     valueTreeState.removeParameterListener(VxAudioProcessor::paramGlobalBypassOutGainOnlyId, this);
-    unregisterActiveEqeParameterListeners();
+    clearModuleStateListeners();
 }
 
-void VxAudioProcessorEditor::unregisterActiveEqeParameterListeners()
+void VxAudioProcessorEditor::refreshModuleStateListeners()
 {
-    if (activeEqeValueTreeState == nullptr)
-        return;
+    clearModuleStateListeners();
 
-    activeEqeValueTreeState->removeParameterListener(EqeModuleProcessor::paramBypassId, this);
-    activeEqeValueTreeState->removeParameterListener(EqeModuleProcessor::paramBypassWithGainId, this);
+    observedModuleStates.reserve(static_cast<size_t>(audioProcessor.getLoadedModuleCount()) * 2);
+    observedModuleParameterListeners.reserve(static_cast<size_t>(audioProcessor.getLoadedModuleCount()) * 2);
 
-    for (int bellIndex = 0; bellIndex < VxAudioProcessor::maxBellFilterCount; ++bellIndex)
+    for (int slotIndex = 0; slotIndex < audioProcessor.getLoadedModuleCount(); ++slotIndex)
     {
-        activeEqeValueTreeState->removeParameterListener(EqeModuleProcessor::getFilterTypeParamId(bellIndex), this);
-        activeEqeValueTreeState->removeParameterListener(EqeModuleProcessor::getFilterTtssParamId(bellIndex), this);
-        activeEqeValueTreeState->removeParameterListener(EqeModuleProcessor::getFilterLrmsParamId(bellIndex), this);
-        activeEqeValueTreeState->removeParameterListener(EqeModuleProcessor::getBellFrequencyParamId(bellIndex), this);
-        activeEqeValueTreeState->removeParameterListener(EqeModuleProcessor::getBellBandwidthParamId(bellIndex), this);
-        activeEqeValueTreeState->removeParameterListener(EqeModuleProcessor::getBellSlopeParamId(bellIndex), this);
-        activeEqeValueTreeState->removeParameterListener(EqeModuleProcessor::getBellGainParamId(bellIndex), this);
-        activeEqeValueTreeState->removeParameterListener(EqeModuleProcessor::getBellBypassParamId(bellIndex), this);
+        const auto slot = audioProcessor.getLoadedModuleSlotAtPosition(slotIndex);
+        juce::ValueTree moduleState;
+
+        auto observeModule = [this, &moduleState] (auto* processor)
+        {
+            if (processor == nullptr)
+                return;
+
+            auto& moduleValueTreeState = processor->getValueTreeState();
+            moduleState = moduleValueTreeState.state;
+            registerObservedModuleParameterListeners(moduleValueTreeState);
+        };
+
+        switch (slot.module)
+        {
+            case VxAudioProcessor::ActiveModule::eqe:
+                observeModule(audioProcessor.getEqeModuleProcessor(slot.instanceIndex));
+                break;
+
+            case VxAudioProcessor::ActiveModule::spe:
+                if (auto* processor = audioProcessor.getSpeModuleProcessor(slot.instanceIndex))
+                {
+                    auto& moduleValueTreeState = processor->getValueTreeState();
+                    moduleState = moduleValueTreeState.state;
+                    registerObservedModuleParameterListeners(moduleValueTreeState);
+
+                    auto analyserState = processor->getAnalyserState();
+
+                    if (analyserState.isValid())
+                    {
+                        analyserState.addListener(this);
+                        observedModuleStates.push_back(analyserState);
+                    }
+                }
+                break;
+
+            case VxAudioProcessor::ActiveModule::mxe:
+                observeModule(audioProcessor.getMxeModuleProcessor(slot.instanceIndex));
+                break;
+
+            case VxAudioProcessor::ActiveModule::tse:
+                observeModule(audioProcessor.getTseModuleProcessor(slot.instanceIndex));
+                break;
+
+            case VxAudioProcessor::ActiveModule::none:
+                break;
+        }
+
+        if (! moduleState.isValid())
+            continue;
+
+        moduleState.addListener(this);
+        observedModuleStates.push_back(moduleState);
+    }
+}
+
+void VxAudioProcessorEditor::clearModuleStateListeners()
+{
+    for (auto& observedListeners : observedModuleParameterListeners)
+    {
+        if (observedListeners.valueTreeState == nullptr)
+            continue;
+
+        for (const auto& parameterId : observedListeners.parameterIds)
+            observedListeners.valueTreeState->removeParameterListener(parameterId, this);
     }
 
-    activeEqeValueTreeState = nullptr;
+    observedModuleParameterListeners.clear();
+
+    for (auto& state : observedModuleStates)
+        if (state.isValid())
+            state.removeListener(this);
+
+    observedModuleStates.clear();
+}
+
+void VxAudioProcessorEditor::detachModuleEditorBindings()
+{
+    clearModuleStateListeners();
+
+    eqeBypassAttachment.reset();
+    eqeBypassWithGainAttachment.reset();
+
+    if (eqeInGainLrControl != nullptr) eqeInGainLrControl->detach();
+    if (eqeInGainLControl != nullptr) eqeInGainLControl->detach();
+    if (eqeInGainRControl != nullptr) eqeInGainRControl->detach();
+    if (eqeWideControl != nullptr) eqeWideControl->detach();
+    if (eqeOutGainControl != nullptr) eqeOutGainControl->detach();
+
+    for (auto& section : bellSections)
+        if (section != nullptr)
+            section->detach();
+
+    speDeltaAttachment.reset();
+    speStereoBypassAttachment.reset();
+    speBypassAttachment.reset();
+    speBypassWithGainAttachment.reset();
+    speDualMonoBypassAttachment.reset();
+
+    if (speInputGainControl != nullptr) speInputGainControl->detach();
+    if (speInputGainLControl != nullptr) speInputGainLControl->detach();
+    if (speInputGainRControl != nullptr) speInputGainRControl->detach();
+    if (speWideControl != nullptr) speWideControl->detach();
+    if (speAttackControl != nullptr) speAttackControl->detach();
+    if (speReleaseControl != nullptr) speReleaseControl->detach();
+    if (speKneeControl != nullptr) speKneeControl->detach();
+    if (speRatioControl != nullptr) speRatioControl->detach();
+    if (speDspFftSizeControl != nullptr) speDspFftSizeControl->detach();
+    if (speDspSlopeControl != nullptr) speDspSlopeControl->detach();
+    if (speMakeupControl != nullptr) speMakeupControl->detach();
+    if (speThresholdControl != nullptr) speThresholdControl->detach();
+    if (speStereoAdaptiveControl != nullptr) speStereoAdaptiveControl->detach();
+    if (speStereoAdaptiveOffsetControl != nullptr) speStereoAdaptiveOffsetControl->detach();
+    if (speDualMonoLeftThresholdControl != nullptr) speDualMonoLeftThresholdControl->detach();
+    if (speDualMonoLeftAdaptiveControl != nullptr) speDualMonoLeftAdaptiveControl->detach();
+    if (speDualMonoLeftAdaptiveOffsetControl != nullptr) speDualMonoLeftAdaptiveOffsetControl->detach();
+    if (speDualMonoRightThresholdControl != nullptr) speDualMonoRightThresholdControl->detach();
+    if (speDualMonoRightAdaptiveControl != nullptr) speDualMonoRightAdaptiveControl->detach();
+    if (speDualMonoRightAdaptiveOffsetControl != nullptr) speDualMonoRightAdaptiveOffsetControl->detach();
+
+    shell_setup_support::removeOwnedChild(*this, speAnalyserComponent);
+    shell_setup_support::removeOwnedChild(*this, mxeModuleEditor);
+    shell_setup_support::removeOwnedChild(*this, tseModuleEditor);
 }
 
 void VxAudioProcessorEditor::scheduleHistorySnapshot()
@@ -172,7 +284,10 @@ void VxAudioProcessorEditor::applyHistorySnapshot(const juce::MemoryBlock& snaps
 
     const juce::ScopedValueSetter<bool> suppressHistory(suppressHistorySnapshots, true);
     pendingHistorySnapshot.store(false, std::memory_order_relaxed);
+    detachModuleEditorBindings();
     audioProcessor.setStateInformation(mergedSnapshot.getData(), static_cast<int>(mergedSnapshot.getSize()));
+    restoreEditorStateFromValueTree();
+    rebuildModuleTabRows();
     refreshFilterPresetList(getActiveEqeProcessor() != nullptr ? getActiveEqeProcessor()->getLastFilterPresetName()
                                                                : juce::String {});
     reloadFilterPresetFromProcessor();
@@ -190,6 +305,7 @@ void VxAudioProcessorEditor::applyHistorySnapshot(const juce::MemoryBlock& snaps
         expandedBellIndex = -1;
 
     storeEditorStateToValueTree();
+    updateEditorWidthForVisualizerVisibility();
     updateSectionStates();
     resized();
 

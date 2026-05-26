@@ -15,7 +15,8 @@ class ParameterControl;
 
 class VxAudioProcessorEditor final : public juce::AudioProcessorEditor,
                                       private juce::Timer,
-                                      private juce::AudioProcessorValueTreeState::Listener
+                                      private juce::AudioProcessorValueTreeState::Listener,
+                                      private juce::ValueTree::Listener
 {
 public:
     explicit VxAudioProcessorEditor(VxAudioProcessor&);
@@ -101,16 +102,20 @@ private:
     void updateEditorWidthForVisualizerVisibility();
     void refreshVisualizerResponse();
     void parameterChanged(const juce::String& parameterID, float newValue) override;
+    void valueTreePropertyChanged(juce::ValueTree& treeWhosePropertyHasChanged,
+                                  const juce::Identifier& property) override;
     void registerParameterListeners();
     void unregisterParameterListeners();
-    void registerActiveEqeParameterListeners();
-    void unregisterActiveEqeParameterListeners();
+    void registerObservedModuleParameterListeners(juce::AudioProcessorValueTreeState& moduleValueTreeState);
+    void refreshModuleStateListeners();
+    void clearModuleStateListeners();
+    void detachModuleEditorBindings();
     void rebindActiveModuleEditors();
     void setupShellControls();
-    void syncGlobalInGainLrControlFromParameters();
     void setupVisualizerControls();
     void setupPresetControls();
-    void setupSpeControls(juce::AudioProcessorValueTreeState& speState);
+    void setupSpeControls(juce::AudioProcessorValueTreeState& speState,
+                          SpeModuleProcessor& speProcessor);
     void setupEqeControls(juce::AudioProcessorValueTreeState& initialEqeState);
     EqeModuleProcessor* getActiveEqeProcessor() noexcept;
     const EqeModuleProcessor* getActiveEqeProcessor() const noexcept;
@@ -128,6 +133,7 @@ private:
     int getSpeAnalyserContentHeight() const;
     int getSpeSectionContentHeight() const;
     int getActiveBellCount() const noexcept;
+    bool shouldShowDetachedVisualizerPanel() const noexcept;
     int getCurrentMainPanelWidth() const noexcept;
     void updateVisualizerPanelBounds(juce::Rectangle<int>& bounds);
     void layoutShellGlobalSection(juce::Rectangle<int>& bounds, int editorInsetX);
@@ -151,9 +157,16 @@ private:
     juce::Rectangle<int> buildShellGlobalFrameBounds() const;
     void includeModuleTabRowBounds(juce::Rectangle<int>& sectionBounds) const;
 
+    struct ObservedModuleParameterListeners
+    {
+        juce::AudioProcessorValueTreeState* valueTreeState = nullptr;
+        std::vector<juce::String> parameterIds;
+    };
+
     VxAudioProcessor& audioProcessor;
     juce::AudioProcessorValueTreeState& valueTreeState;
-    juce::AudioProcessorValueTreeState* activeEqeValueTreeState = nullptr;
+    std::vector<juce::ValueTree> observedModuleStates;
+    std::vector<ObservedModuleParameterListeners> observedModuleParameterListeners;
     std::unique_ptr<VxLookAndFeel> lookAndFeel;
     std::unique_ptr<BoxTextButton> shellGlobalHeader;
     std::unique_ptr<BoxTextButton> shellGlobalMiscHeader;
@@ -174,11 +187,14 @@ private:
     std::unique_ptr<PresetsSection> presetsSection;
     std::unique_ptr<ParameterControl> gainLControl;
     std::unique_ptr<ParameterControl> gainRControl;
-    std::unique_ptr<LocalParameterControl> globalInGainLrControl;
+    std::unique_ptr<ParameterControl> globalInGainLrControl;
     std::unique_ptr<ParameterControl> wideControl;
     std::unique_ptr<ParameterControl> outGainControl;
     std::unique_ptr<LocalParameterControl> clipControl;
     std::unique_ptr<ParameterControl> speInputGainControl;
+    std::unique_ptr<ParameterControl> speInputGainLControl;
+    std::unique_ptr<ParameterControl> speInputGainRControl;
+    std::unique_ptr<ParameterControl> speWideControl;
     std::unique_ptr<ParameterControl> speAttackControl;
     std::unique_ptr<ParameterControl> speReleaseControl;
     std::unique_ptr<ParameterControl> speKneeControl;
@@ -205,14 +221,14 @@ private:
     std::unique_ptr<ParameterControl> speDualMonoRightAdaptiveOffsetControl;
     std::unique_ptr<BoxTextButton> speDualMonoBypassButton;
     std::unique_ptr<ButtonAttachment> speDualMonoBypassAttachment;
-    std::unique_ptr<ParameterControl> speAnalyserFftSizeControl;
-    std::unique_ptr<ParameterControl> speAnalyserOverlapControl;
-    std::unique_ptr<ParameterControl> speAnalyserLeftControl;
-    std::unique_ptr<ParameterControl> speAnalyserRightControl;
-    std::unique_ptr<ParameterControl> speAnalyserRangeLowControl;
-    std::unique_ptr<ParameterControl> speAnalyserRangeHighControl;
-    std::unique_ptr<ParameterControl> speAnalyserSlopeControl;
-    std::unique_ptr<ParameterControl> speAnalyserTimeControl;
+    std::unique_ptr<LocalParameterControl> speAnalyserFftSizeControl;
+    std::unique_ptr<LocalParameterControl> speAnalyserOverlapControl;
+    std::unique_ptr<LocalParameterControl> speAnalyserLeftControl;
+    std::unique_ptr<LocalParameterControl> speAnalyserRightControl;
+    std::unique_ptr<LocalParameterControl> speAnalyserRangeLowControl;
+    std::unique_ptr<LocalParameterControl> speAnalyserRangeHighControl;
+    std::unique_ptr<LocalParameterControl> speAnalyserSlopeControl;
+    std::unique_ptr<LocalParameterControl> speAnalyserTimeControl;
     std::unique_ptr<LocalParameterControl> visualizerRangeLowControl;
     std::unique_ptr<LocalParameterControl> visualizerRangeHighControl;
     std::unique_ptr<BoxTextButton> visualizerCursorButton;
@@ -230,6 +246,11 @@ private:
     std::unique_ptr<ButtonAttachment> eqeBypassAttachment;
     std::unique_ptr<BoxTextButton> eqeBypassWithGainButton;
     std::unique_ptr<ButtonAttachment> eqeBypassWithGainAttachment;
+    std::unique_ptr<ParameterControl> eqeInGainLrControl;
+    std::unique_ptr<ParameterControl> eqeInGainLControl;
+    std::unique_ptr<ParameterControl> eqeInGainRControl;
+    std::unique_ptr<ParameterControl> eqeWideControl;
+    std::unique_ptr<ParameterControl> eqeOutGainControl;
     std::unique_ptr<BoxTextButton> moduleCloseButton;
     std::unique_ptr<BoxTextButton> speModuleCloseButton;
     std::unique_ptr<BoxTextButton> clearFiltersButton;
@@ -270,7 +291,6 @@ private:
     bool presetsExpanded = false;
     bool visualizerExpanded = false;
     bool visualizerVisible = false;
-    bool syncingGlobalInGainLrControl = false;
     bool visualizerCursorEnabled = true;
     bool visualizerShowStereo = true;
     bool visualizerShowLeft = true;

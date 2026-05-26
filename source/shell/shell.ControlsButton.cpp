@@ -2,6 +2,59 @@
 
 #include <cmath>
 
+namespace
+{
+const juce::Colour leftTokenColour { 0xFF99CC99 };
+const juce::Colour rightTokenColour { 0xFFFF9999 };
+
+bool drawChannelTokenHighlight(juce::Graphics& graphics,
+                               const juce::String& text,
+                               const juce::Rectangle<int>& bounds,
+                               const juce::Font& font,
+                               const juce::Justification justification)
+{
+    juce::AttributedString attributed;
+    attributed.setJustification(justification);
+
+    auto foundToken = false;
+    auto startIndex = 0;
+
+    while (startIndex < text.length())
+    {
+        const auto dotIndex = text.indexOfChar(startIndex, '.');
+        const auto tokenEnd = dotIndex >= 0 ? dotIndex : text.length();
+        const auto token = text.substring(startIndex, tokenEnd);
+        auto colour = uiWhite;
+
+        if (token == "L")
+        {
+            colour = leftTokenColour;
+            foundToken = true;
+        }
+        else if (token == "R")
+        {
+            colour = rightTokenColour;
+            foundToken = true;
+        }
+
+        attributed.append(token, font, colour);
+
+        if (dotIndex >= 0)
+            attributed.append(".", font, uiWhite);
+
+        startIndex = tokenEnd + 1;
+    }
+
+    if (! foundToken)
+        return false;
+
+    juce::TextLayout layout;
+    layout.createLayout(attributed, static_cast<float>(bounds.getWidth()));
+    layout.draw(graphics, bounds.toFloat());
+    return true;
+}
+}
+
 void BoxTextButton::setCancelClickOnLeave(const bool shouldEnable) noexcept
 {
     cancelClickOnLeave = shouldEnable;
@@ -106,7 +159,12 @@ void BoxTextButton::paintButton(juce::Graphics& graphics, bool shouldDrawButtonA
 
         if (! leadingDotVisible || getButtonText().isEmpty())
         {
-            graphics.drawFittedText(getButtonText(), getLocalBounds().reduced(6, 0), textJustification, 1, 1.0f);
+            const auto textBounds = getLocalBounds().reduced(6, 0);
+
+            if (drawChannelTokenHighlight(graphics, getButtonText(), textBounds, font, textJustification))
+                return;
+
+            graphics.drawFittedText(getButtonText(), textBounds, textJustification, 1, 1.0f);
             return;
         }
 

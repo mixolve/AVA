@@ -66,6 +66,7 @@ void VxAudioProcessorEditor::loadEqeModule()
     expandedBellIndex = -1;
 
     rebindActiveModuleEditors();
+    updateEditorWidthForVisualizerVisibility();
     rebuildModuleTabRows();
     storeEditorStateToValueTree();
     updateSectionStates();
@@ -94,6 +95,7 @@ void VxAudioProcessorEditor::loadMxeModule()
     expandedBellIndex = -1;
 
     rebindActiveModuleEditors();
+    updateEditorWidthForVisualizerVisibility();
     rebuildModuleTabRows();
     storeEditorStateToValueTree();
     updateSectionStates();
@@ -122,6 +124,7 @@ void VxAudioProcessorEditor::loadTseModule()
     expandedBellIndex = -1;
 
     rebindActiveModuleEditors();
+    updateEditorWidthForVisualizerVisibility();
     rebuildModuleTabRows();
     storeEditorStateToValueTree();
     updateSectionStates();
@@ -178,6 +181,7 @@ void VxAudioProcessorEditor::openModuleSlot(const int slotIndex)
     expandedBellIndex = -1;
 
     rebindActiveModuleEditors();
+    updateEditorWidthForVisualizerVisibility();
     storeEditorStateToValueTree();
     updateSectionStates();
     resized();
@@ -245,6 +249,7 @@ void VxAudioProcessorEditor::toggleEqeModule()
     if (eqeModuleExpanded)
         shellGlobalExpanded = false;
 
+    updateEditorWidthForVisualizerVisibility();
     storeEditorStateToValueTree();
     updateSectionStates();
     resized();
@@ -266,6 +271,7 @@ void VxAudioProcessorEditor::openShellGlobalSection()
         expandedBellIndex = -1;
     }
 
+    updateEditorWidthForVisualizerVisibility();
     storeEditorStateToValueTree();
     updateSectionStates();
     resized();

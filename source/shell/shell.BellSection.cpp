@@ -86,6 +86,38 @@ VxAudioProcessorEditor::BellSection::BellSection(juce::AudioProcessorValueTreeSt
     slopeControl->setChoiceEnabled(0, lastFilterType != FilterType::bell);
 }
 
+void VxAudioProcessorEditor::BellSection::detach() noexcept
+{
+    if (typeControl != nullptr)
+        typeControl->detach();
+
+    if (ttssControl != nullptr)
+        ttssControl->detach();
+
+    if (lrmsControl != nullptr)
+        lrmsControl->detach();
+
+    if (slopeControl != nullptr)
+        slopeControl->detach();
+
+    if (frequencyControl != nullptr)
+        frequencyControl->detach();
+
+    if (bandwidthControl != nullptr)
+        bandwidthControl->detach();
+
+    if (gainControl != nullptr)
+        gainControl->detach();
+
+    bypassAttachment.reset();
+    typeParameter = nullptr;
+    lrmsParameter = nullptr;
+    slopeParameter = nullptr;
+    frequencyParameter = nullptr;
+    bandwidthParameter = nullptr;
+    gainParameter = nullptr;
+}
+
 void VxAudioProcessorEditor::BellSection::rebind(juce::AudioProcessorValueTreeState& state)
 {
     typeControl->rebind(state);

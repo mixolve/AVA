@@ -25,6 +25,10 @@ public:
     inline static constexpr auto paramSensLevelId = "tse_sens_level";
     inline static constexpr auto paramSensKneeId = "tse_sens_knee";
     inline static constexpr auto paramSensRetriggerId = "tse_sens_retrigger";
+    inline static constexpr auto paramMiscInGainLrId = "tse_misc_in_gain_lr";
+    inline static constexpr auto paramMiscInGainLId = "tse_misc_in_gain_l";
+    inline static constexpr auto paramMiscInGainRId = "tse_misc_in_gain_r";
+    inline static constexpr auto paramMiscWideId = "tse_misc_wide";
     inline static constexpr auto paramMiscLookaheadId = "tse_misc_lookahead";
     inline static constexpr auto paramMiscOutGainId = "tse_misc_out_gain";
 
@@ -117,6 +121,10 @@ private:
     std::atomic<float>* thresholdParam = nullptr;
     std::atomic<float>* kneeParam = nullptr;
     std::atomic<float>* retriggerParam = nullptr;
+    std::atomic<float>* inGainLrParam = nullptr;
+    std::atomic<float>* inGainLParam = nullptr;
+    std::atomic<float>* inGainRParam = nullptr;
+    std::atomic<float>* wideParam = nullptr;
     std::atomic<float>* lookaheadParam = nullptr;
     std::atomic<float>* outGainParam = nullptr;
 

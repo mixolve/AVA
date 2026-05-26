@@ -32,6 +32,7 @@ enum class ParameterSlot : size_t
     thRD,
     mkRD,
     hwBypass,
+    linkUpDn,
     LLThResh,
     LLTension,
     LLRelease,
@@ -41,6 +42,7 @@ enum class ParameterSlot : size_t
     RRRelease,
     RRmk,
     DMbypass,
+    linkLr,
     FFThResh,
     FFTension,
     FFRelease,
@@ -104,7 +106,7 @@ inline constexpr auto parameterSpecs = std::to_array<ParameterSpec>({
     { "autoInGn", "AUTO INPUT-GAIN", ParameterType::floating, -24.0f, 24.0f, 0.1f, 0.0f, "dB" },
     { "autoInRight", "AUTO IN-RIGHT", ParameterType::floating, -24.0f, 24.0f, 0.1f, 0.0f, "dB" },
     { "autoInLeft", "AUTO IN-LEFT", ParameterType::floating, -24.0f, 24.0f, 0.1f, 0.0f, "dB" },
-    { "wide", "Wide", ParameterType::floating, -100.0f, 400.0f, 0.1f, 0.0f, "%" },
+    { "wide", "Wide", ParameterType::floating, -100.0f, 400.0f, 0.1f, 100.0f, "%" },
     { "outGn", "Out Gain", ParameterType::floating, -24.0f, 24.0f, 0.1f, 0.0f, "dB" },
     { "thLU", "L Up Thresh", ParameterType::floating, -120.0f, 0.0f, 0.1f, 0.0f, "dB" },
     { "mkLU", "L Up Out Gain", ParameterType::floating, -24.0f, 24.0f, 0.1f, 0.0f, "dB" },
@@ -115,6 +117,7 @@ inline constexpr auto parameterSpecs = std::to_array<ParameterSpec>({
     { "thRD", "R Down Thresh", ParameterType::floating, -120.0f, 0.0f, 0.1f, 0.0f, "dB" },
     { "mkRD", "R Down Out Gain", ParameterType::floating, -24.0f, 24.0f, 0.1f, 0.0f, "dB" },
     { "hwBypass", "HW Bypass", ParameterType::boolean, 0.0f, 1.0f, 1.0f, 1.0f, "" },
+    { "linkUpDn", "Link Up/Down", ParameterType::boolean, 0.0f, 1.0f, 1.0f, 0.0f, "" },
     { "LLThResh", "LL Thresh", ParameterType::floating, -120.0f, 0.0f, 0.1f, 0.0f, "dB" },
     { "LLTension", "LL Tension", ParameterType::floating, -100.0f, 100.0f, 0.1f, 0.0f, "%" },
     { "LLRelease", "LL Release", ParameterType::floating, 0.0f, 1000.0f, 0.1f, 0.0f, "ms" },
@@ -124,6 +127,7 @@ inline constexpr auto parameterSpecs = std::to_array<ParameterSpec>({
     { "RRRelease", "RR Release", ParameterType::floating, 0.0f, 1000.0f, 0.1f, 0.0f, "ms" },
     { "RRmk", "RR Out Gain", ParameterType::floating, -24.0f, 24.0f, 0.1f, 0.0f, "dB" },
     { "DMbypass", "DM Bypass", ParameterType::boolean, 0.0f, 1.0f, 1.0f, 1.0f, "" },
+    { "linkLr", "Link L/R", ParameterType::boolean, 0.0f, 1.0f, 1.0f, 0.0f, "" },
     { "FFThResh", "FF Thresh", ParameterType::floating, -120.0f, 0.0f, 0.1f, 0.0f, "dB" },
     { "FFTension", "FF Tension", ParameterType::floating, -100.0f, 100.0f, 0.1f, 0.0f, "%" },
     { "FFRelease", "FF Release", ParameterType::floating, 0.0f, 1000.0f, 0.1f, 0.0f, "ms" },
@@ -145,7 +149,7 @@ inline constexpr auto fullbandAutomationSpecs = std::to_array<ParameterSpec>({
 inline constexpr auto fullbandVisibleSpecs = std::to_array<ParameterSpec>({
     { "inGnVisible", "Fullband In Gain", ParameterType::floating, -24.0f, 24.0f, 0.1f, 0.0f, "dB" },
     { "outGnVisible", "Fullband Out Gain", ParameterType::floating, -24.0f, 24.0f, 0.1f, 0.0f, "dB" },
-    { "wideVisible", "Fullband Wide", ParameterType::floating, -100.0f, 400.0f, 0.1f, 0.0f, "%" },
+    { "wideVisible", "Fullband Wide", ParameterType::floating, -100.0f, 400.0f, 0.1f, 100.0f, "%" },
 });
 
 inline constexpr auto crossoverSpecs = std::to_array<ParameterSpec>({

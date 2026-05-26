@@ -6,11 +6,17 @@
 #include "../modules/spe/module.spe.SpeProcessor.h"
 #include "../modules/tse/module.tse.TseProcessor.h"
 
+#include <array>
+
 void VxAudioProcessorEditor::rebindActiveModuleEditors()
 {
-    auto rebindSpeControls = [this] (juce::AudioProcessorValueTreeState& speState)
+    auto rebindSpeControls = [this] (juce::AudioProcessorValueTreeState& speState,
+                                     SpeModuleProcessor& speProcessor)
     {
         if (speInputGainControl != nullptr) speInputGainControl->rebind(speState);
+        if (speInputGainLControl != nullptr) speInputGainLControl->rebind(speState);
+        if (speInputGainRControl != nullptr) speInputGainRControl->rebind(speState);
+        if (speWideControl != nullptr) speWideControl->rebind(speState);
         if (speAttackControl != nullptr) speAttackControl->rebind(speState);
         if (speReleaseControl != nullptr) speReleaseControl->rebind(speState);
         if (speKneeControl != nullptr) speKneeControl->rebind(speState);
@@ -27,14 +33,43 @@ void VxAudioProcessorEditor::rebindActiveModuleEditors()
         if (speDualMonoRightThresholdControl != nullptr) speDualMonoRightThresholdControl->rebind(speState);
         if (speDualMonoRightAdaptiveControl != nullptr) speDualMonoRightAdaptiveControl->rebind(speState);
         if (speDualMonoRightAdaptiveOffsetControl != nullptr) speDualMonoRightAdaptiveOffsetControl->rebind(speState);
-        if (speAnalyserFftSizeControl != nullptr) speAnalyserFftSizeControl->rebind(speState);
-        if (speAnalyserOverlapControl != nullptr) speAnalyserOverlapControl->rebind(speState);
-        if (speAnalyserLeftControl != nullptr) speAnalyserLeftControl->rebind(speState);
-        if (speAnalyserRightControl != nullptr) speAnalyserRightControl->rebind(speState);
-        if (speAnalyserRangeLowControl != nullptr) speAnalyserRangeLowControl->rebind(speState);
-        if (speAnalyserRangeHighControl != nullptr) speAnalyserRangeHighControl->rebind(speState);
-        if (speAnalyserSlopeControl != nullptr) speAnalyserSlopeControl->rebind(speState);
-        if (speAnalyserTimeControl != nullptr) speAnalyserTimeControl->rebind(speState);
+        if (speAnalyserFftSizeControl != nullptr)
+        {
+            static constexpr std::array<const char*, 5> fftSizeLabels { "1024", "2048", "4096", "8192", "16384" };
+            const auto fftIndex = juce::jlimit(0,
+                                               static_cast<int>(fftSizeLabels.size()) - 1,
+                                               juce::roundToInt(speProcessor.getAnalyserParameterValue(SpeModuleProcessor::paramFftSizeId)));
+            speAnalyserFftSizeControl->setValue(static_cast<double>(fftIndex), false);
+            speAnalyserFftSizeControl->setOverrideText(fftSizeLabels[static_cast<size_t>(fftIndex)]);
+        }
+
+        if (speAnalyserOverlapControl != nullptr)
+        {
+            static constexpr std::array<const char*, 5> overlapLabels { "2x", "4x", "8x", "16x", "32x" };
+            const auto overlapIndex = juce::jlimit(0,
+                                                   static_cast<int>(overlapLabels.size()) - 1,
+                                                   juce::roundToInt(speProcessor.getAnalyserParameterValue(SpeModuleProcessor::paramOverlapId)));
+            speAnalyserOverlapControl->setValue(static_cast<double>(overlapIndex), false);
+            speAnalyserOverlapControl->setOverrideText(overlapLabels[static_cast<size_t>(overlapIndex)]);
+        }
+
+        if (speAnalyserLeftControl != nullptr)
+            speAnalyserLeftControl->setValue(speProcessor.getAnalyserParameterValue(SpeModuleProcessor::paramLeftId), false);
+
+        if (speAnalyserRightControl != nullptr)
+            speAnalyserRightControl->setValue(speProcessor.getAnalyserParameterValue(SpeModuleProcessor::paramRightId), false);
+
+        if (speAnalyserRangeLowControl != nullptr)
+            speAnalyserRangeLowControl->setValue(speProcessor.getAnalyserParameterValue(SpeModuleProcessor::paramRangeLowId), false);
+
+        if (speAnalyserRangeHighControl != nullptr)
+            speAnalyserRangeHighControl->setValue(speProcessor.getAnalyserParameterValue(SpeModuleProcessor::paramRangeHighId), false);
+
+        if (speAnalyserSlopeControl != nullptr)
+            speAnalyserSlopeControl->setValue(speProcessor.getAnalyserParameterValue(SpeModuleProcessor::paramSlopeId), false);
+
+        if (speAnalyserTimeControl != nullptr)
+            speAnalyserTimeControl->setValue(speProcessor.getAnalyserParameterValue(SpeModuleProcessor::paramTimeId), false);
     };
 
     auto rebindSpeAttachments = [this] (juce::AudioProcessorValueTreeState& speState)
@@ -85,6 +120,21 @@ void VxAudioProcessorEditor::rebindActiveModuleEditors()
                                                                                  EqeModuleProcessor::paramBypassWithGainId,
                                                                                  *eqeBypassWithGainButton);
 
+            if (eqeInGainLrControl != nullptr)
+                eqeInGainLrControl->rebind(eqeState);
+
+            if (eqeInGainLControl != nullptr)
+                eqeInGainLControl->rebind(eqeState);
+
+            if (eqeInGainRControl != nullptr)
+                eqeInGainRControl->rebind(eqeState);
+
+            if (eqeWideControl != nullptr)
+                eqeWideControl->rebind(eqeState);
+
+            if (eqeOutGainControl != nullptr)
+                eqeOutGainControl->rebind(eqeState);
+
             for (auto& section : bellSections)
                 if (section != nullptr)
                     section->rebind(eqeState);
@@ -98,7 +148,7 @@ void VxAudioProcessorEditor::rebindActiveModuleEditors()
         if (auto* speProcessor = audioProcessor.getSpeModuleProcessor())
         {
             auto& speState = speProcessor->getValueTreeState();
-            rebindSpeControls(speState);
+            rebindSpeControls(speState, *speProcessor);
             rebindSpeAttachments(speState);
             rebuildSpeAnalyser(*speProcessor);
         }
@@ -198,7 +248,7 @@ void VxAudioProcessorEditor::rebindActiveModuleEditors()
         tseModuleEditor->setVisible(eqeModuleExpanded && tseModuleLoaded);
     };
 
-    registerActiveEqeParameterListeners();
+    refreshModuleStateListeners();
 
     rebindEqeEditorSections();
     rebindSpeEditorSections();

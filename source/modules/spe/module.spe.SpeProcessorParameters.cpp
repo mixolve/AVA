@@ -34,10 +34,10 @@ juce::String formatTimeValue(const float value)
 
 SpeModuleProcessor::DisplaySettings SpeModuleProcessor::getDisplaySettings() const noexcept
 {
-    auto left = leftParam != nullptr ? leftParam->load(std::memory_order_relaxed) : 21.0f;
-    auto right = rightParam != nullptr ? rightParam->load(std::memory_order_relaxed) : 20000.0f;
-    auto low = rangeLowParam != nullptr ? rangeLowParam->load(std::memory_order_relaxed) : -60.0f;
-    auto high = rangeHighParam != nullptr ? rangeHighParam->load(std::memory_order_relaxed) : 10.0f;
+    auto left = analyserLeftValue.load(std::memory_order_relaxed);
+    auto right = analyserRightValue.load(std::memory_order_relaxed);
+    auto low = analyserRangeLowValue.load(std::memory_order_relaxed);
+    auto high = analyserRangeHighValue.load(std::memory_order_relaxed);
 
     left = juce::jlimit(0.0f, 1000.0f, left);
     right = juce::jlimit(1000.0f, analyserMaxFrequency, right);
@@ -65,7 +65,7 @@ SpeModuleProcessor::DisplaySettings SpeModuleProcessor::getDisplaySettings() con
                      (stereoAdaptiveParam != nullptr && stereoAdaptiveParam->load(std::memory_order_relaxed) > 0.0f)
                          ? spectralCompressor.getPublishedStereoThresholdDb()
                          : (thresholdParam != nullptr ? thresholdParam->load(std::memory_order_relaxed) : 12.0f)),
-        juce::jlimit(0.0f, 6.0f, slopeParam != nullptr ? slopeParam->load(std::memory_order_relaxed) : 4.0f)
+        juce::jlimit(0.0f, 6.0f, analyserSlopeValue.load(std::memory_order_relaxed))
     };
 }
 
@@ -139,13 +139,17 @@ void SpeModuleProcessor::applyMakeupGain(juce::AudioBuffer<float>& buffer, const
 juce::AudioProcessorValueTreeState::ParameterLayout SpeModuleProcessor::createParameterLayout()
 {
     std::vector<std::unique_ptr<juce::RangedAudioParameter>> parameterLayout;
+    const auto makeSpeName = [] (const juce::String& tabName, const juce::String& parameterName)
+    {
+        return "SPE - " + tabName + " - " + parameterName;
+    };
 
     parameterLayout.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID { paramDualMonoLeftThresholdId, 1 },
-        "DUAL-MONO - LL-THRESHOLD",
+        makeSpeName("DUAL-MONO", "L.THRESHOLD"),
         juce::NormalisableRange<float> { -120.0f, 12.0f, 0.1f },
         12.0f,
-        juce::AudioParameterFloatAttributes().withStringFromValueFunction(
+        juce::AudioParameterFloatAttributes().withAutomatable(true).withStringFromValueFunction(
             [] (float value, int)
             {
                 return formatDecibelValue(value);
@@ -153,16 +157,17 @@ juce::AudioProcessorValueTreeState::ParameterLayout SpeModuleProcessor::createPa
 
     parameterLayout.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID { paramDualMonoLeftAdaptiveId, 1 },
-        "DUAL-MONO - LL-ADAPTIVE",
+        makeSpeName("DUAL-MONO", "L.ADAPTIVE"),
         juce::NormalisableRange<float> { 0.0f, 100.0f, 1.0f },
-        0.0f));
+        0.0f,
+        juce::AudioParameterFloatAttributes().withAutomatable(true)));
 
     parameterLayout.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID { paramDualMonoLeftAdaptiveOffsetId, 1 },
-        "DUAL-MONO - LL-OFFSET",
+        makeSpeName("DUAL-MONO", "L.OFFSET"),
         juce::NormalisableRange<float> { 0.0f, 48.0f, 0.1f },
         0.0f,
-        juce::AudioParameterFloatAttributes().withStringFromValueFunction(
+        juce::AudioParameterFloatAttributes().withAutomatable(true).withStringFromValueFunction(
             [] (float value, int)
             {
                 return formatDecibelValue(value);
@@ -170,10 +175,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout SpeModuleProcessor::createPa
 
     parameterLayout.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID { paramDualMonoRightThresholdId, 1 },
-        "DUAL-MONO - RR-THRESHOLD",
+        makeSpeName("DUAL-MONO", "R.THRESHOLD"),
         juce::NormalisableRange<float> { -120.0f, 12.0f, 0.1f },
         12.0f,
-        juce::AudioParameterFloatAttributes().withStringFromValueFunction(
+        juce::AudioParameterFloatAttributes().withAutomatable(true).withStringFromValueFunction(
             [] (float value, int)
             {
                 return formatDecibelValue(value);
@@ -181,16 +186,17 @@ juce::AudioProcessorValueTreeState::ParameterLayout SpeModuleProcessor::createPa
 
     parameterLayout.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID { paramDualMonoRightAdaptiveId, 1 },
-        "DUAL-MONO - RR-ADAPTIVE",
+        makeSpeName("DUAL-MONO", "R.ADAPTIVE"),
         juce::NormalisableRange<float> { 0.0f, 100.0f, 1.0f },
-        0.0f));
+        0.0f,
+        juce::AudioParameterFloatAttributes().withAutomatable(true)));
 
     parameterLayout.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID { paramDualMonoRightAdaptiveOffsetId, 1 },
-        "DUAL-MONO - RR-OFFSET",
+        makeSpeName("DUAL-MONO", "R.OFFSET"),
         juce::NormalisableRange<float> { 0.0f, 48.0f, 0.1f },
         0.0f,
-        juce::AudioParameterFloatAttributes().withStringFromValueFunction(
+        juce::AudioParameterFloatAttributes().withAutomatable(true).withStringFromValueFunction(
             [] (float value, int)
             {
                 return formatDecibelValue(value);
@@ -198,15 +204,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout SpeModuleProcessor::createPa
 
     parameterLayout.push_back(std::make_unique<juce::AudioParameterBool>(
         juce::ParameterID { paramDualMonoBypassId, 1 },
-        "DUAL-MONO - BYPASS",
-        true));
+        makeSpeName("DUAL-MONO", "BYPASS"),
+        true,
+        juce::AudioParameterBoolAttributes().withAutomatable(true)));
 
     parameterLayout.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID { paramThresholdId, 1 },
-        "STEREO - THRESHOLD",
+        makeSpeName("STEREO", "THRESHOLD"),
         juce::NormalisableRange<float> { -120.0f, 12.0f, 0.1f },
         12.0f,
-        juce::AudioParameterFloatAttributes().withStringFromValueFunction(
+        juce::AudioParameterFloatAttributes().withAutomatable(true).withStringFromValueFunction(
             [] (float value, int)
             {
                 return formatDecibelValue(value);
@@ -214,16 +221,17 @@ juce::AudioProcessorValueTreeState::ParameterLayout SpeModuleProcessor::createPa
 
     parameterLayout.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID { paramStereoAdaptiveId, 1 },
-        "STEREO - ADAPTIVE",
+        makeSpeName("STEREO", "ADAPTIVE"),
         juce::NormalisableRange<float> { 0.0f, 100.0f, 1.0f },
-        0.0f));
+        0.0f,
+        juce::AudioParameterFloatAttributes().withAutomatable(true)));
 
     parameterLayout.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID { paramStereoAdaptiveOffsetId, 1 },
-        "STEREO - OFFSET",
+        makeSpeName("STEREO", "OFFSET"),
         juce::NormalisableRange<float> { 0.0f, 48.0f, 0.1f },
         0.0f,
-        juce::AudioParameterFloatAttributes().withStringFromValueFunction(
+        juce::AudioParameterFloatAttributes().withAutomatable(true).withStringFromValueFunction(
             [] (float value, int)
             {
                 return formatDecibelValue(value);
@@ -231,36 +239,72 @@ juce::AudioProcessorValueTreeState::ParameterLayout SpeModuleProcessor::createPa
 
     parameterLayout.push_back(std::make_unique<juce::AudioParameterBool>(
         juce::ParameterID { paramBypassId, 1 },
-        "STEREO - BYPASS",
-        true));
+        makeSpeName("STEREO", "BYPASS"),
+        true,
+        juce::AudioParameterBoolAttributes().withAutomatable(true)));
 
     parameterLayout.push_back(std::make_unique<juce::AudioParameterBool>(
         juce::ParameterID { paramMiscBypassId, 1 },
-        "MISC - BYPASS",
-        false));
+        makeSpeName("MISC", "BYPASS"),
+        false,
+        juce::AudioParameterBoolAttributes().withAutomatable(true)));
 
     parameterLayout.push_back(std::make_unique<juce::AudioParameterBool>(
         juce::ParameterID { paramMiscBypassWithGainId, 1 },
-        "MISC - BYPASS.WT-GAIN",
-        false));
+        makeSpeName("MISC", "BYPASS.WT-GAIN"),
+        false,
+        juce::AudioParameterBoolAttributes().withAutomatable(true)));
 
     parameterLayout.push_back(std::make_unique<juce::AudioParameterFloat>(
-        juce::ParameterID { paramInputGainId, 1 },
-        "GLOBAL - IN-GAIN",
+        juce::ParameterID { paramInputGainLrId, 1 },
+        makeSpeName("MISC", "IN-GAIN-LR"),
         juce::NormalisableRange<float> { -24.0f, 24.0f, 0.1f },
         0.0f,
-        juce::AudioParameterFloatAttributes().withStringFromValueFunction(
+        juce::AudioParameterFloatAttributes().withAutomatable(true).withStringFromValueFunction(
             [] (float value, int)
             {
                 return formatDecibelValue(value);
             })));
 
     parameterLayout.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { paramInputGainLId, 1 },
+        makeSpeName("MISC", "IN-GAIN-L"),
+        juce::NormalisableRange<float> { -24.0f, 24.0f, 0.1f },
+        0.0f,
+        juce::AudioParameterFloatAttributes().withAutomatable(true).withStringFromValueFunction(
+            [] (float value, int)
+            {
+                return formatDecibelValue(value);
+            })));
+
+    parameterLayout.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { paramInputGainRId, 1 },
+        makeSpeName("MISC", "IN-GAIN-R"),
+        juce::NormalisableRange<float> { -24.0f, 24.0f, 0.1f },
+        0.0f,
+        juce::AudioParameterFloatAttributes().withAutomatable(true).withStringFromValueFunction(
+            [] (float value, int)
+            {
+                return formatDecibelValue(value);
+            })));
+
+    parameterLayout.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { paramWideId, 1 },
+        makeSpeName("MISC", "WIDE"),
+        juce::NormalisableRange<float> { 0.0f, 400.0f, 0.1f },
+        100.0f,
+        juce::AudioParameterFloatAttributes().withAutomatable(true).withStringFromValueFunction(
+            [] (float value, int)
+            {
+                return juce::String::formatted("%.0f", static_cast<double>(value));
+            })));
+
+    parameterLayout.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID { paramAttackId, 1 },
-        "GLOBAL - ATTACK",
+        makeSpeName("MAIN", "ATTACK"),
         juce::NormalisableRange<float> { 0.0f, 200.0f, 1.0f },
         0.0f,
-        juce::AudioParameterFloatAttributes().withStringFromValueFunction(
+        juce::AudioParameterFloatAttributes().withAutomatable(true).withStringFromValueFunction(
             [] (float value, int)
             {
                 return formatTimeValue(value);
@@ -268,10 +312,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout SpeModuleProcessor::createPa
 
     parameterLayout.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID { paramReleaseId, 1 },
-        "GLOBAL - RELEASE",
+        makeSpeName("MAIN", "RELEASE"),
         juce::NormalisableRange<float> { 0.0f, 2000.0f, 1.0f },
         0.0f,
-        juce::AudioParameterFloatAttributes().withStringFromValueFunction(
+        juce::AudioParameterFloatAttributes().withAutomatable(true).withStringFromValueFunction(
             [] (float value, int)
             {
                 return formatTimeValue(value);
@@ -279,10 +323,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout SpeModuleProcessor::createPa
 
     parameterLayout.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID { paramKneeId, 1 },
-        "GLOBAL - KNEE",
+        makeSpeName("MAIN", "KNEE"),
         juce::NormalisableRange<float> { 0.0f, 24.0f, 0.1f },
         0.0f,
-        juce::AudioParameterFloatAttributes().withStringFromValueFunction(
+        juce::AudioParameterFloatAttributes().withAutomatable(true).withStringFromValueFunction(
             [] (float value, int)
             {
                 return formatDecibelValue(value);
@@ -290,10 +334,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout SpeModuleProcessor::createPa
 
     parameterLayout.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID { paramRatioId, 1 },
-        "GLOBAL - RATIO",
+        makeSpeName("MAIN", "RATIO"),
         juce::NormalisableRange<float> { 1.0f, 100.0f, 0.1f },
         100.0f,
-        juce::AudioParameterFloatAttributes().withStringFromValueFunction(
+        juce::AudioParameterFloatAttributes().withAutomatable(true).withStringFromValueFunction(
             [] (float value, int)
             {
                 return formatRatioValue(value);
@@ -301,16 +345,17 @@ juce::AudioProcessorValueTreeState::ParameterLayout SpeModuleProcessor::createPa
 
     parameterLayout.push_back(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID { paramDspFftSizeId, 1 },
-        "GLOBAL - WINDOW-SIZE",
+        makeSpeName("MAIN", "WINDOW-SIZE"),
         juce::StringArray { "1024", "2048", "4096", "8192", "16384" },
-        3));
+        3,
+        juce::AudioParameterChoiceAttributes().withAutomatable(true)));
 
     parameterLayout.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID { paramDspSlopeId, 1 },
-        "GLOBAL - SLOPE",
+        makeSpeName("MAIN", "SLOPE"),
         juce::NormalisableRange<float> { 0.0f, 6.0f, 0.01f },
         4.0f,
-        juce::AudioParameterFloatAttributes().withStringFromValueFunction(
+        juce::AudioParameterFloatAttributes().withAutomatable(true).withStringFromValueFunction(
             [] (float value, int)
             {
                 return formatSlopeValue(value);
@@ -318,10 +363,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout SpeModuleProcessor::createPa
 
     parameterLayout.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID { paramMakeupId, 1 },
-        "GLOBAL - OUT-GAIN",
+        makeSpeName("MISC", "OUT-GAIN"),
         juce::NormalisableRange<float> { -24.0f, 24.0f, 0.1f },
         0.0f,
-        juce::AudioParameterFloatAttributes().withStringFromValueFunction(
+        juce::AudioParameterFloatAttributes().withAutomatable(true).withStringFromValueFunction(
             [] (float value, int)
             {
                 return formatDecibelValue(value);
@@ -329,86 +374,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout SpeModuleProcessor::createPa
 
     parameterLayout.push_back(std::make_unique<juce::AudioParameterBool>(
         juce::ParameterID { paramDeltaId, 1 },
-        "GLOBAL - DELTA",
-        false));
-
-    parameterLayout.push_back(std::make_unique<juce::AudioParameterChoice>(
-        juce::ParameterID { paramFftSizeId, 1 },
-        "ANALYSER - FFT-SIZE",
-        juce::StringArray { "1024", "2048", "4096", "8192", "16384" },
-        3));
-
-    parameterLayout.push_back(std::make_unique<juce::AudioParameterChoice>(
-        juce::ParameterID { paramOverlapId, 1 },
-        "ANALYSER - OVERLAP",
-        juce::StringArray { "2x", "4x", "8x", "16x", "32x" },
-        4));
-
-    parameterLayout.push_back(std::make_unique<juce::AudioParameterFloat>(
-        juce::ParameterID { paramLeftId, 1 },
-        "ANALYSER - LEFT",
-        juce::NormalisableRange<float> { 0.0f, 1000.0f, 1.0f },
-        21.0f,
-        juce::AudioParameterFloatAttributes().withStringFromValueFunction(
-            [] (float value, int)
-            {
-                return formatFrequencyValue(value);
-            })));
-
-    parameterLayout.push_back(std::make_unique<juce::AudioParameterFloat>(
-        juce::ParameterID { paramRightId, 1 },
-        "ANALYSER - RIGHT",
-        juce::NormalisableRange<float> { 1000.0f, analyserMaxFrequency, 1.0f },
-        20000.0f,
-        juce::AudioParameterFloatAttributes().withStringFromValueFunction(
-            [] (float value, int)
-            {
-                return formatFrequencyValue(value);
-            })));
-
-    parameterLayout.push_back(std::make_unique<juce::AudioParameterFloat>(
-        juce::ParameterID { paramRangeLowId, 1 },
-        "ANALYSER - LOW",
-        juce::NormalisableRange<float> { -120.0f, -24.0f, 0.1f },
-        -60.0f,
-        juce::AudioParameterFloatAttributes().withStringFromValueFunction(
-            [] (float value, int)
-            {
-                return formatDecibelValue(value);
-            })));
-
-    parameterLayout.push_back(std::make_unique<juce::AudioParameterFloat>(
-        juce::ParameterID { paramRangeHighId, 1 },
-        "ANALYSER - HIGH",
-        juce::NormalisableRange<float> { -48.0f, 20.0f, 0.1f },
-        10.0f,
-        juce::AudioParameterFloatAttributes().withStringFromValueFunction(
-            [] (float value, int)
-            {
-                return formatDecibelValue(value);
-            })));
-
-    parameterLayout.push_back(std::make_unique<juce::AudioParameterFloat>(
-        juce::ParameterID { paramSlopeId, 1 },
-        "ANALYSER - SLOPE",
-        juce::NormalisableRange<float> { 0.0f, 6.0f, 0.01f },
-        4.0f,
-        juce::AudioParameterFloatAttributes().withStringFromValueFunction(
-            [] (float value, int)
-            {
-                return formatSlopeValue(value);
-            })));
-
-    parameterLayout.push_back(std::make_unique<juce::AudioParameterFloat>(
-        juce::ParameterID { paramTimeId, 1 },
-        "ANALYSER - TIME",
-        juce::NormalisableRange<float> { 0.0f, 1000.0f, 1.0f },
-        50.0f,
-        juce::AudioParameterFloatAttributes().withStringFromValueFunction(
-            [] (float value, int)
-            {
-                return formatTimeValue(value);
-            })));
+        makeSpeName("MISC", "DELTA"),
+        false,
+        juce::AudioParameterBoolAttributes().withAutomatable(true)));
 
     return { parameterLayout.begin(), parameterLayout.end() };
 }
@@ -416,10 +384,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout SpeModuleProcessor::createPa
 int SpeModuleProcessor::getSelectedAnalyserFftSize() const noexcept
 {
     static constexpr std::array<int, 5> fftSizes { 1024, 2048, 4096, 8192, 16384 };
-    const auto choiceIndex = fftSizeParam != nullptr
-                           ? juce::jlimit(0, static_cast<int>(fftSizes.size()) - 1,
-                                          juce::roundToInt(fftSizeParam->load(std::memory_order_relaxed)))
-                           : 3;
+    const auto choiceIndex = juce::jlimit(0,
+                                          static_cast<int>(fftSizes.size()) - 1,
+                                          juce::roundToInt(analyserFftSizeValue.load(std::memory_order_relaxed)));
     return fftSizes[static_cast<size_t>(choiceIndex)];
 }
 
@@ -436,16 +403,13 @@ int SpeModuleProcessor::getSelectedDspFftSize() const noexcept
 int SpeModuleProcessor::getSelectedOverlapFactor() const noexcept
 {
     static constexpr std::array<int, 5> overlapFactors { 2, 4, 8, 16, 32 };
-    const auto choiceIndex = overlapParam != nullptr
-                           ? juce::jlimit(0, static_cast<int>(overlapFactors.size()) - 1,
-                                          juce::roundToInt(overlapParam->load(std::memory_order_relaxed)))
-                           : 4;
+    const auto choiceIndex = juce::jlimit(0,
+                                          static_cast<int>(overlapFactors.size()) - 1,
+                                          juce::roundToInt(analyserOverlapValue.load(std::memory_order_relaxed)));
     return overlapFactors[static_cast<size_t>(choiceIndex)];
 }
 
 float SpeModuleProcessor::getSelectedAveragingTimeMs() const noexcept
 {
-    return juce::jlimit(0.0f,
-                        1000.0f,
-                        timeParam != nullptr ? timeParam->load(std::memory_order_relaxed) : 50.0f);
+    return juce::jlimit(0.0f, 1000.0f, analyserTimeValue.load(std::memory_order_relaxed));
 }

@@ -85,11 +85,14 @@ void VxAudioProcessorEditor::layoutSpeModuleSections(juce::Rectangle<int>& bound
 
         auto miscBounds = globalContent.getLocalBounds();
         placeButton(miscBounds, *speModuleCloseButton);
+        placeButton(miscBounds, *speDeltaButton);
         placeButton(miscBounds, *speBypassButton);
         placeButton(miscBounds, *speBypassWithGainButton);
         placeControl(miscBounds, *speInputGainControl);
+        placeControl(miscBounds, *speInputGainLControl);
+        placeControl(miscBounds, *speInputGainRControl);
+        placeControl(miscBounds, *speWideControl);
         placeControl(miscBounds, *speMakeupControl);
-        placeButton(miscBounds, *speDeltaButton);
 
         if (! bounds.isEmpty())
             bounds.removeFromTop(verticalGap);
@@ -112,15 +115,6 @@ void VxAudioProcessorEditor::layoutSpeModuleSections(juce::Rectangle<int>& bound
         placeControl(bounds, *speDspSlopeControl);
     }
 
-    placeSpeHeader(*filtersHeader);
-    if (filtersExpanded)
-    {
-        placeControl(bounds, *speThresholdControl);
-        placeControl(bounds, *speStereoAdaptiveControl);
-        placeControl(bounds, *speStereoAdaptiveOffsetControl);
-        placeButton(bounds, *speStereoBypassButton);
-    }
-
     placeSpeHeader(*presetsSection->header);
     if (presetsExpanded)
     {
@@ -132,6 +126,18 @@ void VxAudioProcessorEditor::layoutSpeModuleSections(juce::Rectangle<int>& bound
         placeControl(bounds, *speDualMonoRightAdaptiveOffsetControl);
         placeButton(bounds, *speDualMonoBypassButton);
     }
+
+    placeSpeHeader(*filtersHeader);
+    if (filtersExpanded)
+    {
+        placeControl(bounds, *speThresholdControl);
+        placeControl(bounds, *speStereoAdaptiveControl);
+        placeControl(bounds, *speStereoAdaptiveOffsetControl);
+        placeButton(bounds, *speStereoBypassButton);
+    }
+
+    if (! bounds.isEmpty())
+        bounds.removeFromBottom(addFilterToFooterGap);
 
     auto analyserSectionBounds = bounds.removeFromBottom(juce::jmin(bounds.getHeight(), rowHeight + (visualizerExpanded ? verticalGap + getSpeSectionContentHeight() : 0)));
     auto analyserContentBounds = analyserSectionBounds;
@@ -230,12 +236,12 @@ void VxAudioProcessorEditor::layoutSpeModuleSections(juce::Rectangle<int>& bound
 
         includeComponentBounds(moduleFrameBounds, globalHeader.get());
         includeComponentBounds(moduleFrameBounds, speMainHeader.get());
-        includeComponentBounds(moduleFrameBounds, filtersHeader.get());
         includeComponentBounds(moduleFrameBounds, presetsSection != nullptr ? presetsSection->header.get() : nullptr);
+        includeComponentBounds(moduleFrameBounds, filtersHeader.get());
         includeBounds(moduleFrameBounds, globalFrameBounds);
         includeBounds(moduleFrameBounds, mainFrameBounds);
-        includeBounds(moduleFrameBounds, stereoFrameBounds);
         includeBounds(moduleFrameBounds, dualMonoFrameBounds);
+        includeBounds(moduleFrameBounds, stereoFrameBounds);
         includeComponentBounds(moduleFrameBounds, visualizerHeader.get());
         includeBounds(moduleFrameBounds, analyserFrameBounds);
     }

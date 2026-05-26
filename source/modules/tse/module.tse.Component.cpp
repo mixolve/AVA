@@ -1,9 +1,6 @@
 #include "module.tse.Component.h"
 
-#include "shell.Constants.h"
-#include "shell.EditorControls.h"
-#include "shell.EditorParameterControls.h"
-#include "shell.EditorStyle.h"
+#include "../../shared/shared.UiParameterControls.h"
 
 #include <atomic>
 #include <cmath>
@@ -310,6 +307,46 @@ TseModuleComponent::TseModuleComponent(TseModuleProcessor& processorToEdit, Call
     });
     content.addAndMakeVisible(*retriggerControl);
 
+    inGainLrControl = std::make_unique<ParameterControl>(valueTreeState,
+                                                         TseModuleProcessor::paramMiscInGainLrId,
+                                                         "IN-GAIN-LR",
+                                                         1);
+    inGainLrControl->setTitleLongPressAction([this]
+    {
+        resetControl(inGainLrControl.get(), 0.0, [this] { clearFocus(); });
+    });
+    content.addAndMakeVisible(*inGainLrControl);
+
+    inGainLControl = std::make_unique<ParameterControl>(valueTreeState,
+                                                        TseModuleProcessor::paramMiscInGainLId,
+                                                        "IN-GAIN-L",
+                                                        1);
+    inGainLControl->setTitleLongPressAction([this]
+    {
+        resetControl(inGainLControl.get(), 0.0, [this] { clearFocus(); });
+    });
+    content.addAndMakeVisible(*inGainLControl);
+
+    inGainRControl = std::make_unique<ParameterControl>(valueTreeState,
+                                                        TseModuleProcessor::paramMiscInGainRId,
+                                                        "IN-GAIN-R",
+                                                        1);
+    inGainRControl->setTitleLongPressAction([this]
+    {
+        resetControl(inGainRControl.get(), 0.0, [this] { clearFocus(); });
+    });
+    content.addAndMakeVisible(*inGainRControl);
+
+    wideControl = std::make_unique<ParameterControl>(valueTreeState,
+                                                     TseModuleProcessor::paramMiscWideId,
+                                                     "WIDE",
+                                                     0);
+    wideControl->setTitleLongPressAction([this]
+    {
+        resetControl(wideControl.get(), 100.0, [this] { clearFocus(); });
+    });
+    content.addAndMakeVisible(*wideControl);
+
     lookaheadControl = std::make_unique<ParameterControl>(valueTreeState,
                                                           TseModuleProcessor::paramMiscLookaheadId,
                                                           "LOOKAHEAD",
@@ -352,11 +389,6 @@ TseModuleComponent::~TseModuleComponent()
     valueTreeState.removeParameterListener(TseModuleProcessor::paramTimeReleaseModeId, this);
     valueTreeState.removeParameterListener(TseModuleProcessor::paramTimeReleaseSyncId, this);
     viewport.setViewedComponent(nullptr, false);
-}
-
-void TseModuleComponent::paint(juce::Graphics& graphics)
-{
-    juce::ignoreUnused(graphics);
 }
 
 void TseModuleComponent::resized()
@@ -414,6 +446,11 @@ void TseModuleComponent::resized()
         placeRow(closeModuleButton.get());
         placeRow(bypassButton.get());
         placeRow(bypassWithGainButton.get());
+        placeRow(inGainLrControl.get());
+        placeRow(inGainLControl.get());
+        placeRow(inGainRControl.get());
+        placeRow(wideControl.get());
+        placeRow(outGainControl.get());
     }
 
     placeRow(stereoHeader.get());
@@ -430,7 +467,6 @@ void TseModuleComponent::resized()
         placeRow(kneeControl.get());
         placeRow(retriggerControl.get());
         placeRow(lookaheadControl.get());
-        placeRow(outGainControl.get());
     }
 
     juce::Rectangle<int> miscFrameBounds;
@@ -438,6 +474,11 @@ void TseModuleComponent::resized()
     includeComponentBounds(miscFrameBounds, closeModuleButton.get());
     includeComponentBounds(miscFrameBounds, bypassButton.get());
     includeComponentBounds(miscFrameBounds, bypassWithGainButton.get());
+    includeComponentBounds(miscFrameBounds, inGainLrControl.get());
+    includeComponentBounds(miscFrameBounds, inGainLControl.get());
+    includeComponentBounds(miscFrameBounds, inGainRControl.get());
+    includeComponentBounds(miscFrameBounds, wideControl.get());
+    includeComponentBounds(miscFrameBounds, outGainControl.get());
     placeSectionFrame(miscSectionFrame.get(), miscExpanded, miscFrameBounds, content.getLocalBounds());
 
     juce::Rectangle<int> stereoFrameBounds;
@@ -455,7 +496,6 @@ void TseModuleComponent::resized()
     includeComponentBounds(stereoFrameBounds, kneeControl.get());
     includeComponentBounds(stereoFrameBounds, retriggerControl.get());
     includeComponentBounds(stereoFrameBounds, lookaheadControl.get());
-    includeComponentBounds(stereoFrameBounds, outGainControl.get());
     placeSectionFrame(stereoSectionFrame.get(), stereoExpanded, stereoFrameBounds, content.getLocalBounds());
 }
 
@@ -481,10 +521,10 @@ int TseModuleComponent::getPreferredContentHeight() const noexcept
     auto rowCount = 2;
 
     if (miscExpanded)
-        rowCount += 3;
+        rowCount += 8;
 
     if (stereoExpanded)
-        rowCount += 12;
+        rowCount += 11;
 
     return (rowHeight * rowCount) + (verticalGap * (rowCount - 1));
 }
@@ -546,6 +586,11 @@ void TseModuleComponent::updateSectionVisibility()
     if (closeModuleButton != nullptr) closeModuleButton->setVisible(miscExpanded);
     if (bypassButton != nullptr) bypassButton->setVisible(miscExpanded);
     if (bypassWithGainButton != nullptr) bypassWithGainButton->setVisible(miscExpanded);
+    if (inGainLrControl != nullptr) inGainLrControl->setVisible(miscExpanded);
+    if (inGainLControl != nullptr) inGainLControl->setVisible(miscExpanded);
+    if (inGainRControl != nullptr) inGainRControl->setVisible(miscExpanded);
+    if (wideControl != nullptr) wideControl->setVisible(miscExpanded);
+    if (outGainControl != nullptr) outGainControl->setVisible(miscExpanded);
     if (transOnButton != nullptr) transOnButton->setVisible(stereoExpanded);
     if (sustainOnButton != nullptr) sustainOnButton->setVisible(stereoExpanded);
     if (transGainControl != nullptr) transGainControl->setVisible(stereoExpanded);
@@ -559,7 +604,6 @@ void TseModuleComponent::updateSectionVisibility()
     if (kneeControl != nullptr) kneeControl->setVisible(stereoExpanded);
     if (retriggerControl != nullptr) retriggerControl->setVisible(stereoExpanded);
     if (lookaheadControl != nullptr) lookaheadControl->setVisible(stereoExpanded);
-    if (outGainControl != nullptr) outGainControl->setVisible(stereoExpanded);
 }
 
 bool TseModuleComponent::loadSectionExpandedState(const char* stateKey) const

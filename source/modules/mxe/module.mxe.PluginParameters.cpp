@@ -44,7 +44,7 @@ juce::String makeBandAutomationParameterName(const size_t bandIndex, const Param
     return "ENV BAND " + juce::String(static_cast<int>(bandIndex + 1)) + " " + getAutomationTargetName(slot);
 }
 
-constexpr bool isHostEditableParameter = true;
+constexpr bool isHostEditableParameter = false;
 } // namespace
 
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
@@ -111,8 +111,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
         fullbandGroup->addChild(floatParam(makeFullbandParameterId(spec.suffix), spec.name, spec.min, spec.max, spec.step, spec.defaultValue, spec.label, isHostEditableParameter));
 
     fullbandGroup->addChild(floatParam(makeActiveSplitCountParameterId(), "Active Crossovers", 0.0f, 5.0f, 1.0f, 0.0f, "", isHostEditableParameter));
-    fullbandGroup->addChild(boolParam(makeModuleBypassParameterId(), "MISC - BYPASS", false, isHostEditableParameter));
-    fullbandGroup->addChild(boolParam(makeModuleBypassWithGainParameterId(), "MISC - BYPASS.WT-GAIN", false, isHostEditableParameter));
+    fullbandGroup->addChild(boolParam(makeModuleBypassParameterId(), "MXE - MISC - BYPASS", false, true));
+    fullbandGroup->addChild(boolParam(makeModuleBypassWithGainParameterId(), "MXE - MISC - BYPASS.WT-GAIN", false, true));
 
     layout.add(std::move(fullbandGroup));
 

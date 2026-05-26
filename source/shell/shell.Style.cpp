@@ -1,4 +1,5 @@
 #include "shell.EditorStyle.h"
+#include "shell.Editor.h"
 
 #include <cmath>
 #include <limits>

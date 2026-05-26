@@ -94,14 +94,12 @@ void DspCore::prepare(const double sampleRate, const int, const int)
     resizeLookaheadBuffers();
     clearState();
     updateDerivedParameters();
-    snapSmoothedParameters();
 }
 
 void DspCore::reset()
 {
     clearState();
     updateDerivedParameters();
-    snapSmoothedParameters();
 }
 
 void DspCore::setParameters(const Parameters& newParameters)
@@ -112,10 +110,7 @@ void DspCore::setParameters(const Parameters& newParameters)
 
 void DspCore::beginBlock(const int numSamples)
 {
-    autoInGain.beginBlock(numSamples);
-    autoInRightGain.beginBlock(numSamples);
-    autoInLeftGain.beginBlock(numSamples);
-    wideAmount.beginBlock(numSamples);
+    juce::ignoreUnused(numSamples);
 }
 
 int DspCore::getLatencySamples() const noexcept

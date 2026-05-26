@@ -114,6 +114,7 @@ mxe::dsp::DspCore::Parameters MxeAudioProcessor::readBandParameters(const size_t
     parameters.RRRelease = loadFloat(ParameterSlot::RRRelease);
     parameters.RRmk = loadFloat(ParameterSlot::RRmk);
     parameters.DMbypass = loadBool(ParameterSlot::DMbypass);
+
     parameters.FFThResh = loadFloat(ParameterSlot::FFThResh);
     parameters.FFTension = loadFloat(ParameterSlot::FFTension);
     parameters.FFRelease = loadFloat(ParameterSlot::FFRelease);
@@ -124,6 +125,17 @@ mxe::dsp::DspCore::Parameters MxeAudioProcessor::readBandParameters(const size_t
     parameters.TensionFlooR = loadFloat(ParameterSlot::TensionFlooR);
     parameters.TensionHysT = loadFloat(ParameterSlot::TensionHysT);
     parameters.delTa = loadBool(ParameterSlot::delTa);
+
+    if (hasExternalParameterConnection())
+    {
+        const auto& externalBand = externalParameterConnection.bandParameters[bandIndex];
+        parameters.inGn = loadExternalFloat(externalBand.inGainLr, parameters.inGn);
+        parameters.inLeft = loadExternalFloat(externalBand.inGainL, parameters.inLeft);
+        parameters.inRight = loadExternalFloat(externalBand.inGainR, parameters.inRight);
+        parameters.wide = loadExternalFloat(externalBand.wide, parameters.wide);
+        parameters.outGn = loadExternalFloat(externalBand.outGain, parameters.outGn);
+    }
+
     return parameters;
 }
 
@@ -154,6 +166,16 @@ mxe::dsp::MultibandProcessor::FullbandParameters MxeAudioProcessor::readFullband
     parameters.autoInRight = loadAutomationFloat(FullbandAutomationSlot::inRight);
     parameters.autoInLeft = loadAutomationFloat(FullbandAutomationSlot::inLeft);
     parameters.wide = loadVisibleFloat(FullbandVisibleSlot::wide);
+
+    if (hasExternalParameterConnection())
+    {
+        parameters.inGn = loadExternalFloat(externalParameterConnection.inGainLr, parameters.inGn);
+        parameters.autoInLeft = loadExternalFloat(externalParameterConnection.inGainL, parameters.autoInLeft);
+        parameters.autoInRight = loadExternalFloat(externalParameterConnection.inGainR, parameters.autoInRight);
+        parameters.wide = loadExternalFloat(externalParameterConnection.wide, parameters.wide);
+        parameters.outGn = loadExternalFloat(externalParameterConnection.outGain, parameters.outGn);
+    }
+
     return parameters;
 }
 
@@ -198,12 +220,17 @@ mxe::dsp::MultibandProcessor::SoloMask MxeAudioProcessor::readSoloMask() const
 
 bool MxeAudioProcessor::isModuleBypassEnabled() const noexcept
 {
-    return rawModuleBypassParameter != nullptr
-        && rawModuleBypassParameter->load(std::memory_order_relaxed) >= 0.5f;
+    if (hasExternalParameterConnection())
+        return loadExternalBool(externalParameterConnection.moduleBypass);
+
+    return rawModuleBypassParameter != nullptr && rawModuleBypassParameter->load(std::memory_order_relaxed) >= 0.5f;
 }
 
 bool MxeAudioProcessor::isModuleBypassWithGainEnabled() const noexcept
 {
+    if (hasExternalParameterConnection())
+        return loadExternalBool(externalParameterConnection.moduleBypassWithGain);
+
     return rawModuleBypassWithGainParameter != nullptr
         && rawModuleBypassWithGainParameter->load(std::memory_order_relaxed) >= 0.5f;
 }
@@ -220,13 +247,35 @@ void MxeAudioProcessor::applyFullbandOutGain(juce::AudioBuffer<float>& buffer) c
     buffer.applyGain(outGain);
 }
 
+bool MxeAudioProcessor::hasExternalParameterConnection() const noexcept
+{
+    return externalParameterConnection.pushMirroredParameterValue != nullptr;
+}
+
+float MxeAudioProcessor::loadExternalFloat(std::atomic<float>* value, const float defaultValue) const noexcept
+{
+    return value != nullptr ? value->load(std::memory_order_relaxed) : defaultValue;
+}
+
+bool MxeAudioProcessor::loadExternalBool(std::atomic<float>* value, const bool defaultValue) const noexcept
+{
+    return value != nullptr ? value->load(std::memory_order_relaxed) >= 0.5f : defaultValue;
+}
+
 bool MxeAudioProcessor::syncParameters(const bool force)
 {
-    if (! force && ! parametersDirty.exchange(false, std::memory_order_acq_rel))
-        return false;
+    if (! hasExternalParameterConnection())
+    {
+        if (! force && ! parametersDirty.exchange(false, std::memory_order_acq_rel))
+            return false;
 
-    if (force)
+        if (force)
+            parametersDirty.store(false, std::memory_order_relaxed);
+    }
+    else
+    {
         parametersDirty.store(false, std::memory_order_relaxed);
+    }
 
     for (size_t bandIndex = 0; bandIndex < numBands; ++bandIndex)
         currentBandParameters[bandIndex] = readBandParameters(bandIndex);

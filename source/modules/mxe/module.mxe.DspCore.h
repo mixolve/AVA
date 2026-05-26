@@ -25,7 +25,7 @@ public:
         float autoInGn = 0.0f;
         float autoInRight = 0.0f;
         float autoInLeft = 0.0f;
-        float wide = 0.0f;
+        float wide = 100.0f;
         float outGn = 0.0f;
         float thLU = 0.0f;
         float mkLU = 0.0f;
@@ -71,10 +71,10 @@ private:
         double inGain = 1.0;
         double inRightGain = 1.0;
         double inLeftGain = 1.0;
-        double autoInGainTarget = 1.0;
-        double autoInRightTarget = 1.0;
-        double autoInLeftTarget = 1.0;
-        double wideTarget = 0.0;
+        double autoInGain = 1.0;
+        double autoInRightGain = 1.0;
+        double autoInLeftGain = 1.0;
+        double wideAmount = 1.0;
         double outGain = 1.0;
         double thLU = 1.0;
         double mkLU = 1.0;
@@ -120,9 +120,6 @@ private:
     void resizeLookaheadBuffers();
     void clearState();
     void updateDerivedParameters();
-    void snapSmoothedParameters();
-    void advanceSmoothedParameters() noexcept;
-
     Parameters parameters;
     DerivedParameters derived;
 
@@ -150,11 +147,6 @@ private:
     double gainReductionStateFF = 1.0;
     int bufPos = 0;
     int bufPosDry = 0;
-
-    SmoothedValue autoInGain;
-    SmoothedValue autoInRightGain;
-    SmoothedValue autoInLeftGain;
-    SmoothedValue wideAmount;
 
     std::vector<double> dmBaseL;
     std::vector<double> dmBaseR;

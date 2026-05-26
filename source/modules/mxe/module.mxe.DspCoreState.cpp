@@ -78,10 +78,10 @@ void DspCore::updateDerivedParameters()
     derived.inGain = dbToAmp(roundToJsfxStep(parameters.inGn));
     derived.inRightGain = dbToAmp(roundToJsfxStep(parameters.inRight));
     derived.inLeftGain = dbToAmp(roundToJsfxStep(parameters.inLeft));
-    derived.autoInGainTarget = dbToAmp(roundToJsfxStep(parameters.autoInGn));
-    derived.autoInRightTarget = dbToAmp(roundToJsfxStep(parameters.autoInRight));
-    derived.autoInLeftTarget = dbToAmp(roundToJsfxStep(parameters.autoInLeft));
-    derived.wideTarget = roundToJsfxStep(parameters.wide) * 0.01;
+    derived.autoInGain = dbToAmp(roundToJsfxStep(parameters.autoInGn));
+    derived.autoInRightGain = dbToAmp(roundToJsfxStep(parameters.autoInRight));
+    derived.autoInLeftGain = dbToAmp(roundToJsfxStep(parameters.autoInLeft));
+    derived.wideAmount = roundToJsfxStep(parameters.wide) / 100.0;
     derived.outGain = dbToAmp(roundToJsfxStep(parameters.outGn));
     derived.thLU = dbToAmp(roundToJsfxStep(parameters.thLU));
     derived.mkLU = dbToAmp(roundToJsfxStep(parameters.mkLU));
@@ -136,26 +136,5 @@ void DspCore::updateDerivedParameters()
 
     bufPos = wrapIndex(bufPos, derived.bufferSize);
     bufPosDry = wrapIndex(bufPosDry, derived.dryBufferSize);
-
-    autoInGain.setTarget(derived.autoInGainTarget);
-    autoInRightGain.setTarget(derived.autoInRightTarget);
-    autoInLeftGain.setTarget(derived.autoInLeftTarget);
-    wideAmount.setTarget(derived.wideTarget);
-}
-
-void DspCore::snapSmoothedParameters()
-{
-    autoInGain.snapTo(derived.autoInGainTarget);
-    autoInRightGain.snapTo(derived.autoInRightTarget);
-    autoInLeftGain.snapTo(derived.autoInLeftTarget);
-    wideAmount.snapTo(derived.wideTarget);
-}
-
-void DspCore::advanceSmoothedParameters() noexcept
-{
-    autoInGain.advance();
-    autoInRightGain.advance();
-    autoInLeftGain.advance();
-    wideAmount.advance();
 }
 } // namespace mxe::dsp

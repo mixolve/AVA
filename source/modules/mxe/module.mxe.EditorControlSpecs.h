@@ -18,6 +18,7 @@ struct ControlSpec
     bool valueInputOnly = false;
     float dragNormalisedPerPixel = valueBoxDragNormalisedPerPixel;
     float wheelMultiplier = wheelStepMultiplier;
+    uint32_t labelColour = 0;
 };
 
 struct SectionSpec
@@ -30,6 +31,7 @@ struct SectionSpec
 
 inline constexpr auto halfWaveControls = std::to_array<ControlSpec>({
     { "hwBypass", "BYPASS", true, false },
+    { "linkUpDn", "LINK-UPDN", true, false },
     { "thLU", "L.UP.THR" },
     { "mkLU", "L.UP.OUT" },
     { "thLD", "L.DN.THR" },
@@ -42,6 +44,7 @@ inline constexpr auto halfWaveControls = std::to_array<ControlSpec>({
 
 inline constexpr auto dmControls = std::to_array<ControlSpec>({
     { "DMbypass", "BYPASS", true, false },
+    { "linkLr", "LINK-LR", true, false },
     { "LLThResh", "L.THR" },
     { "LLTension", "L.TENS" },
     { "LLRelease", "L.REL" },

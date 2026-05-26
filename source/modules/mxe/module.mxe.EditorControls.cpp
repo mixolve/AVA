@@ -3,6 +3,7 @@
 #include "module.mxe.ModuleComponent.h"
 #include "module.mxe.EditorTheme.h"
 #include "module.mxe.HostParameterEditing.h"
+#include "module.mxe.ParameterIds.h"
 
 #include <cmath>
 
@@ -10,6 +11,179 @@ namespace mxe::editor
 {
 namespace
 {
+using mxe::parameters::makeBandParameterId;
+
+const juce::Colour leftLabelColour { 0xFF99CC99 };
+const juce::Colour rightLabelColour { 0xFFFF9999 };
+const juce::Colour upLabelColour { 0xFF9999FF };
+const juce::Colour downLabelColour { 0xFFFFCC99 };
+
+bool parseBandParameterId(const juce::String& parameterId,
+                         size_t& bandIndex,
+                         juce::String& suffix)
+{
+    if (! parameterId.startsWith("band"))
+        return false;
+
+    const auto underscoreIndex = parameterId.indexOfChar('_');
+
+    if (underscoreIndex <= 4)
+        return false;
+
+    const auto bandText = parameterId.substring(4, underscoreIndex);
+
+    if (! bandText.containsOnly("0123456789"))
+        return false;
+
+    const auto bandNumber = bandText.getIntValue();
+
+    if (bandNumber <= 0)
+        return false;
+
+    bandIndex = static_cast<size_t>(bandNumber - 1);
+    suffix = parameterId.substring(underscoreIndex + 1);
+    return suffix.isNotEmpty();
+}
+
+juce::RangedAudioParameter* getBandParameter(juce::AudioProcessorValueTreeState& state,
+                                             const size_t bandIndex,
+                                             const char* suffix)
+{
+    return dynamic_cast<juce::RangedAudioParameter*>(state.getParameter(makeBandParameterId(bandIndex, suffix)));
+}
+
+bool isBandToggleEnabled(juce::AudioProcessorValueTreeState& state,
+                         const size_t bandIndex,
+                         const char* suffix)
+{
+    if (auto* parameter = getBandParameter(state, bandIndex, suffix))
+        return parameter->getValue() >= 0.5f;
+
+    return false;
+}
+
+void mirrorLinkedInputValue(juce::AudioProcessorValueTreeState& state,
+                            const juce::String& sourceParameterId,
+                            const float sourceValue,
+                            juce::UndoManager* const undoManager)
+{
+    size_t bandIndex = 0;
+    juce::String suffix;
+
+    if (! parseBandParameterId(sourceParameterId, bandIndex, suffix))
+        return;
+
+    const auto mirrorTo = [&state, bandIndex, sourceValue, undoManager] (const char* targetSuffix)
+    {
+        auto* target = getBandParameter(state, bandIndex, targetSuffix);
+
+        if (target == nullptr)
+            return;
+
+        const auto targetNormalised = target->convertTo0to1(sourceValue);
+        setNormalisedParameterValueForHost(*target, targetNormalised, undoManager);
+    };
+
+    if (isBandToggleEnabled(state, bandIndex, "linkUpDn"))
+    {
+        if (suffix == "thLU")
+            mirrorTo("thRU");
+        else if (suffix == "thLD")
+            mirrorTo("thRD");
+        else if (suffix == "mkLU")
+            mirrorTo("mkRU");
+        else if (suffix == "mkLD")
+            mirrorTo("mkRD");
+        else if (suffix == "thRU")
+            mirrorTo("thLU");
+        else if (suffix == "thRD")
+            mirrorTo("thLD");
+        else if (suffix == "mkRU")
+            mirrorTo("mkLU");
+        else if (suffix == "mkRD")
+            mirrorTo("mkLD");
+    }
+
+    if (isBandToggleEnabled(state, bandIndex, "linkLr"))
+    {
+        if (suffix == "LLThResh")
+            mirrorTo("RRThResh");
+        else if (suffix == "RRThResh")
+            mirrorTo("LLThResh");
+        else if (suffix == "LLTension")
+            mirrorTo("RRTension");
+        else if (suffix == "RRTension")
+            mirrorTo("LLTension");
+        else if (suffix == "LLRelease")
+            mirrorTo("RRRelease");
+        else if (suffix == "RRRelease")
+            mirrorTo("LLRelease");
+        else if (suffix == "LLmk")
+            mirrorTo("RRmk");
+        else if (suffix == "RRmk")
+            mirrorTo("LLmk");
+    }
+}
+
+bool drawDirectionalTokenHighlight(juce::Graphics& graphics,
+                                   const juce::String& text,
+                                   const juce::Rectangle<int> bounds,
+                                   const juce::Font& font,
+                                   const juce::Justification justification,
+                                   const juce::Colour defaultColour)
+{
+    juce::AttributedString attributed;
+    attributed.setJustification(justification);
+
+    auto appendedAnyColour = false;
+    auto startIndex = 0;
+
+    while (startIndex < text.length())
+    {
+        const auto dotIndex = text.indexOfChar(startIndex, '.');
+        const auto tokenEnd = dotIndex >= 0 ? dotIndex : text.length();
+        const auto token = text.substring(startIndex, tokenEnd);
+
+        juce::Colour tokenColour = defaultColour;
+
+        if (token == "L")
+        {
+            tokenColour = leftLabelColour;
+            appendedAnyColour = true;
+        }
+        else if (token == "R")
+        {
+            tokenColour = rightLabelColour;
+            appendedAnyColour = true;
+        }
+        else if (token == "UP")
+        {
+            tokenColour = upLabelColour;
+            appendedAnyColour = true;
+        }
+        else if (token == "DN" || token == "DOWN")
+        {
+            tokenColour = downLabelColour;
+            appendedAnyColour = true;
+        }
+
+        attributed.append(token, font, tokenColour);
+
+        if (dotIndex >= 0)
+            attributed.append(".", font, defaultColour);
+
+        startIndex = tokenEnd + 1;
+    }
+
+    if (! appendedAnyColour)
+        return false;
+
+    juce::TextLayout layout;
+    layout.createLayout(attributed, static_cast<float>(bounds.getWidth()));
+    layout.draw(graphics, bounds.toFloat());
+    return true;
+}
+
 class WheelForwardingTextEditor final : public juce::TextEditor
 {
 public:
@@ -34,18 +208,18 @@ class ValueBoxComponent final : public juce::Component
 {
 public:
     ValueBoxComponent(juce::Slider& sliderToControl,
+                                            juce::AudioProcessorValueTreeState& stateToUse,
+                                            juce::String parameterIdToControl,
                       juce::RangedAudioParameter* parameterToControl,
                       juce::UndoManager* undoManagerToUse,
-                      ValueConstraint valueConstraintIn,
-                      const bool allowGestureEditingIn,
-                      const float dragNormalisedPerPixelIn,
-                      const float wheelStepMultiplierIn)
+                      ValueConstraint valueConstraintIn)
         : slider(sliderToControl),
+                    state(stateToUse),
+                    parameterId(std::move(parameterIdToControl)),
           parameter(parameterToControl),
           undoManager(undoManagerToUse),
           valueConstraint(std::move(valueConstraintIn))
     {
-        juce::ignoreUnused(allowGestureEditingIn, dragNormalisedPerPixelIn, wheelStepMultiplierIn);
         setMouseCursor(juce::MouseCursor::IBeamCursor);
         setWantsKeyboardFocus(false);
         setMouseClickGrabsKeyboardFocus(false);
@@ -214,9 +388,8 @@ private:
         const auto legalValue = parameter->getNormalisableRange().snapToLegalValue(constrainValue(static_cast<float>(clampedValue)));
 
         const auto normalisedValue = parameter->convertTo0to1(legalValue);
-
-        if (! setNormalisedParameterValueForHost(*parameter, normalisedValue, undoManager))
-            return;
+        setNormalisedParameterValueForHost(*parameter, normalisedValue, undoManager);
+        mirrorLinkedInputValue(state, parameterId, legalValue, undoManager);
 
         slider.setValue(legalValue, juce::dontSendNotification);
 
@@ -267,6 +440,8 @@ private:
     }
 
     juce::Slider& slider;
+    juce::AudioProcessorValueTreeState& state;
+    juce::String parameterId;
     juce::RangedAudioParameter* parameter = nullptr;
     juce::UndoManager* undoManager = nullptr;
     ValueConstraint valueConstraint;
@@ -291,6 +466,12 @@ void BoxTextButton::setTextJustification(const juce::Justification justification
     repaint();
 }
 
+void BoxTextButton::setTextColour(const juce::Colour colour)
+{
+    textColour = colour;
+    repaint();
+}
+
 void BoxTextButton::setLongPressAction(std::function<void()> action, const int delayMs, juce::String confirmationText)
 {
     longPressAction = std::move(action);
@@ -312,9 +493,16 @@ void BoxTextButton::paintButton(juce::Graphics& graphics, bool shouldDrawButtonA
     graphics.setColour(outline);
     graphics.drawRect(getLocalBounds(), frameLineThickness);
 
-    graphics.setColour(uiWhite);
-    graphics.setFont(makeUiFont());
-    graphics.drawFittedText(getButtonText(), getLocalBounds().reduced(6, 0), textJustification, 1, 1.0f);
+    const auto font = makeUiFont();
+    const auto textBounds = getLocalBounds().reduced(6, 0);
+    const auto buttonText = getButtonText();
+
+    if (drawDirectionalTokenHighlight(graphics, buttonText, textBounds, font, textJustification, textColour))
+        return;
+
+    graphics.setColour(textColour);
+    graphics.setFont(font);
+    graphics.drawFittedText(buttonText, textBounds, textJustification, 1, 1.0f);
 }
 
 void BoxTextButton::mouseDown(const juce::MouseEvent& event)
@@ -485,6 +673,8 @@ ParameterControl::ParameterControl(juce::AudioProcessorValueTreeState& state,
     {
         title.setButtonText(spec.label);
         title.setTextJustification(juce::Justification::centred);
+        if (spec.labelColour != 0)
+            title.setTextColour(juce::Colour(spec.labelColour));
         title.onClick = [] {};
         title.setLongPressAction([this]
         {
@@ -525,12 +715,11 @@ ParameterControl::ParameterControl(juce::AudioProcessorValueTreeState& state,
             slider);
 
         valueBox = std::make_unique<ValueBoxComponent>(slider,
+                                                       state,
+                                                       parameterId,
                                                        parameter,
                                                        undoManager,
-                                                       valueConstraint,
-                                                       ! spec.valueInputOnly,
-                                                       spec.dragNormalisedPerPixel,
-                                                       spec.wheelMultiplier);
+                                                       valueConstraint);
         applyCurrentAppearance();
 
         addAndMakeVisible(title);

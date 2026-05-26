@@ -1,11 +1,81 @@
 #include "shell.EditorParameterControls.h"
 #include "../modules/spe/module.spe.SpeProcessor.h"
 
-void VxAudioProcessorEditor::setupSpeControls(juce::AudioProcessorValueTreeState& speState)
+#include <array>
+#include <cmath>
+#include <limits>
+
+void VxAudioProcessorEditor::setupSpeControls(juce::AudioProcessorValueTreeState& speState,
+                                              SpeModuleProcessor& speProcessor)
 {
+        auto refreshAnalyserControls = [this, &speProcessor]
+        {
+            static constexpr std::array<const char*, 5> fftSizeLabels { "1024", "2048", "4096", "8192", "16384" };
+            static constexpr std::array<const char*, 5> overlapLabels { "2x", "4x", "8x", "16x", "32x" };
+
+            if (speAnalyserFftSizeControl != nullptr)
+            {
+                const auto fftIndex = juce::jlimit(0,
+                                                   static_cast<int>(fftSizeLabels.size()) - 1,
+                                                   juce::roundToInt(speProcessor.getAnalyserParameterValue(SpeModuleProcessor::paramFftSizeId)));
+                speAnalyserFftSizeControl->setValue(static_cast<double>(fftIndex), false);
+                speAnalyserFftSizeControl->setOverrideText(fftSizeLabels[static_cast<size_t>(fftIndex)]);
+            }
+
+            if (speAnalyserOverlapControl != nullptr)
+            {
+                const auto overlapIndex = juce::jlimit(0,
+                                                       static_cast<int>(overlapLabels.size()) - 1,
+                                                       juce::roundToInt(speProcessor.getAnalyserParameterValue(SpeModuleProcessor::paramOverlapId)));
+                speAnalyserOverlapControl->setValue(static_cast<double>(overlapIndex), false);
+                speAnalyserOverlapControl->setOverrideText(overlapLabels[static_cast<size_t>(overlapIndex)]);
+            }
+
+            if (speAnalyserLeftControl != nullptr)
+                speAnalyserLeftControl->setValue(speProcessor.getAnalyserParameterValue(SpeModuleProcessor::paramLeftId), false);
+
+            if (speAnalyserRightControl != nullptr)
+                speAnalyserRightControl->setValue(speProcessor.getAnalyserParameterValue(SpeModuleProcessor::paramRightId), false);
+
+            if (speAnalyserRangeLowControl != nullptr)
+                speAnalyserRangeLowControl->setValue(speProcessor.getAnalyserParameterValue(SpeModuleProcessor::paramRangeLowId), false);
+
+            if (speAnalyserRangeHighControl != nullptr)
+                speAnalyserRangeHighControl->setValue(speProcessor.getAnalyserParameterValue(SpeModuleProcessor::paramRangeHighId), false);
+
+            if (speAnalyserSlopeControl != nullptr)
+                speAnalyserSlopeControl->setValue(speProcessor.getAnalyserParameterValue(SpeModuleProcessor::paramSlopeId), false);
+
+            if (speAnalyserTimeControl != nullptr)
+                speAnalyserTimeControl->setValue(speProcessor.getAnalyserParameterValue(SpeModuleProcessor::paramTimeId), false);
+        };
+
+        const auto parseDiscreteAnalyserChoice = [] (const juce::String& text, const std::initializer_list<double> values)
+        {
+            const auto targetValue = text.retainCharacters("0123456789.-").getDoubleValue();
+            auto bestIndex = 0;
+            auto bestDistance = std::numeric_limits<double>::max();
+            auto choiceIndex = 0;
+
+            for (const auto choiceValue : values)
+            {
+                const auto distance = std::abs(choiceValue - targetValue);
+
+                if (distance < bestDistance)
+                {
+                    bestDistance = distance;
+                    bestIndex = choiceIndex;
+                }
+
+                ++choiceIndex;
+            }
+
+            return static_cast<double>(bestIndex);
+        };
+
         speInputGainControl = std::make_unique<ParameterControl>(speState,
-                                                                 SpeModuleProcessor::paramInputGainId,
-                                                                 "IN-GAIN",
+                                                                 SpeModuleProcessor::paramInputGainLrId,
+                                                                 "IN-GAIN-LR",
                                                                  2);
         speInputGainControl->setTitleLongPressAction([this]
         {
@@ -15,6 +85,45 @@ void VxAudioProcessorEditor::setupSpeControls(juce::AudioProcessorValueTreeState
             clearKeyboardFocus(*this);
         });
         globalContent.addAndMakeVisible(*speInputGainControl);
+
+        speInputGainLControl = std::make_unique<ParameterControl>(speState,
+                                                                  SpeModuleProcessor::paramInputGainLId,
+                                                                  "IN-GAIN-L",
+                                                                  2);
+        speInputGainLControl->setTitleLongPressAction([this]
+        {
+            if (speInputGainLControl != nullptr)
+                speInputGainLControl->setValue(0.0, true);
+
+            clearKeyboardFocus(*this);
+        });
+        globalContent.addAndMakeVisible(*speInputGainLControl);
+
+        speInputGainRControl = std::make_unique<ParameterControl>(speState,
+                                                                  SpeModuleProcessor::paramInputGainRId,
+                                                                  "IN-GAIN-R",
+                                                                  2);
+        speInputGainRControl->setTitleLongPressAction([this]
+        {
+            if (speInputGainRControl != nullptr)
+                speInputGainRControl->setValue(0.0, true);
+
+            clearKeyboardFocus(*this);
+        });
+        globalContent.addAndMakeVisible(*speInputGainRControl);
+
+        speWideControl = std::make_unique<ParameterControl>(speState,
+                                                            SpeModuleProcessor::paramWideId,
+                                                            "WIDE",
+                                                            0);
+        speWideControl->setTitleLongPressAction([this]
+        {
+            if (speWideControl != nullptr)
+                speWideControl->setValue(100.0, true);
+
+            clearKeyboardFocus(*this);
+        });
+        globalContent.addAndMakeVisible(*speWideControl);
 
         speAttackControl = std::make_unique<ParameterControl>(speState,
                                                               SpeModuleProcessor::paramAttackId,
@@ -193,7 +302,7 @@ void VxAudioProcessorEditor::setupSpeControls(juce::AudioProcessorValueTreeState
 
         speDualMonoLeftThresholdControl = std::make_unique<ParameterControl>(speState,
                                                                              SpeModuleProcessor::paramDualMonoLeftThresholdId,
-                                                                             "LL-THRESH",
+                                                                             "L.THRESH",
                                                                              2);
         speDualMonoLeftThresholdControl->setTitleLongPressAction([this]
         {
@@ -206,7 +315,7 @@ void VxAudioProcessorEditor::setupSpeControls(juce::AudioProcessorValueTreeState
 
         speDualMonoLeftAdaptiveControl = std::make_unique<ParameterControl>(speState,
                                                                             SpeModuleProcessor::paramDualMonoLeftAdaptiveId,
-                                                                            "LL-ADAP",
+                                                                            "L.ADAP",
                                                                             0);
         speDualMonoLeftAdaptiveControl->setTitleLongPressAction([this]
         {
@@ -219,7 +328,7 @@ void VxAudioProcessorEditor::setupSpeControls(juce::AudioProcessorValueTreeState
 
         speDualMonoLeftAdaptiveOffsetControl = std::make_unique<ParameterControl>(speState,
                                                                                   SpeModuleProcessor::paramDualMonoLeftAdaptiveOffsetId,
-                                                                                  "LL-OFFSET",
+                                                                                  "L.OFFSET",
                                                                                   2);
         speDualMonoLeftAdaptiveOffsetControl->setTitleLongPressAction([this]
         {
@@ -232,7 +341,7 @@ void VxAudioProcessorEditor::setupSpeControls(juce::AudioProcessorValueTreeState
 
         speDualMonoRightThresholdControl = std::make_unique<ParameterControl>(speState,
                                                                               SpeModuleProcessor::paramDualMonoRightThresholdId,
-                                                                              "RR-THRESH",
+                                                                              "R.THRESH",
                                                                               2);
         speDualMonoRightThresholdControl->setTitleLongPressAction([this]
         {
@@ -245,7 +354,7 @@ void VxAudioProcessorEditor::setupSpeControls(juce::AudioProcessorValueTreeState
 
         speDualMonoRightAdaptiveControl = std::make_unique<ParameterControl>(speState,
                                                                              SpeModuleProcessor::paramDualMonoRightAdaptiveId,
-                                                                             "RR-ADAP",
+                                                                             "R.ADAP",
                                                                              0);
         speDualMonoRightAdaptiveControl->setTitleLongPressAction([this]
         {
@@ -258,7 +367,7 @@ void VxAudioProcessorEditor::setupSpeControls(juce::AudioProcessorValueTreeState
 
         speDualMonoRightAdaptiveOffsetControl = std::make_unique<ParameterControl>(speState,
                                                                                    SpeModuleProcessor::paramDualMonoRightAdaptiveOffsetId,
-                                                                                   "RR-OFFSET",
+                                                                                   "R.OFFSET",
                                                                                    2);
         speDualMonoRightAdaptiveOffsetControl->setTitleLongPressAction([this]
         {
@@ -282,22 +391,51 @@ void VxAudioProcessorEditor::setupSpeControls(juce::AudioProcessorValueTreeState
         };
         addAndMakeVisible(*speDualMonoBypassButton);
 
-        speAnalyserFftSizeControl = std::make_unique<ParameterControl>(speState,
-                                                                       SpeModuleProcessor::paramFftSizeId,
-                                                                       "FFT-SIZE",
-                                                                       0);
+        speAnalyserFftSizeControl = std::make_unique<LocalParameterControl>("FFT-SIZE",
+                                                                            0,
+                                                                            0.0,
+                                                                            4.0,
+                                                                            1.0,
+                                                                            3.0);
+        speAnalyserFftSizeControl->setTextToValueParser([parseDiscreteAnalyserChoice] (const juce::String& text)
+        {
+            return parseDiscreteAnalyserChoice(text, { 1024.0, 2048.0, 4096.0, 8192.0, 16384.0 });
+        });
+        speAnalyserFftSizeControl->onValueChanged = [this, &speProcessor, refreshAnalyserControls]
+        {
+            speProcessor.setAnalyserParameterValue(SpeModuleProcessor::paramFftSizeId,
+                                                   static_cast<float>(speAnalyserFftSizeControl->getValue()));
+            refreshAnalyserControls();
+        };
         filterContent.addAndMakeVisible(*speAnalyserFftSizeControl);
 
-        speAnalyserOverlapControl = std::make_unique<ParameterControl>(speState,
-                                                                       SpeModuleProcessor::paramOverlapId,
-                                                                       "OVERLAP",
-                                                                       0);
+        speAnalyserOverlapControl = std::make_unique<LocalParameterControl>("OVERLAP",
+                                                                            0,
+                                                                            0.0,
+                                                                            4.0,
+                                                                            1.0,
+                                                                            4.0);
+        speAnalyserOverlapControl->setTextToValueParser([parseDiscreteAnalyserChoice] (const juce::String& text)
+        {
+            return parseDiscreteAnalyserChoice(text, { 2.0, 4.0, 8.0, 16.0, 32.0 });
+        });
+        speAnalyserOverlapControl->onValueChanged = [this, &speProcessor, refreshAnalyserControls]
+        {
+            speProcessor.setAnalyserParameterValue(SpeModuleProcessor::paramOverlapId,
+                                                   static_cast<float>(speAnalyserOverlapControl->getValue()));
+            refreshAnalyserControls();
+        };
         filterContent.addAndMakeVisible(*speAnalyserOverlapControl);
 
-        speAnalyserLeftControl = std::make_unique<ParameterControl>(speState,
-                                                                    SpeModuleProcessor::paramLeftId,
-                                                                    "LEFT",
-                                                                    0);
+        speAnalyserLeftControl = std::make_unique<LocalParameterControl>("LEFT",
+                                                                         0,
+                                                                         0.0,
+                                                                         1000.0,
+                                                                         1.0,
+                                                                         21.0,
+                                                                         0.0,
+                                                                         false,
+                                                                         true);
         speAnalyserLeftControl->setTitleLongPressAction([this]
         {
             if (speAnalyserLeftControl != nullptr)
@@ -305,12 +443,23 @@ void VxAudioProcessorEditor::setupSpeControls(juce::AudioProcessorValueTreeState
 
             clearKeyboardFocus(*this);
         });
+        speAnalyserLeftControl->onValueChanged = [this, &speProcessor, refreshAnalyserControls]
+        {
+            speProcessor.setAnalyserParameterValue(SpeModuleProcessor::paramLeftId,
+                                                   static_cast<float>(speAnalyserLeftControl->getValue()));
+            refreshAnalyserControls();
+        };
         filterContent.addAndMakeVisible(*speAnalyserLeftControl);
 
-        speAnalyserRightControl = std::make_unique<ParameterControl>(speState,
-                                                                     SpeModuleProcessor::paramRightId,
-                                                                     "RIGHT",
-                                                                     0);
+        speAnalyserRightControl = std::make_unique<LocalParameterControl>("RIGHT",
+                                                                          0,
+                                                                          1000.0,
+                                                                          24000.0,
+                                                                          1.0,
+                                                                          20000.0,
+                                                                          0.0,
+                                                                          false,
+                                                                          true);
         speAnalyserRightControl->setTitleLongPressAction([this]
         {
             if (speAnalyserRightControl != nullptr)
@@ -318,12 +467,20 @@ void VxAudioProcessorEditor::setupSpeControls(juce::AudioProcessorValueTreeState
 
             clearKeyboardFocus(*this);
         });
+        speAnalyserRightControl->onValueChanged = [this, &speProcessor, refreshAnalyserControls]
+        {
+            speProcessor.setAnalyserParameterValue(SpeModuleProcessor::paramRightId,
+                                                   static_cast<float>(speAnalyserRightControl->getValue()));
+            refreshAnalyserControls();
+        };
         filterContent.addAndMakeVisible(*speAnalyserRightControl);
 
-        speAnalyserRangeLowControl = std::make_unique<ParameterControl>(speState,
-                                                                        SpeModuleProcessor::paramRangeLowId,
-                                                                        "LOW",
-                                                                        2);
+        speAnalyserRangeLowControl = std::make_unique<LocalParameterControl>("LOW",
+                                                                             2,
+                                                                             -120.0,
+                                                                             -24.0,
+                                                                             0.1,
+                                                                             -60.0);
         speAnalyserRangeLowControl->setTitleLongPressAction([this]
         {
             if (speAnalyserRangeLowControl != nullptr)
@@ -331,12 +488,20 @@ void VxAudioProcessorEditor::setupSpeControls(juce::AudioProcessorValueTreeState
 
             clearKeyboardFocus(*this);
         });
+        speAnalyserRangeLowControl->onValueChanged = [this, &speProcessor, refreshAnalyserControls]
+        {
+            speProcessor.setAnalyserParameterValue(SpeModuleProcessor::paramRangeLowId,
+                                                   static_cast<float>(speAnalyserRangeLowControl->getValue()));
+            refreshAnalyserControls();
+        };
         filterContent.addAndMakeVisible(*speAnalyserRangeLowControl);
 
-        speAnalyserRangeHighControl = std::make_unique<ParameterControl>(speState,
-                                                                         SpeModuleProcessor::paramRangeHighId,
-                                                                         "HIGH",
-                                                                         2);
+        speAnalyserRangeHighControl = std::make_unique<LocalParameterControl>("HIGH",
+                                                                              2,
+                                                                              -48.0,
+                                                                              20.0,
+                                                                              0.1,
+                                                                              10.0);
         speAnalyserRangeHighControl->setTitleLongPressAction([this]
         {
             if (speAnalyserRangeHighControl != nullptr)
@@ -344,12 +509,20 @@ void VxAudioProcessorEditor::setupSpeControls(juce::AudioProcessorValueTreeState
 
             clearKeyboardFocus(*this);
         });
+        speAnalyserRangeHighControl->onValueChanged = [this, &speProcessor, refreshAnalyserControls]
+        {
+            speProcessor.setAnalyserParameterValue(SpeModuleProcessor::paramRangeHighId,
+                                                   static_cast<float>(speAnalyserRangeHighControl->getValue()));
+            refreshAnalyserControls();
+        };
         filterContent.addAndMakeVisible(*speAnalyserRangeHighControl);
 
-        speAnalyserSlopeControl = std::make_unique<ParameterControl>(speState,
-                                                                     SpeModuleProcessor::paramSlopeId,
-                                                                     "SLOPE",
-                                                                     2);
+        speAnalyserSlopeControl = std::make_unique<LocalParameterControl>("SLOPE",
+                                                                          2,
+                                                                          0.0,
+                                                                          6.0,
+                                                                          0.01,
+                                                                          4.0);
         speAnalyserSlopeControl->setTitleLongPressAction([this]
         {
             if (speAnalyserSlopeControl != nullptr)
@@ -357,12 +530,20 @@ void VxAudioProcessorEditor::setupSpeControls(juce::AudioProcessorValueTreeState
 
             clearKeyboardFocus(*this);
         });
+        speAnalyserSlopeControl->onValueChanged = [this, &speProcessor, refreshAnalyserControls]
+        {
+            speProcessor.setAnalyserParameterValue(SpeModuleProcessor::paramSlopeId,
+                                                   static_cast<float>(speAnalyserSlopeControl->getValue()));
+            refreshAnalyserControls();
+        };
         filterContent.addAndMakeVisible(*speAnalyserSlopeControl);
 
-        speAnalyserTimeControl = std::make_unique<ParameterControl>(speState,
-                                                                    SpeModuleProcessor::paramTimeId,
-                                                                    "TIME",
-                                                                    0);
+        speAnalyserTimeControl = std::make_unique<LocalParameterControl>("TIME",
+                                                                         0,
+                                                                         0.0,
+                                                                         1000.0,
+                                                                         1.0,
+                                                                         50.0);
         speAnalyserTimeControl->setTitleLongPressAction([this]
         {
             if (speAnalyserTimeControl != nullptr)
@@ -370,6 +551,12 @@ void VxAudioProcessorEditor::setupSpeControls(juce::AudioProcessorValueTreeState
 
             clearKeyboardFocus(*this);
         });
+        speAnalyserTimeControl->onValueChanged = [this, &speProcessor, refreshAnalyserControls]
+        {
+            speProcessor.setAnalyserParameterValue(SpeModuleProcessor::paramTimeId,
+                                                   static_cast<float>(speAnalyserTimeControl->getValue()));
+            refreshAnalyserControls();
+        };
         filterContent.addAndMakeVisible(*speAnalyserTimeControl);
 
         speAnalyserVisibilityButton = std::make_unique<BoxTextButton>(uiGrey500);
@@ -387,5 +574,7 @@ void VxAudioProcessorEditor::setupSpeControls(juce::AudioProcessorValueTreeState
             clearKeyboardFocus(*this);
         };
         filterContent.addAndMakeVisible(*speAnalyserVisibilityButton);
+
+        refreshAnalyserControls();
 
 }

@@ -66,7 +66,7 @@ ParameterControl::ParameterControl(juce::AudioProcessorValueTreeState& state,
         slider.setDoubleClickReturnValue(true, parameter->convertFrom0to1(parameter->getDefaultValue()));
 
     attachment = std::make_unique<Attachment>(state, parameterIdIn, slider);
-    valueBox = std::make_unique<ValueBoxComponent>(slider, parameter);
+    valueBox = std::make_unique<ValueBoxComponent>(slider);
     valueBox->displayTextProvider = [this]
     {
         return formatDisplayValue(slider.getValue());
@@ -98,6 +98,12 @@ int ParameterControl::getPreferredHeight() const noexcept
     return rowHeight;
 }
 
+void ParameterControl::detach() noexcept
+{
+    attachment.reset();
+    parameter = nullptr;
+}
+
 void ParameterControl::rebind(juce::AudioProcessorValueTreeState& state)
 {
     attachment.reset();
@@ -106,9 +112,6 @@ void ParameterControl::rebind(juce::AudioProcessorValueTreeState& state)
 
     if (parameter != nullptr)
         slider.setDoubleClickReturnValue(true, parameter->convertFrom0to1(parameter->getDefaultValue()));
-
-    if (valueBox != nullptr)
-        valueBox->setParameter(parameter);
 
     attachment = std::make_unique<Attachment>(state, parameterId, slider);
     repaint();
@@ -343,6 +346,12 @@ int ChoiceControl::getPreferredHeight() const noexcept
     return rowHeight;
 }
 
+void ChoiceControl::detach() noexcept
+{
+    attachment.reset();
+    parameter = nullptr;
+}
+
 void ChoiceControl::rebind(juce::AudioProcessorValueTreeState& state)
 {
     attachment.reset();
@@ -566,6 +575,9 @@ LocalParameterControl::LocalParameterControl(const juce::String& titleText,
     };
     slider.valueFromTextFunction = [this] (const juce::String& text)
     {
+        if (textToValueParser != nullptr)
+            return textToValueParser(text);
+
         if (brickwSupported && text.trim().containsIgnoreCase("brick"))
             return 96.1;
 
@@ -586,7 +598,7 @@ LocalParameterControl::LocalParameterControl(const juce::String& titleText,
             onValueChanged();
     };
 
-    valueBox = std::make_unique<ValueBoxComponent>(slider, nullptr);
+    valueBox = std::make_unique<ValueBoxComponent>(slider);
     valueBox->displayTextProvider = [this]
     {
         return formatDisplayValue(slider.getValue());
@@ -597,6 +609,9 @@ LocalParameterControl::LocalParameterControl(const juce::String& titleText,
     };
     valueBox->textToValueParser = [this] (const juce::String& text)
     {
+        if (textToValueParser != nullptr)
+            return textToValueParser(text);
+
         if (brickwSupported && text.trim().containsIgnoreCase("brick"))
             return 96.1;
 
@@ -679,6 +694,11 @@ void LocalParameterControl::setTitleLongPressAction(std::function<void()> action
 {
     if (titleButton != nullptr)
         titleButton->setLongPressAction(std::move(action), delayMs);
+}
+
+void LocalParameterControl::setTextToValueParser(std::function<double(const juce::String&)> parser)
+{
+    textToValueParser = std::move(parser);
 }
 
 void LocalParameterControl::resized()

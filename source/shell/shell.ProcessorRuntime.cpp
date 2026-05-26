@@ -1,4 +1,5 @@
 #include "shell.Processor.h"
+#include "../modules/mxe/module.mxe.ParameterIds.h"
 #include "../modules/mxe/module.mxe.PluginProcessor.h"
 #include "../modules/spe/module.spe.SpeProcessor.h"
 #include "../modules/tse/module.tse.TseProcessor.h"
@@ -172,12 +173,16 @@ void VxAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Midi
 
             const auto gainLDb = globalGainLParam != nullptr ? globalGainLParam->load(std::memory_order_relaxed) : 0.0f;
             const auto gainRDb = globalGainRParam != nullptr ? globalGainRParam->load(std::memory_order_relaxed) : 0.0f;
+            const auto gainLrDb = globalGainLrParam != nullptr ? globalGainLrParam->load(std::memory_order_relaxed) : 0.0f;
 
-            if (processChannels > 0 && std::abs(gainLDb) > 1.0e-6f)
-                buffer.applyGain(0, 0, buffer.getNumSamples(), juce::Decibels::decibelsToGain(gainLDb));
+            const auto effectiveGainLDb = gainLDb + gainLrDb;
+            const auto effectiveGainRDb = gainRDb + gainLrDb;
 
-            if (processChannels > 1 && std::abs(gainRDb) > 1.0e-6f)
-                buffer.applyGain(1, 0, buffer.getNumSamples(), juce::Decibels::decibelsToGain(gainRDb));
+            if (processChannels > 0 && std::abs(effectiveGainLDb) > 1.0e-6f)
+                buffer.applyGain(0, 0, buffer.getNumSamples(), juce::Decibels::decibelsToGain(effectiveGainLDb));
+
+            if (processChannels > 1 && std::abs(effectiveGainRDb) > 1.0e-6f)
+                buffer.applyGain(1, 0, buffer.getNumSamples(), juce::Decibels::decibelsToGain(effectiveGainRDb));
         }
 
         const auto outGainDb = outGainParam != nullptr ? outGainParam->load(std::memory_order_relaxed) : 0.0f;
@@ -192,6 +197,20 @@ void VxAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Midi
 
         globalClipIndicator.store(clipped ? 1.0f : 0.0f, std::memory_order_relaxed);
     };
+
+    const auto globalBypassActive = globalBypassParam != nullptr
+        && globalBypassParam->load(std::memory_order_relaxed) >= 0.5f;
+    const auto globalBypassOutGainOnlyActive = globalBypassOutGainOnlyParam != nullptr
+        && globalBypassOutGainOnlyParam->load(std::memory_order_relaxed) >= 0.5f;
+
+    if (globalBypassActive || globalBypassOutGainOnlyActive)
+    {
+        if (getLatencySamples() != 0)
+            setLatencySamples(0);
+
+        applyShellGlobalBlock();
+        return;
+    }
 
     if (! eqeLoaded && ! speLoaded && ! mxeLoaded && ! tseLoaded)
     {

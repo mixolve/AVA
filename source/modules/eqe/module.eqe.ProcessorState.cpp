@@ -82,6 +82,11 @@ EqeModuleProcessor::EqeModuleProcessor(juce::AudioProcessor& ownerProcessor)
 {
     bypassParam = parameters.getRawParameterValue(paramBypassId);
     bypassWithGainParam = parameters.getRawParameterValue(paramBypassWithGainId);
+    inGainLrParam = parameters.getRawParameterValue(paramInGainLrId);
+    inGainLParam = parameters.getRawParameterValue(paramInGainLId);
+    inGainRParam = parameters.getRawParameterValue(paramInGainRId);
+    wideParam = parameters.getRawParameterValue(paramWideId);
+    outGainParam = parameters.getRawParameterValue(paramOutGainId);
 
     for (int bellIndex = 0; bellIndex < maxBellFilterCount; ++bellIndex)
     {
@@ -129,15 +134,77 @@ EqeModuleProcessor::~EqeModuleProcessor()
 
 void EqeModuleProcessor::appendEqeParameters(std::vector<std::unique_ptr<juce::RangedAudioParameter>>& parameterLayout)
 {
+    const auto makeEqeMiscName = [] (const juce::String& parameterName)
+    {
+        return "EQE - MISC - " + parameterName;
+    };
+
     parameterLayout.push_back(std::make_unique<juce::AudioParameterBool>(
         juce::ParameterID { paramBypassId, 1 },
-        "EQE - BYPASS",
-        false));
+        makeEqeMiscName("BYPASS"),
+        false,
+        juce::AudioParameterBoolAttributes().withAutomatable(true)));
 
     parameterLayout.push_back(std::make_unique<juce::AudioParameterBool>(
         juce::ParameterID { paramBypassWithGainId, 1 },
-        "EQE - BYPASS.WT-GAIN",
-        false));
+        makeEqeMiscName("BYPASS.WT-GAIN"),
+        false,
+        juce::AudioParameterBoolAttributes().withAutomatable(true)));
+
+    parameterLayout.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { paramInGainLrId, 1 },
+        makeEqeMiscName("IN-GAIN-LR"),
+        juce::NormalisableRange<float> { -48.0f, 48.0f, 0.01f },
+        0.0f,
+        juce::AudioParameterFloatAttributes().withAutomatable(true).withStringFromValueFunction(
+            [] (float value, int)
+            {
+                return formatDecibelValue(value);
+            })));
+
+    parameterLayout.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { paramInGainLId, 1 },
+        makeEqeMiscName("IN-GAIN-L"),
+        juce::NormalisableRange<float> { -48.0f, 48.0f, 0.01f },
+        0.0f,
+        juce::AudioParameterFloatAttributes().withAutomatable(true).withStringFromValueFunction(
+            [] (float value, int)
+            {
+                return formatDecibelValue(value);
+            })));
+
+    parameterLayout.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { paramInGainRId, 1 },
+        makeEqeMiscName("IN-GAIN-R"),
+        juce::NormalisableRange<float> { -48.0f, 48.0f, 0.01f },
+        0.0f,
+        juce::AudioParameterFloatAttributes().withAutomatable(true).withStringFromValueFunction(
+            [] (float value, int)
+            {
+                return formatDecibelValue(value);
+            })));
+
+    parameterLayout.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { paramWideId, 1 },
+        makeEqeMiscName("WIDE"),
+        juce::NormalisableRange<float> { 0.0f, 400.0f, 0.01f },
+        100.0f,
+        juce::AudioParameterFloatAttributes().withAutomatable(true).withStringFromValueFunction(
+            [] (float value, int)
+            {
+                return juce::String::formatted("%.0f", static_cast<double>(value));
+            })));
+
+    parameterLayout.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { paramOutGainId, 1 },
+        makeEqeMiscName("OUT-GAIN"),
+        juce::NormalisableRange<float> { -48.0f, 48.0f, 0.01f },
+        0.0f,
+        juce::AudioParameterFloatAttributes().withAutomatable(true).withStringFromValueFunction(
+            [] (float value, int)
+            {
+                return formatDecibelValue(value);
+            })));
 
     for (int bellIndex = 0; bellIndex < maxBellFilterCount; ++bellIndex)
     {
@@ -145,25 +212,29 @@ void EqeModuleProcessor::appendEqeParameters(std::vector<std::unique_ptr<juce::R
             juce::ParameterID { getFilterTypeParamId(bellIndex), 1 },
             makeFilterTypeName(bellIndex),
             filterTypeChoices,
-            EqeModuleProcessor::choiceIndexFromFilterType(EqeModuleProcessor::FilterType::bell)));
+            EqeModuleProcessor::choiceIndexFromFilterType(EqeModuleProcessor::FilterType::bell),
+            juce::AudioParameterChoiceAttributes().withAutomatable(true)));
 
         parameterLayout.push_back(std::make_unique<juce::AudioParameterChoice>(
             juce::ParameterID { getFilterTtssParamId(bellIndex), 1 },
             makeFilterTtssName(bellIndex),
             filterTtssChoices,
-            0));
+            0,
+            juce::AudioParameterChoiceAttributes().withAutomatable(true)));
 
         parameterLayout.push_back(std::make_unique<juce::AudioParameterChoice>(
             juce::ParameterID { getFilterLrmsParamId(bellIndex), 1 },
             makeFilterLrmsName(bellIndex),
             filterLrmsChoices,
-            0));
+            0,
+            juce::AudioParameterChoiceAttributes().withAutomatable(true)));
 
         parameterLayout.push_back(std::make_unique<juce::AudioParameterChoice>(
             juce::ParameterID { getBellSlopeParamId(bellIndex), 1 },
             makeBellParameterName("ORDER", bellIndex),
             EqeModuleProcessor::getBellSlopeChoices(),
-            EqeModuleProcessor::getBellSlopeChoiceIndexForValue(EqeModuleProcessor::fixedSlopeDbPerOct)));
+            EqeModuleProcessor::getBellSlopeChoiceIndexForValue(EqeModuleProcessor::fixedSlopeDbPerOct),
+            juce::AudioParameterChoiceAttributes().withAutomatable(true)));
 
         auto filterFrequencyRange = juce::NormalisableRange<float> { minimumVisibleFilterFrequency, maximumVisibleFilterFrequency, 0.01f };
         filterFrequencyRange.setSkewForCentre(defaultTiltFrequency);
@@ -173,7 +244,7 @@ void EqeModuleProcessor::appendEqeParameters(std::vector<std::unique_ptr<juce::R
             makeBellParameterName("FREQ", bellIndex),
             filterFrequencyRange,
             defaultTiltFrequency,
-            juce::AudioParameterFloatAttributes().withStringFromValueFunction(
+            juce::AudioParameterFloatAttributes().withAutomatable(true).withStringFromValueFunction(
                 [] (float value, int)
                 {
                     return formatFrequencyValue(value);
@@ -184,7 +255,7 @@ void EqeModuleProcessor::appendEqeParameters(std::vector<std::unique_ptr<juce::R
             makeBellParameterName("BW", bellIndex),
             juce::NormalisableRange<float> { minimumBellBandwidth, maximumBellBandwidth, 0.001f },
             1.0f,
-            juce::AudioParameterFloatAttributes().withStringFromValueFunction(
+            juce::AudioParameterFloatAttributes().withAutomatable(true).withStringFromValueFunction(
                 [] (float value, int)
                 {
                     return formatBandwidthValue(value);
@@ -195,7 +266,7 @@ void EqeModuleProcessor::appendEqeParameters(std::vector<std::unique_ptr<juce::R
             makeBellParameterName("GAIN", bellIndex),
             juce::NormalisableRange<float> { -48.0f, 48.0f, 0.01f },
             0.0f,
-            juce::AudioParameterFloatAttributes().withStringFromValueFunction(
+            juce::AudioParameterFloatAttributes().withAutomatable(true).withStringFromValueFunction(
                 [] (float value, int)
                 {
                     return formatDecibelValue(value);
@@ -204,7 +275,8 @@ void EqeModuleProcessor::appendEqeParameters(std::vector<std::unique_ptr<juce::R
         parameterLayout.push_back(std::make_unique<juce::AudioParameterBool>(
             juce::ParameterID { getBellBypassParamId(bellIndex), 1 },
             makeBellParameterName("BYPASS", bellIndex),
-            false));
+            false,
+            juce::AudioParameterBoolAttributes().withAutomatable(true)));
     }
 }
 

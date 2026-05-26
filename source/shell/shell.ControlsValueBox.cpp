@@ -1,8 +1,7 @@
 #include "shell.EditorControls.h"
 
-ValueBoxComponent::ValueBoxComponent(juce::Slider& sliderToControl, juce::RangedAudioParameter* parameterToControl)
-    : slider(sliderToControl),
-      parameter(parameterToControl)
+ValueBoxComponent::ValueBoxComponent(juce::Slider& sliderToControl)
+    : slider(sliderToControl)
 {
     setMouseCursor(juce::MouseCursor::IBeamCursor);
     setWantsKeyboardFocus(false);
@@ -12,11 +11,6 @@ ValueBoxComponent::ValueBoxComponent(juce::Slider& sliderToControl, juce::Ranged
 ValueBoxComponent::~ValueBoxComponent()
 {
     stopGlobalEditTracking();
-}
-
-void ValueBoxComponent::setParameter(juce::RangedAudioParameter* parameterToControl) noexcept
-{
-    parameter = parameterToControl;
 }
 
 void ValueBoxComponent::setInteractionEnabled(const bool shouldEnable)
@@ -285,16 +279,7 @@ void ValueBoxComponent::applyEnteredText(const juce::String& enteredText)
 
 void ValueBoxComponent::applyValue(const double value)
 {
-    if (parameter != nullptr)
-    {
-        parameter->beginChangeGesture();
-        slider.setValue(value, juce::sendNotificationSync);
-        parameter->endChangeGesture();
-    }
-    else
-    {
-        slider.setValue(value, juce::sendNotificationSync);
-    }
+    slider.setValue(value, juce::sendNotificationSync);
 }
 
 void ValueBoxComponent::hideEditor(const bool discard)

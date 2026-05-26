@@ -17,7 +17,7 @@ juce::Rectangle<int> VxAudioProcessorEditor::getMainPanelBounds() const noexcept
 {
     auto bounds = getLocalBounds();
 
-    if ((eqeModuleLoaded || speModuleLoaded || mxeModuleLoaded) && eqeModuleExpanded && visualizerVisible)
+    if (shouldShowDetachedVisualizerPanel())
         bounds = bounds.removeFromLeft(getCurrentMainPanelWidth());
 
     return bounds;
@@ -63,6 +63,7 @@ int VxAudioProcessorEditor::getFilterContentHeight() const
 
             totalHeight += verticalGap + bellSections[static_cast<size_t>(bellIndex)]->gainControl->getPreferredHeight();
             totalHeight += verticalGap + rowHeight;
+            totalHeight += verticalGap + rowHeight;
         }
 
         totalHeight += verticalGap;
@@ -76,7 +77,20 @@ int VxAudioProcessorEditor::getGlobalContentHeight() const
     if (! globalExpanded)
         return 0;
 
-    return (rowHeight * 7) + (verticalGap * 6);
+    if (eqeInGainLrControl == nullptr
+        || eqeInGainLControl == nullptr
+        || eqeInGainRControl == nullptr
+        || eqeWideControl == nullptr
+        || eqeOutGainControl == nullptr)
+        return 0;
+
+    return (rowHeight * 7)
+        + eqeInGainLrControl->getPreferredHeight()
+        + eqeInGainLControl->getPreferredHeight()
+        + eqeInGainRControl->getPreferredHeight()
+        + eqeWideControl->getPreferredHeight()
+        + eqeOutGainControl->getPreferredHeight()
+        + (verticalGap * 11);
 }
 
 int VxAudioProcessorEditor::getActiveGlobalContentHeight() const
@@ -122,7 +136,7 @@ int VxAudioProcessorEditor::getShellGlobalContentHeight() const
 
 void VxAudioProcessorEditor::updateVisualizerPanelBounds(juce::Rectangle<int>& bounds)
 {
-    if ((eqeModuleLoaded || speModuleLoaded || mxeModuleLoaded) && eqeModuleExpanded && visualizerVisible)
+    if (shouldShowDetachedVisualizerPanel())
     {
         const auto minimumVisibleWidth = lastCollapsedEditorWidth + visualizerPanelGap + minimumVisualizerWidth;
         const auto totalWidth = juce::jmax(minimumVisibleWidth, getWidth());
@@ -228,11 +242,11 @@ void VxAudioProcessorEditor::layoutShellGlobalSection(juce::Rectangle<int>& boun
         placeShellGlobalControl(*clipControl);
         placeShellGlobalButton(*globalBypassButton);
         placeShellGlobalButton(*globalBypassOutGainOnlyButton);
-        placeShellGlobalControl(*outGainControl);
-        placeShellGlobalControl(*wideControl);
         placeShellGlobalControl(*globalInGainLrControl);
         placeShellGlobalControl(*gainLControl);
         placeShellGlobalControl(*gainRControl);
+        placeShellGlobalControl(*wideControl);
+        placeShellGlobalControl(*outGainControl);
         placeShellGlobalButton(*undoButton);
         placeShellGlobalButton(*redoButton);
 

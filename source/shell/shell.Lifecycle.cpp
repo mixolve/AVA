@@ -1,5 +1,6 @@
 #include "shell.EditorBellSection.h"
 #include "shell.EditorPresetSections.h"
+#include "../modules/mxe/module.mxe.ModuleComponent.h"
 
 #include <cmath>
 
@@ -22,10 +23,18 @@ void VxAudioProcessorEditor::timerCallback()
         shellGlobalHeader->setLeadingDotLevel(clipValue);
 
     if (clipControl == nullptr)
+    {
+        if (auto* mxeEditor = dynamic_cast<MxeModuleComponent*>(mxeModuleEditor.get()))
+            mxeEditor->refreshExternalState();
+
         return;
+    }
 
     if (std::abs(clipControl->getValue() - clipValue) > 1.0e-6)
         clipControl->setValue(clipValue, false);
+
+    if (auto* mxeEditor = dynamic_cast<MxeModuleComponent*>(mxeModuleEditor.get()))
+        mxeEditor->refreshExternalState();
 
     refreshVisualizerResponse();
 }
