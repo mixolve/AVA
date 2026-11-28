@@ -3,7 +3,7 @@
 #include "../shell/Controls.h"
 #include "../shell/Editor.h"
 #include "../shell/InstanceLink.h"
-#include "../shell/ChoiceControl.h"
+#include "../shell/ViewportScrollControl.h"
 #include "../shell/EditorStateSchema.h"
 #include "../shell/Style.h"
 #include "../shell/DisclosureAnimation.h"
@@ -280,15 +280,6 @@ public:
         if (moveSourceId != 0 && event.mods.isLeftButtonDown())
             clearMove();
     }
-
-    void mouseUp(const juce::MouseEvent& event) override
-    {
-        if (onBackgroundClick != nullptr && !event.mouseWasDraggedSinceMouseDown()
-            && !event.mods.isPopupMenu() && getComponentAt(event.getPosition()) == this)
-            onBackgroundClick();
-    }
-
-    std::function<void()> onBackgroundClick;
 
     void setContainersVisible(const bool active)
     {
@@ -1547,7 +1538,7 @@ RoutingPanel::RoutingPanel(AvaAudioProcessor& processor)
     {
         repaint();
         if (updatingViewport) return;
-        syncScrollbars();
+        syncScrollControls();
         if (!isShowing()) return;
         const auto position = viewport.getViewPosition();
         parameters.state.setProperty(shell_editor_ui::key("scroll.routing.x"), position.x, nullptr);
@@ -1557,28 +1548,43 @@ RoutingPanel::RoutingPanel(AvaAudioProcessor& processor)
     viewport.setScrollBarsShown(false, false, false, false);
     viewport.setWantsKeyboardFocus(false);
     addAndMakeVisible(viewport);
-    for (auto* bar : {&horizontalScrollBar, &verticalScrollBar})
+    back.setComponentID("routing-back");
+    back.getProperties().set("unitPageBack", true);
+    back.setBottomIndicatorsVisible(false, false);
+    back.getProperties().set("disableDockSelection", true);
+    back.getProperties().set("foregroundOccluder", true);
+    back.getProperties().set("controlHelp", "BACK. RETURNS TO THE UNIT CONTROLS.");
+    addAndMakeVisible(back);
+    const auto addScrollControl = [this](LocalContinuousControl& control, viewport_scroll::Axis axis,
+                                          const char* id, const char* help)
     {
-        bar->setWantsKeyboardFocus(false);
-        bar->addListener(this);
-        addAndMakeVisible(*bar);
-    }
-    containersButton = std::make_unique<BoxTextButton>();
-    containersButton->setButtonText("CN");
-    containersButton->setComponentID("routing.containers");
-    configureContainerButton(*containersButton);
-    containersButton->getProperties().set("disableDockSelection", true);
-    containersButton->onClick = [this]
-    {
-        const auto visible = !bool(parameters.state.getProperty(shell_editor_ui::key("routing.containers"), true));
-        parameters.state.setProperty(shell_editor_ui::key("routing.containers"), visible, nullptr);
-        content->setContainersVisible(visible);
-        containersButton->setSelectionHighlighted(visible);
+        control.setComponentID(id);
+        control.getProperties().set("disableDockSelection", true);
+        control.getProperties().set("foregroundOccluder", true);
+        control.getProperties().set("controlHelp", help);
+        control.onValueChanged = [this, &control, axis]
+        {
+            viewport_scroll::scroll(viewport, control, axis);
+        };
+        addAndMakeVisible(control);
     };
-    addAndMakeVisible(*containersButton);
-    const auto visible = bool(parameters.state.getProperty(shell_editor_ui::key("routing.containers"), true));
-    content->setContainersVisible(visible);
-    containersButton->setSelectionHighlighted(visible);
+    addScrollControl(verticalScroll, viewport_scroll::Axis::vertical, "routing-vertical-scroll",
+                     "VERTICAL SCROLL. DRAG TO MOVE THE ROUTING GRAPH UP OR DOWN.");
+    addScrollControl(horizontalScroll, viewport_scroll::Axis::horizontal, "routing-horizontal-scroll",
+                     "HORIZ SCROLL. DRAG TO MOVE THE ROUTING GRAPH LEFT OR RIGHT.");
+    horizontalScroll.setBottomActions({{
+        "CN",
+        [this]
+        {
+            parameters.state.setProperty(shell_editor_ui::key("routing.containers"),
+                                         !content->containersVisible(), nullptr);
+            refreshContainerVisibility();
+        },
+        [this] { return content->containersVisible(); }
+    }});
+    if (auto* button = horizontalScroll.findChildWithID("sort-CN"))
+        button->setComponentID("routing.containers");
+    refreshContainerVisibility();
 
     resized();
     updatingViewport = false;
@@ -1588,15 +1594,13 @@ RoutingPanel::RoutingPanel(AvaAudioProcessor& processor)
 RoutingPanel::~RoutingPanel()
 {
     stopTimer();
-    horizontalScrollBar.removeListener(this);
-    verticalScrollBar.removeListener(this);
     viewport.onViewChanged = {};
     viewport.setViewedComponent(nullptr, false);
 }
 
-void RoutingPanel::setOnBackgroundClick(std::function<void()> action)
+void RoutingPanel::setOnBack(std::function<void()> action)
 {
-    content->onBackgroundClick = std::move(action);
+    back.onTrigger = std::move(action);
 }
 
 void RoutingPanel::setOnOpenRoot(std::function<void()> action)
@@ -1640,9 +1644,7 @@ void RoutingPanel::restoreUiState()
 {
     const juce::ScopedValueSetter<bool> restoreGuard(updatingViewport, true);
     content->refresh();
-    const auto visible = bool(parameters.state.getProperty(shell_editor_ui::key("routing.containers"), true));
-    content->setContainersVisible(visible);
-    containersButton->setSelectionHighlighted(visible);
+    refreshContainerVisibility();
     restoreScrollPending = true;
     resized();
 }
@@ -1658,10 +1660,9 @@ void RoutingPanel::scrollToOrigin()
     repaint();
 }
 
-void RoutingPanel::setLayoutBounds(juce::Rectangle<int> bounds, int length, int centerY)
+void RoutingPanel::setLayoutBounds(juce::Rectangle<int> bounds, int centerY)
 {
-    const bool needsLayout = scrollbarLength != length || graphCenterY != centerY;
-    scrollbarLength = length;
+    const bool needsLayout = graphCenterY != centerY;
     graphCenterY = centerY;
     if (bounds != getBounds())
         setBounds(bounds);
@@ -1669,55 +1670,38 @@ void RoutingPanel::setLayoutBounds(juce::Rectangle<int> bounds, int length, int 
         resized();
 }
 
-void RoutingPanel::syncScrollbars()
+void RoutingPanel::refreshContainerVisibility()
 {
-    const auto position = viewport.getViewPosition();
-    horizontalScrollBar.setRangeLimits(0.0, content->getWidth(), juce::dontSendNotification);
-    horizontalScrollBar.setCurrentRange(position.x, viewport.getWidth(), juce::dontSendNotification);
-    verticalScrollBar.setRangeLimits(0.0, content->getHeight(), juce::dontSendNotification);
-    verticalScrollBar.setCurrentRange(position.y, viewport.getHeight(), juce::dontSendNotification);
+    const auto visible = bool(parameters.state.getProperty(shell_editor_ui::key("routing.containers"), true));
+    if (visible == content->containersVisible()) return;
+    content->setContainersVisible(visible);
+    horizontalScroll.repaint();
 }
 
-void RoutingPanel::scrollBarMoved(juce::ScrollBar* bar, double position)
+void RoutingPanel::syncScrollControls()
 {
-    auto view = viewport.getViewPosition();
-    if (bar == &horizontalScrollBar) view.x = juce::roundToInt(position);
-    else view.y = juce::roundToInt(position);
-    viewport.setViewPosition(view);
-}
-
-void RoutingPanel::mouseUp(const juce::MouseEvent& event)
-{
-    if (content->onBackgroundClick != nullptr && !event.mouseWasDraggedSinceMouseDown()
-        && !event.mods.isPopupMenu() && getComponentAt(event.getPosition()) == this)
-        content->onBackgroundClick();
+    viewport_scroll::sync(horizontalScroll, viewport, viewport_scroll::Axis::horizontal);
+    viewport_scroll::sync(verticalScroll, viewport, viewport_scroll::Axis::vertical);
 }
 
 void RoutingPanel::resized()
 {
     const juce::ScopedValueSetter<bool> layoutGuard(updatingViewport, true);
-    const auto gap = getUiGap(*this);
-    const auto barArea = editorScrollBarWidth + gap;
+    const auto side = getSquareControlSize(*this);
     const auto contentWidth = content->getPreferredWidth();
     const auto contentHeight = content->getPreferredHeight();
-    const auto needsHorizontal = contentWidth > getWidth();
-    const auto showVertical = contentHeight > getHeight() - (needsHorizontal ? barArea : 0);
-    const auto canvasWidth = juce::jmax(0, getWidth() - (showVertical ? barArea : 0));
-    const auto showHorizontal = contentWidth > canvasWidth;
-    const auto canvasHeight = juce::jmax(0, getHeight() - (showHorizontal ? barArea : 0));
+    const auto canvas = getLocalBounds();
+    viewport.setBounds(canvas);
+    back.setBounds(0, 0, juce::jmin(side, canvas.getWidth()), juce::jmin(side, canvas.getHeight()));
 
-    viewport.setBounds(0, 0, canvasWidth, canvasHeight);
-    verticalScrollBar.setBounds(getWidth() - editorScrollBarWidth, 0,
-                                editorScrollBarWidth, juce::jmin(scrollbarLength, canvasHeight));
-    horizontalScrollBar.setBounds(0, getHeight() - editorScrollBarWidth, getWidth(), editorScrollBarWidth);
-    if (containersButton != nullptr)
-    {
-        const auto size = getCompactControlSize(*this) / 2;
-        containersButton->setBounds(0, juce::jmax(0, canvasHeight - size), size, size);
-        containersButton->toFront(false);
-    }
+    const auto right = canvas.withTrimmedLeft(juce::jmax(0, canvas.getWidth() - side));
+    verticalScroll.setBounds(right.withHeight(juce::jmin(side, right.getHeight())));
+    horizontalScroll.setBounds(right.withTrimmedTop(juce::jmax(0, right.getHeight() - side)));
+
+    const auto canvasWidth = canvas.getWidth();
+    const auto canvasHeight = canvas.getHeight();
     content->setCanvasSize(juce::jmax(canvasWidth, contentWidth), juce::jmax(canvasHeight, contentHeight),
-                           canvasHeight, graphCenterY);
+                           canvasHeight, graphCenterY - canvas.getY());
     if (scrollReflowGeneration != content->getReflowGeneration())
     {
         scrollReflowGeneration = content->getReflowGeneration();
@@ -1739,15 +1723,13 @@ void RoutingPanel::resized()
                                  static_cast<int>(parameters.state.getProperty(shell_editor_ui::key("scroll.routing.y"), 0)));
         restoreScrollPending = false;
     }
-    syncScrollbars();
+    syncScrollControls();
     repaint();
 }
 
 void RoutingPanel::timerCallback()
 {
-    const auto visible = bool(parameters.state.getProperty(shell_editor_ui::key("routing.containers"), true));
-    content->setContainersVisible(visible);
-    containersButton->setSelectionHighlighted(visible);
+    refreshContainerVisibility();
     const auto previousHeight = content->getPreferredHeight();
     const auto previousWidth = content->getPreferredWidth();
     content->refresh();

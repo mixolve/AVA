@@ -45,13 +45,6 @@ public:
         if (onBackgroundClick != nullptr) onBackgroundClick(event);
         ControlBlockComponent::mouseDown(event);
     }
-    void mouseUp(const juce::MouseEvent& event) override
-    {
-        if (onBackgroundRelease != nullptr && !event.mouseWasDraggedSinceMouseDown()
-            && !event.mods.isPopupMenu() && getComponentAt(event.getPosition()) == this)
-            onBackgroundRelease();
-        ControlBlockComponent::mouseUp(event);
-    }
     void paint(juce::Graphics& graphics) override
     {
         if (isOpaque())
@@ -61,7 +54,6 @@ public:
         }
     }
     std::function<void(const juce::MouseEvent&)> onBackgroundClick;
-    std::function<void()> onBackgroundRelease;
 };
 
 class DockSlotContent final : public juce::Component
@@ -123,6 +115,7 @@ public:
         g.setColour(uiPanelBackground);
         g.fillAll();
     }
+    void paintOverChildren(juce::Graphics&) override;
 };
 
 class SquareToggleButton final : public juce::Button
@@ -240,7 +233,6 @@ public:
     // Scroll metadata can lag behind the viewport (e.g. thumb dragging).
     bool keyPressed(const juce::KeyPress& key) override;
     void mouseDown(const juce::MouseEvent& event) override;
-    void mouseUp(const juce::MouseEvent& event) override;
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override {}
     void paint(juce::Graphics& g) override;
     void paintOverChildren(juce::Graphics& g) override;
@@ -265,7 +257,7 @@ private:
     class EqlCopyEditor;
 
     juce::Identifier controlSelectionStateKey(const juce::Component& component) const;
-    enum class UnitPage { main, about, routing, slots };
+    enum class UnitPage { main, about, routing, slots, colours };
     bool hasUnitPage() const noexcept { return unitPage != UnitPage::main; }
     void showUnitPage(UnitPage page);
     void layoutUnitPage(juce::Rectangle<int> bounds);
@@ -465,6 +457,7 @@ private:
     juce::AudioProcessorValueTreeState* boundEqlState = nullptr;
     BackgroundClickComponent slotsContent;
     UiScrollViewport slotsViewport;
+    std::unique_ptr<PushControl> slotsBackControl;
     std::unique_ptr<LocalContinuousControl> slotsVerticalScrollControl;
     void syncSlotsVerticalScrollControl();
     void syncVerticalScrollControl();
@@ -566,9 +559,11 @@ private:
     std::unique_ptr<juce::MouseListener> hostStateActionTracker;
     std::unique_ptr<juce::MouseListener> windowMoveGesture;
     std::unique_ptr<PushControl> aboutControl;
+    std::unique_ptr<PushControl> coloursControl;
     std::unique_ptr<PushControl> routingControl;
     std::unique_ptr<PushControl> slotsControl;
     std::unique_ptr<juce::Component> aboutPanel;
+    std::unique_ptr<juce::Component> coloursPanel;
     std::vector<std::unique_ptr<juce::Component>> suspendedPromptOverlays;
     std::unique_ptr<juce::Component> textPromptOverlay;
     std::unique_ptr<RoutingPanel> routingPanel;

@@ -88,7 +88,9 @@ public:
             textEditor.setBorder(juce::BorderSize<int>(
                 text.getY() - area.getY(), 1, area.getBottom() - text.getBottom(), 1));
         }
-        else if (component.findParentComponentOfClass<LocalContinuousControl>() != nullptr)
+        else if (const auto* value = dynamic_cast<ValueBoxComponent*>(&component);
+                 component.findParentComponentOfClass<LocalContinuousControl>() != nullptr
+                     || (value != nullptr && value->hasPassiveRangeIndicator()))
         {
             // Centre the editable value in the tile's text area between its strips.
             textEditor.setBorder(juce::BorderSize<int>(
@@ -168,8 +170,11 @@ public:
                     RangeIndicator::edgeInset + field->getBottomIndicatorSize() + 1);
                 visible = visible.getIntersection(upperArea);
             }
-            if (auto* button = dynamic_cast<BoxTextButton*>(anchorComponent.getComponent()))
-                visible = visible.getIntersection(getLocalArea(button, getControlTextBounds(*button, button->getLocalBounds())));
+            auto* anchor = anchorComponent.getComponent();
+            const auto* value = dynamic_cast<ValueBoxComponent*>(anchor);
+            if (dynamic_cast<BoxTextButton*>(anchor) != nullptr
+                || (value != nullptr && value->hasPassiveRangeIndicator()))
+                visible = visible.getIntersection(getLocalArea(anchor, getControlTextBounds(*anchor, anchor->getLocalBounds())));
             // Empty clipping is enough to hide an offscreen field. setVisible(false)
             // would give away keyboard focus and dim its selection on return.
             editorClip.setVisible(anchorComponent == nullptr || anchorComponent->isShowing());
@@ -196,6 +201,9 @@ public:
     {
         if (checkingBackground) return false;
         auto* target = underlyingComponentAt({x, y});
+        if (auto* field = target != nullptr ? target->findParentComponentOfClass<ParameterField>() : nullptr;
+            field != nullptr && bool(field->getProperties().getWithDefault("unitPageBack", false)))
+            return false;
         if (auto* box = dynamic_cast<BoxTextButton*>(target); box != nullptr && box->isEnabled()
             && box->bottomIndicatorAt(box->getLocalPoint(this, juce::Point<int>(x, y))) >= 0) return false;
         auto* value = dynamic_cast<ValueBoxComponent*>(target);
@@ -304,6 +312,7 @@ private:
         {
             const auto previous = editorClip.getBounds();
             anchorBounds = getLocalArea(anchorComponent, anchorComponent->getLocalBounds());
+            ControlAppearance::setGroupRangeAccent(textEditor, ControlAppearance::inheritedRangeAccent(*anchorComponent));
             resized();
             repaint(previous.getUnion(editorClip.getBounds()).expanded(2));
         }

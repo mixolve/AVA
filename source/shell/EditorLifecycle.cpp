@@ -160,7 +160,7 @@ void AvaAudioProcessorEditor::updateControlHelp()
         repaint();
     };
     const auto modifiers = shell_editor_ui::pluginModifierKeys(*this);
-    if (!isShowing() || !modifiers.isCtrlDown() || !modifiers.isShiftDown())
+    if (isDockOnly() || !isShowing() || !modifiers.isCtrlDown() || !modifiers.isShiftDown())
     {
         clearPanel();
         showOverlay(false);
@@ -216,7 +216,7 @@ void AvaAudioProcessorEditor::updateControlHelp()
 
 void AvaAudioProcessorEditor::paintControlHelpOverlay(juce::Graphics& graphics)
 {
-    if (!controlHelpOverlayVisible || controlHelpText.isEmpty()) return;
+    if (isDockOnly() || !controlHelpOverlayVisible || controlHelpText.isEmpty()) return;
     const auto gap = getUiGap(*this);
     const auto bounds = getLocalBounds().reduced(gap, 0).withTrimmedTop(2 * gap)
         .withHeight(controlBlockHeaderHeight);
@@ -243,9 +243,7 @@ bool AvaAudioProcessorEditor::keyPressed(const juce::KeyPress& key)
     if (activeInstanceEditor != nullptr && activeInstanceEditor->isShowing())
         return activeInstanceEditor->keyPressed(key);
 
-    // Enter is a search shortcut on ALL and INFO alike; navigating
-    // from another page first reveals the existing pinned search control.
-    if (hasUnitPage()) showUnitPage(UnitPage::main);
+    if (hasUnitPage()) return false;
     if (controlSearchPanel != nullptr && controlSearchPanel->isShowing()
         && !controlSearchPanel->hasKeyboardFocus(true))
     {
@@ -259,11 +257,4 @@ void AvaAudioProcessorEditor::mouseDown(const juce::MouseEvent&)
 {
     if (hostSlotMoveSourceIndex >= 0) cancelHostSlotMove();
     grabKeyboardFocus();
-}
-
-void AvaAudioProcessorEditor::mouseUp(const juce::MouseEvent& event)
-{
-    if (hasUnitPage() && !event.mouseWasDraggedSinceMouseDown()
-        && !event.mods.isPopupMenu() && getLocalBounds().contains(event.getPosition()))
-        showUnitPage(UnitPage::main);
 }

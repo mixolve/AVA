@@ -5,6 +5,10 @@ void paintControlFill(juce::Graphics&, juce::Rectangle<int>, juce::Colour);
 
 struct ControlAppearance
 {
+    static constexpr int rangeAccentColourId = 0x200a010;
+    static juce::Colour inheritedRangeAccent(const juce::Component&);
+    static void setGroupRangeAccent(juce::Component&, juce::Colour);
+
     bool frameVisible = true;
     juce::Colour fillColour = juce::Colour(0xff444444);
     juce::Colour frameColour = juce::Colour(0xffbbbbbb);

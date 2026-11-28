@@ -110,29 +110,25 @@ void DynSpectralProcessor::DynamicProcessor::prepareSidechainSpectrum(const int 
     }
 }
 
-auto DynSpectralProcessor::DynamicProcessor::measureDetectorLevelsForBin(
-    const int channelsToUse, const int bin, const int fftSize,
-
-    std::array<double, maxChannels>& accumulatedDetectorPower, const bool useSidechainInput) const noexcept
-    -> std::array<float, maxChannels>
+float DynSpectralProcessor::DynamicProcessor::measureLinkedPeakForBin(
+    const int channelsToUse, const int bin, const int fftSize, const bool useSidechainInput) const noexcept
 {
-    std::array<float, maxChannels> levelsDb{};
-    for (auto channel = 0; channel < channelsToUse; ++channel)
+    float magnitude = 0.0f;
+    for (int channel = 0; channel < channelsToUse; ++channel)
     {
         const auto& spectrum = useSidechainInput ? sidechainFrequencyData[static_cast<size_t>(channel)]
                                                  : channelStates[static_cast<size_t>(channel)].frequencyData;
-        const auto magnitude = std::abs(spectrum[static_cast<size_t>(bin)]) / static_cast<float>(fftSize);
-        accumulatedDetectorPower[static_cast<size_t>(channel)] +=
-            static_cast<double>(magnitude) * static_cast<double>(magnitude);
-        levelsDb[static_cast<size_t>(channel)] = juce::Decibels::gainToDecibels(magnitude, -120.0f);
+        magnitude = juce::jmax(magnitude, std::abs(spectrum[static_cast<size_t>(bin)]));
     }
-    return levelsDb;
+    return juce::Decibels::gainToDecibels(magnitude / static_cast<float>(fftSize), detectorMinDecibels);
 }
 
-void DynSpectralProcessor::DynamicProcessor::processLinkedSpectrum(
-    const int channelsToUse, const ProcessingSettings& settings, const int fftSize, const float publishedThreshold,
-    std::array<double, maxChannels>& accumulatedDetectorPower) noexcept
+float DynSpectralProcessor::DynamicProcessor::processLinkedSpectrum(
+    const int channelsToUse, const ProcessingSettings& settings, const int fftSize,
+    const float publishedThreshold) noexcept
 {
+    auto frameLevelDb = detectorMinDecibels;
+    const auto crest = dyn::detector::effectiveCrest(settings.peakCrestDb, settings.rmsMix);
     const auto frameMs = 1000.0f * static_cast<float>(currentHopSize / sampleRate);
     const auto rmsCoefficient = calculateTimeCoefficient(settings.rmsTimeMs, frameMs * 0.001f);
     const auto memoryCoefficient = settings.autoRelease > 0.0f ? std::exp(-frameMs / settings.releaseMemoryMs) : 0.0;
@@ -140,9 +136,7 @@ void DynSpectralProcessor::DynamicProcessor::processLinkedSpectrum(
     {
         const auto frequency = juce::jmax(detectorMinFrequency, static_cast<float>(bin * sampleRate / fftSize));
         const auto slope = settings.slopeDbPerOct * juce::jmax(0.0f, std::log2(frequency / detectorMinFrequency));
-        const auto levels = measureDetectorLevelsForBin(channelsToUse, bin, fftSize, accumulatedDetectorPower,
-                                                        settings.separateDetector);
-        const auto peakLevel = channelsToUse > 1 ? juce::jmax(levels[0], levels[1]) : levels[0];
+        const auto peakLevel = measureLinkedPeakForBin(channelsToUse, bin, fftSize, settings.separateDetector);
         const auto peak = juce::Decibels::decibelsToGain(peakLevel);
         auto& meanPower = spectralRmsPower[static_cast<size_t>(bin)];
         meanPower = rmsCoefficient * meanPower + (1.0f - rmsCoefficient) * peak * peak;
@@ -152,7 +146,13 @@ void DynSpectralProcessor::DynamicProcessor::processLinkedSpectrum(
         for (size_t path = 0; path < dyn::detector::count; ++path)
         {
             const auto level = path == dyn::detector::peak ? peakLevel : rmsLevel;
-            const auto threshold = publishedThreshold - slope + (path == dyn::detector::peak ? dyn::detector::effectiveCrest(settings.peakCrestDb, settings.rmsMix) : 0.0f);
+            const auto thresholdAdjustment = slope - (path == dyn::detector::peak ? crest : 0.0f);
+            const auto threshold = publishedThreshold - thresholdAdjustment;
+            const auto contributes = path == dyn::detector::peak ? settings.rmsMix < 1.0f : settings.rmsMix > 0.0f;
+            // Measure the strongest active detector bin in the same coordinates
+            // as the shared threshold. Empty bins must not lower the reference.
+            if (contributes && level > detectorMinDecibels)
+                frameLevelDb = juce::jmax(frameLevelDb, level + thresholdAdjustment);
             const auto releaseMs = path == dyn::detector::peak ? settings.releasePeakMs : settings.releaseRmsMs;
             auto tensionGainDb = 0.0f;
 
@@ -269,20 +269,17 @@ void DynSpectralProcessor::DynamicProcessor::processLinkedSpectrum(
                 bins[static_cast<size_t>(fftSize - bin)] *= alignedGain;
         }
     }
+    return frameLevelDb;
 }
 
 void DynSpectralProcessor::DynamicProcessor::processCorrelationSpectrum(
     const int channelsToUse, const ProcessingSettings& settings, const int fftSize, const float publishedThreshold,
-    std::array<double, maxChannels>& accumulatedDetectorPower, double& accumulatedCorrelation,
-    double& accumulatedCorrelationWeight) noexcept
+    double& accumulatedCorrelation, double& accumulatedCorrelationWeight) noexcept
 {
     const auto frameMs = 1000.0f * static_cast<float>(currentHopSize / sampleRate);
     const auto memoryCoefficient = settings.autoRelease > 0.0f ? std::exp(-frameMs / settings.releaseMemoryMs) : 0.0;
     for (auto bin = 0; bin <= fftSize / 2; ++bin)
     {
-        measureDetectorLevelsForBin(channelsToUse, bin, fftSize,
-
-                                    accumulatedDetectorPower);
 
         if (channelsToUse < 2)
             continue;
@@ -477,14 +474,11 @@ void DynSpectralProcessor::DynamicProcessor::processCorrelationSpectrum(
 }
 
 void DynSpectralProcessor::DynamicProcessor::updateAdaptiveReferences(
-    const int channelsToUse, const ProcessingSettings& settings, const int fftSize, const int hopSize,
-    const std::array<double, maxChannels>& accumulatedDetectorPower, const double accumulatedCorrelation,
-    const double accumulatedCorrelationWeight) noexcept
+    const ProcessingSettings& settings, const int hopSize, const float linkedFrameLevelDb,
+    const double accumulatedCorrelation, const double accumulatedCorrelationWeight) noexcept
 {
-    const auto processedBinCount = juce::jmax(1, (fftSize / 2) + 1);
-    const auto detectorPower = !settings.correlationMode && channelsToUse > 1
-                                   ? juce::jmax(accumulatedDetectorPower[0], accumulatedDetectorPower[1])
-                                   : accumulatedDetectorPower[0];
+    const auto frameAmplitude = juce::Decibels::decibelsToGain(double(linkedFrameLevelDb),
+                                                               double(detectorMinDecibels));
 
     // One FFT frame advances the RMS window by hopSize samples. Round the
     // requested duration to the closest whole hop (the spectral time resolution).
@@ -492,12 +486,11 @@ void DynSpectralProcessor::DynamicProcessor::updateAdaptiveReferences(
     const auto requestedFrames = static_cast<std::size_t>(std::max(1.0,
         std::round(static_cast<double>(durationMs) * 0.001 * sampleRate / juce::jmax(1, hopSize))));
     const auto averaged = adaptiveFrameWindow.push(
-        {detectorPower, settings.correlationMode ? accumulatedCorrelation : 0.0,
-         settings.correlationMode ? accumulatedCorrelationWeight : 0.0}, requestedFrames);
+        {frameAmplitude * frameAmplitude, accumulatedCorrelation, accumulatedCorrelationWeight}, requestedFrames);
 
-    const auto detectorRms = std::sqrt(juce::jmax(0.0, averaged.power) / static_cast<double>(processedBinCount));
-    linkedAdaptiveReferenceDb =
-        juce::Decibels::gainToDecibels(static_cast<float>(detectorRms), detectorMinDecibels);
+    if (!settings.correlationMode)
+        linkedAdaptiveReferenceDb = juce::Decibels::gainToDecibels(
+            static_cast<float>(std::sqrt(averaged.power)), detectorMinDecibels);
 
     if (settings.correlationMode && averaged.correlationWeight > 1.0e-12)
         correlationAdaptiveReference = juce::jlimit(-1.0f, 1.0f,
@@ -522,7 +515,7 @@ void DynSpectralProcessor::DynamicProcessor::processFrame(const int channelsToUs
 
     const auto publishedThreshold = calculatePublishedThreshold(settings);
 
-    std::array<double, maxChannels> accumulatedDetectorPower{};
+    auto linkedFrameLevelDb = detectorMinDecibels;
     auto accumulatedCorrelation = 0.0;
     auto accumulatedCorrelationWeight = 0.0;
 
@@ -535,15 +528,15 @@ void DynSpectralProcessor::DynamicProcessor::processFrame(const int channelsToUs
 
     if (settings.correlationMode)
     {
-        processCorrelationSpectrum(channelsToUse, settings, fftSize, publishedThreshold, accumulatedDetectorPower,
+        processCorrelationSpectrum(channelsToUse, settings, fftSize, publishedThreshold,
                                    accumulatedCorrelation, accumulatedCorrelationWeight);
     }
     else
     {
-        processLinkedSpectrum(channelsToUse, settings, fftSize, publishedThreshold, accumulatedDetectorPower);
+        linkedFrameLevelDb = processLinkedSpectrum(channelsToUse, settings, fftSize, publishedThreshold);
     }
 
-    updateAdaptiveReferences(channelsToUse, settings, fftSize, hopSize, accumulatedDetectorPower,
+    updateAdaptiveReferences(settings, hopSize, linkedFrameLevelDb,
                              accumulatedCorrelation, accumulatedCorrelationWeight);
     synthesiseFrame(channelsToUse, fftIndex, fftSize);
 }

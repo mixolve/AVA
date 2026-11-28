@@ -264,6 +264,8 @@ struct DockModuleStatus
     bool enabled = true;
     int created = -1;
     int ordinal = 0;
+    int type = -1;
+    size_t position = 0;
 };
 
 DockModuleStatus dockModuleStatus(AvaAudioProcessor& processor, const juce::var& metadata)
@@ -288,7 +290,10 @@ DockModuleStatus dockModuleStatus(AvaAudioProcessor& processor, const juce::var&
                 enabled = hidden->getValue() < 0.5f;
         }
     }
-    return {true, enabled, slot->created, ava::module_stack::displayOrdinal(slots, uid)};
+    const auto at = std::find_if(slots.begin(), slots.end(), [uid](const auto& item) { return item.uid == uid; });
+    const auto position = std::count_if(slots.begin(), at, [](const auto& item) { return item.shown; });
+    return {true, enabled, slot->created, ava::module_stack::displayOrdinal(slots, uid),
+        slot->type, size_t(position)};
 }
 
 juce::String dockBadgeNumber(const DockModuleStatus& module, int routingInstanceId)
@@ -297,6 +302,13 @@ juce::String dockBadgeNumber(const DockModuleStatus& module, int routingInstance
         : module.identified ? 1 : routingInstanceId).paddedLeft('0', 2);
 }
 
+}
+
+void QuickAccessStrip::paintOverChildren(juce::Graphics& graphics)
+{
+    // Dock indicators share the main renderer, but belong to the dock layer.
+    // The scrolling page and the editor's popup clip cannot erase them.
+    ValueBoxComponent::paintRangeIndicators(graphics, *this);
 }
 
 juce::Identifier AvaAudioProcessorEditor::controlSelectionStateKey(const juce::Component& source) const
@@ -717,7 +729,7 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
         }
         else if (auto* push = dynamic_cast<PushControl*>(source))
         {
-            auto control = std::make_unique<PushControl>(push->getTitleText());
+            auto control = std::make_unique<PushControl>(push->getTitleText(), push->hasTopInternalControls());
             auto safe = juce::Component::SafePointer<juce::Component>(source);
             control->onTrigger = [safe]
             {
@@ -748,7 +760,7 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
         }
         else if (auto* button = dynamic_cast<BoxTextButton*>(source))
         {
-            auto control = std::make_unique<PushControl>(button->getButtonText());
+            auto control = std::make_unique<PushControl>(button->getButtonText(), false);
             auto safe = juce::Component::SafePointer<juce::Component>(source);
             control->onTrigger = [safe]
             {
@@ -766,6 +778,14 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
             if (identity.isNotEmpty()) copy->getProperties().set("controlHelpIdentity", identity);
             if (source->getProperties().contains("controlHelp"))
                 copy->getProperties().set("controlHelp", source->getProperties()["controlHelp"]);
+            if (auto* original = dynamic_cast<ChoiceField*>(source))
+                if (auto* mirror = dynamic_cast<ChoiceField*>(copy.get()))
+                    mirror->displayFormatter = [safe = juce::Component::SafePointer<ChoiceField>(original)]
+                        (int index, const juce::String& label)
+                    {
+                        return safe != nullptr && safe->displayFormatter != nullptr
+                            ? safe->displayFormatter(index, label) : label;
+                    };
         }
         std::unique_ptr<AccessoryButton> accessoryCopy;
         if (auto* mirror = dynamic_cast<ParameterField*>(copy.get()))
@@ -827,7 +847,10 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
         }
         if (auto* original = dynamic_cast<ParameterField*>(source))
             if (auto* mirror = dynamic_cast<ParameterField*>(copy.get()))
+            {
                 mirror->setRangeIndicatorsVisible(original->areRangeIndicatorsVisible());
+                mirror->setBottomIndicatorSize(original->getBottomIndicatorSize());
+            }
         if (source != nullptr && bool(source->getProperties().getWithDefault("readOnlyControl", false)))
             copy->getProperties().set("readOnlyControl", true);
         copy->getProperties().set("quickAccessSelectionKey", prefix + id);
@@ -843,15 +866,17 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
 
 void AvaAudioProcessorEditor::syncQuickAccessControls()
 {
-    if (audioProcessor.getRoutingOwner().getValueTreeState().state.getProperty(
+    const auto& rootState = getRootWindowState();
+    if (rootState.getProperty(
             shell_editor_ui::key("quick_access")).toString() != quickAccessOrderCache)
     {
         refreshQuickAccessControls();
         return;
     }
+    if (quickAccessItems.empty()) return;
+    const auto palette = module_colours::read(rootState);
     for (auto& item : quickAccessItems)
     {
-        const auto& rootState = audioProcessor.getRoutingOwner().getValueTreeState().state;
         const auto metadata = juce::JSON::parse(rootState.getProperty(dockMetadataKey(item.key)).toString());
         const auto topology = ava::routing::readState(rootState);
         const bool unitWide = isUnitWideDockMetadata(metadata);
@@ -891,6 +916,10 @@ void AvaAudioProcessorEditor::syncQuickAccessControls()
         }
         if (copy == nullptr) continue;
         const auto module = dockModuleStatus(*processor, metadata);
+        const auto sourceAccent = unitWide ? palette.groupAccent(module_colours::Group::unit)
+            : source != nullptr ? ControlAppearance::inheritedRangeAccent(*source) : juce::Colours::transparentBlack;
+        ControlAppearance::setGroupRangeAccent(*copy, module.type >= 0
+            ? palette.accent(module.type, module.position) : sourceAccent);
         const auto badge = unitWide ? juce::String("00") : dockBadgeNumber(module, instanceId);
         if (copy->getProperties()["dockInstanceNumber"].toString() != badge)
         {
@@ -954,6 +983,7 @@ void AvaAudioProcessorEditor::syncQuickAccessControls()
             {
                 mirror->setInteractionEnabled(module.enabled && original->isInteractionEnabled());
                 mirror->setTitleText(original->getTitleText());
+                mirror->setChoices(original->getChoiceItems());
             }
         if (auto* original = dynamic_cast<LocalChoiceControl*>(source))
             if (auto* mirror = dynamic_cast<LocalChoiceControl*>(copy))
@@ -970,6 +1000,8 @@ void AvaAudioProcessorEditor::syncQuickAccessControls()
             {
                 mirror->setInteractionEnabled(module.enabled && original->isInteractionEnabled());
                 mirror->setTitleText(original->getTitleText());
+                if (mirror->getRestingState() != original->getRestingState())
+                    mirror->setRestingState(original->getRestingState());
             }
         if (auto* original = dynamic_cast<TextControl*>(source))
             if (auto* mirror = dynamic_cast<TextControl*>(copy))

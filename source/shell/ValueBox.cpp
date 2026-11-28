@@ -50,7 +50,7 @@ bool ValueBoxComponent::isBottomIndicatorVisible(int index) const
 
 bool ValueBoxComponent::hasTopInternalControls() const noexcept
 {
-    return areRangeIndicatorsVisible() && (numericControlEnabled || choiceCount() > 0);
+    return areRangeIndicatorsVisible() && (numericControlEnabled || choiceCount() > 0 || passiveRangeIndicator);
 }
 
 bool ValueBoxComponent::hasBottomInternalControls() const noexcept
@@ -280,13 +280,11 @@ void ValueBoxComponent::paintValueFrame(juce::Graphics& g, juce::Rectangle<int> 
 void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
 {
     paintValueFrame(g,getValueBounds());
-    if (paintsRangeLocally(*this) && areRangeIndicatorsVisible()
-        && (numericControlEnabled || choiceCount() > 0) && !textInputActive)
+    if (paintsRangeLocally(*this) && hasTopInternalControls() && (!textInputActive || passiveRangeIndicator))
     {
         const auto rail = RangeIndicator::potentiometerBounds(*this, getValueBounds());
         const auto visual = getVisualPosition();
-        const bool enabled = interactionEnabled && isEnabled();
-        RangeIndicator::paint(g, rail, slider, enabled ? uiIndicatorActive : uiIndicatorDisabled, visual, this);
+        RangeIndicator::paint(g, rail, slider, ControlAppearance::inheritedRangeAccent(*this), visual, this);
     }
     const auto fittedText = bool(getProperties().getWithDefault("fittedText", false));
     const auto textBounds = getControlTextBounds(*this, getValueBounds());
@@ -386,6 +384,10 @@ void ValueBoxComponent::paintRangeIndicators(juce::Graphics& g, juce::Component&
     };
     std::vector<juce::Rectangle<int>> popupPanels;
     const auto foregroundOccluders = getForegroundOccluders(root);
+    std::vector<juce::Rectangle<int>> occluderBounds;
+    occluderBounds.reserve(foregroundOccluders.size());
+    for (const auto* cover : foregroundOccluders)
+        occluderBounds.push_back(getVisibleControlBounds(*cover, root));
     const auto excludePopups = [&](const auto& self, juce::Component& component, bool inPrompt) -> void
     {
         inPrompt = inPrompt || dynamic_cast<PromptComponent*>(&component) != nullptr;
@@ -422,15 +424,17 @@ void ValueBoxComponent::paintRangeIndicators(juce::Graphics& g, juce::Component&
                 for (const auto& panel : popupPanels) g.excludeClipRegion(panel);
                 // Indicators are an overlay pass; respect the same fixed-button
                 // occlusion as the control foregrounds painted underneath them.
-                for (auto* cover : foregroundOccluders)
-                    if (cover != value && !cover->isParentOf(value))
-                        g.excludeClipRegion(root.getLocalArea(cover, cover->getLocalBounds()));
+                for (size_t index = 0; index < foregroundOccluders.size(); ++index)
+                    if (auto* cover = foregroundOccluders[index]; cover != value && !cover->isParentOf(value))
+                        g.excludeClipRegion(occluderBounds[index]);
             }
             const auto indicatorBounds = RangeIndicator::boundsInside(*value, bounds);
             const auto inactiveColour = uiIndicatorInactive;
             const auto enabled = value->interactionEnabled && value->isEnabled();
             const auto disabledColour = uiIndicatorDisabled;
-            const auto rangeVisible = value->areRangeIndicatorsVisible();
+            const auto rangeVisible = value->hasTopInternalControls()
+                && (!value->textInputActive || value->passiveRangeIndicator);
+            const auto rangeAccent = ControlAppearance::inheritedRangeAccent(*value);
             const auto manuallySelected = isManualControlSelected(*value);
             const auto count = value->choiceCount();
             const auto visual = value->getVisualPosition();
@@ -464,7 +468,7 @@ void ValueBoxComponent::paintRangeIndicators(juce::Graphics& g, juce::Component&
                 + ":" + juce::String(scale, 6) + ":" + juce::String(defaultUiCornerRadius)
                 + ":" + juce::String(enabled ? 1 : 0) + ":" + juce::String(count)
                 + ":" + juce::String(markerPixel)
-                + ":" + juce::String((value->numericControlEnabled || count > 0) && !value->textInputActive ? 1 : 0)
+                + ":" + juce::String(rangeAccent.getARGB())
                 + ":" + juce::String(bottomStates[0]) + ":" + juce::String(bottomStates[1])
                 + ":" + dockNumber
                 + ":" + juce::String(rangeVisible ? 1 : 0)
@@ -495,10 +499,9 @@ void ValueBoxComponent::paintRangeIndicators(juce::Graphics& g, juce::Component&
                             index == 0 && dockNumber.isNotEmpty() ? dockNumber
                                 : juce::String(index == 0 ? "SL" : "BP"), marker);
                     }
-                if (!paintsRangeLocally(*value) && rangeVisible
-                    && (value->numericControlEnabled || count > 0) && !value->textInputActive)
+                if (!paintsRangeLocally(*value) && rangeVisible)
                     RangeIndicator::paint(ink, RangeIndicator::potentiometerBounds(*value, value->getValueBounds()), value->slider,
-                        enabled ? uiIndicatorActive : disabledColour, visual, value);
+                        rangeAccent, visual, value);
                 layer->key = key;
             }
             g.setImageResamplingQuality(juce::Graphics::lowResamplingQuality);

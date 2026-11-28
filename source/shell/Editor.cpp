@@ -1,5 +1,5 @@
 #include "EqlCopyEditor.h"
-#include "ChoiceControl.h"
+#include "ViewportScrollControl.h"
 #include "Editor.h"
 #include "ModuleList.h"
 #include "InstanceLink.h"
@@ -36,11 +36,6 @@ public:
     {
         if (auto* editor = findParentComponentOfClass<AvaAudioProcessorEditor>())
             editor->grabKeyboardFocus();
-    }
-    void mouseUp(const juce::MouseEvent& event) override
-    {
-        if (auto* editor = findParentComponentOfClass<AvaAudioProcessorEditor>())
-            editor->mouseUp(event.getEventRelativeTo(editor));
     }
 };
 
@@ -237,25 +232,31 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     unitMainRow.attach("unit-main");
     unitMainRow.setScrollLabel("UNIT\nSCROLL");
     routingPanel->setName("unit-routing");
-    routingPanel->setOnBackgroundClick([this] { showUnitPage(UnitPage::main); });
+    routingPanel->setOnBack([this] { showUnitPage(UnitPage::main); });
     addChildComponent(*routingPanel);
 
     slotsContent.setCollapsible(false);
-    slotsContent.onBackgroundRelease = [this] { showUnitPage(UnitPage::main); };
     slotsViewport.setName("unit-slots");
     slotsViewport.setViewedComponent(&slotsContent, false);
     slotsViewport.setScrollBarsShown(false, false, false, false);
     slotsViewport.setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::never);
     slotsViewport.setWantsKeyboardFocus(false);
     addChildComponent(slotsViewport);
+    slotsBackControl = std::make_unique<PushControl>("BACK");
+    slotsBackControl->setComponentID("slots-back");
+    slotsBackControl->getProperties().set("unitPageBack", true);
+    slotsBackControl->setBottomIndicatorsVisible(false, false);
+    slotsBackControl->getProperties().set("disableDockSelection", true);
+    slotsBackControl->getProperties().set("controlHelp", "BACK. RETURNS TO THE UNIT CONTROLS.");
+    slotsBackControl->onTrigger = [this] { showUnitPage(UnitPage::main); };
+    addChildComponent(*slotsBackControl);
     slotsVerticalScrollControl = std::make_unique<LocalContinuousControl>("VERTICAL\nSCROLL");
     slotsVerticalScrollControl->setName("vertical scroll");
     slotsVerticalScrollControl->setComponentID("slots-vertical-scroll");
     slotsVerticalScrollControl->getProperties().set("disableDockSelection", true);
     slotsVerticalScrollControl->onValueChanged = [this]
     {
-        const auto maximum = juce::jmax(0, slotsContent.getHeight() - slotsViewport.getHeight());
-        slotsViewport.setViewPosition(0, juce::roundToInt(slotsVerticalScrollControl->getValue() * maximum));
+        viewport_scroll::scroll(slotsViewport, *slotsVerticalScrollControl, viewport_scroll::Axis::vertical);
     };
     slotsViewport.onViewChanged = [this] { syncSlotsVerticalScrollControl(); };
     addChildComponent(*slotsVerticalScrollControl);
@@ -537,6 +538,9 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
         [this] { showUnitPage(UnitPage::main); });
     aboutPanel->setName("about");
     addChildComponent(*aboutPanel);
+    coloursPanel = makeModuleColoursPanel([this]() -> juce::ValueTree& { return getRootWindowState(); },
+        [this] { showUnitPage(UnitPage::main); });
+    addChildComponent(*coloursPanel);
     windowDragHandle = std::make_unique<SidebarFocusHandle>();
     windowDragHandle->setName("window-drag-handle");
     windowDragHandle->setWantsKeyboardFocus(false);
@@ -553,6 +557,12 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     };
     routingControl = makePageControl("ROUTING", "routing", UnitPage::routing);
     slotsControl = makePageControl("SLOTS", "slots", UnitPage::slots);
+    coloursControl = makePageControl("COLORS", "colors", UnitPage::colours);
+    coloursControl->onTrigger = [this]
+    {
+        if (isDockOnly()) setDockOnly(false);
+        showUnitPage(UnitPage::colours);
+    };
 
     aboutControl = makePageControl("ABOUT", "info", UnitPage::about);
     aboutControl->onTrigger = [this]

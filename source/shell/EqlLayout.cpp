@@ -128,6 +128,10 @@ void AvaAudioProcessorEditor::handleEqlBackgroundClick(const juce::MouseEvent&)
 void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
 {
     const auto scroll = filterViewport.getViewPositionY();
+    const auto palette = module_colours::read(getRootWindowState());
+    using module_colours::Group;
+    ControlAppearance::setGroupRangeAccent(unitMainContent, palette.groupAccent(Group::unit));
+    ControlAppearance::setGroupRangeAccent(mainContent, palette.groupAccent(Group::instance));
     layoutEqlModuleSections(bounds);
     const auto blockWidth = filterViewport.getWidth();
     const auto instanceInset = getUiGap(*this);
@@ -147,7 +151,7 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
         abControl.get(), abCopyButton.get(), globalBypassButton.get(),
         bypassCompensationControl.get(), unitCopyButton.get(), unitPasteButton.get(),
         unitZoomControl.get(), unitWidthControl.get(), unitDockSizeControl.get(),
-        unitSampleRateLabel.get(), aboutControl.get()
+        unitSampleRateLabel.get(), coloursControl.get(), aboutControl.get()
     };
     std::vector<int> unitSpans(unitControls.size(), 1);
     const auto oscStart = int(unitControls.size());
@@ -193,6 +197,7 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
     const auto modulesY = mainContent.getBottom() + unitGap;
     if (moduleList != nullptr)
     {
+        moduleList->setRangeAccents(palette.groupAccent(Group::modules), palette.groupAccent(Group::modact));
         const juce::Rectangle<int> boundsForModules {instanceInset, modulesY, innerBlockWidth,
                                                      ModuleList::getContentHeight(*this)};
         if (moduleList->getBounds() == boundsForModules) moduleList->resized();
@@ -338,9 +343,12 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
     std::array<int, ava::module_stack::typeCount> shownCounts {}, shownOrdinals {};
     for (const auto& slot : slots)
         if (slot.shown) ++shownCounts[size_t(slot.type)];
+    size_t chainPosition = 0;
     int y = moduleList != nullptr ? moduleList->getBottom() : mainContent.getBottom();
     for (const auto& slot : slots)
     {
+        const auto accent = palette.accent(slot.type, chainPosition);
+        if (slot.shown) ++chainPosition;
         juce::Component* block = nullptr;
         if (slot.uid < ava::module_stack::originalCount)
         {
@@ -361,6 +369,7 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
             block->setBounds({});
             continue;
         }
+        ControlAppearance::setGroupRangeAccent(*block, accent);
         const auto ownerBand = activeBand;
         const auto ownerUid = slot.uid;
         auto readBypass = [safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this),

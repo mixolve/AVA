@@ -353,7 +353,10 @@ public:
     std::function<void()> onMomentaryDragCancelled;
     void setDragTargetHighlighted(bool highlighted) { if (dragTargetHighlighted != highlighted) { dragTargetHighlighted = highlighted; repaintValueOverlay(*this); } }
     void setMomentaryRestingState(bool active);
+    bool getMomentaryRestingState() const noexcept { return momentaryRestingState; }
     void setNumericControlEnabled(bool enabled);
+    void showPassiveRangeIndicator() { passiveRangeIndicator = true; repaint(); }
+    bool hasPassiveRangeIndicator() const noexcept { return passiveRangeIndicator; }
     void setSelectionHighlighted(bool selected) { if (selectionHighlighted != selected) { selectionHighlighted = selected; repaint(); } }
     void setTextInputEnabled(bool enabled) { textInputEnabled = enabled; }
     void enablementChanged() override;
@@ -433,6 +436,7 @@ private:
     bool dockInstanceBadgeUnderPointer = false;
     unsigned dockInstanceHoverGeneration = 0;
     bool numericControlEnabled = true;
+    bool passiveRangeIndicator = false;
     bool textInputEnabled = true;
     int discreteChoiceCount = 0, discreteChoiceIndex = -1;
 };

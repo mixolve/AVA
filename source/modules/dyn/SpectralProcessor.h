@@ -116,21 +116,16 @@ class DynSpectralProcessor final
         float calculatePublishedThreshold(const ProcessingSettings& settings) const noexcept;
         void prepareFrameSpectrum(int channelsToUse, int fftIndex, int fftSize) noexcept;
         void prepareSidechainSpectrum(int channelsToUse, int fftIndex, int fftSize) noexcept;
-        std::array<float, maxChannels>
-        measureDetectorLevelsForBin(int channelsToUse, int bin, int fftSize,
-
-                                    std::array<double, maxChannels>& accumulatedDetectorPower,
-                                    bool useSidechainInput = false) const noexcept;
-        void processLinkedSpectrum(int channelsToUse, const ProcessingSettings& settings, int fftSize,
-                                   float publishedThreshold,
-                                   std::array<double, maxChannels>& accumulatedDetectorPower) noexcept;
+        float measureLinkedPeakForBin(int channelsToUse, int bin, int fftSize,
+                                      bool useSidechainInput) const noexcept;
+        float processLinkedSpectrum(int channelsToUse, const ProcessingSettings& settings, int fftSize,
+                                    float publishedThreshold) noexcept;
         void processCorrelationSpectrum(int channelsToUse, const ProcessingSettings& settings, int fftSize,
-                                        float publishedThreshold,
-                                        std::array<double, maxChannels>& accumulatedDetectorPower,
-                                        double& accumulatedCorrelation, double& accumulatedCorrelationWeight) noexcept;
-        void updateAdaptiveReferences(int channelsToUse, const ProcessingSettings& settings, int fftSize, int hopSize,
-                                      const std::array<double, maxChannels>& accumulatedDetectorPower,
-                                      double accumulatedCorrelation, double accumulatedCorrelationWeight) noexcept;
+                                        float publishedThreshold, double& accumulatedCorrelation,
+                                        double& accumulatedCorrelationWeight) noexcept;
+        void updateAdaptiveReferences(const ProcessingSettings& settings, int hopSize,
+                                      float linkedFrameLevelDb, double accumulatedCorrelation,
+                                      double accumulatedCorrelationWeight) noexcept;
         void synthesiseFrame(int channelsToUse, int fftIndex, int fftSize) noexcept;
         void pushOutputChunk(ChannelState& state, int fftSize, int hopSize) noexcept;
         void resetCorrelationState() noexcept;

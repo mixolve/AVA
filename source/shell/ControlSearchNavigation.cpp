@@ -31,7 +31,7 @@ std::vector<ControlSearchEntry> AvaAudioProcessorEditor::findControls(const juce
     std::function<void(juce::Component&, juce::StringArray)> visit;
     visit = [&](juce::Component& component, juce::StringArray ancestors)
     {
-        if (&component == controlSearchPanel.get()) return;
+        if (&component == controlSearchPanel.get() || &component == coloursPanel.get()) return;
         // An inactive BAND's stale block rows can still be children of ALL with
         // zero/invisible bounds. They must not pollute the current band's search.
         if (component.getParentComponent() == &instanceContent && !component.isVisible()) return;

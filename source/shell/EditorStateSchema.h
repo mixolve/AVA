@@ -1,7 +1,7 @@
 #pragma once
 #include "../crossover/UiStateSchema.h"
 #include "Metrics.h"
-#include "ModuleOrder.h"
+#include "ModuleColourSettings.h"
 #include <optional>
 #include <array>
 
@@ -112,6 +112,7 @@ inline std::optional<bool> validate(const juce::Identifier& property, const juce
                 return false;
         return true;
     }
+    if (property == module_colours::stateKey) return module_colours::decode(value).has_value();
     if (property == inactiveModulesOrderKey)
     {
         module_order::CatalogOrder order {};

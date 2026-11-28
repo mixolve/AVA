@@ -71,6 +71,7 @@ void AvaAudioProcessorEditor::resyncEditorFromProcessorState()
     refreshModuleStateListeners();
     updateSectionStates();
     resized();
+    if (coloursPanel != nullptr && coloursPanel->isVisible()) coloursPanel->resized();
     repaint();
     if (routingInstanceId == 0)
     {
@@ -128,7 +129,7 @@ void AvaAudioProcessorEditor::valueTreePropertyChanged(juce::ValueTree& treeWhos
         if (activeInstanceEditor != nullptr) activeInstanceEditor->refreshHostSlotButtons();
     }
     // Zoom and dock layout are presentation settings, not DAW undo events.
-    if (property == shell_editor_ui::key("dock_count"))
+    if (property == shell_editor_ui::key("dock_count") || property == module_colours::stateKey)
     {
         juce::MessageManager::callAsync([safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this)]
         {

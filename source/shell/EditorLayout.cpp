@@ -1,5 +1,5 @@
 #include "Editor.h"
-#include "ChoiceControl.h"
+#include "ViewportScrollControl.h"
 #include "FilterSection.h"
 #include "../crossover/Editor.h"
 #include "Metrics.h"
@@ -46,8 +46,9 @@ void AvaAudioProcessorEditor::paintOverChildren(juce::Graphics& g)
         g.excludeClipRegion(getModuleViewportBounds().expanded(0, 2 * getUiGap(*this)));
     ValueBoxComponent::paintRangeIndicators(g, *this, [this, modulePageVisible] (const juce::Component& component)
     {
-        return modulePageVisible || (&component != crossoverEditor.get() && &component != blockChainModuleEditor.get()
-            && &component != dynModuleEditor.get() && &component != &filterViewport);
+        return &component != &quickAccessStrip
+            && (modulePageVisible || (&component != crossoverEditor.get() && &component != blockChainModuleEditor.get()
+                && &component != dynModuleEditor.get() && &component != &filterViewport));
     });
     if (searchFlashOn && searchFlashBlockTitle.isEmpty())
         if (auto* target = searchFlashTarget.getComponent(); target != nullptr && target->isShowing())
@@ -157,6 +158,7 @@ void AvaAudioProcessorEditor::resized()
         || abCopyButton == nullptr
         || sortFiltersButton == nullptr
         || aboutControl == nullptr
+        || coloursControl == nullptr
         || routingControl == nullptr
         || slotsControl == nullptr)
         return;
@@ -221,9 +223,14 @@ void AvaAudioProcessorEditor::layoutUnitPage(juce::Rectangle<int> bounds)
         if (aboutPanel != nullptr) aboutPanel->setBounds(bounds);
         return;
     }
+    if (unitPage == UnitPage::colours)
+    {
+        coloursPanel->setBounds(bounds);
+        return;
+    }
     if (unitPage == UnitPage::routing)
     {
-        routingPanel->setLayoutBounds(bounds, bounds.getHeight(),
+        routingPanel->setLayoutBounds(bounds,
                                       getLocalBounds().getCentreY() - bounds.getY());
         return;
     }
@@ -231,6 +238,7 @@ void AvaAudioProcessorEditor::layoutUnitPage(juce::Rectangle<int> bounds)
     const auto side = getSquareControlSize(*this);
     const auto gap = getUiGap(*this);
     const auto scrollRow = bounds.removeFromTop(juce::jmin(side, bounds.getHeight()));
+    slotsBackControl->setBounds(scrollRow.withWidth(juce::jmin(side, scrollRow.getWidth())));
     slotsVerticalScrollControl->setBounds(scrollRow.withTrimmedLeft(juce::jmax(0, scrollRow.getWidth() - side)));
     bounds.removeFromTop(juce::jmin(gap, bounds.getHeight()));
     slotsViewport.setBounds(bounds);
@@ -306,29 +314,17 @@ juce::Rectangle<int> AvaAudioProcessorEditor::getModuleViewportBounds() const
     return filterViewport.getBounds();
 }
 
-namespace
-{
-void syncVerticalControl(LocalContinuousControl& control, const UiScrollViewport& viewport)
-{
-    const auto* content = viewport.getViewedComponent();
-    const auto maximum = content != nullptr ? juce::jmax(0, content->getHeight() - viewport.getHeight()) : 0;
-    const auto position = juce::jlimit(0, maximum, viewport.getViewPositionY());
-    control.setValue(maximum > 0 ? double(position) / double(maximum) : 0.0, false);
-    control.setInteractionEnabled(control.isVisible() && viewport.isVisible() && maximum > 0);
-}
-}
-
 void AvaAudioProcessorEditor::syncVerticalScrollControl()
 {
     if (pinnedVerticalScrollControl == nullptr) return;
     const auto* visibleEditor = activeInstanceEditor != nullptr ? activeInstanceEditor.get() : this;
-    syncVerticalControl(*pinnedVerticalScrollControl, visibleEditor->filterViewport);
+    viewport_scroll::sync(*pinnedVerticalScrollControl, visibleEditor->filterViewport, viewport_scroll::Axis::vertical);
 }
 
 void AvaAudioProcessorEditor::syncSlotsVerticalScrollControl()
 {
     if (slotsVerticalScrollControl != nullptr)
-        syncVerticalControl(*slotsVerticalScrollControl, slotsViewport);
+        viewport_scroll::sync(*slotsVerticalScrollControl, slotsViewport, viewport_scroll::Axis::vertical);
 }
 
 HeaderControlRow::HeaderControlRow(ControlBlockComponent& blockIn)
@@ -525,7 +521,7 @@ int AvaAudioProcessorEditor::getMaximumEditorHeight() const
 
 bool AvaAudioProcessorEditor::shouldShowDock() const
 {
-    return unitPage != UnitPage::routing && unitPage != UnitPage::slots
+    return unitPage != UnitPage::routing && unitPage != UnitPage::slots && unitPage != UnitPage::colours
         && shell_editor_ui::dockControlCount(getRootWindowState()) > 0;
 }
 
@@ -545,8 +541,10 @@ void AvaAudioProcessorEditor::applyDockVisibility()
     if (pinnedRoutingScrollControl != nullptr) pinnedRoutingScrollControl->setVisible(false);
     if (pinnedVerticalScrollControl != nullptr) pinnedVerticalScrollControl->setVisible(false);
     if (aboutPanel != nullptr) aboutPanel->setVisible(false);
+    if (coloursPanel != nullptr) coloursPanel->setVisible(false);
     if (routingPanel != nullptr) routingPanel->setVisible(false);
     slotsViewport.setVisible(false);
+    if (slotsBackControl != nullptr) slotsBackControl->setVisible(false);
     if (slotsVerticalScrollControl != nullptr) slotsVerticalScrollControl->setVisible(false);
     if (crossoverEditor != nullptr) crossoverEditor->setVisible(false);
     if (blockChainModuleEditor != nullptr) blockChainModuleEditor->setVisible(false);

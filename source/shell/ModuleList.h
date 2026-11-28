@@ -69,6 +69,12 @@ public:
         layoutChain();
     }
 
+    void setRangeAccents(juce::Colour catalogAccent, juce::Colour activeAccent)
+    {
+        ControlAppearance::setGroupRangeAccent(inactiveBlock, catalogAccent);
+        ControlAppearance::setGroupRangeAccent(activeBlock, activeAccent);
+    }
+
     static int getContentHeight(const juce::Component& layout)
     {
         return 2 * getSquareControlSize(layout) + getUiGap(layout);

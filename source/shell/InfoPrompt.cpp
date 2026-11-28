@@ -1,5 +1,5 @@
 #include "Prompt.h"
-#include "Controls.h"
+#include "ChoiceControl.h"
 #include "Style.h"
 #include <BinaryData.h>
 
@@ -248,8 +248,7 @@ private:
 class AboutDocument final : public juce::Component
 {
 public:
-    explicit AboutDocument(juce::String markdownText, std::function<void()> blankClick)
-        : onBackgroundClick(std::move(blankClick))
+    explicit AboutDocument(juce::String markdownText)
     {
         setOpaque(true);
         setWantsKeyboardFocus(true);
@@ -342,13 +341,6 @@ public:
         paintPluginBackground(graphics);
     }
 
-    // Text and link rows continue receiving their own clicks. Only the
-    // document's empty background returns from ABOUT to the main viewport.
-    void mouseUp(const juce::MouseEvent&) override
-    {
-        if (onBackgroundClick) onBackgroundClick();
-    }
-
     void resized() override
     {
         auto bounds = getLocalBounds().reduced(getUiGap(*this));
@@ -361,7 +353,6 @@ public:
     }
 
 private:
-    std::function<void()> onBackgroundClick;
     std::vector<std::unique_ptr<AboutTextRow>> textRows;
     std::vector<std::unique_ptr<MarkdownLinkRow>> linkRows;
     std::vector<juce::Component*> contentRows;
@@ -370,8 +361,8 @@ private:
 class AboutPanel final : public juce::Component
 {
 public:
-    explicit AboutPanel(juce::String text, std::function<void()> blankClick)
-        : document(std::move(text), blankClick), onBackgroundClick(std::move(blankClick))
+    explicit AboutPanel(juce::String text, std::function<void()> onBack)
+        : document(std::move(text))
     {
         viewport.setName("about-viewport");
         viewport.setViewedComponent(&document, false);
@@ -379,15 +370,24 @@ public:
         viewport.setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::never);
         viewport.setWantsKeyboardFocus(false);
         addAndMakeVisible(viewport);
+        back.setComponentID("about-back");
+        back.setBottomIndicatorsVisible(false, false);
+        back.getProperties().set("disableDockSelection", true);
+        back.getProperties().set("unitPageBack", true);
+        back.getProperties().set("controlHelp", "BACK. RETURNS TO THE UNIT CONTROLS.");
+        back.onTrigger = std::move(onBack);
+        addAndMakeVisible(back);
     }
     ~AboutPanel() override { viewport.setViewedComponent(nullptr, false); }
-    void mouseUp(const juce::MouseEvent&) override
-    {
-        if (onBackgroundClick) onBackgroundClick();
-    }
     void resized() override
     {
-        viewport.setBounds(getLocalBounds().reduced(getUiGap(*this), 0));
+        const auto gap = getUiGap(*this);
+        const auto side = getSquareControlSize(*this);
+        auto bounds = getLocalBounds();
+        const auto top = bounds.removeFromTop(juce::jmin(side, bounds.getHeight()));
+        back.setBounds(top.withWidth(juce::jmin(side, top.getWidth())));
+        bounds.removeFromTop(juce::jmin(gap, bounds.getHeight()));
+        viewport.setBounds(bounds.reduced(gap, 0));
         for (int pass = 0; pass < 2; ++pass)
         {
             const auto width = juce::jmax(1, viewport.getMaximumVisibleWidth());
@@ -396,13 +396,13 @@ public:
     }
 private:
     AboutDocument document;
-    std::function<void()> onBackgroundClick;
     UiScrollViewport viewport;
+    PushControl back { "BACK" };
 };
 }
 
 std::unique_ptr<juce::Component> makeAboutPanel(juce::String markdownText,
-                                                std::function<void()> onBackgroundClick)
+                                                std::function<void()> onBack)
 {
-    return std::make_unique<AboutPanel>(std::move(markdownText), std::move(onBackgroundClick));
+    return std::make_unique<AboutPanel>(std::move(markdownText), std::move(onBack));
 }

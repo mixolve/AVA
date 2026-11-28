@@ -1,6 +1,6 @@
 #pragma once
 #include "../shell/Style.h"
-#include "../shell/Controls.h"
+#include "../shell/ChoiceControl.h"
 
 #include <JuceHeader.h>
 #include <memory>
@@ -10,14 +10,13 @@ class BoxTextButton;
 class AvaAudioProcessor;
 
 class RoutingPanel final : public juce::Component,
-                           private juce::Timer,
-                           private juce::ScrollBar::Listener
+                           private juce::Timer
 {
 public:
     explicit RoutingPanel(AvaAudioProcessor& processor);
     ~RoutingPanel() override;
 
-    void setOnBackgroundClick(std::function<void()> action);
+    void setOnBack(std::function<void()> action);
     void setOnOpenRoot(std::function<void()> action);
     void setOnOpenInstance(std::function<void(int)> action);
     void setOnTopologyChanged(std::function<void()> action);
@@ -26,25 +25,23 @@ public:
     bool cancelMoveMode();
     void restoreUiState();
     void scrollToOrigin();
-    void setLayoutBounds(juce::Rectangle<int> bounds, int scrollbarLength, int centerY);
+    void setLayoutBounds(juce::Rectangle<int> bounds, int centerY);
     void resized() override;
-    void mouseUp(const juce::MouseEvent& event) override;
 
 private:
     class Content;
 
     void timerCallback() override;
     void openInstance(int instanceId);
-    void syncScrollbars();
-    void scrollBarMoved(juce::ScrollBar* bar, double position) override;
+    void syncScrollControls();
+    void refreshContainerVisibility();
 
     juce::AudioProcessorValueTreeState& parameters;
     UiScrollViewport viewport;
-    CursorDragScrollBar horizontalScrollBar {false};
-    CursorDragScrollBar verticalScrollBar {true};
-    int scrollbarLength = 0;
+    PushControl back { "BACK" };
+    LocalContinuousControl horizontalScroll { "HORIZ\nSCROLL" };
+    LocalContinuousControl verticalScroll { "VERTICAL\nSCROLL" };
     int graphCenterY = 0;
-    std::unique_ptr<BoxTextButton> containersButton;
     bool updatingViewport = true;
     bool restoreScrollPending = true;
     std::unique_ptr<Content> content;

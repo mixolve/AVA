@@ -63,7 +63,8 @@ public:
     }
 
     static void paint(juce::Graphics& g, juce::Rectangle<int> bounds,
-                      juce::Slider& slider, juce::Colour colour, double visualPosition = -1.0, const juce::Component* source = nullptr)
+                      juce::Slider& slider, juce::Colour accent,
+                      double visualPosition = -1.0, const juce::Component* source = nullptr)
     {
         if (bounds.getWidth() < bounds.getHeight() || slider.getMaximum() <= slider.getMinimum()) return;
         const auto thickness = ControlAppearance::pixelThickness(g, 1.0f);
@@ -81,10 +82,11 @@ public:
         }
         else
         {
-            g.setColour(uiGreyLight);
+            g.setColour(accent.isTransparent() ? uiGreyLight : accent);
             g.fillPath(makeUiCornerPath(rail, radius));
         }
-        g.setColour(manuallySelected ? uiWhite : colour);
+        const auto markerColour = accent.isTransparent() ? uiIndicatorActive : accent;
+        g.setColour(manuallySelected ? uiWhite : markerColour);
         g.fillPath(makeUiCornerPath(marker, radius));
     }
 
@@ -263,7 +265,7 @@ public:
         const auto area = RangeIndicator::potentiometerBounds(*this, bounds);
         // Editing has an ordinary rail. The control's manual-selection state
         // remains saved and is drawn again when the value editor closes.
-        RangeIndicator::paint(g, area, *target, uiIndicatorActive);
+        RangeIndicator::paint(g, area, *target, ControlAppearance::inheritedRangeAccent(*this));
     }
 
     void refreshPresentationFor(juce::Slider& control)

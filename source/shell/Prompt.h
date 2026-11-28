@@ -66,4 +66,7 @@ std::unique_ptr<PromptComponent> makeChoicePrompt(juce::Rectangle<int> anchorBou
                                                   std::vector<bool> itemActiveStates = {},
                                                   bool compactButtons = false);
 
-std::unique_ptr<juce::Component> makeAboutPanel(juce::String markdownText, std::function<void()> onBackgroundClick = {});
+std::unique_ptr<juce::Component> makeAboutPanel(juce::String markdownText, std::function<void()> onBack);
+
+std::unique_ptr<juce::Component> makeModuleColoursPanel(std::function<juce::ValueTree&()> getState,
+                                                       std::function<void()> onClose);

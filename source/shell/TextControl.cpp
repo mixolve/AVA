@@ -22,6 +22,13 @@ bool TextControl::setValue(const juce::String& text, bool notify)
     return true;
 }
 
+void TextControl::showPassiveRangeIndicator(juce::Colour colour)
+{
+    ControlAppearance::setGroupRangeAccent(*this, colour);
+    model.setRange(0.0, 1.0, 0.0);
+    field.showPassiveRangeIndicator();
+}
+
 void TextControl::resized()
 {
     field.setBounds(getLocalBounds());

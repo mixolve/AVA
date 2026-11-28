@@ -82,6 +82,21 @@ void paintControlFill(juce::Graphics& graphics, juce::Rectangle<int> bounds,
     graphics.fillRect(bounds);
 }
 
+juce::Colour ControlAppearance::inheritedRangeAccent(const juce::Component& component)
+{
+    for (auto* current = &component; current != nullptr; current = current->getParentComponent())
+        if (current->isColourSpecified(rangeAccentColourId))
+            return current->findColour(rangeAccentColourId);
+    return juce::Colours::transparentBlack;
+}
+
+void ControlAppearance::setGroupRangeAccent(juce::Component& component, juce::Colour colour)
+{
+    if (component.isColourSpecified(rangeAccentColourId) && component.findColour(rangeAccentColourId) == colour) return;
+    component.setColour(rangeAccentColourId, colour);
+    component.repaint();
+}
+
 void paintIndicator(juce::Graphics& graphics, juce::Rectangle<float> bounds, juce::Colour colour, float radius)
 {
     graphics.setColour(colour);

@@ -156,9 +156,11 @@ void AvaAudioProcessorEditor::updateSectionStates()
 
     const auto showPage = !isDockOnly();
     setComponentVisible(aboutPanel.get(), showPage && unitPage == UnitPage::about);
+    setComponentVisible(coloursPanel.get(), showPage && unitPage == UnitPage::colours);
     setComponentVisible(routingPanel.get(), showPage && unitPage == UnitPage::routing);
     const auto showSlots = showPage && unitPage == UnitPage::slots;
     slotsViewport.setVisible(showSlots);
+    setComponentVisible(slotsBackControl.get(), showSlots);
     setComponentVisible(slotsVerticalScrollControl.get(), showSlots);
 
     updateInstanceScrollLabel();

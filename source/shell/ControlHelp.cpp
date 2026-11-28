@@ -137,9 +137,10 @@ constexpr Hint parameters[] {
 };
 
 constexpr Hint controls[] {
-    {"ROUTING", "ROUTING. Opens the signal flow editor. Left to right is serial processing. Parallel branches are summed where they rejoin. Click empty space to return."},
-    {"SLOTS", "SLOTS. Opens host automation and OSC assignments. Use SL on a parameter to assign it, then manage the assignments here. Click empty space to return."},
-    {"ABOUT", "ABOUT. Opens information about AVA. Click empty space to return. Ctrl+Shift-click ABOUT to export the interface as SVG."},
+    {"COLORS", "COLORS. OPENS THE PALETTE FOR UNIT, INSTANCE, MODULES, MODACT AND MODULE CONTROLS. SET THE CYCLE LENGTH OR GIVE EACH MODULE TYPE ITS OWN COLOR. THE PALETTE IS SAVED IN HOST PRESETS."},
+    {"ROUTING", "ROUTING. Opens the signal flow editor. Left to right is serial processing. Parallel branches are summed where they rejoin. Use BACK to return."},
+    {"SLOTS", "SLOTS. Opens host automation and OSC assignments. Use SL on a parameter to assign it, then manage the assignments here. Use BACK to return."},
+    {"ABOUT", "ABOUT. Opens information about AVA. Use BACK to return. Ctrl+Shift-click ABOUT to export the interface as SVG."},
     {"UNDO", "UNDO. Reverts the previous edit in AVA's history."},
     {"REDO", "REDO. Reapplies the last edit reverted by AVA's undo."},
     {"A/B", "A/B. Switches between two versions of the unit settings so you can compare them without rebuilding the chain."},
