@@ -100,8 +100,19 @@ juce::String visibleControlCaption(const juce::String& source)
     return text;
 }
 
+double MarqueeClock::elapsedSeconds(const juce::String& text)
+{
+    const auto now = juce::Time::getMillisecondCounterHiRes();
+    if (text != lastText)
+    {
+        lastText = text;
+        startedAtMs = now;
+    }
+    return (now - startedAtMs) * 0.001;
+}
+
 bool drawSquareControlText(juce::Graphics& graphics, const juce::String& source,
-                           juce::Rectangle<int> bounds, juce::Justification justification)
+                           juce::Rectangle<int> bounds, juce::Justification justification, double elapsedSeconds)
 {
     if (bounds.isEmpty()) return false;
     const juce::Graphics::ScopedSaveState saved(graphics);
@@ -134,7 +145,7 @@ bool drawSquareControlText(juce::Graphics& graphics, const juce::String& source,
     for (int index = 0; index < count; ++index)
     {
         scrolling = drawLoopingText(graphics, lines[index], bounds.withY(y).withHeight(lineHeight),
-                                    font, justification) || scrolling;
+                                    font, justification, elapsedSeconds) || scrolling;
         y += lineHeight;
     }
     return scrolling;
@@ -196,6 +207,14 @@ int getTextPixelWidth(const juce::Font& font, const juce::String& text)
     return width;
 }
 
+static float marqueeOffset(double elapsedSeconds, double pixelsPerSecond, double zoneWidth, double period)
+{
+    const auto distance = elapsedSeconds * pixelsPerSecond - zoneWidth * 0.25;
+    // The first pass enters from the quarter mark. Later passes use the
+    // regular period so the gap between repetitions stays continuous.
+    return float(distance < 0.0 ? distance : std::fmod(distance, period));
+}
+
 bool drawLoopingText(juce::Graphics& graphics,
                      const juce::String& text,
                      const juce::Rectangle<int>& bounds,
@@ -237,9 +256,7 @@ bool drawLoopingText(juce::Graphics& graphics,
     constexpr auto pixelsPerSecond = 32.0f;
     const auto loopText = text + " :: ";
     const auto loopWidth = static_cast<float>(getTextPixelWidth(font, loopText));
-    const auto elapsed = static_cast<float>(elapsedSeconds >= 0.0
-        ? elapsedSeconds : juce::Time::getMillisecondCounterHiRes() * 0.001);
-    const auto offset = std::fmod(elapsed * pixelsPerSecond, loopWidth);
+    const auto offset = marqueeOffset(elapsedSeconds, pixelsPerSecond, bounds.getWidth(), loopWidth);
     const auto textY = static_cast<float>(bounds.getY());
     const auto textHeight = static_cast<float>(bounds.getHeight());
     const auto firstX = static_cast<float>(bounds.getX()) - offset;
@@ -295,7 +312,8 @@ double findNearestChoiceIndex(const double targetValue, const juce::StringArray&
     return static_cast<double>(bestIndex);
 }
 
-bool drawEmbeddedButtonText(juce::Graphics& g,const juce::String& text,juce::Rectangle<int> bounds, juce::Colour colour)
+bool drawEmbeddedButtonText(juce::Graphics& g, const juce::String& text, juce::Rectangle<int> bounds,
+                            juce::Colour colour, double elapsedSeconds)
 {
     if (bounds.isEmpty()) return false;
     g.setColour(colour);
@@ -316,7 +334,7 @@ bool drawEmbeddedButtonText(juce::Graphics& g,const juce::String& text,juce::Rec
         const auto width = shape.getWidth() * scale;
         const auto overflow = width > zone.getWidth();
         const auto period = width + 8.0f;
-        const auto offset = overflow ? float(std::fmod(juce::Time::getMillisecondCounterHiRes() * 0.024, double(period))) : 0.0f;
+        const auto offset = overflow ? marqueeOffset(elapsedSeconds, 24.0, zone.getWidth(), period) : 0.0f;
         const auto x = overflow ? zone.getX() - offset : zone.getCentreX() - width * 0.5f;
         const auto y = zone.getCentreY() - cap.getCentreY() * scale;
         const juce::Graphics::ScopedSaveState saved(g);

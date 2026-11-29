@@ -60,12 +60,14 @@ void ControlSearchPanel::SearchTextEditor::focusGained(FocusChangeType cause)
     // clicks while editing must be allowed to position the text caret.
     setColour(juce::TextEditor::highlightColourId, uiPanelBackground);
     selectAll();
+    repaint();
 }
 
 void ControlSearchPanel::SearchTextEditor::focusLost(FocusChangeType cause)
 {
     juce::TextEditor::focusLost(cause);
     setColour(juce::TextEditor::highlightColourId, juce::Colour(0xffdddddd));
+    repaint();
 }
 
 void ControlSearchPanel::SearchTextEditor::mouseDown(const juce::MouseEvent& event)
@@ -97,7 +99,17 @@ void ControlSearchPanel::SearchTextEditor::paintOverChildren(juce::Graphics& g)
     }
     juce::TextEditor::paintOverChildren(g);
     const auto value = getText();
-    if (value.isEmpty()) return;
+    if (value.isEmpty())
+    {
+        if (!hasKeyboardFocus(true))
+        {
+            g.setColour(juce::Colour(dark));
+            g.setFont(getFont());
+            g.drawFittedText(owner.emptyFieldLabel, getLocalBounds().reduced(uiGap, 0),
+                             juce::Justification::centred, 1, 0.8f);
+        }
+        return;
+    }
 
     // JUCE positions the selection rectangles and flashing caret correctly,
     // but its font baseline does not visually centre the uppercase ink. Use
@@ -204,6 +216,14 @@ void ControlSearchPanel::setHelpText(const juce::String& text)
             listViewport.setViewPosition(resultsScrollBeforeHelp);
     }
     input.repaint();
+}
+
+void ControlSearchPanel::setEmptyFieldLabel(const juce::String& text)
+{
+    const auto label = text.replaceCharacters("\r\n\t", "   ").trim().toUpperCase();
+    if (label == emptyFieldLabel) return;
+    emptyFieldLabel = label;
+    if (input.isEmpty()) input.repaint();
 }
 
 void ControlSearchPanel::focusSearch()

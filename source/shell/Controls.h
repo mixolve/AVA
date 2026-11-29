@@ -300,13 +300,16 @@ public:
         }
         else
         {
-            const auto scrolling = compact ? drawCompactControlText(g, getText(), textBounds, getJustificationType())
-                : drawSquareControlText(g, getText(), textBounds, getJustificationType());
+            const auto text = getText();
+            const auto elapsed = marqueeClock.elapsedSeconds(text);
+            const auto scrolling = compact ? drawCompactControlText(g, text, textBounds, getJustificationType())
+                : drawSquareControlText(g, text, textBounds, getJustificationType(), elapsed);
             if (scrolling) scheduleMarqueeRepaint(*this, marqueeRepaintPending);
         }
     }
 private:
     ControlSelectionGesture selectionGesture;
+    MarqueeClock marqueeClock;
     bool marqueeRepaintPending = false;
 };
 
@@ -399,6 +402,7 @@ private:
     void cancelMomentaryPress();
     void setPressPreviewPosition(double position);
     double getVisualPosition() const;
+    double getIndicatorPosition() const;
     void paintValueFrame(juce::Graphics&, juce::Rectangle<int>, bool overlayOnly = false);
     void finishIndicatorDrag();
     std::function<juce::String()> idleTextProvider;
@@ -431,6 +435,7 @@ private:
     std::function<void()> momentaryAction;
     bool textInputActive = false;
     void setTextInputActive(bool active);
+    MarqueeClock marqueeClock, dockNameMarqueeClock;
     bool marqueeRepaintPending = false;
     bool dockInstanceNameHovered = false;
     bool dockInstanceBadgeUnderPointer = false;
@@ -494,6 +499,8 @@ private:
     bool confirmationFlashActive = false;
     bool dragTargetHighlighted = false;
     bool moveTargetAvailable = false;
+    MarqueeClock marqueeClock;
+    std::array<MarqueeClock, 3> bottomMarqueeClocks;
     bool marqueeRepaintPending = false;
     bool controlDragActive = false;
     bool dragRequiresControl = true;

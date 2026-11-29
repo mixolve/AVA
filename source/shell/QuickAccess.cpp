@@ -787,6 +787,9 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
                             ? safe->displayFormatter(index, label) : label;
                     };
         }
+        if (auto* mirror = dynamic_cast<ChoiceControl*>(copy.get());
+            mirror != nullptr && mirror->getParameterId().endsWith("_sc-channel"))
+            configureReaperSidechainControl(*mirror);
         std::unique_ptr<AccessoryButton> accessoryCopy;
         if (auto* mirror = dynamic_cast<ParameterField*>(copy.get()))
         {

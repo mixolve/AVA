@@ -251,6 +251,7 @@ public:
         setMouseClickGrabsKeyboardFocus(false);
     }
     std::function<bool()> isActive;
+    MarqueeClock marqueeClock;
     bool marqueePending = false;
     void mouseMove(const juce::MouseEvent& event) override
     {
@@ -266,8 +267,9 @@ public:
         graphics.fillRect(zone);
         const auto inverted = isEnabled() && !pressed && isHoverInversionReady(*this, hover && isEnabled(), "indicator");
         if (inverted) { graphics.setColour(juce::Colour(0xff666666)); graphics.fillRect(zone); }
-        if (drawEmbeddedButtonText(graphics, getButtonText(), zone,
-            inverted ? uiWhite : juce::Colour(0xff222222)))
+        const auto text = getButtonText();
+        if (drawEmbeddedButtonText(graphics, text, zone, inverted ? uiWhite : juce::Colour(0xff222222),
+                                   marqueeClock.elapsedSeconds(text)))
             scheduleMarqueeRepaint(*this, marqueePending);
         // The parent field paints the same RangeIndicator hover outline
         // after children, avoiding clipping by this taller click target.

@@ -163,14 +163,18 @@ void BoxTextButton::paintBottomIndicators(juce::Graphics& graphics)
                 const auto canHover = isEnabled() && indicator.write != nullptr && indicator.state() >= 0;
                 const auto inverted = pressedBottomIndicator != index
                     && isHoverInversionReady(*this, canHover && isMouseHovering(*this, bounds), region);
-                drawEmbeddedButtonText(graphics, bottomIndicatorLabels[size_t(index)], bounds,
-                    inverted ? uiWhite : juce::Colour(0xff222222));
+                const auto& text = bottomIndicatorLabels[size_t(index)];
+                if (drawEmbeddedButtonText(graphics, text, bounds, inverted ? uiWhite : juce::Colour(0xff222222),
+                                           bottomMarqueeClocks[size_t(index)].elapsedSeconds(text)))
+                    scheduleMarqueeRepaint(*this, marqueeRepaintPending);
             }
 }
 
 void BoxTextButton::paintButton(juce::Graphics& graphics, const bool shouldDrawButtonAsHighlighted, const bool shouldDrawButtonAsDown)
 {
     const auto active=hasActiveHighlight();
+    const auto text = getButtonText();
+    const auto elapsed = marqueeClock.elapsedSeconds(text);
     if (bool(getProperties().getWithDefault("routingPinnedTile", false)))
     {
         ControlAppearance tileAppearance;
@@ -185,7 +189,7 @@ void BoxTextButton::paintButton(juce::Graphics& graphics, const bool shouldDrawB
         paintControlTextButton(graphics, caption, hover, isEnabled() && active,
                                isEnabled() && (moving || pressHighlight || shouldDrawButtonAsDown),
                                isEnabled() ? uiGreyLight : uiIndicatorDisabled);
-        if (drawSquareControlText(graphics, getButtonText(), caption, textJustification))
+        if (drawSquareControlText(graphics, text, caption, textJustification, elapsed))
             scheduleMarqueeRepaint(*this, marqueeRepaintPending);
         paintBottomIndicators(graphics);
         return;
@@ -216,15 +220,15 @@ void BoxTextButton::paintButton(juce::Graphics& graphics, const bool shouldDrawB
     bool scrolling = false;
     if (getHeight() <= getCompactControlSize(*this) + 2
         && getWidth() <= getCompactControlSize(*this) + 2)
-        scrolling = drawCompactControlText(graphics, getButtonText(), textInkBounds, textJustification);
+        scrolling = drawCompactControlText(graphics, text, textInkBounds, textJustification);
     else if (bool(getProperties().getWithDefault("singleLineText", false)))
-        scrolling = drawLoopingText(graphics, getButtonText(), textInkBounds, font, textJustification);
+        scrolling = drawLoopingText(graphics, text, textInkBounds, font, textJustification, elapsed);
     else if (bool(getProperties().getWithDefault("twoLineText", false))
              || std::abs(getHeight() - getSquareControlSize(*this)) <= 1)
-        scrolling = drawSquareControlText(graphics, getButtonText(), textInkBounds, textJustification);
+        scrolling = drawSquareControlText(graphics, text, textInkBounds, textJustification, elapsed);
     else
     {
-        scrolling = drawLoopingText(graphics, getButtonText(), textInkBounds, font, textJustification);
+        scrolling = drawLoopingText(graphics, text, textInkBounds, font, textJustification, elapsed);
     }
     if (scrolling) scheduleMarqueeRepaint(*this, marqueeRepaintPending);
 }

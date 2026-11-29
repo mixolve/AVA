@@ -74,7 +74,7 @@ void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
     if (canAdjustValue() && getValueBounds().contains(point))
         directIndicator->beginFromValue(event.getEventRelativeTo(this),
             RangeIndicator::potentiometerBounds(*this, getValueBounds()),
-            slider, choiceCount(), liveDiscreteDrag, hideCursorOnDrag);
+            slider, choiceCount(), liveDiscreteDrag, hideCursorOnDrag, isDiscreteChoiceEnabled);
 }
 
 void ValueBoxComponent::setPressPreviewPosition(double position)
@@ -250,6 +250,7 @@ void ValueBoxComponent::updateDockInstanceHover(juce::Point<int> position)
         if (dockInstanceNameHovered)
         {
             dockInstanceNameHovered = false;
+            dockNameMarqueeClock.reset();
             repaintValueOverlay(*this);
         }
         return;

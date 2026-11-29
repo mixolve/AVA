@@ -251,3 +251,36 @@ void AvaAudioProcessorEditor::ensureModuleList()
     moduleList = std::make_unique<ModuleList>(std::move(actions), valueTreeState);
     instanceContent.addAndMakeVisible(*moduleList);
 }
+
+void AvaAudioProcessorEditor::configureReaperSidechainControl(ChoiceControl& control)
+{
+    const auto editor = juce::Component::SafePointer<AvaAudioProcessorEditor>(this);
+    const auto field = juce::Component::SafePointer<ChoiceControl>(&control);
+    control.displayFormatter = [editor](int index, const juce::String& channel)
+    {
+        if (editor != nullptr && juce::isPositiveAndBelow(index, editor->reaperSidechainLabels.size()))
+            return editor->reaperSidechainLabels[index];
+        return channel;
+    };
+    control.getProperties().set("indicatorFollowsAvailableChoices", true);
+    reaperSidechainControls.push_back(field);
+    refreshReaperSidechainControls();
+}
+
+void AvaAudioProcessorEditor::refreshReaperSidechainControls()
+{
+    const auto now = juce::Time::getMillisecondCounter();
+    if (lastReaperSidechainRefresh != 0 && now - lastReaperSidechainRefresh < 500) return;
+    std::erase_if(reaperSidechainControls, [](const auto& field) { return field == nullptr; });
+    if (reaperSidechainControls.empty()) return;
+    lastReaperSidechainRefresh = now;
+    auto labels = audioProcessor.getHostTrackContext().getSidechainLabels();
+    const bool labelsChanged = labels != reaperSidechainLabels;
+    if (labelsChanged) reaperSidechainLabels = std::move(labels);
+    for (const auto& field : reaperSidechainControls)
+    {
+        for (int choice = 0; choice < ava::channels::choiceCount; ++choice)
+            field->setChoiceEnabled(choice, audioProcessor.isProcessingInputAvailable(choice));
+        if (labelsChanged) field->repaint();
+    }
+}

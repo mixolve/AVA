@@ -132,6 +132,7 @@ void ValueBoxComponent::setTextInputActive(const bool shouldBeActive)
         return;
 
     textInputActive = shouldBeActive;
+    marqueeClock.reset();
     // Keep the active dock tile alive while its floating value editor owns
     // the attachment. A layout refresh may otherwise recreate it mid-edit.
     if (auto* field = findParentComponentOfClass<ParameterField>())
@@ -177,6 +178,34 @@ void ValueBoxComponent::setIdleTextProvider(std::function<juce::String()> provid
 double ValueBoxComponent::getVisualPosition() const
 {
     return pressPreviewPosition >= 0.0 ? pressPreviewPosition : directIndicator->visualPosition();
+}
+
+double ValueBoxComponent::getIndicatorPosition() const
+{
+    const auto preview = getVisualPosition();
+    const auto position = preview >= 0.0 ? preview : RangeIndicator::rangePosition(slider);
+    const auto count = choiceCount();
+    const auto* field = getParentComponent();
+    if (count <= 1 || !isDiscreteChoiceEnabled || field == nullptr
+        || !bool(field->getProperties().getWithDefault("indicatorFollowsAvailableChoices", false)))
+        return position;
+
+    // Value and automation use the full parameter index. The indicator uses
+    // the same compact order of available choices as the drag gesture.
+    const auto selected = juce::roundToInt(position * double(count - 1));
+    int available = 0, nearestRank = 0, nearestDistance = count;
+    for (int choice = 0; choice < count; ++choice)
+        if (isDiscreteChoiceEnabled(choice))
+        {
+            const auto distance = std::abs(choice - selected);
+            if (distance < nearestDistance)
+            {
+                nearestRank = available;
+                nearestDistance = distance;
+            }
+            ++available;
+        }
+    return available > 1 ? double(nearestRank) / double(available - 1) : 0.0;
 }
 
 double ValueBoxComponent::getDisplayedValue() const
@@ -283,8 +312,8 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
     if (paintsRangeLocally(*this) && hasTopInternalControls() && (!textInputActive || passiveRangeIndicator))
     {
         const auto rail = RangeIndicator::potentiometerBounds(*this, getValueBounds());
-        const auto visual = getVisualPosition();
-        RangeIndicator::paint(g, rail, slider, ControlAppearance::inheritedRangeAccent(*this), visual, this);
+        RangeIndicator::paint(g, rail, slider, ControlAppearance::inheritedRangeAccent(*this),
+                              getIndicatorPosition(), this);
     }
     const auto fittedText = bool(getProperties().getWithDefault("fittedText", false));
     const auto textBounds = getControlTextBounds(*this, getValueBounds());
@@ -305,6 +334,7 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
         && (valueText.equalsIgnoreCase("OFF") || valueText.equalsIgnoreCase("ON"));
     const auto showIdleContent = (!valueVisible || binaryStateText) && !textInputActive;
     const auto text = idleTextProvider != nullptr && showIdleContent ? idleTextProvider() : valueText;
+    const auto elapsed = marqueeClock.elapsedSeconds(text);
     const bool compact = getHeight() <= getCompactControlSize(*this) + 2
         && getWidth() <= getCompactControlSize(*this) + 2;
     if (fittedText || compact)
@@ -316,11 +346,10 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
     }
     if (std::abs(getHeight() - getSquareControlSize(*this)) <= 1)
     {
-        if (drawSquareControlText(g, text, textBounds))
+        if (drawSquareControlText(g, text, textBounds, juce::Justification::centred, elapsed))
             scheduleMarqueeRepaint(*this, marqueeRepaintPending);
         return;
     }
-    const auto elapsed = juce::Time::getMillisecondCounterHiRes() * 0.001;
     bool scrolling = false;
     {
         const juce::Graphics::ScopedSaveState saved(g);
@@ -437,8 +466,7 @@ void ValueBoxComponent::paintRangeIndicators(juce::Graphics& g, juce::Component&
             const auto rangeAccent = ControlAppearance::inheritedRangeAccent(*value);
             const auto manuallySelected = isManualControlSelected(*value);
             const auto count = value->choiceCount();
-            const auto visual = value->getVisualPosition();
-            const auto position = visual >= 0.0 ? visual : RangeIndicator::rangePosition(value->slider);
+            const auto position = value->getIndicatorPosition();
             // The marker is pixel-aligned. Reusing its cached image until that
             // pixel changes avoids reallocating an image for every tiny drag step.
             const auto markerPixel = RangeIndicator::continuousMarker(
@@ -501,7 +529,7 @@ void ValueBoxComponent::paintRangeIndicators(juce::Graphics& g, juce::Component&
                     }
                 if (!paintsRangeLocally(*value) && rangeVisible)
                     RangeIndicator::paint(ink, RangeIndicator::potentiometerBounds(*value, value->getValueBounds()), value->slider,
-                        rangeAccent, visual, value);
+                        rangeAccent, position, value);
                 layer->key = key;
             }
             g.setImageResamplingQuality(juce::Graphics::lowResamplingQuality);
@@ -533,7 +561,8 @@ void ValueBoxComponent::paintRangeIndicators(juce::Graphics& g, juce::Component&
                     labelBounds.setRight(juce::jmax(labelBounds.getRight(), right));
                     g.setColour(enabled ? uiIndicatorInactive : disabledColour);
                     g.fillRect(labelBounds);
-                    if (drawEmbeddedButtonText(g, name, labelBounds))
+                    if (drawEmbeddedButtonText(g, name, labelBounds, juce::Colour(0xff222222),
+                                               value->dockNameMarqueeClock.elapsedSeconds(name)))
                         scheduleMarqueeRepaint(*value, value->marqueeRepaintPending);
                 }
             }

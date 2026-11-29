@@ -73,7 +73,10 @@ int ChoiceField::getDisplayIndex() const noexcept { return juce::roundToInt(choi
 
 void ChoiceField::setDisplayItemEnabled(int index, bool enabled)
 {
-    if (juce::isPositiveAndBelow(index, int(itemEnabled.size()))) itemEnabled[static_cast<size_t>(index)] = enabled;
+    if (!juce::isPositiveAndBelow(index, int(itemEnabled.size())) || itemEnabled[size_t(index)] == enabled) return;
+    itemEnabled[size_t(index)] = enabled;
+    if (bool(getProperties().getWithDefault("indicatorFollowsAvailableChoices", false)))
+        repaintValueOverlay(*valueBox);
 }
 
 void ChoiceField::resetSelection()

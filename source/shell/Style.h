@@ -68,9 +68,20 @@ bool drawCompactControlText(juce::Graphics& graphics, const juce::String& text,
                             juce::Rectangle<int> bounds,
                             juce::Justification justification = juce::Justification::centred);
 juce::String visibleControlCaption(const juce::String& text);
+class MarqueeClock
+{
+public:
+    double elapsedSeconds(const juce::String& text);
+    void reset() { lastText.clear(); }
+
+private:
+    juce::String lastText;
+    double startedAtMs = 0.0;
+};
+
 bool drawSquareControlText(juce::Graphics& graphics, const juce::String& text,
                            juce::Rectangle<int> bounds,
-                           juce::Justification justification = juce::Justification::centred);
+                           juce::Justification justification, double elapsedSeconds);
 void drawMultilineStatusText(juce::Graphics& graphics, const juce::String& text,
                              juce::Rectangle<int> bounds);
 int getTextPixelWidth(const juce::Font& font, const juce::String& text);
@@ -78,8 +89,8 @@ bool drawLoopingText(juce::Graphics& graphics,
                      const juce::String& text,
                      const juce::Rectangle<int>& bounds,
                      const juce::Font& font,
-                     juce::Justification justification = juce::Justification::centred,
-                     double elapsedSeconds = -1.0,
+                     juce::Justification justification,
+                     double elapsedSeconds,
                      float verticalOffset = 0.0f);
 // pending must belong to component, so both share the same lifetime.
 void scheduleMarqueeRepaint(juce::Component& component, bool& pending);
@@ -108,7 +119,8 @@ inline juce::Rectangle<int> controlStripCell(juce::Rectangle<int> strip, int slo
     return {left, strip.getY(), right - left, strip.getHeight()};
 }
 
-bool drawEmbeddedButtonText(juce::Graphics&,const juce::String&,juce::Rectangle<int>, juce::Colour colour = juce::Colour(0xff222222));
+bool drawEmbeddedButtonText(juce::Graphics&, const juce::String&, juce::Rectangle<int>,
+                            juce::Colour colour = juce::Colour(0xff222222), double elapsedSeconds = 0.0);
 
 inline void paintControlTextButton(juce::Graphics& g, juce::Rectangle<int> bounds, bool hovered = false, bool active = false, bool pressed = false, juce::Colour normal = juce::Colour(0xffbbbbbb))
 {

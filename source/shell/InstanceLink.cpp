@@ -406,6 +406,26 @@ struct InstanceLinkRegistry::Impl
         uint64_t observedViewRevision = 0;
         int quietTicks = 0;
         Activity activity;
+        ava::host::FxLocation hostLocation;
+        juce::String legacyUuid() const
+        {
+            return processor->getValueTreeState().state.getProperty(AvaAudioProcessor::linkUuidStateKey).toString();
+        }
+        juce::String hostUuid() const
+        {
+            return hostLocation.project != 0 && hostLocation.fxGuid.isNotEmpty()
+                ? "fx:" + hostLocation.fxGuid : juce::String();
+        }
+        bool acceptsPeer(const Entry& other) const
+        {
+            return !other.internal && (hostLocation.project == 0 || other.hostLocation.project == 0
+                || hostLocation.project == other.hostLocation.project);
+        }
+        juce::String linkIdentity(const Entry& other) const
+        {
+            const auto guid = other.hostUuid();
+            return hostLocation.project != 0 && guid.isNotEmpty() ? guid : other.legacyUuid();
+        }
         // Only nested routing nodes are synthetic entries. The root UNIT
         // uses its existing registry ID for both external and internal links.
         bool internal = false;
@@ -434,6 +454,7 @@ struct InstanceLinkRegistry::Impl
         std::map<uint64_t, Destination> linked;
     };
     mutable std::mutex mutex;
+    uint32_t lastHostRefresh = 0;
     uint64_t nextId = 1;
     uint64_t nextInternalId = uint64_t(1) << 62; // Never consume UNIT numbers.
     std::map<uint64_t, Entry> entries;
@@ -446,8 +467,32 @@ InstanceLinkRegistry::~InstanceLinkRegistry()
     stopTimer();
 }
 
+void InstanceLinkRegistry::refreshHostLocations()
+{
+    const auto* messages = juce::MessageManager::getInstanceWithoutCreating();
+    if (messages == nullptr || !messages->isThisTheMessageThread()) return;
+    std::vector<std::pair<uint64_t, std::shared_ptr<Impl::RootLifetime>>> roots;
+    {
+        std::lock_guard lock(impl->mutex);
+        for (const auto& [id, entry] : impl->entries)
+            if (entry.lifetime) roots.emplace_back(id, entry.lifetime);
+    }
+    for (const auto& [id, root] : roots)
+    {
+        std::lock_guard lifetimeLock(root->mutex);
+        if (root->processor == nullptr) continue;
+        auto location = root->processor->getHostTrackContext().getFxLocation();
+        std::lock_guard lock(impl->mutex);
+        if (const auto entry = impl->entries.find(id); entry != impl->entries.end())
+            entry->second.hostLocation = std::move(location);
+    }
+    impl->lastHostRefresh = juce::Time::getMillisecondCounter();
+}
+
 void InstanceLinkRegistry::timerCallback()
 {
+    if (juce::Time::getMillisecondCounter() - impl->lastHostRefresh >= 500)
+        refreshHostLocations();
     std::vector<std::shared_ptr<Impl::RootLifetime>> roots;
     {
         std::lock_guard lock(impl->mutex);
@@ -520,11 +565,15 @@ std::vector<InstanceLinkRegistry::Peer> InstanceLinkRegistry::peers(uint64_t sou
     const auto sender = impl->entries.find(source);
     if (sender == impl->entries.end()) return result;
     for (const auto& [id, entry] : impl->entries)
-        if (id != source && !entry.internal)
+        if (id != source && sender->second.acceptsPeer(entry))
         {
             const auto& state = entry.processor->getValueTreeState().state;
-            result.push_back({id, formatUnitNumber(readUnitNumber(state)), sender->second.linked.contains(id),
-                state.getProperty(AvaAudioProcessor::linkUuidStateKey).toString()});
+            auto name = formatUnitNumber(readUnitNumber(state));
+            const auto track = entry.hostLocation.trackName.replaceCharacters("\r\n", "  ").trim();
+            if (entry.hostLocation.project != 0 && track.isNotEmpty())
+                name += "\n" + track.toUpperCase();
+            result.push_back({id, std::move(name), sender->second.linked.contains(id),
+                sender->second.linkIdentity(entry), entry.legacyUuid()});
         }
     return result;
 }
@@ -601,17 +650,18 @@ bool InstanceLinkRegistry::setUnitLinkTarget(uint64_t source, int index, uint64_
     auto& state = from->second.processor->getValueTreeState().state;
     const auto count = readUnitLinkCount(state);
     if (index < 0 || index >= count) return false;
-    juce::String uuid;
+    juce::String uuid, legacyUuid;
     if (target != 0)
     {
         const auto to = impl->entries.find(target);
-        if (to == impl->entries.end() || to->second.internal) return false;
-        uuid = to->second.processor->getValueTreeState().state
-            .getProperty(AvaAudioProcessor::linkUuidStateKey).toString();
+        if (to == impl->entries.end() || !from->second.acceptsPeer(to->second)) return false;
+        uuid = from->second.linkIdentity(to->second);
+        legacyUuid = to->second.legacyUuid();
     }
     auto targets = sizedUnitLinkTargets(state, count);
     for (int row = 0; row < count; ++row)
-        if (row != index && uuid.isNotEmpty() && targets[row] == uuid) return false;
+        if (row != index && uuid.isNotEmpty() && (targets[row] == uuid || targets[row] == legacyUuid)) return false;
+    if (targets[index] == uuid) return false;
     targets.set(index, uuid);
     state.setProperty(AvaAudioProcessor::linkCountStateKey, count, nullptr);
     state.setProperty(AvaAudioProcessor::linkTargetsStateKey, targets.joinIntoString(";"), nullptr);
@@ -625,13 +675,14 @@ bool InstanceLinkRegistry::linkDraggedUnit(uint64_t source, uint64_t target)
     std::lock_guard lock(impl->mutex);
     reconcileSavedLinks();
     const auto from = impl->entries.find(source), to = impl->entries.find(target);
-    if (from == impl->entries.end() || to == impl->entries.end() || from->second.internal || to->second.internal)
+    if (from == impl->entries.end() || to == impl->entries.end() || from->second.internal
+        || !from->second.acceptsPeer(to->second))
         return false;
     auto& senderState = from->second.processor->parameters.state;
     auto& receiverState = to->second.processor->parameters.state;
-    const auto uuid = receiverState.getProperty(AvaAudioProcessor::linkUuidStateKey).toString();
+    const auto uuid = from->second.linkIdentity(to->second);
     auto targets = sizedUnitLinkTargets(senderState, readUnitLinkCount(senderState));
-    if (!targets.contains(uuid))
+    if (!targets.contains(uuid) && !targets.contains(to->second.legacyUuid()))
     {
         const auto free = targets.indexOf(juce::String());
         if (free >= 0) targets.set(free, uuid);
@@ -842,6 +893,7 @@ void InstanceLinkRegistry::reconcileSavedLinks()
 {
     if (!impl) return;
     std::map<juce::String, uint64_t> byUuid;
+    std::map<std::pair<uintptr_t, juce::String>, uint64_t> byHostUuid;
     for (auto& [id, entry] : impl->entries)
     {
         if (entry.internal) continue; // Only host UNITs carry UUID identities.
@@ -856,6 +908,11 @@ void InstanceLinkRegistry::reconcileSavedLinks()
             state.removeProperty(AvaAudioProcessor::linkTargetsStateKey, nullptr);
         }
         byUuid[uuid] = id;
+        if (const auto guid = entry.hostUuid(); guid.isNotEmpty())
+        {
+            const auto [peer, inserted] = byHostUuid.emplace(std::make_pair(entry.hostLocation.project, guid), id);
+            if (!inserted) peer->second = 0;
+        }
     }
 
     for (auto& [id, entry] : impl->entries)
@@ -864,9 +921,20 @@ void InstanceLinkRegistry::reconcileSavedLinks()
         auto& state = entry.processor->getValueTreeState().state;
         const auto uuids = sizedUnitLinkTargets(state, readUnitLinkCount(state));
         std::set<uint64_t> desired;
-        for (const auto& uuid : uuids)
-            if (const auto peer = byUuid.find(uuid.trim()); peer != byUuid.end() && peer->second != id)
-                desired.insert(peer->second);
+        for (const auto& saved : uuids)
+        {
+            const auto uuid = saved.trim();
+            uint64_t target = 0;
+            if (uuid.startsWith("fx:"))
+            {
+                if (const auto peer = byHostUuid.find({entry.hostLocation.project, uuid}); peer != byHostUuid.end())
+                    target = peer->second;
+            }
+            else if (const auto peer = byUuid.find(uuid); peer != byUuid.end())
+                target = peer->second;
+            if (target != 0 && target != id && entry.acceptsPeer(impl->entries.at(target)))
+                desired.insert(target);
+        }
         for (auto it = entry.linked.begin(); it != entry.linked.end();)
         {
             const auto receiver = impl->entries.find(it->first);
@@ -995,7 +1063,7 @@ std::vector<InstanceLinkRegistry::Peer> InstanceLinkRegistry::routingPeers(
             const auto name = ava::routing::getDisplayName(topology, node.id);
             result.push_back({uint64_t(node.id), name.isNotEmpty()
                 ? name : "INSTANCE " + juce::String(node.id),
-                linked.contains(juce::String(node.id)), {}});
+                linked.contains(juce::String(node.id)), {}, {}});
         }
     std::sort(result.begin(), result.end(), [](const auto& left, const auto& right)
     { return left.id < right.id; });

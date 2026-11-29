@@ -3,6 +3,7 @@
 #include "Controls.h"
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 
 class RangeIndicator
 {
@@ -92,10 +93,8 @@ public:
 
     static double discreteValueAt(juce::Slider& slider, double position, int count)
     {
-        if (count <= 1) return slider.getMinimum();
-        auto index = juce::roundToInt(position * double(count - 1));
-        index = count > 2 ? (index % count + count) % count : juce::jlimit(0, count - 1, index);
-        return slider.proportionOfLengthToValue(double(index) / double(count - 1));
+        return count > 1 ? slider.proportionOfLengthToValue(double(discreteIndexAt(position, count)) / double(count - 1))
+                         : slider.getMinimum();
     }
 
     static int bottomControlSize(const juce::Component& component, juce::Rectangle<int> bounds,
@@ -125,15 +124,31 @@ public:
     }
 
     bool beginFromValue(const juce::MouseEvent& event, juce::Rectangle<int> bounds, juce::Slider& slider,
-                        int choices = 0, bool liveDiscrete = false, bool hideCursor = false)
+                        int choices = 0, bool liveDiscrete = false, bool hideCursor = false,
+                        const std::function<bool(int)>& isChoiceEnabled = {})
     {
         if (!event.mods.isLeftButtonDown()) return false;
+        enabledChoices.clear();
+        if (choices > 1 && isChoiceEnabled)
+        {
+            for (int choice = 0; choice < choices; ++choice)
+                if (isChoiceEnabled(choice)) enabledChoices.push_back(choice);
+            if (enabledChoices.empty()) return false;
+            if (int(enabledChoices.size()) == choices) enabledChoices.clear();
+        }
         target = &slider;
         moved = false;
         discreteChoices = choices;
         liveDiscreteDrag = liveDiscrete && choices > 1;
         hideCursorOnDrag = hideCursor;
         position = rangePosition(slider);
+        if (!enabledChoices.empty())
+        {
+            const auto selected = discreteIndexAt(position, choices);
+            const auto nearest = std::min_element(enabledChoices.begin(), enabledChoices.end(),
+                [selected](int left, int right) { return std::abs(left - selected) < std::abs(right - selected); });
+            position = double(std::distance(enabledChoices.begin(), nearest)) / double(juce::jmax(1, gestureChoiceCount() - 1));
+        }
         // Work in the original component's drag coordinate system. JUCE can
         // extend these coordinates beyond the screen while dragging; converting
         // them back to physical screen coordinates discards that continuity.
@@ -151,9 +166,9 @@ public:
     double visualPosition() const
     {
         if (!isDragging() || discreteChoices <= 1) return -1.0;
-        auto index = juce::roundToInt(position * double(discreteChoices - 1));
-        if (discreteChoices > 2) index = (index % discreteChoices + discreteChoices) % discreteChoices;
-        return double(juce::jlimit(0, discreteChoices - 1, index)) / double(discreteChoices - 1);
+        const auto step = discreteIndexAt(position, gestureChoiceCount());
+        const auto choice = enabledChoices.empty() ? step : enabledChoices[size_t(step)];
+        return double(choice) / double(discreteChoices - 1);
     }
     void drag(const juce::MouseEvent& event)
     {
@@ -202,9 +217,10 @@ public:
             / (4.0 * double(travel));
         if (discreteChoices > 1)
         {
-            if (discreteChoices > 2)
+            const auto count = gestureChoiceCount();
+            if (count > 2)
             {
-                const auto period = double(discreteChoices) / double(discreteChoices - 1);
+                const auto period = double(count) / double(count - 1);
                 position = std::fmod(position + increment, period);
                 if (position < 0.0) position += period;
             }
@@ -215,14 +231,14 @@ public:
         if (discreteChoices == 0)
             target->setValue(valueAt(*target, position), juce::sendNotificationSync);
         else if (liveDiscreteDrag)
-            target->setValue(discreteValueAt(*target, position, discreteChoices), juce::sendNotificationSync);
+            target->setValue(target->proportionOfLengthToValue(visualPosition()), juce::sendNotificationSync);
     }
 
     void end(bool commit = false)
     {
         cursor.end();
         if (commit && discreteChoices > 0 && !liveDiscreteDrag && moved && target != nullptr)
-            target->setValue(discreteValueAt(*target, position, discreteChoices), juce::sendNotificationSync);
+            target->setValue(discreteValueAt(*target, visualPosition(), discreteChoices), juce::sendNotificationSync);
         gesture.reset();
         target = nullptr;
         liveDiscreteDrag = false;
@@ -231,6 +247,18 @@ public:
     }
 
 private:
+    static int discreteIndexAt(double position, int count)
+    {
+        const auto index = juce::roundToInt(position * double(count - 1));
+        return count > 2 ? (index % count + count) % count : juce::jlimit(0, count - 1, index);
+    }
+
+    int gestureChoiceCount() const
+    {
+        return enabledChoices.empty() ? discreteChoices : int(enabledChoices.size());
+    }
+
+    std::vector<int> enabledChoices;
     enum class DragAxis { unlocked, horizontal, vertical };
     DragAxis dragAxis = DragAxis::unlocked;
     double lastDragDistance = 0.0;

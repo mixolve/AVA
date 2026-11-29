@@ -292,6 +292,7 @@ public:
                         std::function<void()> resetAction = {},
                         juce::Component* anchorComponent = nullptr);
     void setReturnToRoutingAction(std::function<void()> action);
+    void configureReaperSidechainControl(ChoiceControl&);
     void showChoicePrompt(const juce::Rectangle<int>& anchorBounds,
                           const juce::StringArray& choices,
                           int selectedIndex,
@@ -309,6 +310,10 @@ private:
     void ensureModuleList();
     void refreshInstanceLinkControls();
     void changeLinkDestination(int index);
+    void refreshReaperSidechainControls();
+    std::vector<juce::Component::SafePointer<ChoiceControl>> reaperSidechainControls;
+    juce::StringArray reaperSidechainLabels;
+    uint32_t lastReaperSidechainRefresh = 0;
     void refreshRoutingLinkControl();
     void changeRoutingLinkDestination();
     static std::function<void()> makeScrollPreservingPromptClose(AvaAudioProcessorEditor& editor,
@@ -525,6 +530,7 @@ private:
     void paintControlHelpOverlay(juce::Graphics&);
     void updateControlHelp();
     std::unique_ptr<ControlSearchPanel> controlSearchPanel;
+    uint32_t lastHostTrackNameRefreshMs = 0;
     HorizontalControlViewport pinnedRoutingViewport;
     std::unique_ptr<LocalContinuousControl> pinnedRoutingScrollControl;
     std::unique_ptr<LocalContinuousControl> pinnedVerticalScrollControl;

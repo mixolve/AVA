@@ -74,6 +74,7 @@ public:
         juce::String soloChannelParameterId;
         std::function<bool(int)> isProcessingInputAvailable;
         std::function<bool(const juce::String&, int)> isRangeChoiceAvailable;
+        std::function<void(ChoiceControl&)> configureSidechainControl;
         std::function<ava::modules::chain::gain::Order(size_t)> getGainOrder;
         std::vector<CrossoverControlSpec> rangeControls;
         std::function<std::unique_ptr<juce::Component>(size_t,const juce::String&)> makeCustomControl;

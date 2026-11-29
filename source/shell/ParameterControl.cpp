@@ -386,7 +386,7 @@ void AccessoryButton::paintButton(juce::Graphics& graphics, bool hovered, bool p
     if (inverted) { graphics.setColour(juce::Colour(0xff666666)); graphics.fillRect(textBounds); }
     const auto textColour = inverted ? uiWhite : juce::Colour(0xff222222);
     const auto text = getButtonText();
-    if (drawEmbeddedButtonText(graphics, text, textBounds, textColour))
+    if (drawEmbeddedButtonText(graphics, text, textBounds, textColour, marqueeClock.elapsedSeconds(text)))
         scheduleMarqueeRepaint(*this, marqueeRepaintPending);
     if (isManualControlSelected(*this))
         paintUiFrame(graphics, textBounds.toFloat(), uiWhite,

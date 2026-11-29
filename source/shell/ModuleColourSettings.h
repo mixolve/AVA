@@ -7,7 +7,7 @@ namespace module_colours
 {
 inline const juce::Identifier stateKey { "ava.editor.ui.module_colours" };
 inline constexpr std::array<juce::uint32, 6> defaultCycle {
-    0xffffcc99, 0xffffff99, 0xffccff99, 0xff99ffcc, 0xffcc99ff, 0xffff99cc
+    0xffffcc99, 0xffffff99, 0xffccff99, 0xff99ffcc, 0xff9999ff, 0xffff99cc
 };
 
 enum class Group { unit, instance, modules, modact, count };
@@ -18,7 +18,7 @@ struct GroupDescription
 };
 inline constexpr std::array<GroupDescription, size_t(Group::count)> groupDescriptions {{
     { "UNIT", 0xffff9999 }, { "INSTANCE", 0xff99ccff },
-    { "MODULES", 0xff9999ff }, { "MODACT", 0xff9999ff }
+    { "MODULES", 0xffcc99ff }, { "MODACT", 0xffcc99ff }
 }};
 
 struct Settings

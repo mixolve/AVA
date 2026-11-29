@@ -1,5 +1,7 @@
 #pragma once
 
+#include "HostTrackContext.h"
+
 #include <JuceHeader.h>
 #include <array>
 #include <atomic>
@@ -33,6 +35,14 @@ class AvaAudioProcessor final : public juce::AudioProcessor,
                                private juce::AsyncUpdater
 {
 public:
+    void updateTrackProperties(const TrackProperties& properties) override
+    {
+        hostTrackContext.setTrackName(properties.name.value_or(juce::String {}));
+    }
+    juce::VST3ClientExtensions* getVST3ClientExtensions() override { return &hostTrackContext; }
+    const ava::host::TrackContext& getHostTrackContext() const { return getRoutingOwner().hostTrackContext; }
+    juce::String getHostTrackName() const { return getHostTrackContext().getDisplayName(); }
+
     inline static constexpr auto paramSyncTypeId = "sync-type";
     inline static constexpr auto paramBpmId = "bpm";
     inline static constexpr auto paramInstanceMuteId = "mt";
@@ -408,6 +418,7 @@ private:
     bool routingInstance = false;
     int routingNodeId = 0;
     std::function<void()> parentStateChanged;
+    ava::host::TrackContext hostTrackContext;
     mutable juce::CriticalSection processingLock;
     struct ObservedModuleState
     {

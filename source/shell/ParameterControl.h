@@ -93,6 +93,7 @@ public:
     void mouseUp(const juce::MouseEvent& event) override;
 private:
     ControlSelectionGesture selectionGesture;
+    MarqueeClock marqueeClock;
     bool marqueeRepaintPending=false;
     bool reverseCycleOnClick = false;
     juce::RangedAudioParameter* parameter = nullptr;

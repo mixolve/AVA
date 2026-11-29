@@ -351,6 +351,7 @@ CrossoverModuleComponent::Config makeDynCrossoverConfig(DynModuleProcessor& proc
     {
         return suffix != "sc-channel" || processor.isSidechainChannelAvailable(choice);
     };
+    config.configureSidechainControl = [&editor](ChoiceControl& control) { editor.configureReaperSidechainControl(control); };
     config.rangeControls = makeDynRangeControls(processor, rangeIndex);
     return config;
 }

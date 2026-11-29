@@ -284,6 +284,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     instanceMainRow.attach("instance-main");
     instanceContent.addAndMakeVisible(eqlContent);
     controlSearchPanel = std::make_unique<ControlSearchPanel>();
+    controlSearchPanel->setEmptyFieldLabel(audioProcessor.getHostTrackName());
     // Range indicators are painted in the editor's final overlay pass; mark
     // this fixed panel as an occluder or sliders scrolling beneath it will
     // draw their handles on top of the search header.
@@ -499,6 +500,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
         auto& control = linkToControls[index];
         control = std::make_unique<LocalChoiceControl>("LINK\nTO", juce::StringArray { "NONE" }, 0);
         control->setBottomIndicatorsVisible(false, false);
+        control->setAlwaysUseChoiceList(true);
         control->onValueChanged = [this, index] { changeLinkDestination(int(index)); };
     }
 
@@ -688,6 +690,7 @@ void AvaAudioProcessorEditor::refreshInstanceLinkControls()
     {
         const auto index = size_t(row);
         auto& control = *linkToControls[index];
+        if (control.isMouseButtonDown(true)) continue;
         juce::StringArray names { "NONE" };
         std::vector<uint64_t> ids { 0 };
         int selected = 0;
@@ -696,11 +699,11 @@ void AvaAudioProcessorEditor::refreshInstanceLinkControls()
         {
             bool usedElsewhere = false;
             for (int other = 0; other < count; ++other)
-                if (other != row && targets[other] == peer.uuid) usedElsewhere = true;
+                if (other != row && peer.matchesTarget(targets[other])) usedElsewhere = true;
             if (usedElsewhere) continue;
             names.add(peer.name);
             ids.push_back(peer.id);
-            if (ownTarget == peer.uuid) selected = names.size() - 1;
+            if (peer.matchesTarget(ownTarget)) selected = names.size() - 1;
         }
         const bool online = selected > 0;
         if (ownTarget.isNotEmpty() && !online)
@@ -796,9 +799,8 @@ void AvaAudioProcessorEditor::changeLinkDestination(int index)
     const auto selected = linkToControls[row]->getSelectedChoiceIndex();
     if (selected < 0 || selected >= int(linkPeerIds[row].size())) return;
     auto& root = audioProcessor.getRoutingOwner();
-    InstanceLinkRegistry::instance().setUnitLinkTarget(root.getLinkSessionId(), index,
-        linkPeerIds[row][size_t(selected)]);
-    root.notifyHostOfStateChange();
+    if (InstanceLinkRegistry::instance().setUnitLinkTarget(root.getLinkSessionId(), index,
+        linkPeerIds[row][size_t(selected)]))
+        root.notifyHostOfStateChange();
     refreshInstanceLinkControls();
 }
-

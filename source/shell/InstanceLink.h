@@ -13,7 +13,18 @@ class AvaAudioProcessor;
 class InstanceLinkRegistry final : private juce::Timer
 {
 public:
-    struct Peer { uint64_t id = 0; juce::String name; bool linked = false; juce::String uuid; };
+    struct Peer
+    {
+        uint64_t id = 0;
+        juce::String name;
+        bool linked = false;
+        juce::String uuid, legacyUuid;
+
+        bool matchesTarget(const juce::String& saved) const
+        {
+            return saved.isNotEmpty() && (saved == uuid || saved == legacyUuid);
+        }
+    };
 
     static InstanceLinkRegistry& instance();
     ~InstanceLinkRegistry() override;
@@ -51,6 +62,7 @@ public:
 private:
     InstanceLinkRegistry();
     void timerCallback() override;
+    void refreshHostLocations();
     struct Impl;
     // Called with the registry mutex held. The host may restore states in any
     // order; unresolved UUIDs remain stored until their instances appear.

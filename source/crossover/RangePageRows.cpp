@@ -90,6 +90,8 @@ CrossoverRangePage::ChoiceRow::ChoiceRow(CrossoverModuleComponent& ownerIn, cons
     if (!policy.choices.isEmpty()) control->setChoices(policy.choices);
     addAndMakeVisible(*control);
     bindAuxiliary(*control, owner.valueTreeState, auxiliaryToggleId, policy);
+    if (suffix == "sc-channel" && owner.config.configureSidechainControl)
+        owner.config.configureSidechainControl(*control);
     refreshExternalState();
 }
 

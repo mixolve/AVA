@@ -49,6 +49,7 @@ void AvaAudioProcessorEditor::timerCallback()
         initialKeyboardFocusPending = hasKeyboardFocus(true) == false;
     }
     refreshInstanceLinkControls();
+    refreshReaperSidechainControls();
     refreshPinnedRoutingStrip();
     syncQuickAccessControls();
     if (unitSampleRateLabel != nullptr)
@@ -99,6 +100,12 @@ void AvaAudioProcessorEditor::timerCallback()
         moduleList->refreshItemsIfChanged();
     const auto clipEventCount = audioProcessor.getGlobalClipEventCount();
     const auto now = juce::Time::getMillisecondCounter();
+    if (controlSearchPanel != nullptr && controlSearchPanel->isShowing()
+        && now - lastHostTrackNameRefreshMs >= 250)
+    {
+        lastHostTrackNameRefreshMs = now;
+        controlSearchPanel->setEmptyFieldLabel(audioProcessor.getHostTrackName());
+    }
     updateSearchFlash();
 
     {

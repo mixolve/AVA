@@ -30,6 +30,7 @@ public:
     void refreshMatches();
     void focusSearch();
     void setHelpText(const juce::String& text);
+    void setEmptyFieldLabel(const juce::String& text);
     void resized() override;
     void paint(juce::Graphics&) override;
     void paintOverChildren(juce::Graphics&) override;
@@ -88,6 +89,7 @@ private:
     ResultCanvas resultsCanvas;
     std::vector<ControlSearchEntry> results;
     juce::String helpText;
+    juce::String emptyFieldLabel;
     double helpStartedAtMs = 0.0;
     juce::Point<int> resultsScrollBeforeHelp;
     int selectedRow = -1;
