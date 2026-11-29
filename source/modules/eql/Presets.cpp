@@ -88,8 +88,7 @@ void ensureDefaultPresetExists()
     if (!transaction) return;
     auto presetsXml = loadFilterPresetsXml();
 
-    if (presetsXml == nullptr)
-        presetsXml = createEmptyFilterPresetsXml();
+    if (presetsXml == nullptr) return;
 
     auto changed = false;
     if (findPresetElement(*presetsXml, nonePresetName) == nullptr)
@@ -167,7 +166,7 @@ bool EqlModuleProcessor::saveFilterPreset(const juce::String& presetName)
 {
     const PresetCatalogTransaction transaction;
     if (!transaction) return false;
-    const auto trimmedName = presetName.trim();
+    auto trimmedName = presetName.trim();
 
     if (trimmedName.isEmpty())
         return false;
@@ -175,18 +174,26 @@ bool EqlModuleProcessor::saveFilterPreset(const juce::String& presetName)
     auto presetsXml = loadFilterPresetsXml();
 
     if (presetsXml == nullptr || ! presetsXml->hasTagName(filterPresetsRootTag))
-        presetsXml = createEmptyFilterPresetsXml();
+        return false;
 
     auto wasDefaultPreset = false;
+    juce::String catalogFile, originalName;
 
     if (auto* existingPreset = findPresetElement(*presetsXml, trimmedName))
     {
         wasDefaultPreset = existingPreset->getBoolAttribute(defaultPresetAttribute);
+        trimmedName = existingPreset->getStringAttribute("name");
+        catalogFile = existingPreset->getStringAttribute(presetCatalogFileAttribute);
+        originalName = existingPreset->getStringAttribute(presetCatalogOriginalNameAttribute);
         presetsXml->removeChildElement(existingPreset, true);
     }
 
     auto* presetElement = presetsXml->createNewChildElement(presetTag);
     presetElement->setAttribute("name", trimmedName);
+    if (catalogFile.isNotEmpty())
+        presetElement->setAttribute(presetCatalogFileAttribute, catalogFile);
+    if (originalName.isNotEmpty())
+        presetElement->setAttribute(presetCatalogOriginalNameAttribute, originalName);
 
     if (wasDefaultPreset)
         presetElement->setAttribute(defaultPresetAttribute, true);
@@ -261,14 +268,42 @@ bool EqlModuleProcessor::setDefaultFilterPreset(const juce::String& presetName)
 bool EqlModuleProcessor::resolveFilterPresetSelection(const juce::XmlElement* catalog)
 {
     if (catalog == nullptr) return false;
+    const juce::ScopedLock lock(presetSelectionLock);
     const auto selected = getSelectedFilterPresetName();
+    const juce::XmlElement* current = nullptr;
+    const juce::XmlElement* renamed = nullptr;
+    bool ambiguous = false;
+    const auto original = selected.equalsIgnoreCase(lastCatalogName) && lastCatalogOriginalName.isNotEmpty()
+        ? lastCatalogOriginalName : selected;
     for (const auto* preset : catalog->getChildIterator())
-        if (preset->hasTagName(presetTag) && preset->getStringAttribute("name").equalsIgnoreCase(selected))
-            return false;
-    const auto fallback = getStoredDefaultPresetName(*catalog);
-    // A missing library entry changes its label, never the restored/edited sound.
-    parameters.state.setProperty(filterPresetSelectedStateKey,
-        fallback.isNotEmpty() ? fallback : juce::String(eql_presets::nonePresetName), nullptr);
+    {
+        if (!preset->hasTagName(presetTag)) continue;
+        if (preset->getStringAttribute("name").equalsIgnoreCase(selected))
+        {
+            current = preset;
+            break;
+        }
+        if (original.isNotEmpty()
+            && preset->getStringAttribute(presetCatalogOriginalNameAttribute).equalsIgnoreCase(original))
+        {
+            ambiguous = ambiguous || renamed != nullptr;
+            renamed = preset;
+        }
+    }
+    if (current == nullptr && !ambiguous) current = renamed;
+    lastCatalogName = current != nullptr ? current->getStringAttribute("name") : juce::String {};
+    lastCatalogOriginalName = current != nullptr
+        ? current->getStringAttribute(presetCatalogOriginalNameAttribute) : juce::String {};
+    auto resolved = lastCatalogName;
+    if (resolved.isEmpty())
+    {
+        resolved = getStoredDefaultPresetName(*catalog);
+        if (resolved.isEmpty()) resolved = firstPresetName(*catalog);
+        if (resolved.isEmpty()) resolved = eql_presets::nonePresetName;
+    }
+    // The disk catalog can update the label without replacing live filter settings.
+    if (resolved == selected) return false;
+    parameters.state.setProperty(filterPresetSelectedStateKey, resolved, nullptr);
     return true;
 }
 
@@ -306,6 +341,7 @@ bool EqlModuleProcessor::loadFilterPreset(const juce::String& presetName) noexce
         return false;
 
     parameters.state.setProperty(filterPresetSelectedStateKey, trimmedName, nullptr);
+    resolveFilterPresetSelection(presetsXml.get());
     return true;
 }
 

@@ -454,6 +454,13 @@ void AvaAudioProcessorEditor::EqlCopyEditor::pasteAllFilters()
     notifyChange();
 }
 
+void AvaAudioProcessorEditor::EqlCopyEditor::refreshPresetsIfCatalogChanged(const juce::String& stamp)
+{
+    if (stamp == presets->catalogStamp || presets->presetChoice.isMouseButtonDown(true)) return;
+    presets->catalogStamp = stamp;
+    refreshPresets();
+}
+
 void AvaAudioProcessorEditor::EqlCopyEditor::refreshPresets()
 {
     const auto names = processor.getFilterPresetNames();

@@ -10,9 +10,9 @@ juce::CriticalSection& catalogThreadLock() { static juce::CriticalSection lock; 
 juce::InterProcessLock& catalogProcessLock() { static juce::InterProcessLock lock("mixolve.ava.eql.preset-catalog"); return lock; }
 unsigned catalogLockDepth = 0; // guarded by catalogThreadLock
 }
-PresetCatalogTransaction::PresetCatalogTransaction() : threadLock(catalogThreadLock())
+PresetCatalogTransaction::PresetCatalogTransaction(int timeoutMs) : threadLock(catalogThreadLock())
 {
-    if (catalogLockDepth != 0 || catalogProcessLock().enter(3000)) { ++catalogLockDepth; acquired = true; }
+    if (catalogLockDepth != 0 || catalogProcessLock().enter(timeoutMs)) { ++catalogLockDepth; acquired = true; }
 }
 PresetCatalogTransaction::~PresetCatalogTransaction()
 {
@@ -55,6 +55,38 @@ static bool containsFileNameIgnoreCase(const juce::StringArray& fileNames, const
     return false;
 }
 
+static juce::Array<juce::File> listPresetFiles(const juce::File& directory)
+{
+    auto files = directory.findChildFiles(juce::File::findFiles, false);
+    files.removeIf([](const juce::File& file)
+    {
+        return !file.hasFileExtension("xml") || file.getFileName().containsAnyOf(":\\");
+    });
+    files.sort();
+    return files;
+}
+
+static constexpr auto catalogStampAttribute = "catalog_stamp";
+
+static juce::String scanCatalogStamp(const juce::File& directory)
+{
+    juce::StringArray entries;
+    for (const auto& file : listPresetFiles(directory))
+        entries.add(file.getFileName() + ":" + juce::String(file.getSize()) + ":"
+            + juce::String(file.getLastModificationTime().toMilliseconds()));
+    return "CATALOG\n" + entries.joinIntoString("\n");
+}
+
+static juce::File getCatalogFile(const juce::File& directory, const juce::XmlElement& preset)
+{
+    const auto name = preset.getStringAttribute("name").trim();
+    const auto stored = preset.getStringAttribute(presetCatalogFileAttribute);
+    if (stored.endsWithIgnoreCase(".xml") && !stored.containsAnyOf("/:\\")
+        && stored.dropLastCharacters(4).trim() == name)
+        return directory.getChildFile(stored);
+    return getPresetFileForName(directory, name);
+}
+
 static bool writeXmlToFile(const juce::XmlElement& element, const juce::File& file)
 {
     juce::TemporaryFile temporaryFile(file);
@@ -79,6 +111,14 @@ static std::unique_ptr<juce::XmlElement> loadXmlFile(const juce::File& file)
         return {};
 
     return juce::XmlDocument::parse(file);
+}
+
+static std::unique_ptr<juce::XmlElement> loadPresetFile(const juce::File& file, const juce::String& tag)
+{
+    auto xml = loadXmlFile(file);
+    if (xml == nullptr || !xml->hasTagName(tag) || xml->getChildByName("eql_state") == nullptr)
+        return {};
+    return xml;
 }
 
 // The journal keeps the old collection until a durable commit marker exists.
@@ -130,7 +170,7 @@ static bool recoverPresetCatalog(const juce::File& directory)
         juce::StringArray names;
         for (const auto* item : state->getChildIterator()) {
             const auto name = item->getStringAttribute("file");
-            if (!item->hasTagName("FILE") || name.isEmpty() || name != juce::File::createLegalFileName(name)
+            if (!item->hasTagName("FILE") || name.isEmpty() || name.containsAnyOf("/:\\")
                 || !name.endsWithIgnoreCase(".xml") || containsFileNameIgnoreCase(names, name)) return false;
             Entry entry {directory.getChildFile(name), item->getBoolAttribute("existed"), {}};
             if (entry.existed && !entry.bytes.fromBase64Encoding(item->getAllSubText())) return false;
@@ -152,6 +192,8 @@ static bool writePresetCollectionToDirectory(const juce::File& directory,
                                              const juce::String& presetElementTag)
 {
     if (!recoverPresetCatalog(directory)) return false;
+    const auto sourceStamp = rootElement.getStringAttribute(catalogStampAttribute);
+    if (sourceStamp.isNotEmpty() && sourceStamp != scanCatalogStamp(directory)) return false;
     juce::StringArray expectedFileNames;
 
     // Check all filenames before changing files: legal-name conversion can
@@ -165,7 +207,7 @@ static bool writePresetCollectionToDirectory(const juce::File& directory,
         if (makePresetFileStem(presetName).isEmpty())
             return false;
 
-        const auto fileName = getPresetFileForName(directory, presetName).getFileName();
+        const auto fileName = getCatalogFile(directory, *child).getFileName();
         if (containsFileNameIgnoreCase(expectedFileNames, fileName))
             return false;
 
@@ -177,17 +219,17 @@ static bool writePresetCollectionToDirectory(const juce::File& directory,
 
     struct Backup { juce::File file; juce::MemoryBlock bytes; };
     std::vector<Backup> backups;
-    juce::Array<juce::File> originalFiles;
-    directory.findChildFiles(originalFiles, juce::File::findFiles, false, "*.xml");
-    for (const auto& file : originalFiles) {
-        const auto xml = loadXmlFile(file);
-        if (xml == nullptr || !xml->hasTagName(presetElementTag)) continue;
-        const auto name = xml->getStringAttribute("name").trim();
-        if (name.isEmpty() || file.getFileName() != getPresetFileForName(directory, name).getFileName()) continue;
+    juce::StringArray originalNames;
+    for (const auto& file : listPresetFiles(directory)) {
+        const auto name = file.getFileNameWithoutExtension().trim();
+        if (name.isEmpty() || containsFileNameIgnoreCase(originalNames, name) || !loadPresetFile(file, presetElementTag))
+            continue;
+        originalNames.add(name);
         Backup backup {file, {}};
         if (!file.loadFileAsData(backup.bytes)) return false;
         backups.push_back(std::move(backup));
     }
+    if (sourceStamp.isNotEmpty() && sourceStamp != scanCatalogStamp(directory)) return false;
     juce::XmlElement journal("CATALOG_TRANSACTION");
     journal.setAttribute("phase", "prepared");
     for (const auto& backup : backups) {
@@ -217,11 +259,11 @@ static bool writePresetCollectionToDirectory(const juce::File& directory,
         if (! child->hasTagName(presetElementTag))
             continue;
 
-        const auto presetName = child->getStringAttribute("name").trim();
-
-        const auto presetFile = getPresetFileForName(directory, presetName);
+        const auto presetFile = getCatalogFile(directory, *child);
 
         auto presetCopy = std::make_unique<juce::XmlElement>(*child);
+        presetCopy->removeAttribute(presetCatalogFileAttribute);
+        presetCopy->removeAttribute(presetCatalogOriginalNameAttribute);
         presetCopy->removeAttribute(EqlModuleProcessor::filterPresetSelectedStateKey);
 
         if (auto* stateElement = presetCopy->getChildByName("eql_state"))
@@ -229,7 +271,11 @@ static bool writePresetCollectionToDirectory(const juce::File& directory,
             stateElement->removeAttribute(EqlModuleProcessor::filterPresetSelectedStateKey);
         }
 
-        if (const auto existing = loadXmlFile(presetFile); existing != nullptr && presetCopy->isEquivalentTo(existing.get(), true)) continue;
+        const auto originalName = child->getStringAttribute(presetCatalogOriginalNameAttribute);
+        if (originalName.isNotEmpty()) presetCopy->setAttribute("name", originalName);
+        if (const auto existing = loadPresetFile(presetFile, presetElementTag);
+            existing != nullptr && presetCopy->isEquivalentTo(existing.get(), true))
+            continue;
         if (! writeXmlToFile(*presetCopy, presetFile)) return false;
     }
 
@@ -251,35 +297,25 @@ static std::unique_ptr<juce::XmlElement> loadPresetCollectionFromDirectory(const
                                                                            const juce::String& rootTag,
                                                                            const juce::String& presetElementTag)
 {
-    juce::Array<juce::File> presetFiles;
-    directory.findChildFiles(presetFiles, juce::File::findFiles, false, "*.xml");
-
-    if (presetFiles.isEmpty())
-        return {};
-
+    const auto stamp = scanCatalogStamp(directory);
+    const auto presetFiles = listPresetFiles(directory);
     auto collection = std::make_unique<juce::XmlElement>(rootTag);
+    collection->setAttribute(catalogStampAttribute, stamp);
 
     for (const auto& presetFile : presetFiles)
     {
-        auto presetXml = loadXmlFile(presetFile);
+        const auto presetName = presetFile.getFileNameWithoutExtension().trim();
+        if (presetName.isEmpty() || findPresetElement(*collection, presetName) != nullptr) continue;
+        auto presetXml = loadPresetFile(presetFile, presetElementTag);
+        if (presetXml == nullptr) continue;
 
-        if (presetXml == nullptr || ! presetXml->hasTagName(presetElementTag))
-            continue;
-
-        const auto presetName = presetXml->getStringAttribute("name").trim();
-
-        if (presetName.isEmpty()
-            || presetFile.getFileName() != getPresetFileForName(directory, presetName).getFileName()
-            || findPresetElement(*collection, presetName) != nullptr)
-            continue;
-
+        presetXml->setAttribute(presetCatalogFileAttribute, presetFile.getFileName());
+        presetXml->setAttribute(presetCatalogOriginalNameAttribute, presetXml->getStringAttribute("name").trim());
+        presetXml->setAttribute("name", presetName);
         collection->addChildElement(presetXml.release());
     }
 
-    if (collection->getNumChildElements() == 0)
-        return {};
-
-    return collection;
+    return stamp == scanCatalogStamp(directory) ? std::move(collection) : nullptr;
 }
 
 juce::XmlElement* findPresetElement(juce::XmlElement& rootElement, const juce::String& presetName)
@@ -295,16 +331,25 @@ juce::XmlElement* findPresetElement(juce::XmlElement& rootElement, const juce::S
 
 juce::String getFilterPresetCatalogStamp()
 {
-    const PresetCatalogTransaction transaction;
-    if (!transaction || !recoverPresetCatalog(getFilterPresetsDirectory())) return {};
-    juce::Array<juce::File> files;
-    getFilterPresetsDirectory().findChildFiles(files, juce::File::findFiles, false, "*.xml");
-    juce::StringArray entries;
-    for (const auto& file : files)
-        entries.add(file.getFileName() + ":" + juce::String(file.getSize()) + ":"
-            + juce::String(file.getLastModificationTime().toMilliseconds()));
-    entries.sort(false);
-    return entries.joinIntoString("\n");
+    // All open editors and banks share one inexpensive directory poll.
+    static juce::CriticalSection lock;
+    static juce::String stamp;
+    static uint32_t lastScan = 0;
+    const juce::ScopedLock guard(lock);
+    const auto now = juce::Time::getMillisecondCounter();
+    if (lastScan != 0 && now - lastScan < 500) return stamp;
+    lastScan = now;
+
+    const auto directory = getFilterPresetsDirectory();
+    if (getCatalogJournal(directory).exists())
+    {
+        const PresetCatalogTransaction transaction(0);
+        if (!transaction || !recoverPresetCatalog(directory)) return {};
+    }
+    const auto current = scanCatalogStamp(directory);
+    if (getCatalogJournal(directory).exists()) return {};
+    stamp = current;
+    return stamp;
 }
 
 std::unique_ptr<juce::XmlElement> loadFilterPresetsXml()
@@ -314,11 +359,6 @@ std::unique_ptr<juce::XmlElement> loadFilterPresetsXml()
     return loadPresetCollectionFromDirectory(getFilterPresetsDirectory(),
                                              filterPresetsRootTag,
                                              presetTag);
-}
-
-std::unique_ptr<juce::XmlElement> createEmptyFilterPresetsXml()
-{
-    return std::make_unique<juce::XmlElement>(filterPresetsRootTag);
 }
 
 bool writeFilterPresetsXml(const juce::XmlElement& rootElement)

@@ -23,6 +23,7 @@ struct AvaAudioProcessorEditor::PresetsSection
     bool ignorePresetCallbacks = false;
     juce::StringArray presetNames;
     juce::String selectedPresetName;
+    juce::String catalogStamp;
     std::function<void()> onPresetSelected;
     std::function<void(const juce::String&)> onRenameRequested;
 };

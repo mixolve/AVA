@@ -19,6 +19,7 @@ public:
     EqlModuleProcessor* getProcessorIdentity() const noexcept { return &processor; }
     int getBand() const noexcept { return band; }
     void refreshFromProcessor();
+    void refreshPresetsIfCatalogChanged(const juce::String& stamp);
 
 private:
     void initializeControls();

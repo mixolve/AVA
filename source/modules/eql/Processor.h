@@ -81,6 +81,9 @@ public:
     void markEqlFiltersDirty() noexcept;
 
 private:
+    juce::CriticalSection presetSelectionLock;
+    juce::String lastCatalogName;
+    juce::String lastCatalogOriginalName;
     friend class EqlProcessorBank;
     bool restoreState(juce::ValueTree restoredState, bool resolvePreset = true) noexcept;
 

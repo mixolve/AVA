@@ -27,14 +27,14 @@ void EqlProcessorBank::timerCallback()
 {
     if (!initialFilterPresetLoaded) return;
     const auto stamp = getFilterPresetCatalogStamp();
-    if (stamp == presetCatalogStamp && !stamp.isEmpty()) return;
+    if (stamp.isEmpty() || stamp == presetCatalogStamp) return;
     eql_presets::ensureDefaultPresetExists();
     auto catalog = loadFilterPresetsXml();
     ranges.forEachProcessor([&] (EqlModuleProcessor& processor)
     {
         processor.resolveFilterPresetSelection(catalog.get());
     });
-    presetCatalogStamp = getFilterPresetCatalogStamp();
+    presetCatalogStamp = stamp;
 }
 
 void EqlProcessorBank::prepareToPlay(const double sampleRate, const int samplesPerBlock)
