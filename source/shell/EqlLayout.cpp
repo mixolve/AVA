@@ -390,6 +390,7 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
         auto caption = juce::String(module_order::descriptions[type].name).toUpperCase();
         if (shownCounts[type] > 1)
             caption += " (" + juce::String(++shownOrdinals[type]).paddedLeft('0', 2) + ")";
+        block->getProperties().set("moduleSearchCaption", caption);
         if (slot.type == module_order::eql)
         {
             if (auto* copy = dynamic_cast<EqlCopyEditor*>(block))

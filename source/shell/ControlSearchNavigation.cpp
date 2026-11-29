@@ -49,6 +49,9 @@ std::vector<ControlSearchEntry> AvaAudioProcessorEditor::findControls(const juce
                 && (&component == &section->body || &component == section->header.get()))
                 return;
 
+        if (const auto caption = component.getProperties()["moduleSearchCaption"].toString(); caption.isNotEmpty())
+            ancestors.add(visibleControlCaption(caption));
+
         if (auto* block = dynamic_cast<ControlBlockComponent*>(&component))
         {
             for (const auto& frame : block->controlBlockFrames)
@@ -89,8 +92,9 @@ std::vector<ControlSearchEntry> AvaAudioProcessorEditor::findControls(const juce
             append(title, path.joinIntoString(" / "), component);
             return;
         }
-        for (int childIndex = 0; childIndex < component.getNumChildComponents(); ++childIndex)
-            if (auto* child = component.getChildComponent(childIndex)) visit(*child, ancestors);
+        const auto searchVisibleOnly = bool(component.getProperties().getWithDefault("searchVisibleChildrenOnly", false));
+        for (auto* child : component.getChildren())
+            if (!searchVisibleOnly || child->isVisible()) visit(*child, ancestors);
     };
 
     visit(moduleContent, {});
@@ -101,26 +105,6 @@ std::vector<ControlSearchEntry> AvaAudioProcessorEditor::findControls(const juce
         return left.location.compareIgnoreCase(right.location) < 0;
     });
 
-    // A time control contains two alternative presentations (milliseconds and
-    // note-sync). Only one is visible at a time, but both live in the component
-    // tree. Keep a single search result per path and favour its visible target.
-    std::vector<ControlSearchEntry> distinct;
-    distinct.reserve(matches.size());
-    for (auto& match : matches)
-    {
-        if (!distinct.empty() && distinct.back().location.compareIgnoreCase(match.location) == 0)
-        {
-            const auto* previous = distinct.back().target.getComponent();
-            const auto* candidate = match.target.getComponent();
-            if (candidate != nullptr && candidate->isVisible()
-                && (previous == nullptr || !previous->isVisible()))
-                distinct.back() = std::move(match);
-        }
-        else
-        {
-            distinct.push_back(std::move(match));
-        }
-    }
     const auto commandMatches = [&needle, &swapped](const juce::StringArray& aliases)
     {
         for (const auto& alias : aliases)
@@ -131,12 +115,12 @@ std::vector<ControlSearchEntry> AvaAudioProcessorEditor::findControls(const juce
         return false;
     };
     if (commandMatches({"COLLAPSE", "COLLAPSE ALL", "FOLD", "CLOSE ALL"}))
-        distinct.insert(distinct.begin(), {"COLLAPSE", "ACTION / COLLAPSE ALL BLOCKS", {}, {},
+        matches.insert(matches.begin(), {"COLLAPSE", "ACTION / COLLAPSE ALL BLOCKS", {}, {},
             ControlSearchEntry::Action::collapseAll});
     if (commandMatches({"UP", "TOP"}))
-        distinct.insert(distinct.begin(), {"UP", "ACTION / SCROLL TO TOP", {}, {},
+        matches.insert(matches.begin(), {"UP", "ACTION / SCROLL TO TOP", {}, {},
             ControlSearchEntry::Action::scrollTop});
-    return distinct;
+    return matches;
 }
 
 void AvaAudioProcessorEditor::navigateToSearchResult(ControlSearchEntry result)

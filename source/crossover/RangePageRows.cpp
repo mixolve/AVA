@@ -234,6 +234,8 @@ CrossoverRangePage::TimeRow::TimeRow(CrossoverModuleComponent& ownerIn, const si
       modeParameterIdToEdit(std::move(modeParameterId)),
       noteParameterIdToEdit(std::move(syncParameterId))
 {
+    // Only one of the two presentations is a searchable control at a time.
+    getProperties().set("searchVisibleChildrenOnly", true);
     control = std::make_unique<ParameterControl>(
         owner.valueTreeState,
         valueParameterIdToEdit,

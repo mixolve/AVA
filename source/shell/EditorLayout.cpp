@@ -521,8 +521,8 @@ int AvaAudioProcessorEditor::getMaximumEditorHeight() const
 
 bool AvaAudioProcessorEditor::shouldShowDock() const
 {
-    return unitPage != UnitPage::routing && unitPage != UnitPage::slots && unitPage != UnitPage::colours
-        && shell_editor_ui::dockControlCount(getRootWindowState()) > 0;
+    const auto* visibleEditor = activeInstanceEditor != nullptr ? activeInstanceEditor.get() : this;
+    return !visibleEditor->hasUnitPage() && shell_editor_ui::dockControlCount(getRootWindowState()) > 0;
 }
 
 void AvaAudioProcessorEditor::applyDockVisibility()
