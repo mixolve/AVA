@@ -381,6 +381,7 @@ public:
     void mouseDown(const juce::MouseEvent& event) override;
     void mouseDrag(const juce::MouseEvent& event) override;
     void mouseUp(const juce::MouseEvent& event) override;
+    void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     void mouseMove(const juce::MouseEvent&) override;
     void mouseEnter(const juce::MouseEvent&) override;
     void mouseExit(const juce::MouseEvent&) override;
@@ -400,6 +401,7 @@ private:
     bool canUseBottomIndicator(int index) const;
     bool canAdjustValue() const noexcept;
     void cancelMomentaryPress();
+    void cancelResetHold();
     void setPressPreviewPosition(double position);
     double getVisualPosition() const;
     double getIndicatorPosition() const;
@@ -425,6 +427,8 @@ private:
     juce::Slider& slider;
     bool interactionEnabled = true;
     bool pointerDown = false;
+    bool resetHoldArmed = false, resetHoldReady = false;
+    unsigned resetHoldGeneration = 0;
     double pressPreviewPosition = -1.0;
     bool momentaryPressed = false;
     bool momentaryDragging = false, dragTargetHighlighted = false;

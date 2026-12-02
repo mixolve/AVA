@@ -221,7 +221,8 @@ bool drawLoopingText(juce::Graphics& graphics,
                      const juce::Font& font,
                      const juce::Justification justification,
                      const double elapsedSeconds,
-                     const float verticalOffset)
+                     const float verticalOffset,
+                     const bool startAtBeginning)
 {
     if (text.isEmpty() || bounds.isEmpty())
         return false;
@@ -256,7 +257,9 @@ bool drawLoopingText(juce::Graphics& graphics,
     constexpr auto pixelsPerSecond = 32.0f;
     const auto loopText = text + " :: ";
     const auto loopWidth = static_cast<float>(getTextPixelWidth(font, loopText));
-    const auto offset = marqueeOffset(elapsedSeconds, pixelsPerSecond, bounds.getWidth(), loopWidth);
+    const auto offset = startAtBeginning
+        ? float(std::fmod(juce::jmax(0.0, elapsedSeconds) * pixelsPerSecond, double(loopWidth)))
+        : marqueeOffset(elapsedSeconds, pixelsPerSecond, bounds.getWidth(), loopWidth);
     const auto textY = static_cast<float>(bounds.getY());
     const auto textHeight = static_cast<float>(bounds.getHeight());
     const auto firstX = static_cast<float>(bounds.getX()) - offset;

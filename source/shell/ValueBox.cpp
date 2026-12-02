@@ -30,6 +30,7 @@ ValueBoxComponent::ValueBoxComponent(juce::Slider& sliderToControl)
 
 ValueBoxComponent::~ValueBoxComponent()
 {
+    cancelResetHold();
     if (momentaryDragging) juce::Component::beginDragAutoRepeat(0);
     directIndicator->end();
     slider.removeListener(this);
@@ -77,6 +78,7 @@ void ValueBoxComponent::enablementChanged()
 {
     if (!isEnabled())
     {
+        cancelResetHold();
         directIndicator->end();
         pointerDown = false;
         cancelMomentaryPress();
@@ -114,6 +116,7 @@ void ValueBoxComponent::setInteractionEnabled(const bool shouldEnable)
     interactionEnabled = shouldEnable;
     if (!interactionEnabled)
     {
+        cancelResetHold();
         cancelMomentaryPress();
         pointerDown = false;
         setPressPreviewPosition(-1.0);
@@ -333,7 +336,8 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
     const auto binaryStateText = (isBinaryToggle() || momentaryAction != nullptr)
         && (valueText.equalsIgnoreCase("OFF") || valueText.equalsIgnoreCase("ON"));
     const auto showIdleContent = (!valueVisible || binaryStateText) && !textInputActive;
-    const auto text = idleTextProvider != nullptr && showIdleContent ? idleTextProvider() : valueText;
+    const auto text = resetHoldReady ? juce::String("RESET?")
+        : idleTextProvider != nullptr && showIdleContent ? idleTextProvider() : valueText;
     const auto elapsed = marqueeClock.elapsedSeconds(text);
     const bool compact = getHeight() <= getCompactControlSize(*this) + 2
         && getWidth() <= getCompactControlSize(*this) + 2;

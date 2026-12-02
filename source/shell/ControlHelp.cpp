@@ -446,5 +446,5 @@ bool control_help::paint(juce::Graphics& graphics, const juce::String& text,
     const auto elapsedMs = juce::Time::getMillisecondCounterHiRes() - startedAtMs;
     const auto marqueeTime = juce::jmax(0.0, elapsedMs - 800.0) * 0.002;
     return drawLoopingText(graphics, text, bounds.reduced(uiGap, 0), font,
-                           juce::Justification::centred, marqueeTime);
+                           juce::Justification::centredLeft, marqueeTime, 0.0f, true);
 }

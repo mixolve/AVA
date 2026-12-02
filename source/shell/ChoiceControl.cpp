@@ -1,5 +1,6 @@
 #include "ChoiceControl.h"
 #include "ParameterControl.h"
+#include "ValueEditor.h"
 
 ChoiceField::ChoiceField(const juce::String& title) : titleText(title)
 {
@@ -306,7 +307,42 @@ void LocalContinuousControl::setValue(double normalized, bool sendNotification)
 
 void LocalContinuousControl::setInteractionEnabled(bool enabled)
 {
+    interactionEnabled = enabled;
     if (valueBox != nullptr) valueBox->setInteractionEnabled(enabled);
+}
+
+void LocalContinuousControl::mouseWheelMove(const juce::MouseEvent& event,
+                                            const juce::MouseWheelDetails& wheel)
+{
+    // Only the SCROLL tiles opt in. All other control types keep their
+    // existing wheel behaviour (in particular, no parameter editing).
+    if (!titleText.containsIgnoreCase("scroll") && !getName().containsIgnoreCase("scroll"))
+    {
+        juce::Component::mouseWheelMove(event, wheel);
+        return;
+    }
+
+    // A visible but inactive scroll tile must not move the viewport.
+    if (!interactionEnabled || !isEnabled() || !isShowing()) return;
+
+    // Trackpads report fractional deltas in X/Y. A vertical tile uses the
+    // vertical gesture; horizontal rows also accept a normal mouse wheel.
+    const auto delta = titleText.containsIgnoreCase("vertical") ? wheel.deltaY
+        : std::abs(wheel.deltaX) > std::abs(wheel.deltaY) ? wheel.deltaX : wheel.deltaY;
+    if (delta == 0.0f) return;
+
+    // Express wheel/trackpad movement as an equivalent pointer drag, then use
+    // exactly the same travel-based sensitivity as RangeIndicator::drag().
+    // A full wheel delta corresponds to one quarter of the standard tile width;
+    // fractional trackpad deltas retain sub-step precision.
+    const auto rail = RangeIndicator::potentiometerBounds(*valueBox, valueBox->getValueBounds());
+    const auto travel = juce::jmax(1, rail.getWidth() - rail.getHeight());
+    const auto dragPixels = -double(delta) * double(getSquareControlSize(*this)) / 4.0;
+    const auto increment = RangeIndicator::normalizedDragDelta(dragPixels, travel,
+                                                                event.mods.isShiftDown());
+    // Keep the existing wheel direction. SCROLL pointer drags are reversed to
+    // match it; setValue clamps both ends and never wraps around.
+    setValue(getValue() + increment, true);
 }
 
 void LocalContinuousControl::resized()

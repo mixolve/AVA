@@ -67,6 +67,10 @@ public:
 
     ~FloatingTextPrompt() override
     {
+        // Clicks on some exposed indicators bypass the fullscreen overlay.
+        // Detach the recursive listener before any of our children are deleted.
+        if (mouseListenerRoot != nullptr)
+            mouseListenerRoot->removeMouseListener(this);
         textEditor.removeKeyListener(this);
         for (auto& component : anchorAncestors)
             if (component) component->removeComponentListener(this);
@@ -113,6 +117,15 @@ public:
     void focusEditor() override
     {
         if (closePending) return;
+        // Watch clicks delivered to controls beneath the overlay as well as to
+        // the overlay itself. Register after opening, not during the click that
+        // may have opened this editor.
+        if (mouseListenerRoot == nullptr)
+            if (auto* root = getTopLevelComponent(); root != nullptr && root != this)
+            {
+                mouseListenerRoot = root;
+                root->addMouseListener(this, true);
+            }
         textEditor.grabKeyboardFocus();
         if (!initialSelectionDone)
         {
@@ -227,13 +240,33 @@ public:
 
     void mouseDown(const juce::MouseEvent& event) override
     {
-        if (textEditor.isRangeIndicatorAt(event.getEventRelativeTo(&textEditor).getPosition())) return;
-        auto* target = underlyingComponentAt(event.getPosition());
-        if(event.mods.isLeftButtonDown() && isEmptyEditorBackground(target)) {
-            if(!commit()) cancel();
+        if (closePending) return;
+
+        // Copy/Paste opens its own nested popup. Choosing an item in that popup
+        // is still part of the current edit and must not dismiss this editor.
+        auto* source = event.eventComponent;
+        for (auto* current = source; current != nullptr && current != this;
+             current = current->getParentComponent())
+            if (dynamic_cast<const PromptComponent*>(current) != nullptr)
+                return;
+
+        // Both background clicks caught by our overlay and clicks on controls
+        // deliberately exposed through hitTest() cancel the pending text.
+        // Never call onCommit for a click outside the editable rectangle.
+        const auto position = getLocalPoint(nullptr, event.getScreenPosition());
+        const auto editArea = anchorBounds.isEmpty()
+            ? getLocalArea(&textEditor, textEditor.getLocalBounds()).getIntersection(editorClip.getBounds())
+            : editorClip.getBounds();
+        if (!editorClip.isVisible() || !editArea.contains(position))
+        {
+            cancel();
             return;
         }
-        textEditor.grabKeyboardFocus();
+
+        if (textEditor.isRangeIndicatorAt(event.getEventRelativeTo(&textEditor).getPosition()))
+            return;
+        if (source != &textEditor && !textEditor.isParentOf(source))
+            textEditor.grabKeyboardFocus();
     }
 
     bool keyPressed(const juce::KeyPress& key) override
@@ -304,6 +337,7 @@ private:
     }
 
     juce::Component editorClip;
+    juce::Component::SafePointer<juce::Component> mouseListenerRoot;
     ValueEditor textEditor;
     CommitCallback onCommit;
     void updateAnchor()

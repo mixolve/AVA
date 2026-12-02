@@ -56,6 +56,7 @@ bool ControlSearchPanel::SearchTextEditor::keyPressed(const juce::KeyPress& key)
 void ControlSearchPanel::SearchTextEditor::focusGained(FocusChangeType cause)
 {
     juce::TextEditor::focusGained(cause);
+    owner.beginSearchEdit();
     // Select the previous query once on entering search mode. Subsequent
     // clicks while editing must be allowed to position the text caret.
     setColour(juce::TextEditor::highlightColourId, uiPanelBackground);
@@ -65,6 +66,7 @@ void ControlSearchPanel::SearchTextEditor::focusGained(FocusChangeType cause)
 
 void ControlSearchPanel::SearchTextEditor::focusLost(FocusChangeType cause)
 {
+    owner.endSearchEdit();
     juce::TextEditor::focusLost(cause);
     setColour(juce::TextEditor::highlightColourId, juce::Colour(0xffdddddd));
     repaint();
@@ -256,7 +258,59 @@ void ControlSearchPanel::selectRow(int index)
 
 ControlSearchPanel::~ControlSearchPanel()
 {
+    endSearchEdit();
     listViewport.setViewedComponent(nullptr, false);
+}
+
+void ControlSearchPanel::beginSearchEdit()
+{
+    searchTextBeforeEdit = input.getText();
+    ++searchEditGeneration;
+    if (mouseListenerRoot == nullptr)
+        if (auto* root = getTopLevelComponent(); root != nullptr && root != this)
+        {
+            mouseListenerRoot = root;
+            root->addMouseListener(&outsideEditClickListener, true);
+        }
+}
+
+void ControlSearchPanel::endSearchEdit()
+{
+    if (mouseListenerRoot != nullptr)
+    {
+        mouseListenerRoot->removeMouseListener(&outsideEditClickListener);
+        mouseListenerRoot = nullptr;
+    }
+}
+
+void ControlSearchPanel::OutsideEditClickListener::mouseDown(const juce::MouseEvent& event)
+{
+    owner.handleOutsideEditClick(event);
+}
+
+void ControlSearchPanel::handleOutsideEditClick(const juce::MouseEvent& event)
+{
+    if (!input.hasKeyboardFocus(false)) return;
+    const auto screen = event.getScreenPosition();
+    if (input.getScreenBounds().contains(screen)
+        || (listViewport.isShowing() && listViewport.getScreenBounds().contains(screen)))
+        return; // Clicking an actual search result is an explicit selection.
+
+    // Defer to avoid reflowing the search results midway through another
+    // control's mouse-down handler. Recheck the session to avoid cancelling a
+    // new edit that might have started in the meantime.
+    const auto session = searchEditGeneration;
+    const auto previous = searchTextBeforeEdit;
+    juce::MessageManager::callAsync(
+        [safe = juce::Component::SafePointer<ControlSearchPanel>(this), session, previous]
+        {
+            if (safe == nullptr || safe->searchEditGeneration != session) return;
+            safe->input.setText(previous, false);
+            safe->resultsDismissed = true;
+            safe->refreshMatches();
+            if (safe->input.hasKeyboardFocus(false))
+                safe->input.giveAwayKeyboardFocus();
+        });
 }
 
 int ControlSearchPanel::getPreferredHeight() const noexcept

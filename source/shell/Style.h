@@ -91,7 +91,8 @@ bool drawLoopingText(juce::Graphics& graphics,
                      const juce::Font& font,
                      juce::Justification justification,
                      double elapsedSeconds,
-                     float verticalOffset = 0.0f);
+                     float verticalOffset = 0.0f,
+                     bool startAtBeginning = false);
 // pending must belong to component, so both share the same lifetime.
 void scheduleMarqueeRepaint(juce::Component& component, bool& pending);
 using ava::modules::parameters::formatFixedDecimalValue;

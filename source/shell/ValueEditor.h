@@ -9,6 +9,12 @@ class RangeIndicator
 {
 public:
     static constexpr double stepsForFullRange = 20.0;
+    // Shared drag sensitivity, also used by scroll wheel / trackpad gestures.
+    static double normalizedDragDelta(double movementPixels, double travelPixels, bool fine)
+    {
+        return movementPixels * (fine ? 0.1 : 1.0)
+            / (4.0 * juce::jmax(1.0, travelPixels));
+    }
     static double move(double position, double steps, const juce::ModifierKeys& mods)
     {
         const auto step = (mods.isShiftDown() ? 0.1 : 1.0) / (2.0 * stepsForFullRange);
@@ -125,7 +131,7 @@ public:
 
     bool beginFromValue(const juce::MouseEvent& event, juce::Rectangle<int> bounds, juce::Slider& slider,
                         int choices = 0, bool liveDiscrete = false, bool hideCursor = false,
-                        const std::function<bool(int)>& isChoiceEnabled = {})
+                        const std::function<bool(int)>& isChoiceEnabled = {}, bool reverseContinuousDrag = false)
     {
         if (!event.mods.isLeftButtonDown()) return false;
         enabledChoices.clear();
@@ -141,6 +147,7 @@ public:
         discreteChoices = choices;
         liveDiscreteDrag = liveDiscrete && choices > 1;
         hideCursorOnDrag = hideCursor;
+        reversedContinuousDirection = reverseContinuousDrag;
         position = rangePosition(slider);
         if (!enabledChoices.empty())
         {
@@ -213,8 +220,10 @@ public:
         }
         if (delta == 0.0) return;
 
-        const auto increment = delta * (event.mods.isShiftDown() ? 0.1 : 1.0)
-            / (4.0 * double(travel));
+        // Only SCROLL controls reverse their drag direction; ordinary sliders
+        // and discrete choices retain the established direction.
+        const auto movement = reversedContinuousDirection && discreteChoices == 0 ? -delta : delta;
+        const auto increment = normalizedDragDelta(movement, travel, event.mods.isShiftDown());
         if (discreteChoices > 1)
         {
             const auto count = gestureChoiceCount();
@@ -243,6 +252,7 @@ public:
         target = nullptr;
         liveDiscreteDrag = false;
         hideCursorOnDrag = false;
+        reversedContinuousDirection = false;
         dragAxis = DragAxis::unlocked;
     }
 
@@ -271,6 +281,7 @@ private:
     int discreteChoices = 0;
     bool liveDiscreteDrag = false;
     bool hideCursorOnDrag = false;
+    bool reversedContinuousDirection = false;
 };
 
 class ValueEditor final : public CopyPasteTextEditor, private juce::Slider::Listener
@@ -281,6 +292,15 @@ public:
     void paintOverChildren(juce::Graphics& g) override
     {
         if (frameVisible) CopyPasteTextEditor::paintOverChildren(g);
+        if (resetHoldReady)
+        {
+            const auto textZone = getControlTextBounds(*this, getLocalBounds());
+            g.setColour(uiGreyDark);
+            g.fillRect(textZone);
+            g.setColour(uiWhite);
+            g.setFont(makeUiFont());
+            g.drawText("RESET?", textZone, juce::Justification::centred, false);
+        }
     }
     ~ValueEditor() override
     {
@@ -320,21 +340,69 @@ public:
 
     void mouseDown(const juce::MouseEvent& event) override
     {
+        cancelResetHold();
         if (isRangeIndicatorAt(event.getPosition())) return;
-        if (event.mods.isLeftButtonDown() && event.mods.isCtrlDown() && event.mods.isShiftDown()
-            && !event.mods.isAltDown() && onResetRequested != nullptr)
+        if (event.mods.isLeftButtonDown() && !event.mods.isPopupMenu()
+            && onResetRequested != nullptr
+            && getControlTextBounds(*this, getLocalBounds()).contains(event.getPosition()))
         {
-            juce::Component::SafePointer<ValueEditor> safeThis(this);
-            onResetRequested();
-            if (safeThis != nullptr && (formatText != nullptr || target != nullptr))
-            {
-                refreshNumericTextPreservingSelection();
-            }
-            return;
+            resetHoldArmed = true;
+            const auto generation = ++resetHoldGeneration;
+            juce::Timer::callAfterDelay(1000,
+                [safe = juce::Component::SafePointer<ValueEditor>(this), generation]
+                {
+                    if (safe == nullptr || !safe->resetHoldArmed || safe->resetHoldGeneration != generation)
+                        return;
+                    safe->resetHoldReady = true;
+                    safe->repaint();
+                });
         }
         CopyPasteTextEditor::mouseDown(event);
     }
+
+    void mouseDrag(const juce::MouseEvent& event) override
+    {
+        if (resetHoldReady) return;
+        if (resetHoldArmed && event.getDistanceFromDragStart() >= 4)
+            cancelResetHold();
+        CopyPasteTextEditor::mouseDrag(event);
+    }
+
+    void mouseUp(const juce::MouseEvent& event) override
+    {
+        if (resetHoldArmed)
+        {
+            const auto confirmed = resetHoldReady;
+            const auto releaseInsideText = getControlTextBounds(*this, getLocalBounds())
+                .contains(event.getPosition());
+            cancelResetHold();
+            if (confirmed)
+            {
+                if (releaseInsideText && onResetRequested != nullptr)
+                {
+                    juce::Component::SafePointer<ValueEditor> safeThis(this);
+                    const auto reset = onResetRequested;
+                    reset();
+                    if (safeThis != nullptr && (formatText != nullptr || target != nullptr))
+                        refreshNumericTextPreservingSelection();
+                }
+                return;
+            }
+        }
+        CopyPasteTextEditor::mouseUp(event);
+    }
+
 private:
+    void cancelResetHold()
+    {
+        const auto wasReady = resetHoldReady;
+        ++resetHoldGeneration;
+        resetHoldArmed = false;
+        resetHoldReady = false;
+        if (wasReady) repaint();
+    }
+    bool resetHoldArmed = false, resetHoldReady = false;
+    unsigned resetHoldGeneration = 0;
     void refreshNumericTextPreservingSelection()
     {
         const auto next = formatText ? formatText() : target->getTextFromValue(target->getValue());

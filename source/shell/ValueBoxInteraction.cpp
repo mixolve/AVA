@@ -7,6 +7,7 @@
 
 void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
 {
+    cancelResetHold();
     const auto point = event.getEventRelativeTo(this).getPosition();
     if (hasTopInternalControls() && RangeIndicator::potentiometerBounds(*this, getValueBounds()).contains(point))
         return;
@@ -44,12 +45,25 @@ void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
     const auto clickIsInsideThisValueBox = clickedComponent != nullptr
         && (clickedComponent == this || isParentOf(clickedComponent));
 
-    if (clickIsInsideThisValueBox && event.mods.isLeftButtonDown() && event.mods.isCtrlDown()
-        && event.mods.isShiftDown() && !event.mods.isAltDown() && onResetRequested != nullptr
-        && !textInputActive)
+    if (clickIsInsideThisValueBox && event.mods.isLeftButtonDown() && !event.mods.isPopupMenu()
+        && onResetRequested != nullptr && canAdjustValue() && !textInputActive
+        && getControlTextBounds(*this, getValueBounds()).contains(point))
     {
-        onResetRequested();
-        return;
+        resetHoldArmed = true;
+        resetHoldReady = false;
+        const auto generation = ++resetHoldGeneration;
+        juce::Timer::callAfterDelay(1000,
+            [safe = juce::Component::SafePointer<ValueBoxComponent>(this), generation]
+            {
+                if (safe == nullptr || !safe->resetHoldArmed || safe->resetHoldGeneration != generation)
+                    return;
+                safe->resetHoldReady = true;
+                safe->directIndicator->end(false);
+                safe->cancelMomentaryPress();
+                safe->pointerDown = false;
+                safe->setPressPreviewPosition(-1.0);
+                repaintValueOverlay(*safe);
+            });
     }
 
     if (! event.mods.isLeftButtonDown())
@@ -72,9 +86,24 @@ void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
 
     pointerDown = true;
     if (canAdjustValue() && getValueBounds().contains(point))
+    {
+        const auto* continuous = findParentComponentOfClass<LocalContinuousControl>();
+        const bool isScroll = continuous != nullptr
+            && (continuous->getTitleText().containsIgnoreCase("scroll")
+                || continuous->getName().containsIgnoreCase("scroll"));
         directIndicator->beginFromValue(event.getEventRelativeTo(this),
             RangeIndicator::potentiometerBounds(*this, getValueBounds()),
-            slider, choiceCount(), liveDiscreteDrag, hideCursorOnDrag, isDiscreteChoiceEnabled);
+            slider, choiceCount(), liveDiscreteDrag, hideCursorOnDrag, isDiscreteChoiceEnabled, isScroll);
+    }
+}
+
+void ValueBoxComponent::cancelResetHold()
+{
+    const auto wasReady = resetHoldReady;
+    ++resetHoldGeneration;
+    resetHoldArmed = false;
+    resetHoldReady = false;
+    if (wasReady) repaintValueOverlay(*this);
 }
 
 void ValueBoxComponent::setPressPreviewPosition(double position)
@@ -116,6 +145,9 @@ void ValueBoxComponent::cancelMomentaryPress()
 void ValueBoxComponent::mouseDrag(const juce::MouseEvent& event)
 {
     if (selectionGesture.isActive()) return;
+    if (resetHoldReady) return; // Confirmation stays visible until release.
+    if (resetHoldArmed && event.getDistanceFromDragStart() >= 4)
+        cancelResetHold(); // A real drag must never accidentally reset a value.
     if (onMomentaryDrag && momentaryPressed && (momentaryDragging || event.getDistanceFromDragStart() >= 4)) {
         if (!momentaryDragging) {
             momentaryDragging = true;
@@ -143,6 +175,30 @@ void ValueBoxComponent::mouseDrag(const juce::MouseEvent& event)
 void ValueBoxComponent::mouseUp(const juce::MouseEvent& event)
 {
     if (selectionGesture.finish(event)) return;
+    if (resetHoldArmed)
+    {
+        const auto confirmed = resetHoldReady;
+        const auto releaseInsideText = getControlTextBounds(*this, getValueBounds())
+            .contains(event.getEventRelativeTo(this).getPosition());
+        cancelResetHold();
+        if (confirmed)
+        {
+            directIndicator->end(false);
+            cancelMomentaryPress();
+            pointerDown = false;
+            setPressPreviewPosition(-1.0);
+            if (releaseInsideText && onResetRequested != nullptr && canAdjustValue())
+            {
+                // The callback may reconfigure or remove its owning control.
+                // Do not dereference this ValueBox after invoking it.
+                const auto action = onResetRequested;
+                action();
+                return;
+            }
+            repaintValueOverlay(*this);
+            return;
+        }
+    }
     if (std::exchange(momentaryDragging, false)) {
         juce::Component::beginDragAutoRepeat(0);
         setMouseCursor(momentaryDragCursor);
@@ -285,6 +341,19 @@ void ValueBoxComponent::modifierKeysChanged(const juce::ModifierKeys& modifiers)
 {
     repaint();
     juce::Component::modifierKeysChanged(modifiers);
+}
+
+void ValueBoxComponent::mouseWheelMove(const juce::MouseEvent& event,
+                                       const juce::MouseWheelDetails& wheel)
+{
+    // The value tile is the mouse target; forward only SCROLL tiles to their
+    // continuous control. Do not turn wheel gestures into edits for others.
+    if (auto* scroll = findParentComponentOfClass<LocalContinuousControl>(); scroll != nullptr)
+    {
+        scroll->mouseWheelMove(event.getEventRelativeTo(scroll), wheel);
+        return;
+    }
+    juce::Component::mouseWheelMove(event, wheel);
 }
 
 void ValueBoxComponent::mouseMove(const juce::MouseEvent& event)

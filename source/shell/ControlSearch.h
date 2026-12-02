@@ -2,6 +2,7 @@
 
 #include "Controls.h"
 
+#include <cstdint>
 #include <functional>
 #include <vector>
 
@@ -56,6 +57,19 @@ private:
         bool helpMarqueePending = false;
     };
 
+    // Search is a live query, unlike numeric/name prompts. A click away
+    // restores the text that was present when this editing session began.
+    class OutsideEditClickListener final : public juce::MouseListener
+    {
+    public:
+        explicit OutsideEditClickListener(ControlSearchPanel& ownerIn) : owner(ownerIn) {}
+        void mouseDown(const juce::MouseEvent&) override;
+    private:
+        ControlSearchPanel& owner;
+    };
+    void beginSearchEdit();
+    void endSearchEdit();
+    void handleOutsideEditClick(const juce::MouseEvent&);
     bool handleSearchKey(const juce::KeyPress& key);
     void chooseRow(int index);
     void selectRow(int index);
@@ -85,6 +99,10 @@ private:
     };
 
     SearchTextEditor input;
+    OutsideEditClickListener outsideEditClickListener { *this };
+    juce::Component::SafePointer<juce::Component> mouseListenerRoot;
+    juce::String searchTextBeforeEdit;
+    uint64_t searchEditGeneration = 0;
     UiScrollViewport listViewport;
     ResultCanvas resultsCanvas;
     std::vector<ControlSearchEntry> results;

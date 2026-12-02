@@ -102,10 +102,12 @@ public:
     double getValue() const noexcept { return slider.getValue(); }
     void setValue(double normalized, bool sendNotification = false);
     void setInteractionEnabled(bool enabled);
+    void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     void resized() override;
     std::function<void()> onValueChanged;
 
 private:
+    bool interactionEnabled = true;
     juce::String titleText;
     juce::Slider slider;
     std::unique_ptr<ValueBoxComponent> valueBox;
