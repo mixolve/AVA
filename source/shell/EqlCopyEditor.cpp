@@ -40,6 +40,12 @@ AvaAudioProcessorEditor::EqlCopyEditor::EqlCopyEditor(
             + "-row-" + juce::String(int(index) + 1));
         scrollRows[index]->setScrollLabel(eqlScrollLabels[index]);
     }
+    scrollRows[1]->setScrollActions(
+        {"CP", "eql-filter-copy", [this] { copyFilter(); }},
+        {"PST", "eql-filter-paste", [this] { pasteFilter(); }});
+    scrollRows[2]->setScrollActions(
+        {"ADD", "eql-filter-add", [this] { addFilter(); }},
+        {"DEL", "eql-filter-delete", [this] { deleteFilter(); }});
     refreshPresets();
 }
 
@@ -52,8 +58,7 @@ void AvaAudioProcessorEditor::EqlCopyEditor::initializeControls()
     addAndMakeVisible(presets->presetChoice);
     for (auto* button : {presets->addButton.get(), presets->saveButton.get(),
             presets->renameButton.get(), presets->defaultButton.get(),
-            presets->deleteButton.get(), presets->copyFiltersButton.get(),
-            presets->pasteFilterButton.get()})
+            presets->deleteButton.get()})
         addAndMakeVisible(*button);
 
     presets->onPresetSelected = [this] { loadFilterPreset(); };
@@ -65,8 +70,6 @@ void AvaAudioProcessorEditor::EqlCopyEditor::initializeControls()
         { refreshPresets(); notifyChange(); }
     };
     presets->deleteButton->onTrigger = [this] { deleteFilterPreset(); };
-    presets->copyFiltersButton->onTrigger = [this] { copyAllFilters(); };
-    presets->pasteFilterButton->onTrigger = [this] { pasteAllFilters(); };
 
     const auto makeButton = [this](std::unique_ptr<PushControl>& target,
                                     const juce::String& label, const juce::String& id, std::function<void()> action)
@@ -80,10 +83,6 @@ void AvaAudioProcessorEditor::EqlCopyEditor::initializeControls()
     };
     makeButton(sortButton, "SORT", "eql-sort-all-filters", [this] { sortFilters(); });
     sortButton->getProperties().set("disableDockSelection", true);
-    makeButton(copyButton, "COPY", "eql-filter-copy", [this] { copyFilter(); });
-    makeButton(pasteButton, "PASTE", "eql-filter-paste", [this] { pasteFilter(); });
-    makeButton(deleteButton, "DELETE", "eql-filter-delete", [this] { deleteFilter(); });
-    makeButton(addButton, "ADD", "eql-filter-add", [this] { addFilter(); });
 
     for (int i = 0; i < EqlModuleProcessor::maxFilterCount; ++i)
     {
@@ -201,7 +200,16 @@ void AvaAudioProcessorEditor::EqlCopyEditor::refreshFilterControls()
         else f->gainControl->setOverrideText("OFF");
         f->setGainDisplaysDegrees(f->isPhaseEnabled() && availability.gain);
     }
-    deleteButton->setInteractionEnabled(count > 1);
+    if (scrollRows[2] != nullptr)
+    {
+        scrollRows[2]->setScrollActionEnabled("ADD", count < EqlModuleProcessor::maxFilterCount);
+        scrollRows[2]->setScrollActionEnabled("DEL", count > 1);
+    }
+    if (scrollRows[1] != nullptr)
+    {
+        scrollRows[1]->setScrollActionEnabled("CP", count > 0);
+        scrollRows[1]->setScrollActionEnabled("PST", count > 0);
+    }
     sortButton->setInteractionEnabled(count > 1);
     if (lastActiveCount != count)
     {
@@ -219,12 +227,10 @@ void AvaAudioProcessorEditor::EqlCopyEditor::updateLayout(int width)
     std::array<std::vector<juce::Component*>, eqlScrollLabels.size()> rows;
     rows[0] = {&presets->presetChoice, presets->addButton.get(), presets->saveButton.get(),
         presets->renameButton.get(), presets->defaultButton.get(), presets->deleteButton.get(),
-        sortButton.get(), presets->copyFiltersButton.get(), presets->pasteFilterButton.get()};
+        sortButton.get()};
     if (auto* selected = filters[size_t(currentFilter)].get())
         rows[1] = {selected->typeControl.get(), selected->orderControl.get(),
             selected->frequencyControl.get(), selected->bandwidthControl.get(), selected->gainControl.get()};
-    const auto filterActionStart = int(rows[1].size());
-    rows[1].insert(rows[1].end(), {addButton.get(), deleteButton.get(), copyButton.get(), pasteButton.get()});
 
     const int count = processor.getActiveFilterCount();
     for (int position = 0; position < count; ++position)
@@ -252,14 +258,16 @@ void AvaAudioProcessorEditor::EqlCopyEditor::updateLayout(int width)
             control->setVisible(false);
     }
     const juce::Rectangle<int> grid {0, 0, width, getSquareControlSize(*this)};
-    setSize(width, layoutEqlControlRows(scrollRows, rows, grid, filterActionStart));
+    setSize(width, layoutEqlControlRows(scrollRows, rows, grid));
 }
 
 void AvaAudioProcessorEditor::EqlCopyEditor::configureScrollTile(const juce::String& caption,
     const std::function<bool()>& isBypassed, const std::function<void()>& toggle)
 {
     scrollRows.front()->setScrollLabel(caption + "\nSCROLL");
-    scrollRows.front()->setModuleBypass(isBypassed, toggle);
+    scrollRows.front()->setModuleActions(isBypassed, toggle,
+        [this] { copyAllFilters(); }, [this] { pasteAllFilters(); },
+        "ALL\nCOPY", "ALL\nPASTE");
 }
 
 void AvaAudioProcessorEditor::EqlCopyEditor::refreshFromProcessor()

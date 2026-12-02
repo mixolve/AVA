@@ -2,6 +2,7 @@
 #include "ValueEditor.h"
 #include "Prompt.h"
 #include "Editor.h"
+#include "EditorStateSchema.h"
 #include "ChoiceControl.h"
 #include "ParameterControl.h"
 
@@ -331,11 +332,21 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
         && bool(getParentComponent()->getProperties().getWithDefault("arrangementDragging", false));
     paintControlTextButton(g, textBounds, interactionEnabled && isEnabled() && (valueVisible || dragTargetHighlighted), textInputActive || (interactionEnabled && isEnabled() && compactOn), arrangementDragging || (interactionEnabled && isEnabled() && pressPreviewPosition >= 0.0), interactionEnabled && isEnabled() ? juce::Colour(juce::uint32(juce::int64(base))) : uiIndicatorDisabled);
     if (textInputActive && choiceCount() == 0) return;
-    const auto valueText = valueVisible || idleTextProvider == nullptr
+    // INVERT SHOW only changes value-bearing controls. Labels, momentary
+    // buttons and binary toggles retain their established presentation.
+    // Keep valueVisible as the existing hover state: reversing that state
+    // here leaves all pointer gestures, indicators and timers untouched.
+    const auto* editor = findParentComponentOfClass<AvaAudioProcessorEditor>();
+    const bool invertShow = idleTextProvider != nullptr && momentaryAction == nullptr
+        && !isBinaryToggle() && editor != nullptr
+        && bool(editor->getRootWindowState().getProperty(shell_editor_ui::key("invert_show"), false));
+    const bool showValue = invertShow ? !valueVisible : valueVisible;
+    const auto valueText = showValue || idleTextProvider == nullptr
         ? displayTextProvider ? displayTextProvider() : slider.getTextFromValue(getDisplayedValue()) : juce::String();
     const auto binaryStateText = (isBinaryToggle() || momentaryAction != nullptr)
         && (valueText.equalsIgnoreCase("OFF") || valueText.equalsIgnoreCase("ON"));
-    const auto showIdleContent = (!valueVisible || binaryStateText) && !textInputActive;
+    const auto showIdleContent = (invertShow ? valueVisible : (!valueVisible || binaryStateText))
+        && !textInputActive;
     const auto text = resetHoldReady ? juce::String("RESET?")
         : idleTextProvider != nullptr && showIdleContent ? idleTextProvider() : valueText;
     const auto elapsed = marqueeClock.elapsedSeconds(text);

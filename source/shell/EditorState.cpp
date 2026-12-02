@@ -113,7 +113,6 @@ void AvaAudioProcessorEditor::restoreEditorStateFromValueTree()
     const juce::ScopedValueSetter<bool> restoreGuard(restoringEditorUiState, true);
 
     displayedModule = audioProcessor.getActiveModule();
-
     refreshHostSlotButtons();
     rebindActiveModuleEditors();
     restoreFilterDisplayOrderFromValueTree();

@@ -129,7 +129,15 @@ public:
     void paintButton(juce::Graphics& g, bool hovered, bool held) override
     {
         const auto hover = isHoverInversionReady(*this, hovered && isEnabled(), "indicator");
-        paintControlTextButton(g, getLocalBounds(), hover, getToggleState(), held);
+        const bool enabled = isEnabled();
+        paintControlTextButton(g, getLocalBounds(), hover, enabled && getToggleState(),
+                               enabled && held, enabled ? uiGreyLight : uiIndicatorDisabled);
+        // A disabled dock action must also look disabled, not merely ignore
+        // clicks. Other buttons keep their normal colours and state.
+        if (getButtonText().isNotEmpty())
+            drawEmbeddedButtonText(g, getButtonText(), getLocalBounds(),
+                                   !enabled ? uiGreyLight
+                                            : hover && !held ? uiWhite : juce::Colour(0xff222222));
     }
 };
 
@@ -197,9 +205,17 @@ public:
                       bool visible = true, std::span<const int> columnSpans = {},
                       std::span<const int> groupBreaks = {});
     void setScrollLabel(const juce::String& label);
-    void setModuleBypass(const std::function<bool()>& isBypassed, const std::function<void()>& toggle);
-    void enableModuleClipboard();
-    void setModuleClipboardActions(const std::function<void()>& copy, const std::function<void()>& paste);
+    void setModuleActions(const std::function<bool()>& isBypassed, const std::function<void()>& toggle,
+                          const std::function<void()>& copy, const std::function<void()>& paste,
+                          const juce::String& copyId = "module-copy-settings",
+                          const juce::String& pasteId = "module-paste-settings");
+    struct ScrollAction
+    {
+        juce::String label, componentId;
+        std::function<void()> trigger;
+    };
+    void setScrollActions(ScrollAction first, ScrollAction second);
+    void setScrollActionEnabled(const juce::String& label, bool enabled);
     void layoutModuleControls(juce::Rectangle<int> bounds, std::vector<juce::Component*>& controls,
                               std::span<const int> columnSpans = {});
     void syncScrollControl();
@@ -215,7 +231,6 @@ private:
 
     ControlBlockComponent& block;
     std::unique_ptr<LocalContinuousControl> scrollControl;
-    std::unique_ptr<PushControl> copyButton, pasteButton;
 };
 
 class AvaAudioProcessorEditor final : public juce::AudioProcessorEditor,
@@ -449,8 +464,6 @@ private:
     std::unique_ptr<PushControl> redoButton;
     std::unique_ptr<LocalChoiceControl> abControl;
     std::unique_ptr<PushControl> abCopyButton;
-    std::unique_ptr<PushControl> unitCopyButton;
-    std::unique_ptr<PushControl> unitPasteButton;
     std::unique_ptr<LocalChoiceControl> unitZoomControl;
     std::unique_ptr<LocalChoiceControl> unitWidthControl;
     std::unique_ptr<LocalChoiceControl> unitDockSizeControl;
@@ -466,6 +479,12 @@ private:
     std::unique_ptr<LocalContinuousControl> slotsVerticalScrollControl;
     void syncSlotsVerticalScrollControl();
     void syncVerticalScrollControl();
+    // Mode 0: normal extent; mode 1: stop at MODULES (after UNIT/INS);
+    // mode 2: stop after MODACT (after both module rows).
+    // The same persisted key previously held a boolean: true maps to mode 1.
+    int getVerticalScrollFixMode() const;
+    int getVerticalScrollFixedEnd() const;
+    int getVerticalScrollMaximum() const;
     UiScrollViewport filterViewport;
     BackgroundClickComponent moduleContent;
     QuickAccessStrip quickAccessStrip;
@@ -558,7 +577,7 @@ private:
     using EqlScrollRows = std::array<std::unique_ptr<HeaderControlRow>, eqlScrollLabels.size()>;
     static int layoutEqlControlRows(const EqlScrollRows& scrollRows,
                                     std::array<std::vector<juce::Component*>, eqlScrollLabels.size()>& rows,
-                                    juce::Rectangle<int> grid, int filterActionStart);
+                                    juce::Rectangle<int> grid);
     EqlScrollRows eqlScrollRows;
     BackgroundClickComponent filterContent;
     std::unique_ptr<juce::MouseListener> svgExportClickListener;

@@ -246,7 +246,9 @@ void AvaAudioProcessorEditor::layoutUnitPage(juce::Rectangle<int> bounds)
     const auto step = side + getUiRowGap(*this);
     const auto height = count * step - getUiRowGap(*this);
     const auto width = bounds.getWidth();
-    slotsContent.setSize(width, juce::jmax(height, bounds.getHeight()));
+    // The SLOTS list keeps its own height as the window grows. Extra vertical
+    // space belongs to the canvas before the pinned dock, not to the list.
+    slotsContent.setSize(width, height);
     const auto labelX = side + gap;
     syncSlotsVerticalScrollControl();
     for (int index = 0; index < count; ++index)
@@ -314,11 +316,54 @@ juce::Rectangle<int> AvaAudioProcessorEditor::getModuleViewportBounds() const
     return filterViewport.getBounds();
 }
 
+int AvaAudioProcessorEditor::getVerticalScrollFixMode() const
+{
+    // The previous boolean FIX setting remains compatible: false -> 0, true -> 1.
+    return juce::jlimit(0, 2, int(getRootWindowState().getProperty(
+        shell_editor_ui::key("scroll.vertical.fix"), 0)));
+}
+
+int AvaAudioProcessorEditor::getVerticalScrollFixedEnd() const
+{
+    const int mode = getVerticalScrollFixMode();
+    if (mode == 0 || moduleList == nullptr || moduleList->getHeight() <= 0 || !moduleList->isVisible())
+        return 0;
+
+    // moduleList is a child of instanceContent, which is a child of moduleContent.
+    // FIX 1 aligns MODULES with the viewport top (UNIT and INS are hidden).
+    // FIX 2 aligns the area after MODACT with the top (both module rows are hidden).
+    const int stopY = mode == 1 ? moduleList->getY()
+                                : moduleList->getBottom() + getUiGap(*this);
+    return juce::jmax(0, instanceContent.getY() + stopY);
+}
+
+int AvaAudioProcessorEditor::getVerticalScrollMaximum() const
+{
+    const int normalMaximum = viewport_scroll::extent(filterViewport, viewport_scroll::Axis::vertical);
+    if (getVerticalScrollFixMode() == 0 || filterViewport.getHeight() <= 0)
+        return normalMaximum;
+
+    const int fixedEnd = getVerticalScrollFixedEnd();
+    return fixedEnd > 0 ? juce::jmin(normalMaximum, fixedEnd) : normalMaximum;
+}
+
 void AvaAudioProcessorEditor::syncVerticalScrollControl()
 {
     if (pinnedVerticalScrollControl == nullptr) return;
-    const auto* visibleEditor = activeInstanceEditor != nullptr ? activeInstanceEditor.get() : this;
-    viewport_scroll::sync(*pinnedVerticalScrollControl, visibleEditor->filterViewport, viewport_scroll::Axis::vertical);
+    auto* visibleEditor = activeInstanceEditor != nullptr ? activeInstanceEditor.get() : this;
+    const int maximum = visibleEditor->getVerticalScrollMaximum();
+    int offset = visibleEditor->filterViewport.getViewPositionY();
+    // A wheel/trackpad event on the viewport must obey FIX too. Avoid clamping
+    // to stale geometry while the editor is in the middle of a resize/layout.
+    if (offset > maximum && !visibleEditor->layingOutEditor)
+    {
+        visibleEditor->filterViewport.setViewPosition(0, maximum);
+        offset = visibleEditor->filterViewport.getViewPositionY();
+    }
+    pinnedVerticalScrollControl->setValue(maximum > 0
+        ? double(juce::jlimit(0, maximum, offset)) / double(maximum) : 0.0, false);
+    pinnedVerticalScrollControl->setInteractionEnabled(pinnedVerticalScrollControl->isVisible()
+        && visibleEditor->filterViewport.isVisible() && maximum > 0);
 }
 
 void AvaAudioProcessorEditor::syncSlotsVerticalScrollControl()
@@ -365,38 +410,51 @@ void HeaderControlRow::setScrollLabel(const juce::String& label)
     scrollControl->setName(label.replaceCharacter('\n', ' ').toLowerCase());
 }
 
-void HeaderControlRow::setModuleBypass(const std::function<bool()>& isBypassed,
-                                       const std::function<void()>& toggle)
+void HeaderControlRow::setModuleActions(const std::function<bool()>& isBypassed,
+                                        const std::function<void()>& toggle,
+                                        const std::function<void()>& copy,
+                                        const std::function<void()>& paste,
+                                        const juce::String& copyId,
+                                        const juce::String& pasteId)
 {
-    if (scrollControl != nullptr)
-        scrollControl->setBottomActions({{"BP", toggle, isBypassed}});
+    if (scrollControl == nullptr) return;
+    // All module operations remain inside the pinned scroll tile. Keep the
+    // existing bypass action while replacing the old COPY/PASTE cells.
+    scrollControl->setBottomActions({{"BP", toggle, isBypassed},
+                                     {"CP", copy, {}},
+                                     {"PST", paste, {}}});
+    for (auto* child : scrollControl->getChildren())
+        if (auto* button = dynamic_cast<juce::Button*>(child))
+        {
+            if (button->getButtonText() == "CP") button->setComponentID(copyId);
+            else if (button->getButtonText() == "PST") button->setComponentID(pasteId);
+        }
 }
 
-void HeaderControlRow::enableModuleClipboard()
+void HeaderControlRow::setScrollActions(ScrollAction first, ScrollAction second)
 {
-    copyButton = std::make_unique<PushControl>("COPY");
-    pasteButton = std::make_unique<PushControl>("PASTE");
-    copyButton->setComponentID("module-copy-settings");
-    pasteButton->setComponentID("module-paste-settings");
-    copyButton->setBottomIndicatorsVisible(false, false);
-    pasteButton->setBottomIndicatorsVisible(false, false);
+    if (scrollControl == nullptr) return;
+    // Use the same embedded buttons as the other parameter controls.
+    scrollControl->setBottomActions({{first.label, first.trigger, {}},
+                                     {second.label, second.trigger, {}}});
+    for (auto* child : scrollControl->getChildren())
+        if (auto* button = dynamic_cast<juce::Button*>(child))
+        {
+            if (button->getButtonText() == first.label) button->setComponentID(first.componentId);
+            else if (button->getButtonText() == second.label) button->setComponentID(second.componentId);
+        }
 }
 
-void HeaderControlRow::setModuleClipboardActions(const std::function<void()>& copy,
-                                                const std::function<void()>& paste)
+void HeaderControlRow::setScrollActionEnabled(const juce::String& label, bool enabled)
 {
-    copyButton->onTrigger = copy;
-    pasteButton->onTrigger = paste;
+    if (scrollControl != nullptr) scrollControl->setBottomActionEnabled(label, enabled);
 }
 
 void HeaderControlRow::layoutModuleControls(juce::Rectangle<int> bounds,
                                           std::vector<juce::Component*>& controls,
                                           std::span<const int> columnSpans)
 {
-    const std::array divider {int(controls.size())};
-    controls.push_back(copyButton.get());
-    controls.push_back(pasteButton.get());
-    layoutInline(bounds, controls, true, columnSpans, divider);
+    layoutInline(bounds, controls, true, columnSpans);
 }
 
 void HeaderControlRow::layoutInline(juce::Rectangle<int> bounds,
@@ -496,12 +554,11 @@ int AvaAudioProcessorEditor::getDockStripHeight() const noexcept
 int AvaAudioProcessorEditor::getExpandedMinimumEditorHeight() const
 {
     const auto gap = getUiGap(*this);
-    const auto rowStep = getSquareControlSize(*this) + gap;
-    // UNIT and INSTANCE, the two module-list rows, then space for one more tile row.
-    const auto mainHeight = 3 * rowStep + ModuleList::getContentHeight(*this);
     // Use the main page's dock height even while ROUTING or SLOTS is open.
     const auto bottomHeight = shell_editor_ui::dockControlCount(getRootWindowState()) > 0
         ? getDockStripHeight() : gap;
+    const auto rowStep = getSquareControlSize(*this) + gap;
+    const auto mainHeight = 3 * rowStep + ModuleList::getContentHeight(*this);
     return getMainViewportTop(controlBlockHeaderHeight) + mainHeight + bottomHeight;
 }
 
@@ -530,6 +587,9 @@ void AvaAudioProcessorEditor::applyDockVisibility()
     dockControls.collapse.setToggleState(isDockOnly(), juce::dontSendNotification);
     dockControls.vertical.setToggleState(bool(getRootWindowState().getProperty(shell_editor_ui::key("dock_vertical"), false)), juce::dontSendNotification);
     const auto dockOnly = isDockOnly();
+    // Do not allow or visually advertise vertical orientation until the
+    // dock has been collapsed. This is also refreshed on dock-only toggles.
+    dockControls.vertical.setEnabled(dockOnly);
     const auto showDock = shouldShowDock();
     quickAccessStrip.setVisible(showDock);
     dockSortOverlay.setVisible(showDock && dockControls.sort.getToggleState());

@@ -13,7 +13,7 @@ struct InstanceMainRows
 {
     std::array<juce::Component*, 3> secondary {};  // CHANNEL INPUT, OUT MUTE, CHANNEL SOLO
     std::array<juce::Component*, 6> splits {};     // XOVERS, SPLIT 1..5
-    std::array<juce::Component*, 4> actions {};    // AUTO SOLO, SOLO MODE, COPY/PASTE ALL
+    std::array<juce::Component*, 2> actions {};    // AUTO SOLO, SOLO MODE
 };
 
 class CrossoverModulePage : public ControlBlockComponent

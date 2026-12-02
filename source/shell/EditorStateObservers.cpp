@@ -2,6 +2,7 @@
 #include "Editor.h"
 #include "EditorPreferences.h"
 #include "EditorStateSchema.h"
+#include "ChoiceControl.h"
 #include "FilterSection.h"
 #include "PresetSection.h"
 #include "EditorSetup.h"
@@ -127,6 +128,21 @@ void AvaAudioProcessorEditor::valueTreePropertyChanged(juce::ValueTree& treeWhos
     {
         refreshHostSlotButtons();
         if (activeInstanceEditor != nullptr) activeInstanceEditor->refreshHostSlotButtons();
+    }
+    if (treeWhosePropertyHasChanged == valueTreeState.state
+        && property == shell_editor_ui::key("invert_show"))
+    {
+        // The IS button in the pinned vertical scroll reflects the persisted
+        // root preference. Repaint it and every affected value-bearing field,
+        // including nested INSTANCE editors.
+        const auto refresh = [] (auto&& self, juce::Component& component) -> void
+        {
+            if (component.getComponentID() == "vertical-scroll-invert-show")
+                component.repaint();
+            if (auto* box = dynamic_cast<ValueBoxComponent*>(&component)) box->repaint();
+            for (auto* child : component.getChildren()) self(self, *child);
+        };
+        refresh(refresh, *this);
     }
     // Zoom and dock layout are presentation settings, not DAW undo events.
     if (property == shell_editor_ui::key("dock_count") || property == module_colours::stateKey)

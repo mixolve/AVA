@@ -428,8 +428,11 @@ AvaAudioProcessorEditor::DockControls::DockControls()
 {
     clip.setName("dock-clip");
     sort.setTitle("Sort dock");
+    sort.setButtonText("S");
     collapse.setTitle("Collapse or expand dock");
+    collapse.setButtonText("C");
     vertical.setTitle("Vertical dock");
+    vertical.setButtonText("V");
     addAndMakeVisible(clip);
     addAndMakeVisible(sort);
     addAndMakeVisible(collapse);

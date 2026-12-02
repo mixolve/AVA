@@ -27,8 +27,7 @@ void AvaAudioProcessorEditor::setPresetsVisible(const bool shouldShow)
     setComponentVisible(&presetsSection->presetChoice, shouldShow);
     for (auto* button : { presetsSection->addButton.get(), presetsSection->saveButton.get(),
             presetsSection->renameButton.get(), presetsSection->defaultButton.get(), presetsSection->deleteButton.get(),
-            presetsSection->copyFiltersButton.get(), presetsSection->pasteFilterButton.get(),
-            addFilterButton.get(), sortFiltersButton.get() })
+            sortFiltersButton.get() })
         setComponentVisible(button, shouldShow);
 }
 
@@ -111,23 +110,17 @@ void AvaAudioProcessorEditor::updateEqlSectionStates(const int activeFilterCount
 
     }
 
-    if (addFilterButton != nullptr)
+    const bool hasEql = getActiveEqlProcessor() != nullptr;
+    if (eqlScrollRows[2] != nullptr)
     {
-        addFilterButton->setVisible((getActiveEqlProcessor() != nullptr) && presetsSection != nullptr);
-        addFilterButton->setInteractionEnabled(true);
-        addFilterButton->setAlpha(1.0f);
+        eqlScrollRows[2]->setScrollActionEnabled("ADD", hasEql && activeFilterCount < EqlModuleProcessor::maxFilterCount);
+        eqlScrollRows[2]->setScrollActionEnabled("DEL", hasEql && activeFilterCount > 1);
     }
-    if (deleteFilterButton != nullptr)
+    if (eqlScrollRows[1] != nullptr)
     {
-        deleteFilterButton->setVisible(getActiveEqlProcessor() != nullptr);
-        deleteFilterButton->setInteractionEnabled(activeFilterCount > 1);
+        eqlScrollRows[1]->setScrollActionEnabled("COPY", hasEql && activeFilterCount > 0);
+        eqlScrollRows[1]->setScrollActionEnabled("PASTE", hasEql && activeFilterCount > 0);
     }
-    for (auto* control : {copyFilterButton.get(), pasteFilterButton.get()})
-        if (control != nullptr)
-        {
-            control->setVisible(getActiveEqlProcessor() != nullptr);
-            control->setInteractionEnabled(activeFilterCount > 0);
-        }
     if (filterDragSourceIndex >= activeFilterCount) cancelFilterDrag();
 }
 

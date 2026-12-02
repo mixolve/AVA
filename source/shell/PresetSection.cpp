@@ -28,10 +28,6 @@ AvaAudioProcessorEditor::PresetsSection::PresetsSection()
     renameButton = makeSectionButton("PRESET\nRENAME");
     defaultButton = makeSectionButton("PRESET\nDEFAULT");
     deleteButton = makeSectionButton("PRESET\nDELETE");
-    copyFiltersButton = makeSectionButton("COPY");
-    copyFiltersButton->setComponentID("ALL\nCOPY");
-    pasteFilterButton = makeSectionButton("PASTE");
-    pasteFilterButton->setComponentID("ALL\nPASTE");
 
     presetChoice.onValueChanged = [this]
     {

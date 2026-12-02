@@ -55,26 +55,6 @@ public:
             addAndMakeVisible(*control);
             splitControls[index] = std::move(control);
         }
-        if (owner.config.copyInstanceAll && owner.config.pasteInstanceAll)
-        {
-            copyAllControl = std::make_unique<PushControl>("COPY-ALL");
-            pasteAllControl = std::make_unique<PushControl>("PASTE-ALL");
-            for (auto* button : { copyAllControl.get(), pasteAllControl.get() })
-            {
-                button->setBottomIndicatorsVisible(false, false);
-                addAndMakeVisible(*button);
-            }
-            copyAllControl->onTrigger = [this]
-            {
-                if (owner.config.copyInstanceAll) owner.config.copyInstanceAll();
-                owner.clearFocus();
-            };
-            pasteAllControl->onTrigger = [this]
-            {
-                if (owner.config.pasteInstanceAll) owner.config.pasteInstanceAll();
-                owner.clearFocus();
-            };
-        }
         syncTypeControl = std::make_unique<ChoiceControl>(owner.valueTreeState,
             owner.config.makeCrossoverParameterId("sync-type"), "NOTE SYNC");
         syncTypeControl->setBottomIndicatorsVisible(false, false);
@@ -109,8 +89,7 @@ public:
         rows.splits[0] = splitCountControl.get();
         for (size_t i = 0; i < splitControls.size(); ++i)
             rows.splits[i + 1] = splitControls[i].get();
-        rows.actions = {autoSoloControl.get(), soloModeControl.get(),
-                        copyAllControl.get(), pasteAllControl.get()};
+        rows.actions = {autoSoloControl.get(), soloModeControl.get()};
         return rows;
     }
 
@@ -193,8 +172,6 @@ private:
         add(1, 0, processingInputControl.get());
         add(1, 0, outputMuteControl.get());
         add(1, 0, soloChannelControl.get());
-        add(1, 0, copyAllControl.get());
-        add(1, 0, pasteAllControl.get());
         return groups;
     }
 
@@ -202,7 +179,6 @@ private:
     std::unique_ptr<ChoiceControl> processingInputControl, syncTypeControl;
     std::unique_ptr<ParameterControl> bpmControl;
     std::unique_ptr<ParameterControl> splitCountControl, soloChannelControl, outputMuteControl, autoSoloControl;
-    std::unique_ptr<PushControl> copyAllControl, pasteAllControl;
     std::unique_ptr<LocalChoiceControl> soloModeControl;
     std::array<std::unique_ptr<ParameterControl>, splitControlCount> splitControls;
 };

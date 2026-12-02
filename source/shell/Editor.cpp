@@ -4,6 +4,7 @@
 #include "ModuleList.h"
 #include "InstanceLink.h"
 #include "EditorStateSchema.h"
+#include "ClipboardTransfer.h"
 #include "SvgExport.h"
 #include "WindowMoveGesture.h"
 #include "LookAndFeel.h"
@@ -231,6 +232,15 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     moduleContent.addAndMakeVisible(unitMainContent);
     unitMainRow.attach("unit-main");
     unitMainRow.setScrollLabel("UNIT\nSCROLL");
+    unitMainRow.setScrollActions(
+        {"CP", "unit-copy-settings", [this]
+            { ava::clipboard::copyPlugin(audioProcessor.getRoutingOwner()); }},
+        {"PST", "unit-paste-settings", [safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this)]
+            {
+                // A paste can replace the editor: defer until the button callback exits.
+                juce::MessageManager::callAsync([safe]
+                    { if (safe != nullptr) ava::clipboard::pastePlugin(safe->audioProcessor.getRoutingOwner()); });
+            }});
     routingPanel->setName("unit-routing");
     routingPanel->setOnBack([this] { showUnitPage(UnitPage::main); });
     addChildComponent(*routingPanel);
@@ -282,6 +292,15 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     moduleContent.addAndMakeVisible(instanceContent);
     instanceContent.addAndMakeVisible(mainContent);
     instanceMainRow.attach("instance-main");
+    instanceMainRow.setScrollActions(
+        {"CP", "instance-copy-all", [this]
+            { ava::clipboard::copyInstanceAll(audioProcessor); }},
+        {"PST", "instance-paste-all", [safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this)]
+            {
+                // Clipboard state restoration may reconstruct the active instance.
+                juce::MessageManager::callAsync([safe]
+                    { if (safe != nullptr) ava::clipboard::pasteInstanceAll(safe->audioProcessor); });
+            }});
     instanceContent.addAndMakeVisible(eqlContent);
     controlSearchPanel = std::make_unique<ControlSearchPanel>();
     controlSearchPanel->setEmptyFieldLabel(audioProcessor.getHostTrackName());
@@ -328,11 +347,47 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     pinnedVerticalScrollControl->setComponentID("pinned-instance-vertical-scroll");
     pinnedVerticalScrollControl->getProperties().set("disableDockSelection", true);
     pinnedVerticalScrollControl->getProperties().set("foregroundOccluder", true);
+    // Two mutually exclusive embedded toggles. Neither selected: normal extent.
+    // FIX 1 stops before MODULES; FIX 2 stops immediately after MODACT.
+    // The existing state key is kept for compatibility with the old boolean FIX.
+    const auto toggleVerticalFix = [this](int requestedMode)
+    {
+        auto& state = getRootWindowState();
+        const auto key = shell_editor_ui::key("scroll.vertical.fix");
+        const int currentMode = getVerticalScrollFixMode();
+        state.setProperty(key, currentMode == requestedMode ? 0 : requestedMode, nullptr);
+        auto* visibleEditor = activeInstanceEditor != nullptr ? activeInstanceEditor.get() : this;
+        // FIX may extend the virtual canvas to allow scrolling beyond the
+        // natural extent in tall windows. Re-layout before syncing/clamping.
+        visibleEditor->resized();
+        syncVerticalScrollControl();
+        for (auto* child : pinnedVerticalScrollControl->getChildren()) child->repaint();
+    };
+    pinnedVerticalScrollControl->setBottomActions({
+        {"F1", [toggleVerticalFix] { toggleVerticalFix(1); },
+                  [this] { return getVerticalScrollFixMode() == 1; }},
+        {"F2", [toggleVerticalFix] { toggleVerticalFix(2); },
+                  [this] { return getVerticalScrollFixMode() == 2; }},
+        {"IS", [this]
+                  {
+                      auto& state = getRootWindowState();
+                      const auto key = shell_editor_ui::key("invert_show");
+                      state.setProperty(key, !bool(state.getProperty(key, false)), nullptr);
+                  },
+                  [this] { return bool(getRootWindowState().getProperty(
+                      shell_editor_ui::key("invert_show"), false)); }}
+    });
+    for (auto* child : pinnedVerticalScrollControl->getChildren())
+        if (auto* button = dynamic_cast<juce::Button*>(child))
+        {
+            if (button->getButtonText() == "F1") button->setComponentID("vertical-scroll-fix-1");
+            if (button->getButtonText() == "F2") button->setComponentID("vertical-scroll-fix-2");
+            if (button->getButtonText() == "IS") button->setComponentID("vertical-scroll-invert-show");
+        }
     pinnedVerticalScrollControl->onValueChanged = [this]
     {
         auto* visibleEditor = activeInstanceEditor != nullptr ? activeInstanceEditor.get() : this;
-        const auto maximum = juce::jmax(0, visibleEditor->moduleContent.getHeight()
-                                        - visibleEditor->filterViewport.getHeight());
+        const int maximum = visibleEditor->getVerticalScrollMaximum();
         visibleEditor->filterViewport.setViewPosition(0,
             juce::roundToInt(pinnedVerticalScrollControl->getValue() * double(maximum)));
     };
@@ -533,6 +588,14 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
         eqlScrollRows[index]->attach("eql-row-" + juce::String(int(index) + 1));
         eqlScrollRows[index]->setScrollLabel(eqlScrollLabels[index]);
     }
+    // The filter operations live inside the two fixed SCROLL tiles rather
+    // than occupying four additional cells of the filter parameter row.
+    eqlScrollRows[1]->setScrollActions(
+        {"CP", "eql-filter-copy", [this] { if (copyFilterButton && copyFilterButton->onTrigger) copyFilterButton->onTrigger(); }},
+        {"PST", "eql-filter-paste", [this] { if (pasteFilterButton && pasteFilterButton->onTrigger) pasteFilterButton->onTrigger(); }});
+    eqlScrollRows[2]->setScrollActions(
+        {"ADD", "eql-filter-add", [this] { if (addFilterButton && addFilterButton->onTrigger) addFilterButton->onTrigger(); }},
+        {"DEL", "eql-filter-delete", [this] { if (deleteFilterButton && deleteFilterButton->onTrigger) deleteFilterButton->onTrigger(); }});
 
     restoreEditorStateFromValueTree();
 

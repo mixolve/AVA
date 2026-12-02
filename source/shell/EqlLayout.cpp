@@ -25,13 +25,20 @@ void AvaAudioProcessorEditor::layoutEqlModuleSections(juce::Rectangle<int>& view
     if (controlSearchPanel != nullptr)
     {
         const auto top = getMainViewportTop(controlSearchPanel->getDisplayedHeight());
+        // Fill the available space down to the pinned dock. A fixed-height
+        // viewport would clip module rows while leaving a large empty gap.
         const auto bottom = quickAccessStrip.getY();
         viewportBounds = {viewportBounds.getX(), top, viewportBounds.getWidth(),
                           juce::jmax(0, bottom - top)};
     }
     else
         viewportBounds = viewportBounds.withY(0).withHeight(getHeight());
+    // A taller window must not add fake scrollable space. JUCE may clamp the
+    // current offset when the viewport grows; that is intentional when the
+    // real content now fits. The exact content height is set below.
+    const auto savedScrollY = filterViewport.getViewPositionY();
     filterViewport.setBounds(viewportBounds);
+    filterViewport.setViewPosition(0, savedScrollY);
     filterViewport.setVisible(true);
 
     const auto width = juce::jmax(0, viewportBounds.getWidth() - 2 * gap);
@@ -44,8 +51,7 @@ void AvaAudioProcessorEditor::layoutEqlModuleSections(juce::Rectangle<int>& view
         rows[0] = {&presetsSection->presetChoice, presetsSection->addButton.get(),
             presetsSection->saveButton.get(), presetsSection->renameButton.get(),
             presetsSection->defaultButton.get(), presetsSection->deleteButton.get(),
-            sortFiltersButton.get(), presetsSection->copyFiltersButton.get(),
-            presetsSection->pasteFilterButton.get()};
+            sortFiltersButton.get()};
 
     FilterSection* selectedFilter = nullptr;
     for (auto& section : filterSections)
@@ -59,9 +65,6 @@ void AvaAudioProcessorEditor::layoutEqlModuleSections(juce::Rectangle<int>& view
         rows[1] = {selectedFilter->typeControl.get(), selectedFilter->orderControl.get(),
             selectedFilter->frequencyControl.get(), selectedFilter->bandwidthControl.get(),
             selectedFilter->gainControl.get()};
-    const auto filterActionStart = int(rows[1].size());
-    rows[1].insert(rows[1].end(), {addFilterButton.get(), deleteFilterButton.get(),
-                                  copyFilterButton.get(), pasteFilterButton.get()});
 
     for (int position = 0; position < getActiveFilterCount(); ++position)
     {
@@ -75,7 +78,7 @@ void AvaAudioProcessorEditor::layoutEqlModuleSections(juce::Rectangle<int>& view
     }
 
     const juce::Rectangle<int> gridBounds {0, 0, width, getSquareControlSize(*this)};
-    const auto moduleHeight = layoutEqlControlRows(eqlScrollRows, rows, gridBounds, filterActionStart);
+    const auto moduleHeight = layoutEqlControlRows(eqlScrollRows, rows, gridBounds);
 
     filterContent.controlBlockFrames.clear();
     filterContent.setInterceptsMouseClicks(false, true);
@@ -95,12 +98,11 @@ void AvaAudioProcessorEditor::layoutEqlModuleSections(juce::Rectangle<int>& view
 int AvaAudioProcessorEditor::layoutEqlControlRows(
     const EqlScrollRows& scrollRows,
     std::array<std::vector<juce::Component*>, eqlScrollLabels.size()>& rows,
-    juce::Rectangle<int> grid, int filterActionStart)
+    juce::Rectangle<int> grid)
 {
     if (scrollRows.back() == nullptr) return 0;
 
     constexpr std::array presetDivider {6};
-    const std::array filterDivider {filterActionStart};
     const auto& owner = scrollRows.back()->content;
     const auto gap = getUiRowGap(owner);
     const auto tileViewportWidth = juce::jmax(0, grid.getWidth() - grid.getHeight() - getUiGap(owner));
@@ -113,7 +115,7 @@ int AvaAudioProcessorEditor::layoutEqlControlRows(
         for (auto* control : rows[index])
             if (control != nullptr) control->setVisible(true);
         const auto divider = index == 0 ? std::span<const int>(presetDivider)
-                           : index == 1 ? std::span<const int>(filterDivider) : std::span<const int>{};
+                                         : std::span<const int>{};
         scrollRows[index]->layoutInline(grid, rows[index], true, {}, divider);
         grid.translate(0, grid.getHeight() + gap);
     }
@@ -149,8 +151,7 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
     std::vector<juce::Component*> unitControls {
         routingControl.get(), slotsControl.get(), undoButton.get(), redoButton.get(),
         abControl.get(), abCopyButton.get(), globalBypassButton.get(),
-        bypassCompensationControl.get(), unitCopyButton.get(), unitPasteButton.get(),
-        unitZoomControl.get(), unitWidthControl.get(), unitDockSizeControl.get(),
+        bypassCompensationControl.get(), unitZoomControl.get(), unitWidthControl.get(), unitDockSizeControl.get(),
         unitSampleRateLabel.get(), coloursControl.get(), aboutControl.get()
     };
     std::vector<int> unitSpans(unitControls.size(), 1);
@@ -391,6 +392,7 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
         if (shownCounts[type] > 1)
             caption += " (" + juce::String(++shownOrdinals[type]).paddedLeft('0', 2) + ")";
         block->getProperties().set("moduleSearchCaption", caption);
+        const auto safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this);
         if (slot.type == module_order::eql)
         {
             if (auto* copy = dynamic_cast<EqlCopyEditor*>(block))
@@ -398,12 +400,14 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
             else
             {
                 eqlScrollRows.front()->setScrollLabel(caption + "\nSCROLL");
-                eqlScrollRows.front()->setModuleBypass(readBypass, toggleBypass);
+                eqlScrollRows.front()->setModuleActions(readBypass, toggleBypass,
+                    [safe] { if (safe != nullptr) safe->copyAllEqlFilters(); },
+                    [safe] { if (safe != nullptr) safe->pasteAllEqlFilters(); },
+                    "ALL\nCOPY", "ALL\nPASTE");
             }
         }
         else
         {
-            const auto safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this);
             const auto copySettings = [safe, ownerBand, ownerUid]
             {
                 if (safe != nullptr) ava::clipboard::copyModule(safe->audioProcessor, ownerBand, ownerUid);
@@ -428,10 +432,20 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
     }
     instanceContent.setBounds(0, instanceY, blockWidth, y);
     updateInstanceScrollLabel();
-    moduleContent.setSize(blockWidth, juce::jmax(filterViewport.getHeight(), instanceY + y));
-    // Preserve the user's scroll position after ADD, DEL and ON/OFF.
-    // In particular, never jump to a newly created module automatically.
-    filterViewport.setViewPosition(0, scroll);
+    // Normal mode ends at the last real control (no resize-dependent padding).
+    // FIX mode must still allow UNIT and INS to scroll completely offscreen,
+    // even when a tall window can already display all controls at once.
+    // JUCE's Viewport otherwise clamps scrolling to contentHeight - viewportHeight.
+    const int contentHeight = instanceY + y;
+    const int fixedEnd = getVerticalScrollFixedEnd();
+    const int scrollableHeight = fixedEnd > 0
+        ? juce::jmax(contentHeight, filterViewport.getHeight() + fixedEnd)
+        : contentHeight;
+    moduleContent.setSize(blockWidth, scrollableHeight);
+    const int maxScrollY = getVerticalScrollMaximum();
+    // Keep the absolute offset when possible, but clamp it if enlarging the
+    // window or removing modules makes the previous position unreachable.
+    filterViewport.setViewPosition(0, juce::jlimit(0, maxScrollY, scroll));
     updatePinnedSearchPosition();
     if (routingInstanceId != 0)
         if (auto* root = audioProcessor.getRoutingOwner().getContentEditor())
@@ -507,9 +521,16 @@ void AvaAudioProcessorEditor::updatePinnedSearchPosition()
     raisePinnedControls();
     if (activeInstanceEditor != nullptr) return;
     const auto top = getMainViewportTop(searchHeight);
+    // Fill the area above the dock, but don't extend the virtual content to
+    // preserve an offset that lies past the last real row.
     const auto bottom = quickAccessStrip.getY();
     const juce::Rectangle<int> visibleBounds{0, top, width, juce::jmax(0, bottom - top)};
     if (filterViewport.getBounds() != visibleBounds)
+    {
+        const auto savedScrollY = filterViewport.getViewPositionY();
         filterViewport.setBounds(visibleBounds);
+        const int maxScrollY = getVerticalScrollMaximum();
+        filterViewport.setViewPosition(0, juce::jlimit(0, maxScrollY, savedScrollY));
+    }
     if (routingInstanceId == 0) syncVerticalScrollControl();
 }

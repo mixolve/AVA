@@ -91,8 +91,6 @@ void AvaAudioProcessorEditor::setupPresetControls()
         setDefaultFilterPreset();
         clearKeyboardFocus(*this);
     };
-    presetsSection->copyFiltersButton->onTrigger = [this] { copyAllEqlFilters(); };
-    presetsSection->pasteFilterButton->onTrigger = [this] { pasteAllEqlFilters(); };
     presetsSection->deleteButton->onTrigger = [this]
     {
         deleteSelectedFilterPreset();
@@ -100,8 +98,7 @@ void AvaAudioProcessorEditor::setupPresetControls()
     };
     eqlContent.addAndMakeVisible(presetsSection->presetChoice);
     for (auto* button : { presetsSection->addButton.get(), presetsSection->saveButton.get(),
-            presetsSection->renameButton.get(), presetsSection->defaultButton.get(), presetsSection->deleteButton.get(),
-            presetsSection->copyFiltersButton.get(), presetsSection->pasteFilterButton.get() })
+            presetsSection->renameButton.get(), presetsSection->defaultButton.get(), presetsSection->deleteButton.get() })
         eqlContent.addAndMakeVisible(*button);
     presetsSection->onRenameRequested = [this] (const juce::String& currentName)
     {

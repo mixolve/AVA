@@ -47,6 +47,8 @@ void AvaAudioProcessorEditor::UnitConnectPad::paint(juce::Graphics& g)
 {
     const auto hover = isHoverInversionReady(*this, isMouseHovering(*this), "indicator");
     paintControlTextButton(g, getLocalBounds(), hover, false, dragging);
+    drawEmbeddedButtonText(g, "DR", getLocalBounds(),
+                           hover && !dragging ? uiWhite : juce::Colour(0xff222222));
 }
 
 void AvaAudioProcessorEditor::UnitConnectPad::mouseDown(const juce::MouseEvent&)
@@ -73,6 +75,7 @@ AvaAudioProcessorEditor::UnitSyncControls::UnitSyncControls()
     receive.setName("unit-receive");
     send.setName("unit-send");
     pause.setTitle("Pause unit sync");
+    pause.setButtonText("BP");
     receive.getProperties().set("controlHelp", "RECEIVE INDICATOR. Flashes when this unit receives a sync edit. To allow incoming edits, enable RECEIVE.");
     send.getProperties().set("controlHelp", "SEND INDICATOR. Flashes when this unit sends an edit. Configure destinations with LINK TO.");
     connect.getProperties().set("controlHelp", "CONNECT. Drag this pad onto a different AVA window. The source enables SEND and adds the destination to LINK TO. The destination enables RECEIVE.");

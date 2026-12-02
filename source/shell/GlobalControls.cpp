@@ -2,7 +2,6 @@
 #include "../routing/Panel.h"
 #include "ChoiceControl.h"
 #include "ParameterControl.h"
-#include "ClipboardTransfer.h"
 #include "EditorStateSchema.h"
 #include "../routing/State.h"
 #include "PinnedRoutingOrder.h"
@@ -81,23 +80,6 @@ void AvaAudioProcessorEditor::setupShellControls()
         clearKeyboardFocus(*this);
     };
     unitMainRow.content.addAndMakeVisible(*abCopyButton);
-
-    unitCopyButton = std::make_unique<PushControl>("COPY");
-    unitCopyButton->setBottomIndicatorsVisible(false, false);
-    unitCopyButton->onTrigger = [owner = &audioProcessor.getRoutingOwner()]
-    {
-        ava::clipboard::copyPlugin(*owner);
-    };
-    unitMainRow.content.addAndMakeVisible(*unitCopyButton);
-
-    unitPasteButton = std::make_unique<PushControl>("PASTE");
-    unitPasteButton->setBottomIndicatorsVisible(false, false);
-    unitPasteButton->onTrigger = [owner = &audioProcessor.getRoutingOwner()]
-    {
-        // Restore may replace editor objects; defer until the click returns.
-        juce::MessageManager::callAsync([owner] { ava::clipboard::pastePlugin(*owner); });
-    };
-    unitMainRow.content.addAndMakeVisible(*unitPasteButton);
 
     unitZoomControl = std::make_unique<LocalChoiceControl>("ZOOM", shell_editor_ui::zoomChoices(),
         shell_editor_ui::zoomChoiceIndex(shell_editor_ui::zoomStep(getRootWindowState())));

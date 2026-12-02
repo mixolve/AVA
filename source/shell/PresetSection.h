@@ -18,8 +18,6 @@ struct AvaAudioProcessorEditor::PresetsSection
     std::unique_ptr<PushControl> renameButton;
     std::unique_ptr<PushControl> defaultButton;
     std::unique_ptr<PushControl> deleteButton;
-    std::unique_ptr<PushControl> copyFiltersButton;
-    std::unique_ptr<PushControl> pasteFilterButton;
     bool ignorePresetCallbacks = false;
     juce::StringArray presetNames;
     juce::String selectedPresetName;

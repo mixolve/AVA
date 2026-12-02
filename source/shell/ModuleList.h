@@ -95,6 +95,26 @@ private:
         tile->setDragRequiresControl(false);
         if (fromCatalog) tile->setClickOnRelease(BoxTextButton::ClickOnRelease::none);
         tile->setComponentID(juce::String(fromCatalog ? "module-type-" : "module-slot-") + juce::String(id));
+        // The embedded action duplicates dragging a catalog module into MODACT,
+        // or dragging an active module back to MODULES. Perform the transfer
+        // after mouseUp: removal may destroy the clicked tile.
+        tile->setBottomIndicator(0, {
+            [] { return 0; },
+            [this, id, fromCatalog](bool)
+            {
+                juce::MessageManager::callAsync(
+                    [safe = juce::Component::SafePointer<ModuleList>(this), id, fromCatalog]
+                    {
+                        if (safe == nullptr || safe->dragging) return;
+                        const auto callbacks = safe->actions;
+                        if (fromCatalog)
+                            callbacks.insert(id, safe->order.size());
+                        else
+                            callbacks.remove(id, false);
+                        if (safe != nullptr) safe->refreshItemsIfChanged();
+                    });
+            }
+        }, fromCatalog ? "ADD" : "DELETE");
         if (!fromCatalog)
         {
             tile->getProperties().set("preserveCtrlClick", true);

@@ -53,9 +53,5 @@ private:
     std::array<std::unique_ptr<FilterSection>, EqlModuleProcessor::maxFilterCount> filters;
     std::unique_ptr<PresetsSection> presets;
     std::unique_ptr<PushControl> sortButton;
-    std::unique_ptr<PushControl> copyButton;
-    std::unique_ptr<PushControl> pasteButton;
-    std::unique_ptr<PushControl> deleteButton;
-    std::unique_ptr<PushControl> addButton;
     EqlScrollRows scrollRows;
 };

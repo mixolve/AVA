@@ -300,7 +300,8 @@ void AvaAudioProcessorEditor::setupEqlControls(juce::AudioProcessorValueTreeStat
 
         clearKeyboardFocus(*this);
     };
-    filterContent.addAndMakeVisible(*addFilterButton);
+    // Kept as an action delegate; the visible ADD action lives in FILTERS SCROLL.
+    filterContent.addChildComponent(*addFilterButton);
     copyFilterButton = std::make_unique<PushControl>("COPY");
     copyFilterButton->setComponentID("eql-filter-copy");
     copyFilterButton->setBottomIndicatorsVisible(false, false);
