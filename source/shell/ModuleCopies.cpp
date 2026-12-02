@@ -305,28 +305,6 @@ EqlModuleProcessor* AvaAudioProcessor::getCopiedEqlProcessor(int uid, size_t ban
         ? it->second->eql->getProcessor(band) : nullptr;
 }
 
-BlockChainProcessor* AvaAudioProcessor::getEditingBlockChainProcessor() noexcept
-{
-    const auto it=moduleCopies.find(selectedModuleCopy.load());
-    return it!=moduleCopies.end() && it->second->blocks ? it->second->blocks.get() : blockChainModuleProcessor.get();
-}
-DynModuleProcessor* AvaAudioProcessor::getEditingDynModuleProcessor() noexcept
-{
-    const auto it=moduleCopies.find(selectedModuleCopy.load());
-    return it!=moduleCopies.end() && it->second->dyn ? it->second->dyn.get() : dynModuleProcessor.get();
-}
-EqlProcessorBank* AvaAudioProcessor::getEditingEqlProcessorBank() noexcept
-{
-    const auto it=moduleCopies.find(selectedModuleCopy.load());
-    return it!=moduleCopies.end() && it->second->eql ? it->second->eql.get() : eqlProcessorBank.get();
-}
-EqlModuleProcessor* AvaAudioProcessor::getEditingEqlProcessor() noexcept
-{
-    auto* bank=getEditingEqlProcessorBank();
-    if(bank==nullptr)return nullptr;
-    return bank->getProcessor(getSelectedCrossoverRange());
-}
-
 void AvaAudioProcessor::saveModuleCopies(juce::ValueTree& state) const
 {
     juce::var root=asObject();

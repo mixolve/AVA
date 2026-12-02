@@ -258,13 +258,6 @@ juce::Path makeControlBlockTitlePath(juce::Rectangle<int> header, const juce::St
 }
 }
 
-juce::Rectangle<int> getControlBlockTitleZone(juce::Rectangle<int> header, const juce::String& title)
-{
-    const auto ink = makeControlBlockTitlePath(header, title, false).getBounds().getSmallestIntegerContainer();
-    return ink.isEmpty() ? juce::Rectangle<int>{}
-                         : juce::Rectangle<int>(ink.getX(), header.getY(), ink.getWidth(), header.getHeight());
-}
-
 void paintControlBlockFrame(juce::Graphics& graphics, juce::Rectangle<int> bounds, const juce::String& title,
                             juce::Colour colour, bool hovered, bool collapsed, bool centreInkVertically)
 {

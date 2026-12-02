@@ -42,19 +42,8 @@ AvaAudioProcessor::AvaAudioProcessor(const bool routingInstanceIn)
 {
     for (auto& order : bandModuleOrders)
         order.store(module_order::pack(module_order::defaultOrder), std::memory_order_relaxed);
-    for (size_t band = 0; band < bandHiddenMasks.size(); ++band)
-    {
-        bandHiddenMasks[band].store(module_order::defaultHiddenMask, std::memory_order_relaxed);
-        for (int index = 0; index < 2; ++index)
-        {
-            const int id = index == 0 ? module_order::eql : module_order::dyn;
-            const auto key = module_order::bandHiddenKey(band, id);
-            bandVisibilityParameters[band][size_t(index)] = std::make_unique<DelegatedBoolParameter>(
-                key, juce::String(id == module_order::eql ? "EQL" : "DYN") + "-BAND-" + juce::String(int(band + 1)) + "-HIDDEN",
-                [this, band, id] { return isModuleHiddenForRange(band, id) ? 1.0f : 0.0f; },
-                [this, band, id](bool hidden) { setModuleHiddenForRange(band, id, hidden); });
-        }
-    }
+    for (auto& mask : bandHiddenMasks)
+        mask.store(module_order::defaultHiddenMask, std::memory_order_relaxed);
     for (const auto& module : module_bypass::descriptions)
         moduleBypassTargets[size_t(module.id)] = std::make_unique<DelegatedBoolParameter>(
             module.bypassStateKey, juce::String(module.name) + "-BYPASS",

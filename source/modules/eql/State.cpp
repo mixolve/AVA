@@ -30,15 +30,6 @@ bool isCurrentState(const juce::ValueTree& state,
             return false;
     }
 
-    for (int propertyIndex = 0; propertyIndex < state.getNumProperties(); ++propertyIndex)
-    {
-        const auto propertyName = state.getPropertyName(propertyIndex);
-
-        if (propertyName != juce::Identifier(EqlModuleProcessor::activeFilterCountStateKey)
-            && propertyName != juce::Identifier(EqlModuleProcessor::filterPresetSelectedStateKey))
-            return false;
-    }
-
     return true;
 }
 }

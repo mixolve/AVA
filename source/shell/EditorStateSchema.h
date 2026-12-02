@@ -135,7 +135,7 @@ inline std::optional<bool> validate(const juce::Identifier& property, const juce
         }
         return order.joinIntoString("|") == raw;
     }
-    if (property == key("pin_routing") || property == key("invert_show"))
+    if (property == key("invert_show"))
         return crossover_ui::hasExactBooleanValue(value);
     if (property == key("editor_columns"))
         return crossover_ui::hasExactIntegerValue(value, minEditorColumns, maxEditorColumns);

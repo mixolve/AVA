@@ -110,47 +110,33 @@ inline std::optional<float> readParameterPlainValue(const juce::ValueTree& state
     return std::nullopt;
 }
 
-// Validate the current set of parameter IDs exactly. Old IDs and incomplete
-// layouts are not converted or silently substituted with current defaults.
+// JUCE applies the recognized IDs and supplies the live values for absent IDs.
 inline bool hasValidParameterState(const juce::ValueTree& candidate,
-                                   juce::AudioProcessorValueTreeState& parameters,
-                                   const juce::Identifier& allowedExtraChildType = {})
+                                   const juce::AudioProcessorValueTreeState& parameters)
 {
-    if (!candidate.isValid() || candidate.getType() != parameters.state.getType()) return false;
-
-    juce::HashMap<juce::String, bool> expected;
-    for (const auto child : parameters.copyState())
-        if (child.hasType("PARAM"))
-        {
-            const auto id = child.getProperty("id").toString();
-            if (parameters.getParameter(id) != nullptr) expected.set(id, true);
-        }
+    if (!candidate.hasType(parameters.state.getType())) return false;
 
     juce::HashMap<juce::String, bool> received;
-    int extraChildren = 0;
     for (const auto child : candidate)
     {
-        if (!child.hasType("PARAM"))
-        {
-            if (allowedExtraChildType.toString().isEmpty()
-                || child.getType() != allowedExtraChildType || ++extraChildren > 1)
-                return false;
-            continue;
-        }
+        if (!child.hasType("PARAM")) return false;
+
         const auto id = child.getProperty("id").toString();
-        if (!expected.contains(id)) return false;
-        const auto value = parseExactFiniteNumber(child.getProperty("value"));
+        if (id.isEmpty()) return false;
+
         const auto* parameter = parameters.getParameter(id);
-        if (child.getNumChildren() != 0 || id.isEmpty() || received.contains(id)
-            || parameter == nullptr || !value.has_value()) return false;
+        if (parameter == nullptr) continue;
+
+        const auto value = parseExactFiniteNumber(child.getProperty("value"));
+        if (child.getNumChildren() != 0 || received.contains(id) || !value.has_value()) return false;
+
         const auto range = parameter->getNormalisableRange();
         if (*value < static_cast<double>(range.start) - 1.0e-5
             || *value > static_cast<double>(range.end) + 1.0e-5)
             return false;
+
         received.set(id, true);
     }
-    if (received.size() != expected.size()) return false;
-    return allowedExtraChildType.toString().isEmpty() || extraChildren == 1;
+    return true;
 }
-
 }

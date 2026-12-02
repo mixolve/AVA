@@ -140,7 +140,7 @@ constexpr Hint controls[] {
     {"COLORS", "COLORS. OPENS THE PALETTE FOR UNIT, INSTANCE, MODULES, MODACT AND MODULE CONTROLS. SET THE CYCLE LENGTH OR GIVE EACH MODULE TYPE ITS OWN COLOR. THE PALETTE IS SAVED IN HOST PRESETS."},
     {"ROUTING", "ROUTING. Opens the signal flow editor. Left to right is serial processing. Parallel branches are summed where they rejoin. Use BACK to return."},
     {"SLOTS", "SLOTS. Opens host automation and OSC assignments. Use SL on a parameter to assign it, then manage the assignments here. Use BACK to return."},
-    {"ABOUT", "ABOUT. Opens information about AVA. Use BACK to return. Ctrl+Shift-click ABOUT to export the interface as SVG."},
+    {"ABOUT", "ABOUT. Opens information about AVA. Use BACK to return."},
     {"UNDO", "UNDO. Reverts the previous edit in AVA's history."},
     {"REDO", "REDO. Reapplies the last edit reverted by AVA's undo."},
     {"A/B", "A/B. Switches between two versions of the unit settings so you can compare them without rebuilding the chain."},
@@ -169,8 +169,6 @@ constexpr Hint controls[] {
     {"XOVERS", "XOVERS. Sets the number of crossover points. Each point adds another frequency band. Zero runs a single full-range chain."},
     {"AUTO SOLO", "AUTO SOLO. Auditions the selected band automatically while you work on its controls."},
     {"SOLO MODE", "SOLO MODE. EXCL solos a single band at a time. INCL lets you solo more than one band."},
-    {"COPY ALL", "COPY ALL. Copies the current instance's processing setup to the clipboard."},
-    {"PASTE ALL", "PASTE ALL. Applies the copied processing setup to this instance."},
     {"PRESET SELECT", "PRESET SELECT. Chooses an EQL preset and loads its filters into the current EQL module."},
     {"PRESET ADD", "PRESET ADD. Saves the current EQL filters as a new named preset."},
     {"PRESET SAVE", "PRESET SAVE. Updates the selected EQL preset with the current filters."},
@@ -221,7 +219,7 @@ constexpr Hint modules[] {
 constexpr Hint identities[] {
     {"SEARCH", "SEARCH. Type a control name to find and reveal it in this instance. Enter focuses search or opens the selected result. UP scrolls to the top; COLLAPSE folds open sections."},
     {"control-search-results", "SEARCH RESULTS. Choose a control to reveal and highlight it in the editor. Use the arrow keys and Enter, or click a result."},
-    {"dock-sort-overlay", "DOCK SORT MODE. Drag a pinned control into the desired position. Click SORT DOCK again to return to normal editing."},
+    {"dock-sort-overlay", "DOCK SORT MODE. Drag a pinned control into the desired position. Click S in DOCK SCROLL again to return to normal editing."},
     {"sample-rate", "SAMPLE RATE / LATENCY. The top line is the host sample rate in Hz. The lower line is AVA's reported latency in samples."},
     {"status", "OSC PORT STATUS. BUSY indicates the configured input port is in use. FREE indicates that no port conflict is reported."},
     {"preset-list", "PRESET SELECT. Chooses an EQL preset and loads its filters into the current EQL module."},
@@ -239,6 +237,24 @@ constexpr Hint identities[] {
     {"Collapse or expand dock", "COLLAPSE / EXPAND. Switches between the full editor and the compact dock. The expanded window size is remembered."},
     {"Vertical dock", "VERTICAL DOCK. Rotates the collapsed dock between a horizontal row and a vertical column. Collapse the dock first."},
     {"window-drag-handle", "WINDOW. Drag the top margin to move the plugin window."},
+    {"vertical-scroll-fix-1", "F1. Limits vertical scrolling at the MODULES row. UNIT and INS can scroll out of view, while MODULES and MODACT remain visible. Press F1 again to restore normal scrolling; F1 and F2 are mutually exclusive."},
+    {"vertical-scroll-fix-2", "F2. Limits vertical scrolling immediately after the MODACT row. UNIT, INS, MODULES and MODACT can all scroll out of view. Press F2 again to restore normal scrolling; F1 and F2 are mutually exclusive."},
+    {"vertical-scroll-invert-show", "IS. INVERT SHOW. When enabled, value controls show their values at rest and their names on hover. When disabled, they show names at rest and values on hover. Buttons and switches are unchanged."},
+    {"unit-copy-settings", "CP. Copies the entire unit's settings to the clipboard, including its routing and processing state."},
+    {"unit-paste-settings", "PST. Pastes an entire unit setup from the clipboard, replacing the current unit settings."},
+    {"instance-copy-all", "CP. Copies the current instance's processing settings to the clipboard."},
+    {"instance-paste-all", "PST. Pastes copied processing settings into the current instance."},
+    {"dock-sort", "S. Enters or exits dock sort mode. Drag pinned tiles to rearrange them while sorting is enabled."},
+    {"dock-collapse", "C. Collapses the editor to the compact dock or expands it back to the full editor."},
+    {"dock-vertical", "V. Switches the compact dock between horizontal and vertical orientation. Available only while the dock is collapsed."},
+    {"unit-sync-pause", "BP. Temporarily pauses sending and receiving synced edits without removing the existing links. Click again to resume."},
+    {"routing-back", "BACK. Returns from ROUTING to the UNIT controls."},
+    {"slots-back", "BACK. Returns from SLOTS to the UNIT controls."},
+    {"about-back", "BACK. Returns from ABOUT to the UNIT controls."},
+    {"colors-back", "BACK. Returns from COLORS to the UNIT controls."},
+    {"routing-vertical-scroll", "VERTICAL SCROLL. Moves the routing graph vertically. Drag, or use the mouse wheel and trackpad over this control."},
+    {"routing-horizontal-scroll", "HORIZ SCROLL. Moves the routing graph horizontally. Drag, or use the mouse wheel and trackpad over this control."},
+    {"colors-vertical-scroll", "VERTICAL SCROLL. Moves through the color palette."},
 };
 
 template <size_t N>
@@ -276,13 +292,54 @@ juce::String slotHint()
 
 juce::String scrollHint(const juce::String& id, const juce::String& title)
 {
-    juce::String target = "Scrolls the controls in this row left or right.";
-    if (id == "pinned-routing-scroll") target = "Scrolls the pinned instance list left or right.";
-    else if (id == "quick-access-scroll") target = "Scrolls the dock along its current orientation.";
-    else if (id == "slots-vertical-scroll") target = "Scrolls the automation slot list vertically.";
-    else if (id == "pinned-instance-vertical-scroll") target = "Scrolls the main editor vertically.";
-    return title + ". " + target + " Drag the body or click it to enter a position from 00 to 99. "
-           "The upper marker shows the current position.";
+    juce::String target = "Moves the controls in this row horizontally.";
+    if (id == "pinned-routing-scroll") target = "Moves the pinned instance list horizontally.";
+    else if (id == "quick-access-scroll") target = "Moves through the pinned dock controls along the dock orientation.";
+    else if (id == "slots-vertical-scroll") target = "Moves through the automation slots vertically.";
+    else if (id == "pinned-instance-vertical-scroll") target = "Moves the current page vertically. F1 and F2 limit how far the page can scroll.";
+    else if (title.contains("MODACT")) target = "Moves the active-module tiles horizontally. Their DELETE buttons remove modules from this chain.";
+    else if (title.contains("MODULES")) target = "Moves the module catalog horizontally. Each module's ADD button inserts it into MODACT.";
+    else if (title.contains("FILTERS")) target = "Moves through the current EQL filter tiles. ADD inserts a filter; DEL removes the selected one.";
+    else if (title.contains("FILTER")) target = "Moves through the EQL filter parameters. CP and PST copy or paste the selected filter.";
+    else if (title.contains("EQL")) target = "Moves through the EQL module controls. BP bypasses it; CP and PST copy or paste its full filter bank.";
+    else if (title.contains("UNIT")) target = "Moves through the UNIT controls. CP and PST copy or paste the whole unit.";
+    else if (title.contains("INS")) target = "Moves through the current instance controls. CP and PST copy or paste the instance settings.";
+    return title + ". " + target + " Drag the marker or use the wheel/trackpad over this control. "
+           "Position runs continuously from 00 to 99 without wrapping.";
+}
+
+// Embedded buttons are ordinary JUCE buttons, but the same short caption is
+// reused for several different operations. Describe the action in the context
+// of its parent field instead of providing a generic CP/PST/ADD description.
+juce::String embeddedActionHint(juce::Button& button)
+{
+    if (!bool(button.getProperties().getWithDefault("embeddedControlButton", false))) return {};
+    const auto label = caption(button.getButtonText());
+    const auto* field = button.findParentComponentOfClass<ParameterField>();
+    const auto owner = field != nullptr ? caption(field->getTitleText()) : juce::String();
+
+    if (label == "F1") return lookup("vertical-scroll-fix-1", identities);
+    if (label == "F2") return lookup("vertical-scroll-fix-2", identities);
+    if (label == "IS") return lookup("vertical-scroll-invert-show", identities);
+    if (label == "BP") return "BP. Bypasses processing for this module while retaining its settings. Press again to restore processing.";
+    if (label == "CP" || label == "PST")
+    {
+        const bool copy = label == "CP";
+        if (owner.contains("FILTER SCROLL"))
+            return copy ? lookup("eql-filter-copy", identities) : lookup("eql-filter-paste", identities);
+        if (owner.contains("EQL"))
+            return copy ? lookup("ALL\nCOPY", identities) : lookup("ALL\nPASTE", identities);
+        if (owner.contains("UNIT"))
+            return copy ? lookup("unit-copy-settings", identities) : lookup("unit-paste-settings", identities);
+        if (owner.contains("INS"))
+            return copy ? lookup("instance-copy-all", identities) : lookup("instance-paste-all", identities);
+        return copy ? lookup("module-copy-settings", identities) : lookup("module-paste-settings", identities);
+    }
+    if (label == "ADD") return "ADD. Adds a new EQL filter and selects it for editing.";
+    if (label == "DEL") return "DEL. Removes the selected EQL filter. At least one filter must remain.";
+    if (label == "CN") return lookup("routing.containers", identities);
+    if (auto hint = lookup(label, controls); hint.isNotEmpty()) return hint;
+    return label.isNotEmpty() ? label + ". Click to perform this action." : juce::String();
 }
 
 juce::String forControl(juce::Component& component, juce::Point<int> point)
@@ -311,6 +368,22 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
     }
     if (auto* field = dynamic_cast<ParameterField*>(&component))
     {
+        // Desktop hit testing can skip a disabled embedded button. Check its
+        // actual cell even then so Ctrl+Shift help explains why it is disabled.
+        for (auto* child : field->getChildren())
+        {
+            if (!child->isVisible() || !child->getBounds().contains(point)) continue;
+            const auto inner = child->getLocalPoint(field, point);
+            if (auto* button = dynamic_cast<juce::Button*>(child))
+                if (auto hint = embeddedActionHint(*button); hint.isNotEmpty()) return hint;
+            // The pinned dock and sync pad are a nested bottom component.
+            for (auto* innerChild : child->getChildren())
+            {
+                if (!innerChild->isVisible() || !innerChild->getBounds().contains(inner)) continue;
+                const auto innerPoint = innerChild->getLocalPoint(child, inner);
+                if (auto hint = forControl(*innerChild, innerPoint); hint.isNotEmpty()) return hint;
+            }
+        }
         const auto title = caption(field->getTitleText());
         if (dynamic_cast<LocalContinuousControl*>(field) != nullptr) return scrollHint(id, title);
         if (title == "POSITION") return lookup(title, controls);
@@ -381,6 +454,10 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
         const auto catalogTile = id.startsWith("module-type-");
         if (catalogTile || id.startsWith("module-slot-"))
         {
+            if (tile->bottomIndicatorAt(point) == 0)
+                return catalogTile
+                    ? "ADD. Inserts this module into the end of the active MODACT chain. The module can also be added by dragging its tile."
+                    : "DELETE. Removes this module instance from the active MODACT chain. The same action is available by dragging the tile back to MODULES.";
             auto name = title;
             const auto suffix = title.fromLastOccurrenceOf(" ", false, false);
             if (suffix.isNotEmpty() && suffix.containsOnly("0123456789"))
@@ -389,8 +466,8 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
             auto hint = title + ". ";
             if (purpose.isNotEmpty()) hint << purpose << " ";
             return hint + (catalogTile
-                ? "Drag into MODACT to add it with default settings. Drag within MODULES to reorder the catalog."
-                : "Drag to change its processing order. Ctrl-click removes it from the chain.");
+                ? "Press ADD at the bottom or drag into MODACT to add it. Drag within MODULES to reorder the catalog."
+                : "Press DELETE at the bottom or drag back to MODULES to remove it. Drag within MODACT to reorder the chain.");
         }
         if (auto hint = lookup(title, controls); hint.isNotEmpty()) return hint;
         if (title.isNotEmpty()) return title + ". Click to select.";
@@ -402,7 +479,10 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
     }
     if (auto* button = dynamic_cast<juce::Button*>(&component))
     {
+        if (auto hint = embeddedActionHint(*button); hint.isNotEmpty()) return hint;
         if (auto hint = lookup(caption(button->getButtonText()), controls); hint.isNotEmpty()) return hint;
+        const auto label = caption(button->getButtonText());
+        if (label.isNotEmpty()) return label + ". Click to activate this control.";
     }
     if (auto* block = dynamic_cast<ControlBlockComponent*>(&component))
         for (const auto& frame : block->controlBlockFrames)

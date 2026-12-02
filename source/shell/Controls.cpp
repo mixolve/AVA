@@ -6,37 +6,16 @@
 
 #include <utility>
 
-void ControlBlockComponent::bindCollapseState(juce::AudioProcessorValueTreeState& state,
-                                              juce::String scope)
-{
-    collapseState = &state;
-    collapseScope = std::move(scope);
-}
-
-juce::Identifier ControlBlockComponent::collapseProperty(const juce::String& title) const
-{
-    // All block titles are ASCII. Do not use the component's address or index
-    // in the key: sorting/rebinding must not change the identity.
-    auto name = title.toLowerCase().replaceCharacter(' ', '-').replaceCharacter('/', '-')
-                     .replace("+", "plus");
-    return juce::Identifier("ava.editor.ui.collapsed." + collapseScope + "." + name);
-}
-
 bool ControlBlockComponent::isBlockCollapsed(const juce::String& title) const
 {
-    if (!collapsible) return false;
-    const auto defaultCollapsed = collapsedBlockTitles.contains(title);
-    if (collapseState == nullptr || collapseScope.isEmpty()) return defaultCollapsed;
-    return bool(collapseState->state.getProperty(collapseProperty(title), defaultCollapsed));
+    return collapsible && collapsedBlockTitles.contains(title);
 }
 
 void ControlBlockComponent::setBlockCollapsed(const juce::String& title, const bool collapsed)
 {
     if (!collapsible || title.isEmpty() || isBlockCollapsed(title) == collapsed)
         return;
-    if (collapseState != nullptr && collapseScope.isNotEmpty())
-        collapseState->state.setProperty(collapseProperty(title), collapsed, nullptr);
-    else if (collapsed)
+    if (collapsed)
         collapsedBlockTitles.addIfNotAlreadyThere(title);
     else
         collapsedBlockTitles.removeString(title);
@@ -45,30 +24,24 @@ void ControlBlockComponent::setBlockCollapsed(const juce::String& title, const b
 
 bool ControlBlockComponent::expandAllBlocks()
 {
-    juce::StringArray titles = collapsedBlockTitles;
-    for (const auto& frame : controlBlockFrames) titles.addIfNotAlreadyThere(frame.title);
-    bool changed = false;
-    for (const auto& title : titles)
-        if (isBlockCollapsed(title))
-        {
-            setBlockCollapsed(title, false);
-            changed = true;
-        }
-    return changed;
+    if (!collapsible || collapsedBlockTitles.isEmpty()) return false;
+    collapsedBlockTitles.clear();
+    repaint();
+    return true;
 }
 
 bool ControlBlockComponent::collapseAllBlocks()
 {
-    juce::StringArray titles = collapsedBlockTitles;
-    for (const auto& frame : controlBlockFrames) titles.addIfNotAlreadyThere(frame.title);
-    bool changed = false;
-    for (const auto& title : titles)
-        if (!isBlockCollapsed(title))
-        {
-            setBlockCollapsed(title, true);
-            changed = true;
-        }
-    return changed;
+    if (!collapsible) return false;
+
+    const auto previousCount = collapsedBlockTitles.size();
+    for (const auto& frame : controlBlockFrames)
+        if (frame.title.isNotEmpty())
+            collapsedBlockTitles.addIfNotAlreadyThere(frame.title);
+
+    if (collapsedBlockTitles.size() == previousCount) return false;
+    repaint();
+    return true;
 }
 
 juce::String ControlBlockComponent::blockHeaderAt(juce::Point<int> position) const
@@ -256,22 +229,21 @@ void CopyPasteTextEditor::mouseDown(const juce::MouseEvent& event)
     const auto compactSize = getCompactControlSize(*this);
     auto anchor = juce::Rectangle<int>(2 * compactSize + getUiGap(*this), compactSize);
     anchor.setCentre(scope->getLocalPoint(this, event.getPosition()));
-    auto popup = makeChoicePrompt(anchor, { "COPY", "PASTE" }, -1,
-        { !selection.isEmpty(), !isReadOnly() }, juce::Justification::centred,
-        [safeThis = juce::Component::SafePointer<CopyPasteTextEditor>(this), selection](int choice)
+    auto popup = makeClipboardPrompt(anchor, !selection.isEmpty(), !isReadOnly(),
+        [safeThis = juce::Component::SafePointer<CopyPasteTextEditor>(this), selection](bool paste)
         {
             if (safeThis == nullptr) return;
             safeThis->setHighlightedRegion(selection);
-            safeThis->performPopupMenuAction(choice == 0 ? juce::StandardApplicationCommandIDs::copy
-                                                        : juce::StandardApplicationCommandIDs::paste);
+            safeThis->performPopupMenuAction(paste ? juce::StandardApplicationCommandIDs::paste
+                                                     : juce::StandardApplicationCommandIDs::copy);
             if (safeThis->isShowing()) safeThis->grabKeyboardFocus();
-        }, {},
+        },
         [safeThis = juce::Component::SafePointer<CopyPasteTextEditor>(this)]
         {
             if (safeThis == nullptr) return;
             safeThis->contextMenu.reset();
             if (safeThis->isShowing()) safeThis->grabKeyboardFocus();
-        }, false, {}, true);
+        });
     popup->setName("text-edit-context-menu");
     scope->addAndMakeVisible(*popup);
     popup->setBounds(scope->getLocalBounds());

@@ -71,7 +71,6 @@ AvaAudioProcessor::RenderingScope::RenderingScope(AvaAudioProcessor& p, RenderGr
         b.globalBypass = owner.globalBypassParam != nullptr && owner.globalBypassParam->load() >= 0.5f;
         b.instanceBypass = graph->routing != nullptr && graph->routing->isRootBypassed();
         b.bypassMask = owner.moduleBypasses.load(std::memory_order_acquire);
-        b.order = owner.getModuleOrder();
     }
     renderingOwner = &owner;
     renderingGraph = graph;

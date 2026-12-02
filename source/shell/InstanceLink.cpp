@@ -407,7 +407,7 @@ struct InstanceLinkRegistry::Impl
         int quietTicks = 0;
         Activity activity;
         ava::host::FxLocation hostLocation;
-        juce::String legacyUuid() const
+        juce::String pluginUuid() const
         {
             return processor->getValueTreeState().state.getProperty(AvaAudioProcessor::linkUuidStateKey).toString();
         }
@@ -424,7 +424,7 @@ struct InstanceLinkRegistry::Impl
         juce::String linkIdentity(const Entry& other) const
         {
             const auto guid = other.hostUuid();
-            return hostLocation.project != 0 && guid.isNotEmpty() ? guid : other.legacyUuid();
+            return hostLocation.project != 0 && guid.isNotEmpty() ? guid : other.pluginUuid();
         }
         // Only nested routing nodes are synthetic entries. The root UNIT
         // uses its existing registry ID for both external and internal links.
@@ -573,7 +573,7 @@ std::vector<InstanceLinkRegistry::Peer> InstanceLinkRegistry::peers(uint64_t sou
             if (entry.hostLocation.project != 0 && track.isNotEmpty())
                 name += "\n" + track.toUpperCase();
             result.push_back({id, std::move(name), sender->second.linked.contains(id),
-                sender->second.linkIdentity(entry), entry.legacyUuid()});
+                sender->second.linkIdentity(entry), entry.pluginUuid()});
         }
     return result;
 }
@@ -650,17 +650,17 @@ bool InstanceLinkRegistry::setUnitLinkTarget(uint64_t source, int index, uint64_
     auto& state = from->second.processor->getValueTreeState().state;
     const auto count = readUnitLinkCount(state);
     if (index < 0 || index >= count) return false;
-    juce::String uuid, legacyUuid;
+    juce::String uuid, pluginUuid;
     if (target != 0)
     {
         const auto to = impl->entries.find(target);
         if (to == impl->entries.end() || !from->second.acceptsPeer(to->second)) return false;
         uuid = from->second.linkIdentity(to->second);
-        legacyUuid = to->second.legacyUuid();
+        pluginUuid = to->second.pluginUuid();
     }
     auto targets = sizedUnitLinkTargets(state, count);
     for (int row = 0; row < count; ++row)
-        if (row != index && uuid.isNotEmpty() && (targets[row] == uuid || targets[row] == legacyUuid)) return false;
+        if (row != index && uuid.isNotEmpty() && (targets[row] == uuid || targets[row] == pluginUuid)) return false;
     if (targets[index] == uuid) return false;
     targets.set(index, uuid);
     state.setProperty(AvaAudioProcessor::linkCountStateKey, count, nullptr);
@@ -682,7 +682,7 @@ bool InstanceLinkRegistry::linkDraggedUnit(uint64_t source, uint64_t target)
     auto& receiverState = to->second.processor->parameters.state;
     const auto uuid = from->second.linkIdentity(to->second);
     auto targets = sizedUnitLinkTargets(senderState, readUnitLinkCount(senderState));
-    if (!targets.contains(uuid) && !targets.contains(to->second.legacyUuid()))
+    if (!targets.contains(uuid) && !targets.contains(to->second.pluginUuid()))
     {
         const auto free = targets.indexOf(juce::String());
         if (free >= 0) targets.set(free, uuid);

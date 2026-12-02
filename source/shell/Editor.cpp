@@ -5,7 +5,6 @@
 #include "InstanceLink.h"
 #include "EditorStateSchema.h"
 #include "ClipboardTransfer.h"
-#include "SvgExport.h"
 #include "WindowMoveGesture.h"
 #include "LookAndFeel.h"
 #include "FilterSection.h"
@@ -79,24 +78,6 @@ private:
     uint64_t deferredEndId = 0;
 };
 
-class ModifierClickAction final : public juce::MouseListener
-{
-public:
-    ModifierClickAction(std::function<bool(const juce::ModifierKeys&)> matchesIn,
-                        std::function<void()> actionIn)
-        : matches(std::move(matchesIn)), action(std::move(actionIn)) {}
-
-    void mouseUp(const juce::MouseEvent& event) override
-    {
-        if (action != nullptr && matches != nullptr && matches(event.mods))
-            action();
-    }
-
-private:
-    std::function<bool(const juce::ModifierKeys&)> matches;
-    std::function<void()> action;
-};
-
 juce::MemoryBlock makeNoModuleSnapshotFrom(const juce::MemoryBlock& sourceSnapshot, const AvaAudioProcessor& processor)
 {
     juce::MemoryBlock noModuleSnapshot;
@@ -115,23 +96,6 @@ juce::MemoryBlock makeNoModuleSnapshotFrom(const juce::MemoryBlock& sourceSnapsh
     return noModuleSnapshot;
 }
 
-}
-
-void AvaAudioProcessorEditor::requestSvgExport()
-{
-    auto* editor = this;
-    while (auto* parent = editor->findParentComponentOfClass<AvaAudioProcessorEditor>())
-        editor = parent;
-    svg_export::chooseFile(*editor);
-}
-
-bool AvaAudioProcessorEditor::isSvgExportGesture(const juce::ModifierKeys& modifiers)
-{
-    return modifiers.isCtrlDown() && modifiers.isShiftDown()
-#if JUCE_MAC
-        && !modifiers.isCommandDown()
-#endif
-        ;
 }
 
 AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToEdit,
@@ -630,15 +594,6 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     };
 
     aboutControl = makePageControl("ABOUT", "info", UnitPage::about);
-    aboutControl->onTrigger = [this]
-    {
-        if (!isSvgExportGesture(juce::ModifierKeys::getCurrentModifiersRealtime()))
-            showUnitPage(UnitPage::about);
-    };
-    svgExportClickListener = std::make_unique<ModifierClickAction>(
-        [] (const juce::ModifierKeys& modifiers) { return isSvgExportGesture(modifiers); },
-        [this] { requestSvgExport(); });
-    aboutControl->addMouseListener(svgExportClickListener.get(), true);
 
     // Native UNIT MAIN controls use the same Ctrl-click quick-access marking
     // as all module controls (no special treatment for action/toggle controls).

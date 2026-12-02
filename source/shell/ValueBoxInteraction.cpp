@@ -52,7 +52,7 @@ void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
         resetHoldArmed = true;
         resetHoldReady = false;
         const auto generation = ++resetHoldGeneration;
-        juce::Timer::callAfterDelay(1000,
+        juce::Timer::callAfterDelay(500,
             [safe = juce::Component::SafePointer<ValueBoxComponent>(this), generation]
             {
                 if (safe == nullptr || !safe->resetHoldArmed || safe->resetHoldGeneration != generation)

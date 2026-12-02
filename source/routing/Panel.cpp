@@ -1649,17 +1649,6 @@ void RoutingPanel::restoreUiState()
     resized();
 }
 
-void RoutingPanel::scrollToOrigin()
-{
-    restoreScrollPending = false;
-    scrollReflowActive = false;
-    scrollReflowGeneration = content->getReflowGeneration();
-    viewport.setViewPosition(0, 0);
-    parameters.state.setProperty(shell_editor_ui::key("scroll.routing.x"), 0, nullptr);
-    parameters.state.setProperty(shell_editor_ui::key("scroll.routing.y"), 0, nullptr);
-    repaint();
-}
-
 void RoutingPanel::setLayoutBounds(juce::Rectangle<int> bounds, int centerY)
 {
     const bool needsLayout = graphCenterY != centerY;

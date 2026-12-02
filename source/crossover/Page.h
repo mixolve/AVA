@@ -24,11 +24,17 @@ public:
 
     virtual void refreshExternalState() = 0;
     virtual int getPreferredHeight() const = 0;
-    virtual std::array<juce::Component*, 2> getMainSyncControls() const { return {}; }
-    virtual std::vector<juce::Component*> getInstanceControls() const { return {}; }
-    virtual InstanceMainRows getInstanceMainRows() const { return {}; }
+};
+
+class CrossoverSettingsControls
+{
+public:
+    virtual ~CrossoverSettingsControls() = default;
+    virtual void refreshExternalState() = 0;
+    virtual std::array<juce::Component*, 2> getMainSyncControls() const = 0;
+    virtual InstanceMainRows getInstanceMainRows() const = 0;
 };
 
 std::unique_ptr<CrossoverModulePage> makeCrossoverRangePage(CrossoverModuleComponent& owner,
                                                             size_t rangeIndex);
-std::unique_ptr<CrossoverModulePage> makeCrossoverSettingsPage(CrossoverModuleComponent& owner);
+std::unique_ptr<CrossoverSettingsControls> makeCrossoverSettingsControls(CrossoverModuleComponent& owner);

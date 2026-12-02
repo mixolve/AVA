@@ -15,10 +15,9 @@ void AvaAudioProcessorEditor::rebindActiveModuleEditors()
     if (crossoverEditor == nullptr)
     {
         auto config = makeCrossoverConfig(audioProcessor);
-        config.uiState = &valueTreeState;
         config.onPageChanged = [this]
         {
-            // A BAND/SETT navigation click can reach the fixed left sidebar
+            // A band selection can reach the fixed left sidebar
             // while an arrangement popup is open. Close that popup before
             // restoring the new page; otherwise both pages get painted.
             if (textPromptOverlay != nullptr
@@ -98,9 +97,6 @@ void AvaAudioProcessorEditor::rebindActiveModuleEditors()
             return;
 
         auto config = makeConfig(*processor);
-        config.uiState = &valueTreeState;
-        // Originals have a separate scope from every copied module.
-        config.collapseScope = config.moduleKey + ".original";
         auto* currentEditor = dynamic_cast<CrossoverModuleComponent*>(editor.get());
 
         if (currentEditor == nullptr || currentEditor->getProcessorIdentity() != config.processorIdentity)

@@ -144,15 +144,15 @@ ava::modules::chain::dsp::DspCore::Parameters BlockChainProcessor::readCrossover
     parameters.sibil.hidden=loadBool(ParameterSlot::sibilHidden);
     parameters.sibil.bypassed=loadBool(ParameterSlot::sibilBypass);
     parameters.sibil.soloS=loadBool(ParameterSlot::sibilSoloS);
-    parameters.sibil.soloRest=loadBool(ParameterSlot::sibilSoloRest);
-    parameters.sibil.level=loadFloat(ParameterSlot::sibilLevel);
-    parameters.sibil.sensitivity=loadFloat(ParameterSlot::sibilBrightness);
+    parameters.sibil.soloTonal=loadBool(ParameterSlot::sibilSoloTonal);
+    parameters.sibil.level=loadFloat(ParameterSlot::sibilDetectorLevel);
+    parameters.sibil.sensitivity=loadFloat(ParameterSlot::sibilSensitivity);
     parameters.sibil.noise=loadFloat(ParameterSlot::sibilNoise);
     parameters.sibil.fade=loadFloat(ParameterSlot::sibilFade);
     parameters.sibil.lookaheadMs=loadFloat(ParameterSlot::sibilLookahead);
     parameters.sibil.holdMs=loadFloat(ParameterSlot::sibilHold);
     parameters.sibil.gainS=loadFloat(ParameterSlot::sibilGainS);
-    parameters.sibil.gainRest=loadFloat(ParameterSlot::sibilGainRest);
+    parameters.sibil.gainTonal=loadFloat(ParameterSlot::sibilGainTonal);
     return parameters;
 }
 

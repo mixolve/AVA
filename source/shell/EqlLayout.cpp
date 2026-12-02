@@ -253,16 +253,12 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
                 if (auto* processor = audioProcessor.getCopiedBlockChainProcessor(slot.uid))
                 {
                     auto config = crossover_configs::makeBlockChainCrossoverConfig(*processor);
-                    config.uiState = &valueTreeState;
-                    config.collapseScope = config.moduleKey + ".uid-" + juce::String(slot.uid);
                     newEditor = std::make_unique<CrossoverModuleComponent>(std::move(config));
                 }
             }
             else if (auto* processor = audioProcessor.getCopiedDynProcessor(slot.uid))
             {
                 auto config = crossover_configs::makeDynCrossoverConfig(*processor, *this, activeBand);
-                config.uiState = &valueTreeState;
-                config.collapseScope = config.moduleKey + ".uid-" + juce::String(slot.uid);
                 newEditor = std::make_unique<CrossoverModuleComponent>(std::move(config));
             }
             if (!newEditor) continue;

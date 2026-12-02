@@ -216,10 +216,7 @@ public:
                 frame.centreInkVertically);
         }
     }
-    // Collapse preferences are stored on the owning instance and scoped by BAND.
-    void bindCollapseState(juce::AudioProcessorValueTreeState& state, juce::String scope);
     bool isBlockCollapsed(const juce::String& title) const;
-    void collapseBlockInitially(const juce::String& title) { if (collapsible) collapsedBlockTitles.addIfNotAlreadyThere(title); }
     void setCollapsible(bool value) { collapsible = value; if (!value) collapsedBlockTitles.clear(); repaint(); }
     bool expandAllBlocks();
     bool collapseAllBlocks();
@@ -240,11 +237,6 @@ private:
     juce::String blockHeaderAt(juce::Point<int>) const;
     void updateHoveredBlock(juce::Point<int>);
     void setBlockCollapsed(const juce::String& title, bool collapsed);
-    juce::Identifier collapseProperty(const juce::String& title) const;
-    juce::AudioProcessorValueTreeState* collapseState = nullptr;
-    juce::String collapseScope;
-    // Defaults are kept separately: an explicit false overrides an initially
-    // collapsed header (CROSSOVER/INPUT) after a restore.
     juce::StringArray collapsedBlockTitles;
     juce::String hoveredBlockTitle;
     juce::String searchHighlightedTitle;

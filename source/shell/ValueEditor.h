@@ -348,7 +348,7 @@ public:
         {
             resetHoldArmed = true;
             const auto generation = ++resetHoldGeneration;
-            juce::Timer::callAfterDelay(1000,
+            juce::Timer::callAfterDelay(500,
                 [safe = juce::Component::SafePointer<ValueEditor>(this), generation]
                 {
                     if (safe == nullptr || !safe->resetHoldArmed || safe->resetHoldGeneration != generation)

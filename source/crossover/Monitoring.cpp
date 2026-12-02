@@ -56,8 +56,8 @@ void CrossoverModuleComponent::activeSplitCountChanged()
     visibleRangeIndex = juce::jmin(visibleRangeIndex, getActiveRangeCount() - 1);
     manualSoloMask = {};
 
-    if (crossoverSettingsPage != nullptr)
-        crossoverSettingsPage->refreshExternalState();
+    if (crossoverSettingsControls != nullptr)
+        crossoverSettingsControls->refreshExternalState();
 
     updateRangeNavigation();
     updatePageVisibility();
@@ -78,8 +78,8 @@ void CrossoverModuleComponent::setAutoSoloEnabled(const bool shouldBeEnabled)
     autoSoloEnabled = shouldBeEnabled;
     manualSoloMask = {};
 
-    if (crossoverSettingsPage != nullptr)
-        crossoverSettingsPage->refreshExternalState();
+    if (crossoverSettingsControls != nullptr)
+        crossoverSettingsControls->refreshExternalState();
 
     updateRangeNavigation();
     syncMonitorParameters();
@@ -113,8 +113,8 @@ void CrossoverModuleComponent::setManualSoloInclusive(const bool shouldBeInclusi
             manualSoloMask[soloRangeToKeep] = true;
     }
 
-    if (crossoverSettingsPage != nullptr)
-        crossoverSettingsPage->refreshExternalState();
+    if (crossoverSettingsControls != nullptr)
+        crossoverSettingsControls->refreshExternalState();
 
     updateRangeNavigation();
     syncMonitorParameters();

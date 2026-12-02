@@ -104,7 +104,7 @@ enum class ParameterSlot : size_t
     shiftSoloPitched,
     shiftGainOrigBypass,
     shiftGainPitchedBypass,
-    sibilLevel, sibilBrightness, sibilNoise, sibilFade, sibilGainS, sibilGainRest, sibilSoloS, sibilSoloRest, sibilBypass, sibilHidden,
+    sibilDetectorLevel, sibilSensitivity, sibilNoise, sibilFade, sibilGainS, sibilGainTonal, sibilSoloS, sibilSoloTonal, sibilBypass, sibilHidden,
     sibilLookahead,
     sibilHold,
     count

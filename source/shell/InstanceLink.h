@@ -18,11 +18,11 @@ public:
         uint64_t id = 0;
         juce::String name;
         bool linked = false;
-        juce::String uuid, legacyUuid;
+        juce::String uuid, pluginUuid;
 
         bool matchesTarget(const juce::String& saved) const
         {
-            return saved.isNotEmpty() && (saved == uuid || saved == legacyUuid);
+            return saved.isNotEmpty() && (saved == uuid || saved == pluginUuid);
         }
     };
 

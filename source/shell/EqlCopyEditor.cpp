@@ -270,11 +270,6 @@ void AvaAudioProcessorEditor::EqlCopyEditor::configureScrollTile(const juce::Str
         "ALL\nCOPY", "ALL\nPASTE");
 }
 
-void AvaAudioProcessorEditor::EqlCopyEditor::refreshFromProcessor()
-{
-    if (lastActiveCount != processor.getActiveFilterCount()) owner.resized();
-}
-
 void AvaAudioProcessorEditor::EqlCopyEditor::selectFilter(int filterIndex)
 {
     if (!juce::isPositiveAndBelow(filterIndex, processor.getActiveFilterCount())) return;

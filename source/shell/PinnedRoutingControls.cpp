@@ -78,8 +78,8 @@ AvaAudioProcessorEditor::UnitSyncControls::UnitSyncControls()
     pause.setButtonText("BP");
     receive.getProperties().set("controlHelp", "RECEIVE INDICATOR. Flashes when this unit receives a sync edit. To allow incoming edits, enable RECEIVE.");
     send.getProperties().set("controlHelp", "SEND INDICATOR. Flashes when this unit sends an edit. Configure destinations with LINK TO.");
-    connect.getProperties().set("controlHelp", "CONNECT. Drag this pad onto a different AVA window. The source enables SEND and adds the destination to LINK TO. The destination enables RECEIVE.");
-    pause.getProperties().set("controlHelp", "PAUSE SYNC. Temporarily pauses outgoing and incoming unit edits. Click again to resume with the same link settings.");
+    connect.getProperties().set("controlHelp", "DR. Drag this pad onto a different AVA window to connect the units. The source enables SEND and adds the destination to LINK TO; the destination enables RECEIVE.");
+    pause.getProperties().set("controlHelp", "BP. Pauses outgoing and incoming synchronized edits without deleting the links. Click again to resume with the same link settings.");
     addAndMakeVisible(receive);
     addAndMakeVisible(send);
     addAndMakeVisible(connect);
@@ -199,8 +199,6 @@ void AvaAudioProcessorEditor::handlePinnedRoutingDrag(const int sourceId,
 
 void AvaAudioProcessorEditor::refreshPinnedRoutingStrip()
 {
-    // The pinned INSTANCE strip is permanent; the legacy pin_routing state
-    // (which might still be saved as OFF) no longer controls visibility.
     // Do not restore the persisted order halfway through a drag gesture.
     if (pinnedRoutingDragSourceId != 0) return;
     // The compact dock has no pinned routing strip. Keep its existing tiles

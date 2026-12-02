@@ -150,7 +150,6 @@ public:
     ava::crossover::Settings getCrossoverSettings() const noexcept;
     static const char* stateIdForModule(ActiveModule module) noexcept;
     ActiveModule getActiveModule() const noexcept;
-    module_order::Order getModuleOrder() const noexcept;
     module_order::Order getModuleOrderForRange(size_t rangeIndex) const noexcept;
     std::vector<ava::module_stack::Slot> getModuleStackForRange(size_t rangeIndex) const;
     int addModuleCopy(size_t rangeIndex, int type, std::optional<size_t> shownIndex = std::nullopt);
@@ -161,18 +160,12 @@ public:
     bool moveModuleSlots(size_t rangeIndex, const std::vector<int>& order);
     bool selectModuleCopy(int uid);
     int getSelectedModuleCopy() const noexcept { return selectedModuleCopy.load(); }
-    BlockChainProcessor* getEditingBlockChainProcessor() noexcept;
-    DynModuleProcessor* getEditingDynModuleProcessor() noexcept;
-    EqlProcessorBank* getEditingEqlProcessorBank() noexcept;
-    EqlModuleProcessor* getEditingEqlProcessor() noexcept;
     BlockChainProcessor* getCopiedBlockChainProcessor(int uid) noexcept;
     DynModuleProcessor* getCopiedDynProcessor(int uid) noexcept;
     EqlModuleProcessor* getCopiedEqlProcessor(int uid, size_t band) noexcept;
     bool isModuleHiddenForRange(size_t rangeIndex, int moduleId) const noexcept;
     void setModuleHiddenForRange(size_t rangeIndex, int moduleId, bool hidden);
     bool setModuleSlotShown(size_t rangeIndex, int uid, bool shown);
-    juce::RangedAudioParameter* getBandModuleVisibilityParameter(size_t rangeIndex, int moduleId) const noexcept;
-    void setModuleOrder(const module_order::Order& order);
     unsigned getModuleBypassMask() const noexcept;
     void setModuleBypassed(int id, bool bypassed);
     void setActiveModule(ActiveModule module);
@@ -344,7 +337,6 @@ private:
         bool globalBypass = false, instanceBypass = false, instanceMuted = false, outputMuted = false;
         float instanceMuteGain = -1.0f;
         unsigned bypassMask = 0;
-        module_order::Order order = module_order::defaultOrder;
     };
     struct ModuleCopy {
         int uid = 0, type = 0, range = 0, serial = 0;
@@ -477,8 +469,6 @@ private:
     std::array<std::atomic<uint64_t>, ava::crossover::BufferRouter::numRanges> bandModuleOrders {};
     // Local EQL/DYN visibility is independent for each crossover range.
     std::array<std::atomic<unsigned>, ava::crossover::BufferRouter::numRanges> bandHiddenMasks {};
-    std::array<std::array<std::unique_ptr<juce::RangedAudioParameter>, 2>,
-               ava::crossover::BufferRouter::numRanges> bandVisibilityParameters {};
     std::atomic<ActiveModule> activeModule { ActiveModule::none };
     std::atomic<bool> processingPrepared { false };
     std::atomic<int> lastEditorWidth { 0 };

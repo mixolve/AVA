@@ -61,7 +61,7 @@ void SibilProcessor::reset() noexcept
     nextTimelineSample.reset();
     lastTransportPlaying.reset();
     gainS = targetS;
-    gainRest = targetRest;
+    gainTonal = targetTonal;
 }
 
 void SibilProcessor::beginBlock(std::optional<int64_t> timelineSample,
@@ -108,15 +108,15 @@ void SibilProcessor::setParameters(const ava::modules::sibil::Parameters& next, 
     holdSamples = nextHoldSamples;
     fadeStep = 1.0 / std::max(1, int(std::lround(std::clamp(double(next.fade), 0.0, 100.0)
                                                  * 0.001 * sampleRate)));
-    const auto soloed = next.soloS || next.soloRest;
+    const auto soloed = next.soloS || next.soloTonal;
     const auto gain = [](float db) { return juce::Decibels::decibelsToGain(std::clamp(double(db), -48.0, 48.0)); };
     targetS = !soloed || next.soloS ? gain(next.gainS) : 0.0;
-    targetRest = !soloed || next.soloRest ? gain(next.gainRest) : 0.0;
+    targetTonal = !soloed || next.soloTonal ? gain(next.gainTonal) : 0.0;
     if (wasActive != isActive()) reset();
     if (!processed)
     {
         gainS = targetS;
-        gainRest = targetRest;
+        gainTonal = targetTonal;
     }
 }
 
@@ -191,7 +191,7 @@ void SibilProcessor::process(double& left, double& right) noexcept
     fadePosition = std::clamp(fadePosition + (open ? fadeStep : -fadeStep), 0.0, 1.0);
     const auto mask = fadePosition * fadePosition * (3.0 - 2.0 * fadePosition);
     gainS += gainCoefficient * (targetS - gainS);
-    gainRest += gainCoefficient * (targetRest - gainRest);
+    gainTonal += gainCoefficient * (targetTonal - gainTonal);
 
     if (!audioDelay.empty())
     {
@@ -205,9 +205,9 @@ void SibilProcessor::process(double& left, double& right) noexcept
 
     const auto mix = [this, mask](double input)
     {
-        if (juce::exactlyEqual(gainS, gainRest)) return input * gainS;
+        if (juce::exactlyEqual(gainS, gainTonal)) return input * gainS;
         const auto s = input * mask;
-        return s * gainS + (input - s) * gainRest;
+        return s * gainS + (input - s) * gainTonal;
     };
     left = mix(left);
     right = mix(right);

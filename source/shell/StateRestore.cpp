@@ -186,9 +186,10 @@ bool AvaAudioProcessor::restoreStateInformation(const void* data,
     {
         if (!child.hasType("PARAM")) continue;
         const auto id = child.getProperty("id").toString();
-        auto* parameter = dynamic_cast<juce::RangedAudioParameter*>(parameters.getParameter(id));
+        auto* parameter = parameters.getParameter(id);
+        if (parameter == nullptr) continue;
         const auto value = ava::modules::state::parseExactFiniteNumber(child.getProperty("value"));
-        if (parameter == nullptr || appliedParameters.contains(id) || child.getNumChildren() != 0
+        if (appliedParameters.contains(id) || child.getNumChildren() != 0
             || !value.has_value() || *value < parameter->getNormalisableRange().start - 1.0e-5
             || *value > parameter->getNormalisableRange().end + 1.0e-5)
         {

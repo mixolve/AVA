@@ -512,34 +512,12 @@ module_order::Order AvaAudioProcessor::getModuleOrderForRange(size_t rangeIndex)
     return module_order::unpack(bandModuleOrders[rangeIndex].load(std::memory_order_acquire));
 }
 
-module_order::Order AvaAudioProcessor::getModuleOrder() const noexcept
-{
-    return getModuleOrderForRange(getSelectedCrossoverRange());
-}
-
-void AvaAudioProcessor::setModuleOrder(const module_order::Order& order)
-{
-    if (!module_order::valid(order)) return;
-    const auto range = juce::jmin(getSelectedCrossoverRange(), bandModuleOrders.size() - 1);
-    if (getModuleOrderForRange(range) == order) return;
-    bandModuleOrders[range].store(module_order::pack(order), std::memory_order_release);
-    parameters.state.setProperty(module_order::bandStateKey(range), module_order::serialise(order), nullptr);
-    notifyHostOfStateChange();
-}
-
 bool AvaAudioProcessor::isModuleHiddenForRange(size_t rangeIndex, int moduleId) const noexcept
 {
     if (rangeIndex >= bandHiddenMasks.size()) return false;
     if (moduleId != module_order::eql && moduleId != module_order::dyn) return false;
     return (bandHiddenMasks[rangeIndex].load(std::memory_order_acquire)
             & (moduleId == module_order::eql ? 1u : 2u)) != 0;
-}
-
-juce::RangedAudioParameter* AvaAudioProcessor::getBandModuleVisibilityParameter(size_t rangeIndex, int moduleId) const noexcept
-{
-    if (rangeIndex >= bandVisibilityParameters.size()) return nullptr;
-    if (moduleId != module_order::eql && moduleId != module_order::dyn) return nullptr;
-    return bandVisibilityParameters[rangeIndex][moduleId == module_order::eql ? 0u : 1u].get();
 }
 
 void AvaAudioProcessor::setModuleHiddenForRange(size_t rangeIndex, int moduleId, bool hidden)

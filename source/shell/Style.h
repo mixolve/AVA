@@ -9,7 +9,6 @@
 void paintPluginBackground(juce::Graphics& graphics);
 juce::Rectangle<int> getControlBlockFrameBounds(juce::Rectangle<int> content) noexcept;
 juce::Rectangle<int> getModuleBlockFrameBounds(juce::Rectangle<int> blocks) noexcept;
-juce::Rectangle<int> getControlBlockTitleZone(juce::Rectangle<int> header, const juce::String& title);
 void paintControlBlockFrame(juce::Graphics&, juce::Rectangle<int>, const juce::String& title,
                             juce::Colour colour = juce::Colour(0xffffffff), bool hovered = false,
                             bool collapsed = false, bool centreInkVertically = false);
@@ -104,10 +103,6 @@ bool isMouseHovering(const juce::Component& component) noexcept;
 bool isMouseHovering(const juce::Component& component,juce::Rectangle<int> region) noexcept;
 // Visual inversion appears 50 ms after pointer entry; never delays click handling.
 bool isHoverInversionReady(juce::Component& component, bool hovering, const char* region = "main");
-inline bool isCtrlClick(const juce::MouseEvent& event) noexcept
-{
-    return event.mods.isCtrlDown() && event.mods.isLeftButtonDown();
-}
 bool isEmptyEditorBackground(const juce::Component* component);
 
 inline juce::Rectangle<int> controlStripCell(juce::Rectangle<int> strip, int slot, int columns)

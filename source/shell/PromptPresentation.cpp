@@ -80,47 +80,6 @@ void AvaAudioProcessorEditor::showTextPrompt(const juce::String& currentText,
                                     });
 }
 
-void AvaAudioProcessorEditor::showChoicePrompt(const juce::Rectangle<int>& anchorBounds,
-                                               const juce::StringArray& choices,
-                                               int selectedIndex,
-                                               std::vector<bool> itemEnabledStates,
-                                               const juce::Justification itemJustification,
-                                               std::function<void(int)> onSelect,
-                                               std::function<void()> onClose,
-                                               std::function<void()> onDismiss,
-                                               const bool commitBeforeFade,
-                                               std::vector<bool> itemActiveStates)
-{
-    const auto preservedFilterScrollY = filterViewport.getViewPositionY();
-    prepareChildPrompt();
-
-    auto prompt = makeChoicePrompt(anchorBounds,
-                                   choices,
-                                   selectedIndex,
-                                   std::move(itemEnabledStates),
-                                   itemJustification,
-                                   std::move(onSelect),
-                                   std::move(onDismiss),
-                                   makeScrollPreservingPromptClose(*this, std::move(onClose)),
-                                   commitBeforeFade, std::move(itemActiveStates));
-    if (!suspendedPromptOverlays.empty())
-        for (const auto* property : { "hidesModuleContent", "paintControlIndicators" })
-            prompt->getProperties().set(property,
-                suspendedPromptOverlays.back()->getProperties().getWithDefault(property, false));
-    auto* promptComponent = prompt.get();
-    textPromptOverlay = std::move(prompt);
-    addAndMakeVisible(*textPromptOverlay);
-    resized();
-
-    if (filterViewport.isVisible())
-    {
-        const auto maxOffset = juce::jmax(0, getActiveFilterContentHeight() - filterViewport.getHeight());
-        filterViewport.setViewPosition(0, juce::jlimit(0, maxOffset, preservedFilterScrollY));
-    }
-
-    promptComponent->toFront(true);
-}
-
 void AvaAudioProcessorEditor::prepareChildPrompt()
 {
     if (textPromptOverlay != nullptr

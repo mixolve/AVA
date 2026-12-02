@@ -57,10 +57,9 @@ void CrossoverModuleComponent::refreshExternalState()
     }
 
     synchroniseManualSoloMaskFromParameters();
-    if(config.moduleKey == "chain") refreshRangeControls();
 
-    if (crossoverSettingsPage != nullptr)
-        crossoverSettingsPage->refreshExternalState();
+    if (crossoverSettingsControls != nullptr)
+        crossoverSettingsControls->refreshExternalState();
 
     updateRangeNavigation();
     updateSoloState();
@@ -85,9 +84,6 @@ void CrossoverModuleComponent::updatePageVisibility()
             page->setVisible(show);
         }
     }
-
-    if (crossoverSettingsPage != nullptr)
-        crossoverSettingsPage->setVisible(config.showCrossoverControls);
 
     updateSoloState();
     updatePageViewport();

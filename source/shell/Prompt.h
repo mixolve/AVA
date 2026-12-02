@@ -54,17 +54,10 @@ std::unique_ptr<PromptComponent> makeTextPrompt(juce::String currentText,
                                                 std::function<double(const juce::String&)> textToValue = {},
                                                 std::function<juce::String()> valueToText = {});
 
-std::unique_ptr<PromptComponent> makeChoicePrompt(juce::Rectangle<int> anchorBounds,
-                                                  juce::StringArray choices,
-                                                  int selectedIndex,
-                                                  std::vector<bool> itemEnabledStates,
-                                                  juce::Justification itemJustification,
-                                                  std::function<void(int)> onSelect,
-                                                  std::function<void()> onDismiss,
-                                                  std::function<void()> onClose,
-                                                  bool commitBeforeFade = false,
-                                                  std::vector<bool> itemActiveStates = {},
-                                                  bool compactButtons = false);
+std::unique_ptr<PromptComponent> makeClipboardPrompt(juce::Rectangle<int> anchorBounds,
+                                                      bool canCopy, bool canPaste,
+                                                      std::function<void(bool paste)> onSelect,
+                                                      std::function<void()> onClose);
 
 std::unique_ptr<juce::Component> makeAboutPanel(juce::String markdownText, std::function<void()> onBack);
 

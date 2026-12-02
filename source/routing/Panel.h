@@ -24,7 +24,6 @@ public:
 
     bool cancelMoveMode();
     void restoreUiState();
-    void scrollToOrigin();
     void setLayoutBounds(juce::Rectangle<int> bounds, int centerY);
     void resized() override;
 

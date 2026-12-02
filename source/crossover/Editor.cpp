@@ -43,17 +43,6 @@ CrossoverModuleComponent::CrossoverModuleComponent(Config configIn)
 
     loadUiState();
 
-    if (config.showCrossoverSolo)
-    {
-        instanceHeading = makeTextButton({});
-        instanceHeading->setName("instance");
-        instanceHeading->setSelectionHighlighted(false);
-        instanceHeading->setInteractionOutlineEnabled(false);
-        instanceHeading->setInterceptsMouseClicks(false, false);
-        addAndMakeVisible(*instanceHeading);
-
-    }
-
     size_t activeSoloCount = 0;
 
     for (size_t rangeIndex = 0; rangeIndex < numRanges; ++rangeIndex)
@@ -101,7 +90,7 @@ CrossoverModuleComponent::CrossoverModuleComponent(Config configIn)
             bandControls[range] = std::move(button);
         }
 
-    crossoverSettingsPage = makeCrossoverSettingsPage(*this);
+    if (config.showCrossoverControls) crossoverSettingsControls = makeCrossoverSettingsControls(*this);
     updateSoloState();
 
     pageViewport.setInterceptsMouseClicks(false, true);
@@ -157,20 +146,12 @@ void CrossoverModuleComponent::configureModuleScrollTile(const juce::String& tit
         if (page != nullptr) CrossoverRangePage::configureModuleScrollTile(*page, title, isBypassed, toggle, copy, paste);
 }
 
-void CrossoverModuleComponent::setInstanceName(const juce::String& name)
-{
-    if (instanceHeading != nullptr && instanceHeading->getButtonText() != name)
-        instanceHeading->setButtonText(name);
-}
-
 std::vector<juce::Component*> CrossoverModuleComponent::getMainControls()
 {
     getProperties().set("sharedMainControls", true);
     pageViewport.setViewedComponent(nullptr, false);
 
     std::vector<juce::Component*> controls;
-    if (instanceHeading != nullptr) instanceHeading->setVisible(false);
-
     for (const auto& band : bandControls)
         if (band != nullptr) controls.push_back(band.get());
     return controls;
@@ -178,32 +159,14 @@ std::vector<juce::Component*> CrossoverModuleComponent::getMainControls()
 
 std::array<juce::Component*, 2> CrossoverModuleComponent::getMainSyncControls() const
 {
-    return crossoverSettingsPage != nullptr ? crossoverSettingsPage->getMainSyncControls()
+    return crossoverSettingsControls != nullptr ? crossoverSettingsControls->getMainSyncControls()
                                             : std::array<juce::Component*, 2> {};
-}
-
-std::vector<juce::Component*> CrossoverModuleComponent::getInstanceSettingsControls() const
-{
-    return crossoverSettingsPage != nullptr && config.showCrossoverControls
-        ? crossoverSettingsPage->getInstanceControls()
-        : std::vector<juce::Component*>{};
 }
 
 InstanceMainRows CrossoverModuleComponent::getInstanceMainRows() const
 {
-    return crossoverSettingsPage != nullptr && config.showCrossoverControls
-        ? crossoverSettingsPage->getInstanceMainRows() : InstanceMainRows{};
-}
-
-CrossoverModulePage* CrossoverModuleComponent::sharedSettingsPage(juce::Component& parent, int width)
-{
-    auto* page = crossoverSettingsPage.get();
-    if (page == nullptr) return nullptr;
-    if (page->getParentComponent() != &parent) parent.addChildComponent(*page);
-    page->setSize(width, page->getHeight());
-    page->setSize(width, page->getPreferredHeight());
-    page->setVisible(config.showCrossoverControls);
-    return page;
+    return crossoverSettingsControls != nullptr
+        ? crossoverSettingsControls->getInstanceMainRows() : InstanceMainRows{};
 }
 
 void CrossoverModuleComponent::updateSoloState()

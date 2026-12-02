@@ -3,7 +3,6 @@
 #include "Processor.h"
 #include "../modules/shared/BlockCatalog.h"
 #include "../modules/gain/Order.h"
-#include "SvgExport.h"
 #include "Style.h"
 #include "Controls.h"
 #include "ControlSearch.h"
@@ -289,8 +288,6 @@ private:
     void deleteSelectedFilterPreset();
     void copyAllEqlFilters();
     void pasteAllEqlFilters();
-    void requestSvgExport();
-    static bool isSvgExportGesture(const juce::ModifierKeys& modifiers);
 
 public:
     bool isHostSlotAssigned(const juce::String& parameterId) const;
@@ -308,16 +305,6 @@ public:
                         juce::Component* anchorComponent = nullptr);
     void setReturnToRoutingAction(std::function<void()> action);
     void configureReaperSidechainControl(ChoiceControl&);
-    void showChoicePrompt(const juce::Rectangle<int>& anchorBounds,
-                          const juce::StringArray& choices,
-                          int selectedIndex,
-                          std::vector<bool> itemEnabledStates,
-                          juce::Justification itemJustification,
-                          std::function<void(int)> onSelect,
-                          std::function<void()> onClose = {},
-                          std::function<void()> onDismiss = {},
-                          bool commitBeforeFade = false,
-                          std::vector<bool> itemActiveStates = {});
 private:
     void dismissTextPrompt();
     void prepareChildPrompt();
@@ -580,7 +567,6 @@ private:
                                     juce::Rectangle<int> grid);
     EqlScrollRows eqlScrollRows;
     BackgroundClickComponent filterContent;
-    std::unique_ptr<juce::MouseListener> svgExportClickListener;
     std::unique_ptr<juce::MouseListener> hostStateActionTracker;
     std::unique_ptr<juce::MouseListener> windowMoveGesture;
     std::unique_ptr<PushControl> aboutControl;

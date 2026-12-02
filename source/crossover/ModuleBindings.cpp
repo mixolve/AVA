@@ -4,7 +4,6 @@
 #include "../shell/EditorSetup.h"
 #include "ParameterIds.h"
 #include "../shell/Processor.h"
-#include "../shell/ClipboardTransfer.h"
 #include "../shell/Editor.h"
 #include "../shell/Style.h"
 #include "../modules/shared/BlockChainProcessor.h"
@@ -107,8 +106,6 @@ CrossoverModuleComponent::Config makeCrossoverConfig(AvaAudioProcessor& processo
     config.moduleKey = "crossover";
     config.valueTreeState = &processor.getValueTreeState();
     config.markParametersDirty = [&processor] { processor.notifyHostOfStateChange(); };
-    config.copyInstanceAll = [&processor] { return ava::clipboard::copyInstanceAll(processor); };
-    config.pasteInstanceAll = [&processor] { return ava::clipboard::pasteInstanceAll(processor); };
     config.makeCrossoverParameterId = [] (const char* suffix)
     {
         return AvaAudioProcessor::getCrossoverParameterId(suffix);

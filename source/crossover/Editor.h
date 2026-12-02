@@ -22,8 +22,8 @@ class PushControl;
 class ParameterControl;
 class AccessoryButton;
 class CrossoverModulePage;
+class CrossoverSettingsControls;
 class CrossoverRangePage;
-class CrossoverSettingsPage;
 
 class CrossoverModuleComponent final : public juce::Component, private juce::AudioProcessorValueTreeState::Listener, private juce::ValueTree::Listener
 {
@@ -55,16 +55,8 @@ public:
     {
         void* processorIdentity = nullptr;
         juce::String moduleKey;
-        // Unique, persistent identity for UI collapse state. Copied modules
-        // must not share the original module's collapsed.* properties.
-        juce::String collapseScope;
         juce::AudioProcessorValueTreeState* valueTreeState = nullptr;
-        // UI-only collapse metadata is saved by the owning instance, never the
-        // transient per-module DSP state.
-        juce::AudioProcessorValueTreeState* uiState = nullptr;
         std::function<void()> markParametersDirty;
-        std::function<bool()> copyInstanceAll;
-        std::function<bool()> pasteInstanceAll;
         std::function<juce::String(size_t, const char*)> makeRangeParameterId;
         std::function<juce::String(const char*)> makeCrossoverParameterId;
         std::function<juce::String(size_t)> makeCrossoverSoloParameterId;
@@ -99,16 +91,13 @@ public:
     void mouseDown(const juce::MouseEvent& event) override;
     void refreshExternalState();
     void refreshRangeControls();
-    void setInstanceName(const juce::String& name);
     void configureModuleScrollTile(const juce::String& title, const std::function<bool()>& isBypassed,
                                    const std::function<void()>& toggle,
                                    const std::function<void()>& copy,
                                    const std::function<void()>& paste);
     std::vector<juce::Component*> getMainControls();
     std::array<juce::Component*, 2> getMainSyncControls() const;
-    std::vector<juce::Component*> getInstanceSettingsControls() const;
     InstanceMainRows getInstanceMainRows() const;
-    CrossoverModulePage* sharedSettingsPage(juce::Component& parent, int width);
     std::vector<std::pair<int, juce::Component*>> independentBlocks(juce::Component& parent, int width);
     int getPreferredHeight() const noexcept;
     size_t getVisibleCrossoverRange() const noexcept { return visibleRangeIndex; }
@@ -168,11 +157,10 @@ private:
     juce::AudioProcessorValueTreeState& valueTreeState;
     std::array<std::unique_ptr<PushControl>, numRanges> bandControls;
     std::array<std::unique_ptr<AccessoryButton>, numRanges> bandSoloIndicators;
-    std::unique_ptr<BoxTextButton> instanceHeading;
     std::array<juce::RangedAudioParameter*, numRanges> soloParameters {};
     juce::RangedAudioParameter* activeSplitCountParameter = nullptr;
     std::array<std::unique_ptr<CrossoverModulePage>, numRanges> rangePages;
-    std::unique_ptr<CrossoverModulePage> crossoverSettingsPage;
+    std::unique_ptr<CrossoverSettingsControls> crossoverSettingsControls;
     UiScrollViewport pageViewport;
     bool uiStateLoaded = false;
     bool pageScrollRestored = false;
@@ -184,7 +172,7 @@ private:
     bool manualSoloInclusive = false;
 
     friend class CrossoverRangePage;
-    friend class CrossoverSettingsPage;
+    friend class InstanceCrossoverControls;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CrossoverModuleComponent)
 };

@@ -61,7 +61,7 @@ private:
     bool detectorOpen = false;
     int holdSamples = 0, holdRemaining = 0;
     double fadePosition = 0.0;
-    double targetS = 1.0, targetRest = 1.0, gainS = 1.0, gainRest = 1.0;
+    double targetS = 1.0, targetTonal = 1.0, gainS = 1.0, gainTonal = 1.0;
     std::vector<std::array<double, 2>> audioDelay;
     size_t delayWrite = 0;
     int lookaheadSamples = 0;

@@ -74,14 +74,14 @@ inline juce::String encode(const Settings& settings)
 inline std::optional<Settings> decode(const juce::var& value)
 {
     Settings settings;
-    constexpr auto legacyTokenCount = 2 + defaultCycle.size() + module_order::descriptions.size();
-    constexpr auto tokenCount = legacyTokenCount + groupDescriptions.size();
+    constexpr auto baseTokenCount = 2 + defaultCycle.size() + module_order::descriptions.size();
+    constexpr auto tokenCount = baseTokenCount + groupDescriptions.size();
     if (!value.isString()) return std::nullopt;
     const auto encoded = value.toString();
     if (encoded.length() > int(tokenCount * 7)) return std::nullopt;
     const auto tokens = juce::StringArray::fromTokens(encoded, "|", "");
-    const auto legacy = tokens.size() == int(legacyTokenCount);
-    if ((!legacy && tokens.size() != int(tokenCount)) || (tokens[0] != "0" && tokens[0] != "1"))
+    const auto hasGroupColours = tokens.size() == int(tokenCount);
+    if ((!hasGroupColours && tokens.size() != int(baseTokenCount)) || (tokens[0] != "0" && tokens[0] != "1"))
         return std::nullopt;
 
     settings.cycleEnabled = tokens[0] == "1";
@@ -104,7 +104,7 @@ inline std::optional<Settings> decode(const juce::var& value)
         if (!parsed) return std::nullopt;
         colour = *parsed;
     }
-    if (!legacy)
+    if (hasGroupColours)
         for (auto& colour : settings.groups)
         {
             const auto parsed = parseHex(tokens[index++]);
@@ -112,7 +112,7 @@ inline std::optional<Settings> decode(const juce::var& value)
             colour = *parsed;
         }
     const auto canonical = encode(settings);
-    if (!(legacy ? canonical.startsWith(encoded + "|") : canonical == encoded)) return std::nullopt;
+    if (!(hasGroupColours ? canonical == encoded : canonical.startsWith(encoded + "|"))) return std::nullopt;
     return settings;
 }
 

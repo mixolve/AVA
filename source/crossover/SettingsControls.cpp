@@ -6,24 +6,21 @@
 
 using namespace crossover_ui;
 
-class CrossoverSettingsPage final : public CrossoverModulePage
+class InstanceCrossoverControls final : public CrossoverSettingsControls
 {
 public:
-    explicit CrossoverSettingsPage(CrossoverModuleComponent& ownerIn) : owner(ownerIn)
+    explicit InstanceCrossoverControls(CrossoverModuleComponent& ownerIn) : owner(ownerIn)
     {
-        if (!owner.config.showCrossoverControls) return;
         if (owner.config.processingInputParameterId.isNotEmpty())
         {
             processingInputControl = std::make_unique<ChoiceControl>(owner.valueTreeState,
                 owner.config.processingInputParameterId, "CHANNEL INPUT");
             processingInputControl->setBottomIndicatorsVisible(false, false);
-            addAndMakeVisible(*processingInputControl);
         }
         const auto makeParameter = [this](const juce::String& id, const char* label)
         {
             auto control = std::make_unique<ParameterControl>(owner.valueTreeState, id, label, 0);
             control->setBottomIndicatorsVisible(false, false);
-            addAndMakeVisible(*control);
             return control;
         };
         splitCountControl = makeParameter(owner.config.makeCrossoverSplitCountParameterId(), "XOVERS");
@@ -45,24 +42,20 @@ public:
         {
             owner.setManualSoloInclusive(soloModeControl->getSelectedChoiceIndex() == 1);
         };
-        addAndMakeVisible(*soloModeControl);
         for (size_t index = 0; index < splitControls.size(); ++index)
         {
             auto control = std::make_unique<ParameterControl>(owner.valueTreeState,
                 owner.config.makeCrossoverParameterId(splitParameterSuffixes[index]),
                 splitLabels[index], owner.config.crossoverDecimals);
             control->setBottomIndicatorsVisible(false, false);
-            addAndMakeVisible(*control);
             splitControls[index] = std::move(control);
         }
         syncTypeControl = std::make_unique<ChoiceControl>(owner.valueTreeState,
             owner.config.makeCrossoverParameterId("sync-type"), "NOTE SYNC");
         syncTypeControl->setBottomIndicatorsVisible(false, false);
-        addAndMakeVisible(*syncTypeControl);
         bpmControl = std::make_unique<ParameterControl>(owner.valueTreeState,
             owner.config.makeCrossoverParameterId("bpm"), "MANUAL BPM", 2);
         bpmControl->setBottomIndicatorsVisible(false, false);
-        addAndMakeVisible(*bpmControl);
         syncTypeControl->onValueChanged = [this] { refreshExternalState(); };
         refreshExternalState();
     }
@@ -70,16 +63,6 @@ public:
     std::array<juce::Component*, 2> getMainSyncControls() const override
     {
         return {syncTypeControl.get(), bpmControl.get()};
-    }
-
-    std::vector<juce::Component*> getInstanceControls() const override
-    {
-        std::vector<juce::Component*> controls;
-        for (const auto& group : controlGroups())
-            for (const auto& row : group)
-                for (const auto& cell : row)
-                    if (cell.component != nullptr) controls.push_back(cell.component);
-        return controls;
     }
 
     InstanceMainRows getInstanceMainRows() const override
@@ -93,25 +76,8 @@ public:
         return rows;
     }
 
-    int getPreferredHeight() const override
-    {
-        const auto width = juce::jmax(1, getWidth() - 2 * (controlBlockPadding + controlBlockFrameThickness));
-        int height = controlBlockFrameOutset;
-        bool first = true;
-        for (const auto& group : controlGroups())
-            for (const auto& row : group)
-            {
-                if (row.empty()) continue;
-                if (!first) height += getUiRowGap(*this);
-                height += measureControlGrid(*this, {0, 0, width, 0}, row).getHeight();
-                first = false;
-            }
-        return height + controlBlockFrameOutset;
-    }
-
     void refreshExternalState() override
     {
-        if (!owner.config.showCrossoverControls) return;
         if (processingInputControl != nullptr && owner.config.isProcessingInputAvailable)
             if (auto* parameter = dynamic_cast<juce::AudioParameterChoice*>(
                     owner.valueTreeState.getParameter(owner.config.processingInputParameterId)))
@@ -130,51 +96,7 @@ public:
             splitControls[index]->setInteractionEnabled(index < owner.getActiveSplitCount());
     }
 
-    void resized() override
-    {
-        const auto padding = controlBlockPadding + controlBlockFrameThickness;
-        controlBlockFrames.clear();
-        int rowY = controlBlockFrameOutset;
-        bool first = true;
-        for (const auto& group : controlGroups())
-            for (const auto& row : group)
-            {
-                if (row.empty()) continue;
-                if (!first) rowY += getUiRowGap(*this);
-                for (const auto& cell : row)
-                    if (cell.component != nullptr) cell.component->setVisible(true);
-                const auto occupied = layoutControlGrid(*this,
-                    {padding, rowY, getWidth() - 2 * padding, 0}, row);
-                rowY = occupied.getBottom();
-                first = false;
-            }
-    }
-
-    void mouseDown(const juce::MouseEvent&) override { owner.clearFocus(); }
-
 private:
-    using ControlRow = std::vector<ControlGridCell>;
-    using ControlGroup = std::vector<ControlRow>;
-
-    std::array<ControlGroup, 2> controlGroups() const
-    {
-        std::array<ControlGroup, 2> groups;
-        const auto add = [&groups](size_t group, size_t row, juce::Component* field)
-        {
-            if (field == nullptr) return;
-            if (groups[group].size() <= row) groups[group].resize(row + 1);
-            groups[group][row].push_back({field});
-        };
-        add(0, 0, splitCountControl.get());
-        add(0, 0, autoSoloControl.get());
-        add(0, 0, soloModeControl.get());
-        for (const auto& control : splitControls) add(0, 1, control.get());
-        add(1, 0, processingInputControl.get());
-        add(1, 0, outputMuteControl.get());
-        add(1, 0, soloChannelControl.get());
-        return groups;
-    }
-
     CrossoverModuleComponent& owner;
     std::unique_ptr<ChoiceControl> processingInputControl, syncTypeControl;
     std::unique_ptr<ParameterControl> bpmControl;
@@ -183,7 +105,7 @@ private:
     std::array<std::unique_ptr<ParameterControl>, splitControlCount> splitControls;
 };
 
-std::unique_ptr<CrossoverModulePage> makeCrossoverSettingsPage(CrossoverModuleComponent& owner)
+std::unique_ptr<CrossoverSettingsControls> makeCrossoverSettingsControls(CrossoverModuleComponent& owner)
 {
-    return std::make_unique<CrossoverSettingsPage>(owner);
+    return std::make_unique<InstanceCrossoverControls>(owner);
 }

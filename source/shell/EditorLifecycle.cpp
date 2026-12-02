@@ -204,7 +204,8 @@ void AvaAudioProcessorEditor::updateControlHelp()
         || (panel == nullptr && !controlHelpOverlayVisible);
 
     juce::String text;
-    if (controlHelpReflowPointer != screen || destinationChanged)
+    const bool reevaluate = controlHelpReflowPointer != screen || destinationChanged;
+    if (reevaluate)
     {
         controlHelpReflowPointer.reset();
         auto* hit = juce::Desktop::getInstance().findComponentAt(screen);
@@ -214,6 +215,18 @@ void AvaAudioProcessorEditor::updateControlHelp()
                 text = control_help::describe(*target, screen);
                 if (text.isNotEmpty()) break;
             }
+        // Do not leave the previous control's explanation on screen when the
+        // pointer reaches a cell that has no applicable hint.
+        if (text.isEmpty())
+        {
+            if (controlHelpText.isNotEmpty())
+            {
+                controlHelpText.clear();
+                clearPanel();
+                showOverlay(false);
+            }
+            return;
+        }
     }
 
     const auto newHint = text.isNotEmpty() && text != controlHelpText;
