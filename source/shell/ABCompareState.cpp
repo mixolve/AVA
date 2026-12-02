@@ -14,12 +14,7 @@ void AvaAudioProcessor::setABCompareActiveSlot(const int slot, const bool notify
     if (notifyHost)
         notifyHostOfStateChange();
     else
-    {
-        // Initialising a missing A/B slot when the GUI opens is not a host
-        // edit, but the next project save must include this metadata.
-        const juce::ScopedLock lock(processingLock);
-        cachedHostAudioRevision = ~uint64_t(0);
-    }
+        notifyHostOfViewChange();
 }
 
 bool AvaAudioProcessor::isABCompareSnapshotValid(const int slot) const noexcept
@@ -56,10 +51,5 @@ void AvaAudioProcessor::setABCompareSnapshot(const int slot, const juce::MemoryB
     if (notifyHost)
         notifyHostOfStateChange();
     else
-    {
-        // A default snapshot is UI initialisation, not a DAW Undo action.
-        // Invalidate the old serialized state without notifying the host.
-        const juce::ScopedLock lock(processingLock);
-        cachedHostAudioRevision = ~uint64_t(0);
-    }
+        notifyHostOfViewChange();
 }

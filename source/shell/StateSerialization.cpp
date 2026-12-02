@@ -158,8 +158,12 @@ void AvaAudioProcessor::writeStateInformation(juce::MemoryBlock& destData, const
 
 void AvaAudioProcessor::setLastEditorSize(const int width, const int height) noexcept
 {
-    lastEditorWidth.store(juce::jmax(0, width), std::memory_order_relaxed);
-    lastEditorHeight.store(juce::jmax(0, height), std::memory_order_relaxed);
+    const auto newWidth = juce::jmax(0, width);
+    const auto newHeight = juce::jmax(0, height);
+    const auto oldWidth = lastEditorWidth.exchange(newWidth, std::memory_order_relaxed);
+    const auto oldHeight = lastEditorHeight.exchange(newHeight, std::memory_order_relaxed);
+    if (oldWidth != newWidth || oldHeight != newHeight)
+        notifyHostOfViewChange();
 }
 
 // All non-parameter host state notifications are batched and sent by the

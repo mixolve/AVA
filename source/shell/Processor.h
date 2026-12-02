@@ -416,7 +416,6 @@ private:
     {
         juce::AudioProcessorValueTreeState* parameters = nullptr;
         std::vector<juce::String> parameterIds;
-        juce::ValueTree state;
     };
     std::vector<ObservedModuleState> observedModuleStates;
     std::atomic<float>* globalBypassParam = nullptr;

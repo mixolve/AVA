@@ -123,7 +123,6 @@ void AvaAudioProcessor::registerLoadedModuleStateListeners()
         if (processor == nullptr) return;
         ObservedModuleState observed;
         observed.parameters = &processor->getValueTreeState();
-        observed.state = observed.parameters->state;
         for (auto* parameter : observed.parameters->processor.getParameters())
             if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(parameter))
             {
@@ -131,7 +130,9 @@ void AvaAudioProcessor::registerLoadedModuleStateListeners()
                 observed.parameters->addParameterListener(id, this);
                 observed.parameterIds.push_back(id);
             }
-        observed.state.addListener(this);
+        // JUCE listeners belong to the ValueTree handle and do not follow a moved copy.
+        // Observe the APVTS handle so replaceState() keeps the listener connected.
+        observed.parameters->state.addListener(this);
         observedModuleStates.push_back(std::move(observed));
     };
     observeModule(getBlockChainProcessor());
@@ -176,7 +177,7 @@ void AvaAudioProcessor::clearLoadedModuleStateListeners()
     {
         for (const auto& id : observed.parameterIds)
             observed.parameters->removeParameterListener(id, this);
-        observed.state.removeListener(this);
+        observed.parameters->state.removeListener(this);
     }
     observedModuleStates.clear();
 }
@@ -393,9 +394,9 @@ void AvaAudioProcessor::valueTreePropertyChanged(juce::ValueTree& tree, const ju
     }
 }
 
-void AvaAudioProcessor::valueTreeRedirected(juce::ValueTree&)
+void AvaAudioProcessor::valueTreeRedirected(juce::ValueTree& tree)
 {
-    refreshModuleBypasses();
+    if (&tree == &parameters.state) refreshModuleBypasses();
     notifyHostOfStateChange();
 }
 
