@@ -2,12 +2,8 @@ MADE BY MIXOLVE
 
 [WEB](https://mixolve.cc/)
 
-VIBECODED. V:07
-
-[MANUAL](ava-manual://open)
+VIBECODED. V:01
 
 [LICENSES](ava-licenses://open)
-
-
 
 FEEDBACK, SUGGESTIONS, ANYTHING: MIXOLVE@GMAIL.COM (RU/ENG)

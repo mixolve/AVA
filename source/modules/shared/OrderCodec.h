@@ -29,7 +29,9 @@ template <typename IdType, size_t size>
 inline juce::String serialise(const std::array<IdType,size>& order)
 {
     juce::String result;
-    for (auto id : order) result += juce::String::charToString("0123456789ABCDEF"[size_t(id)]);
+    constexpr juce::juce_wchar symbols[] = { '0', '1', '2', '3', '4', '5', '6', '7',
+                                             '8', '9', 'A', 'B', 'C', 'D', 'E', 'F' };
+    for (auto id : order) result += juce::String::charToString(symbols[size_t(id)]);
     return result;
 }
 template <typename IdType, size_t size>
