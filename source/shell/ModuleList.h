@@ -32,10 +32,10 @@ public:
         getProperties().set("disableDockSelection", true);
         addAndMakeVisible(inactiveBlock);
         catalogRow.attach("modules-inactive");
-        catalogRow.setScrollLabel("MODULES\nSCROLL");
+        catalogRow.setScrollLabel("MODULES");
         addAndMakeVisible(activeBlock);
         chainRow.attach("modules-active");
-        chainRow.setScrollLabel("MODACT\nSCROLL");
+        chainRow.setScrollLabel("MODULES\nACTIVE");
         for (const auto& type : module_order::descriptions)
             catalogTiles[size_t(type.id)] = makeTile(type.id, type.name, true);
         refreshItemsIfChanged();
@@ -95,7 +95,7 @@ private:
         tile->setDragRequiresControl(false);
         if (fromCatalog) tile->setClickOnRelease(BoxTextButton::ClickOnRelease::none);
         tile->setComponentID(juce::String(fromCatalog ? "module-type-" : "module-slot-") + juce::String(id));
-        // The embedded action duplicates dragging a catalog module into MODACT,
+        // The embedded action duplicates dragging a catalog module into MODULES ACTIVE,
         // or dragging an active module back to MODULES. Perform the transfer
         // after mouseUp: removal may destroy the clicked tile.
         tile->setBottomIndicator(0, {

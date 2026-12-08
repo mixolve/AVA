@@ -138,7 +138,7 @@ void AvaAudioProcessorEditor::updateInstanceScrollLabel()
     // Default routing names are INS-1, INS-2, etc. Show them as INS 1.
     if (name.startsWithIgnoreCase("INS-"))
         name = "INS " + name.substring(4);
-    instanceMainRow.setScrollLabel(name.toUpperCase() + "\nSCROLL");
+    instanceMainRow.setScrollLabel(name.toUpperCase());
 }
 
 void AvaAudioProcessorEditor::updateSectionStates()

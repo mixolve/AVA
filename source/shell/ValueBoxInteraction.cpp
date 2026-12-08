@@ -7,10 +7,21 @@
 
 void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
 {
-    cancelResetHold();
+    resetDoubleClickConsumed = false;
+    resetHandlePressed = false;
+    wheelChoiceRemainder = 0.0;
     const auto point = event.getEventRelativeTo(this).getPosition();
-    if (hasTopInternalControls() && RangeIndicator::potentiometerBounds(*this, getValueBounds()).contains(point))
-        return;
+    if (hasTopInternalControls())
+    {
+        const auto rail = RangeIndicator::potentiometerBounds(*this, getValueBounds());
+        if (rail.contains(point))
+        {
+            if (event.mods.isLeftButtonDown() && !event.mods.isPopupMenu()
+                && !event.mods.isAnyModifierKeyDown() && getResetHandleBounds().contains(point))
+                resetHandlePressed = true;
+            return;
+        }
+    }
 
     if (selectionGesture.begin(*this, event))
     {
@@ -45,27 +56,6 @@ void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
     const auto clickIsInsideThisValueBox = clickedComponent != nullptr
         && (clickedComponent == this || isParentOf(clickedComponent));
 
-    if (clickIsInsideThisValueBox && event.mods.isLeftButtonDown() && !event.mods.isPopupMenu()
-        && onResetRequested != nullptr && canAdjustValue() && !textInputActive
-        && getControlTextBounds(*this, getValueBounds()).contains(point))
-    {
-        resetHoldArmed = true;
-        resetHoldReady = false;
-        const auto generation = ++resetHoldGeneration;
-        juce::Timer::callAfterDelay(500,
-            [safe = juce::Component::SafePointer<ValueBoxComponent>(this), generation]
-            {
-                if (safe == nullptr || !safe->resetHoldArmed || safe->resetHoldGeneration != generation)
-                    return;
-                safe->resetHoldReady = true;
-                safe->directIndicator->end(false);
-                safe->cancelMomentaryPress();
-                safe->pointerDown = false;
-                safe->setPressPreviewPosition(-1.0);
-                repaintValueOverlay(*safe);
-            });
-    }
-
     if (! event.mods.isLeftButtonDown())
         return;
 
@@ -88,22 +78,15 @@ void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
     if (canAdjustValue() && getValueBounds().contains(point))
     {
         const auto* continuous = findParentComponentOfClass<LocalContinuousControl>();
-        const bool isScroll = continuous != nullptr
-            && (continuous->getTitleText().containsIgnoreCase("scroll")
-                || continuous->getName().containsIgnoreCase("scroll"));
+        const bool isScroll = continuous != nullptr;
         directIndicator->beginFromValue(event.getEventRelativeTo(this),
             RangeIndicator::potentiometerBounds(*this, getValueBounds()),
             slider, choiceCount(), liveDiscreteDrag, hideCursorOnDrag, isDiscreteChoiceEnabled, isScroll);
     }
 }
 
-void ValueBoxComponent::cancelResetHold()
+void ValueBoxComponent::mouseDoubleClick(const juce::MouseEvent&)
 {
-    const auto wasReady = resetHoldReady;
-    ++resetHoldGeneration;
-    resetHoldArmed = false;
-    resetHoldReady = false;
-    if (wasReady) repaintValueOverlay(*this);
 }
 
 void ValueBoxComponent::setPressPreviewPosition(double position)
@@ -144,10 +127,13 @@ void ValueBoxComponent::cancelMomentaryPress()
 
 void ValueBoxComponent::mouseDrag(const juce::MouseEvent& event)
 {
-    if (selectionGesture.isActive()) return;
-    if (resetHoldReady) return; // Confirmation stays visible until release.
-    if (resetHoldArmed && event.getDistanceFromDragStart() >= 4)
-        cancelResetHold(); // A real drag must never accidentally reset a value.
+    if (selectionGesture.isActive() || resetDoubleClickConsumed) return;
+    if (resetHandlePressed)
+    {
+        if (event.getDistanceFromDragStart() >= 4 || event.mouseWasDraggedSinceMouseDown())
+            resetHandlePressed = false;
+        return;
+    }
     if (onMomentaryDrag && momentaryPressed && (momentaryDragging || event.getDistanceFromDragStart() >= 4)) {
         if (!momentaryDragging) {
             momentaryDragging = true;
@@ -174,30 +160,19 @@ void ValueBoxComponent::mouseDrag(const juce::MouseEvent& event)
 
 void ValueBoxComponent::mouseUp(const juce::MouseEvent& event)
 {
+    if (std::exchange(resetDoubleClickConsumed, false)) return;
     if (selectionGesture.finish(event)) return;
-    if (resetHoldArmed)
+    if (std::exchange(resetHandlePressed, false))
     {
-        const auto confirmed = resetHoldReady;
-        const auto releaseInsideText = getControlTextBounds(*this, getValueBounds())
-            .contains(event.getEventRelativeTo(this).getPosition());
-        cancelResetHold();
-        if (confirmed)
+        const auto point = event.getEventRelativeTo(this).getPosition();
+        if (getResetHandleBounds().contains(point)
+            && !event.mouseWasDraggedSinceMouseDown() && !event.mods.isPopupMenu()
+            && !event.mods.isAnyModifierKeyDown())
         {
-            directIndicator->end(false);
-            cancelMomentaryPress();
-            pointerDown = false;
-            setPressPreviewPosition(-1.0);
-            if (releaseInsideText && onResetRequested != nullptr && canAdjustValue())
-            {
-                // The callback may reconfigure or remove its owning control.
-                // Do not dereference this ValueBox after invoking it.
-                const auto action = onResetRequested;
-                action();
-                return;
-            }
-            repaintValueOverlay(*this);
-            return;
+            const auto reset = onResetRequested;
+            reset();
         }
+        return;
     }
     if (std::exchange(momentaryDragging, false)) {
         juce::Component::beginDragAutoRepeat(0);
@@ -323,6 +298,7 @@ void ValueBoxComponent::updateDockInstanceHover(juce::Point<int> position)
 
 void ValueBoxComponent::mouseExit(const juce::MouseEvent&)
 {
+    wheelChoiceRemainder = 0.0;
     updateDockInstanceHover({ -1, -1 });
     if (valueVisible && !directIndicator->isActive())
         valueTransitionAt = juce::Time::getMillisecondCounterHiRes() + valueTransitionDelayMs;
@@ -346,14 +322,81 @@ void ValueBoxComponent::modifierKeysChanged(const juce::ModifierKeys& modifiers)
 void ValueBoxComponent::mouseWheelMove(const juce::MouseEvent& event,
                                        const juce::MouseWheelDetails& wheel)
 {
-    // The value tile is the mouse target; forward only SCROLL tiles to their
-    // continuous control. Do not turn wheel gestures into edits for others.
+    // The scroll tiles already implement wheel and trackpad navigation.
     if (auto* scroll = findParentComponentOfClass<LocalContinuousControl>(); scroll != nullptr)
     {
         scroll->mouseWheelMove(event.getEventRelativeTo(scroll), wheel);
         return;
     }
-    juce::Component::mouseWheelMove(event, wheel);
+
+    // The same wheel sensitivity also applies to ordinary draggable rails,
+    // but never to read-only fields, push buttons, binary toggles, or a field
+    // that is being edited or dragged with the pointer.
+    if (!canAdjustValue() || directIndicator->isActive()
+        || momentaryAction != nullptr || isBinaryToggle()
+        || event.mods.isCtrlDown() || event.mods.isAltDown() || event.mods.isCommandDown())
+    {
+        juce::Component::mouseWheelMove(event, wheel);
+        return;
+    }
+
+    // Prefer the dominant axis for trackpads, while also accepting the
+    // vertical wheel on an ordinary mouse. Wheel up increases the parameter,
+    // matching an upward pointer drag (viewport scroll is intentionally reversed).
+    const auto delta = std::abs(wheel.deltaX) > std::abs(wheel.deltaY)
+        ? wheel.deltaX : wheel.deltaY;
+    if (delta == 0.0f) return;
+
+    const auto rail = RangeIndicator::potentiometerBounds(*this, getValueBounds());
+    const auto increment = RangeIndicator::normalizedWheelDelta(delta, *this, rail,
+                                                                 event.mods.isShiftDown());
+    if (increment == 0.0) return;
+
+    if (choiceCount() > 1)
+    {
+        // Accumulate fractional deltas from smooth gestures before stepping
+        // a discrete choice. Follow the drag convention: wrap lists with more
+        // than two entries, and skip choices that are currently unavailable.
+        const auto count = choiceCount();
+        wheelChoiceRemainder += increment * double(count - 1);
+        const auto steps = static_cast<int>(std::trunc(wheelChoiceRemainder));
+        if (steps == 0) return;
+        wheelChoiceRemainder -= double(steps);
+
+        auto selected = juce::roundToInt(RangeIndicator::rangePosition(slider) * double(count - 1));
+        auto next = selected;
+        const auto direction = steps > 0 ? 1 : -1;
+        for (int step = 0; step < juce::jmin(std::abs(steps), count * 4); ++step)
+        {
+            auto candidate = next;
+            bool found = false;
+            for (int attempt = 0; attempt < count; ++attempt)
+            {
+                candidate = count > 2 ? (candidate + direction + count) % count
+                                      : juce::jlimit(0, count - 1, candidate + direction);
+                if (candidate == next && count <= 2) break;
+                if (isDiscreteChoiceEnabled == nullptr || isDiscreteChoiceEnabled(candidate))
+                {
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) break;
+            next = candidate;
+        }
+        if (next == selected) return;
+        const juce::Slider::ScopedDragNotification gesture(slider);
+        slider.setValue(slider.proportionOfLengthToValue(double(next) / double(count - 1)),
+                        juce::sendNotificationSync);
+        return;
+    }
+
+    const auto position = juce::jlimit(0.0, 1.0,
+        RangeIndicator::rangePosition(slider) + increment);
+    const auto value = RangeIndicator::valueAt(slider, position);
+    if (juce::exactlyEqual(value, slider.getValue())) return;
+    const juce::Slider::ScopedDragNotification gesture(slider);
+    slider.setValue(value, juce::sendNotificationSync);
 }
 
 void ValueBoxComponent::mouseMove(const juce::MouseEvent& event)

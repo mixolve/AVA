@@ -185,8 +185,10 @@ void AvaAudioProcessorEditor::updateControlHelp()
         controlHelpOverlayVisible = show;
         repaint();
     };
-    const auto modifiers = shell_editor_ui::pluginModifierKeys(*this);
-    if (isDockOnly() || !isShowing() || !modifiers.isCtrlDown() || !modifiers.isShiftDown())
+    // The ? action on VERTICAL SCROLL controls help mode. Keep the original
+    // hover hit-testing and presentation, without requiring Ctrl+Shift.
+    if (isDockOnly() || !isShowing() || !bool(getRootWindowState().getProperty(
+            shell_editor_ui::key("control_help_enabled"), false)))
     {
         clearPanel();
         showOverlay(false);
@@ -194,7 +196,7 @@ void AvaAudioProcessorEditor::updateControlHelp()
         controlHelpReflowPointer.reset();
         return;
     }
-    if (modifiers.isAnyMouseButtonDown()) return;
+    if (juce::ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown()) return;
 
     const auto screen = juce::Desktop::getInstance().getMainMouseSource().getScreenPosition().roundToInt();
     auto* visibleEditor = activeInstanceEditor != nullptr ? activeInstanceEditor.get() : this;

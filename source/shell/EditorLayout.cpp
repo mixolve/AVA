@@ -331,7 +331,7 @@ int AvaAudioProcessorEditor::getVerticalScrollFixedEnd() const
 
     // moduleList is a child of instanceContent, which is a child of moduleContent.
     // FIX 1 aligns MODULES with the viewport top (UNIT and INS are hidden).
-    // FIX 2 aligns the area after MODACT with the top (both module rows are hidden).
+    // FIX 2 aligns the area after MODULES ACTIVE with the top (both module rows are hidden).
     const int stopY = mode == 1 ? moduleList->getY()
                                 : moduleList->getBottom() + getUiGap(*this);
     return juce::jmax(0, instanceContent.getY() + stopY);
@@ -395,8 +395,8 @@ void HeaderControlRow::attach(const juce::String& name)
 
     // A permanently pinned, non-wrapping continuous scroll tile (00–99).
     // It occupies the first slot even when the row fits the viewport.
-    scrollControl = std::make_unique<LocalContinuousControl>("SCROLL");
-    scrollControl->setName("scroll");
+    scrollControl = std::make_unique<LocalContinuousControl>("ROW");
+    scrollControl->setName("row");
     scrollControl->setComponentID(name + "-scroll");
     scrollControl->getProperties().set("disableDockSelection", true);
     scrollControl->onValueChanged = [this] { scrollToPosition(); };
@@ -406,8 +406,11 @@ void HeaderControlRow::attach(const juce::String& name)
 void HeaderControlRow::setScrollLabel(const juce::String& label)
 {
     if (scrollControl == nullptr) return;
-    scrollControl->setTitleText(label);
-    scrollControl->setName(label.replaceCharacter('\n', ' ').toLowerCase());
+    // Preserve the fixed internal component ID, but display concise row names.
+    const auto displayName = label.startsWithIgnoreCase("VERTICAL\nSCROLL")
+        ? label : label.replace("\nSCROLL", "");
+    scrollControl->setTitleText(displayName);
+    scrollControl->setName(displayName.replaceCharacter('\n', ' ').toLowerCase());
 }
 
 void HeaderControlRow::setModuleActions(const std::function<bool()>& isBypassed,
@@ -587,12 +590,22 @@ void AvaAudioProcessorEditor::applyDockVisibility()
     dockControls.collapse.setToggleState(isDockOnly(), juce::dontSendNotification);
     dockControls.vertical.setToggleState(bool(getRootWindowState().getProperty(shell_editor_ui::key("dock_vertical"), false)), juce::dontSendNotification);
     const auto dockOnly = isDockOnly();
-    // Do not allow or visually advertise vertical orientation until the
-    // dock has been collapsed. This is also refreshed on dock-only toggles.
+    // Compact mode allows orientation changes, but not dock reordering.
     dockControls.vertical.setEnabled(dockOnly);
+    if (dockOnly && dockControls.sort.getToggleState())
+    {
+        dockControls.sort.setToggleState(false, juce::dontSendNotification);
+        dockDragSource = dockDropTarget = -1;
+        for (auto& item : quickAccessItems)
+        {
+            item.control->getProperties().remove("arrangementDragging");
+            item.control->repaint();
+        }
+    }
+    dockControls.sort.setEnabled(!dockOnly);
     const auto showDock = shouldShowDock();
     quickAccessStrip.setVisible(showDock);
-    dockSortOverlay.setVisible(showDock && dockControls.sort.getToggleState());
+    dockSortOverlay.setVisible(showDock && !dockOnly && dockControls.sort.getToggleState());
     if (quickAccessScrollControl != nullptr) quickAccessScrollControl->setVisible(showDock);
     if (!dockOnly) return;
     filterViewport.setVisible(false);

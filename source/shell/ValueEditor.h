@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
+#include <utility>
 
 class RangeIndicator
 {
@@ -14,6 +15,15 @@ public:
     {
         return movementPixels * (fine ? 0.1 : 1.0)
             / (4.0 * juce::jmax(1.0, travelPixels));
+    }
+    // Shared wheel / trackpad scaling for viewport scroll tiles and normal
+    // draggable parameters. The caller chooses the direction for its control.
+    static double normalizedWheelDelta(float delta, const juce::Component& component,
+                                       juce::Rectangle<int> rail, bool fine)
+    {
+        const auto travel = juce::jmax(1, rail.getWidth() - rail.getHeight());
+        const auto dragPixels = double(delta) * double(getSquareControlSize(component)) / 4.0;
+        return normalizedDragDelta(dragPixels, travel, fine);
     }
     static double move(double position, double steps, const juce::ModifierKeys& mods)
     {
@@ -95,6 +105,12 @@ public:
         const auto markerColour = accent.isTransparent() ? uiIndicatorActive : accent;
         g.setColour(manuallySelected ? uiWhite : markerColour);
         g.fillPath(makeUiCornerPath(marker, radius));
+        // This shared painter is used for locally painted sliders and the
+        // editor's cached overlay. The reset glyph must be present in both.
+        if (const auto* value = dynamic_cast<const ValueBoxComponent*>(source);
+            value != nullptr && value->canResetUsingHandle())
+            drawEmbeddedButtonText(g, "R", marker.getSmallestIntegerContainer(),
+                                   juce::Colour(0xff222222));
     }
 
     static double discreteValueAt(juce::Slider& slider, double position, int count)
@@ -292,15 +308,6 @@ public:
     void paintOverChildren(juce::Graphics& g) override
     {
         if (frameVisible) CopyPasteTextEditor::paintOverChildren(g);
-        if (resetHoldReady)
-        {
-            const auto textZone = getControlTextBounds(*this, getLocalBounds());
-            g.setColour(uiGreyDark);
-            g.fillRect(textZone);
-            g.setColour(uiWhite);
-            g.setFont(makeUiFont());
-            g.drawText("RESET?", textZone, juce::Justification::centred, false);
-        }
     }
     ~ValueEditor() override
     {
@@ -314,6 +321,8 @@ public:
         // Editing has an ordinary rail. The control's manual-selection state
         // remains saved and is drawn again when the value editor closes.
         RangeIndicator::paint(g, area, *target, ControlAppearance::inheritedRangeAccent(*this));
+        if (onResetRequested != nullptr)
+            drawEmbeddedButtonText(g, "R", getResetHandleBounds(), juce::Colour(0xff222222));
     }
 
     void refreshPresentationFor(juce::Slider& control)
@@ -338,71 +347,73 @@ public:
             && RangeIndicator::potentiometerBounds(*this, getLocalBounds()).contains(point);
     }
 
+    juce::Rectangle<int> getResetHandleBounds() const
+    {
+        if (onResetRequested == nullptr || target == nullptr) return {};
+        // Match ValueBox: a two-position stepped parameter has no R button,
+        // including while its numeric text editor is temporarily open.
+        const auto range = target->getNormalisableRange();
+        if (range.interval > 0.0 && range.end > range.start
+            && range.end - range.start <= range.interval * (1.0 + 1.0e-6))
+            return {};
+        const auto rail = RangeIndicator::potentiometerBounds(*this, getLocalBounds());
+        return RangeIndicator::continuousMarker(rail, RangeIndicator::rangePosition(*target))
+            .getSmallestIntegerContainer();
+    }
+
     void mouseDown(const juce::MouseEvent& event) override
     {
-        cancelResetHold();
-        if (isRangeIndicatorAt(event.getPosition())) return;
-        if (event.mods.isLeftButtonDown() && !event.mods.isPopupMenu()
-            && onResetRequested != nullptr
-            && getControlTextBounds(*this, getLocalBounds()).contains(event.getPosition()))
+        resetDoubleClickConsumed = false;
+        resetHandlePressed = false;
+        if (isRangeIndicatorAt(event.getPosition()))
         {
-            resetHoldArmed = true;
-            const auto generation = ++resetHoldGeneration;
-            juce::Timer::callAfterDelay(500,
-                [safe = juce::Component::SafePointer<ValueEditor>(this), generation]
-                {
-                    if (safe == nullptr || !safe->resetHoldArmed || safe->resetHoldGeneration != generation)
-                        return;
-                    safe->resetHoldReady = true;
-                    safe->repaint();
-                });
+            if (onResetRequested != nullptr && event.mods.isLeftButtonDown() && !event.mods.isPopupMenu()
+                && !event.mods.isAnyModifierKeyDown() && getResetHandleBounds().contains(event.getPosition()))
+                resetHandlePressed = true;
+            return;
         }
         CopyPasteTextEditor::mouseDown(event);
     }
 
+    void mouseDoubleClick(const juce::MouseEvent& event) override
+    {
+        CopyPasteTextEditor::mouseDoubleClick(event);
+    }
+
     void mouseDrag(const juce::MouseEvent& event) override
     {
-        if (resetHoldReady) return;
-        if (resetHoldArmed && event.getDistanceFromDragStart() >= 4)
-            cancelResetHold();
-        CopyPasteTextEditor::mouseDrag(event);
+        if (resetHandlePressed)
+        {
+            if (event.getDistanceFromDragStart() >= 4 || event.mouseWasDraggedSinceMouseDown())
+                resetHandlePressed = false;
+            return;
+        }
+        if (!resetDoubleClickConsumed) CopyPasteTextEditor::mouseDrag(event);
     }
 
     void mouseUp(const juce::MouseEvent& event) override
     {
-        if (resetHoldArmed)
+        if (std::exchange(resetDoubleClickConsumed, false)) return;
+        if (std::exchange(resetHandlePressed, false))
         {
-            const auto confirmed = resetHoldReady;
-            const auto releaseInsideText = getControlTextBounds(*this, getLocalBounds())
-                .contains(event.getPosition());
-            cancelResetHold();
-            if (confirmed)
+            if (onResetRequested != nullptr && getResetHandleBounds().contains(event.getPosition())
+                && !event.mouseWasDraggedSinceMouseDown() && !event.mods.isPopupMenu()
+                && !event.mods.isAnyModifierKeyDown())
             {
-                if (releaseInsideText && onResetRequested != nullptr)
-                {
-                    juce::Component::SafePointer<ValueEditor> safeThis(this);
-                    const auto reset = onResetRequested;
-                    reset();
-                    if (safeThis != nullptr && (formatText != nullptr || target != nullptr))
-                        refreshNumericTextPreservingSelection();
-                }
-                return;
+                juce::Component::SafePointer<ValueEditor> safeThis(this);
+                const auto reset = onResetRequested;
+                reset();
+                if (safeThis != nullptr && (formatText != nullptr || target != nullptr))
+                    refreshNumericTextPreservingSelection();
             }
+            return;
         }
         CopyPasteTextEditor::mouseUp(event);
     }
 
 private:
-    void cancelResetHold()
-    {
-        const auto wasReady = resetHoldReady;
-        ++resetHoldGeneration;
-        resetHoldArmed = false;
-        resetHoldReady = false;
-        if (wasReady) repaint();
-    }
-    bool resetHoldArmed = false, resetHoldReady = false;
-    unsigned resetHoldGeneration = 0;
+    bool resetDoubleClickConsumed = false;
+    bool resetHandlePressed = false;
     void refreshNumericTextPreservingSelection()
     {
         const auto next = formatText ? formatText() : target->getTextFromValue(target->getValue());

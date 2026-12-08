@@ -256,6 +256,8 @@ public:
     { juce::TextEditor::setText(uppercaseText(text), sendChangeMessage); }
     ~CopyPasteTextEditor() override;
     void mouseDown(const juce::MouseEvent& event) override;
+    // Also callable when a clipped text field sends the popup gesture to its overlay.
+    void showClipboardActions(const juce::MouseEvent& event);
 
     void addPopupMenuItems(juce::PopupMenu& menuToAddTo, const juce::MouseEvent* mouseClickEvent) override;
     void performPopupMenuAction(int menuItemID) override;
@@ -360,6 +362,8 @@ public:
     void setLiveDiscreteDrag(bool enabled) noexcept { liveDiscreteDrag = enabled; }
     void setHideCursorOnDrag(bool enabled) noexcept { hideCursorOnDrag = enabled; }
     std::function<void()> onResetRequested;
+    bool canResetUsingHandle() const;
+    juce::Rectangle<int> getResetHandleBounds() const;
     void setIdleTextProvider(std::function<juce::String()> provider);
     juce::Rectangle<int> getValueBounds() const;
     bool hasTopInternalControls() const noexcept;
@@ -371,6 +375,7 @@ public:
     void paint(juce::Graphics& g) override;
     void paintOverChildren(juce::Graphics& g) override;
     void mouseDown(const juce::MouseEvent& event) override;
+    void mouseDoubleClick(const juce::MouseEvent& event) override;
     void mouseDrag(const juce::MouseEvent& event) override;
     void mouseUp(const juce::MouseEvent& event) override;
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
@@ -393,7 +398,6 @@ private:
     bool canUseBottomIndicator(int index) const;
     bool canAdjustValue() const noexcept;
     void cancelMomentaryPress();
-    void cancelResetHold();
     void setPressPreviewPosition(double position);
     double getVisualPosition() const;
     double getIndicatorPosition() const;
@@ -419,8 +423,9 @@ private:
     juce::Slider& slider;
     bool interactionEnabled = true;
     bool pointerDown = false;
-    bool resetHoldArmed = false, resetHoldReady = false;
-    unsigned resetHoldGeneration = 0;
+    bool resetDoubleClickConsumed = false;
+    bool resetHandlePressed = false;
+    double wheelChoiceRemainder = 0.0;
     double pressPreviewPosition = -1.0;
     bool momentaryPressed = false;
     bool momentaryDragging = false, dragTargetHighlighted = false;

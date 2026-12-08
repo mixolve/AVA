@@ -259,21 +259,15 @@ LocalContinuousControl::LocalContinuousControl(const juce::String& title)
     valueBox = std::make_unique<ValueBoxComponent>(slider);
     // Preserve the existing macOS cursor-hide/deferred-reveal path on scroll drags.
     valueBox->setHideCursorOnDrag(true);
+    // These tiles are viewport navigation, not displayed numeric parameters:
+    // keep the caption at all times, including hover and INVERT SHOW.
     valueBox->setIdleTextProvider([this] { return titleText; });
-    valueBox->displayTextProvider = [this]
-    {
-        return juce::String::formatted("%02d",
-            juce::jlimit(0, 99, juce::roundToInt(valueBox->getDisplayedValue() * 99.0)));
-    };
-    valueBox->editorTextProvider = [this]
-    {
-        return juce::String::formatted("%02d",
-            juce::jlimit(0, 99, juce::roundToInt(slider.getValue() * 99.0)));
-    };
-    valueBox->textToValueParser = [](const juce::String& input)
-    {
-        return double(juce::jlimit(0, 99, input.getIntValue())) / 99.0;
-    };
+    valueBox->displayTextProvider = [this] { return titleText; };
+    valueBox->setTextInputEnabled(false);
+    // No overflow disables scrolling, not the caption. VERTICAL SCROLL
+    // deliberately retains its original inactive appearance.
+    valueBox->getProperties().set("keepScrollCaptionActive",
+        !title.startsWithIgnoreCase("VERTICAL"));
     valueBox->onResetRequested = [this] { setValue(0.0, true); };
     slider.onValueChange = [this]
     {
@@ -314,14 +308,8 @@ void LocalContinuousControl::setInteractionEnabled(bool enabled)
 void LocalContinuousControl::mouseWheelMove(const juce::MouseEvent& event,
                                             const juce::MouseWheelDetails& wheel)
 {
-    // Only the SCROLL tiles opt in. All other control types keep their
-    // existing wheel behaviour (in particular, no parameter editing).
-    if (!titleText.containsIgnoreCase("scroll") && !getName().containsIgnoreCase("scroll"))
-    {
-        juce::Component::mouseWheelMove(event, wheel);
-        return;
-    }
-
+    // This class is reserved for viewport controls. Do not use their
+    // visible captions to decide whether wheel input is supported.
     // A visible but inactive scroll tile must not move the viewport.
     if (!interactionEnabled || !isEnabled() || !isShowing()) return;
 
@@ -336,10 +324,8 @@ void LocalContinuousControl::mouseWheelMove(const juce::MouseEvent& event,
     // A full wheel delta corresponds to one quarter of the standard tile width;
     // fractional trackpad deltas retain sub-step precision.
     const auto rail = RangeIndicator::potentiometerBounds(*valueBox, valueBox->getValueBounds());
-    const auto travel = juce::jmax(1, rail.getWidth() - rail.getHeight());
-    const auto dragPixels = -double(delta) * double(getSquareControlSize(*this)) / 4.0;
-    const auto increment = RangeIndicator::normalizedDragDelta(dragPixels, travel,
-                                                                event.mods.isShiftDown());
+    const auto increment = RangeIndicator::normalizedWheelDelta(-delta, *this, rail,
+                                                                 event.mods.isShiftDown());
     // Keep the existing wheel direction. SCROLL pointer drags are reversed to
     // match it; setValue clamps both ends and never wraps around.
     setValue(getValue() + increment, true);

@@ -214,18 +214,38 @@ void CopyPasteTextEditor::paint(juce::Graphics& g)
 
 void CopyPasteTextEditor::mouseDown(const juce::MouseEvent& event)
 {
-    if (event.mods.isCtrlDown() && !event.mods.isRightButtonDown()) return;
+    // A macOS Control-click is also a popup gesture, even if the native event
+    // reports the left button. Only non-popup Control-clicks are reserved.
+    if (event.mods.isCtrlDown() && !event.mods.isPopupMenu()) return;
     if (!isPopupMenuEnabled() || !event.mods.isPopupMenu() || getParentComponent() == nullptr)
     {
         juce::TextEditor::mouseDown(event);
         return;
     }
 
+    showClipboardActions(event);
+}
+
+void CopyPasteTextEditor::showClipboardActions(const juce::MouseEvent& event)
+{
     auto* scope = static_cast<juce::Component*>(findParentComponentOfClass<PromptComponent>());
     if (scope == nullptr) scope = findParentComponentOfClass<juce::AudioProcessorEditor>();
     if (scope == nullptr) scope = getTopLevelComponent();
     contextMenu.reset();
     const auto selection = getHighlightedRegion();
+    auto clipboardAction = [safeThis = juce::Component::SafePointer<CopyPasteTextEditor>(this), selection](bool paste)
+    {
+        if (safeThis == nullptr) return;
+        safeThis->setHighlightedRegion(selection);
+        safeThis->performPopupMenuAction(paste ? juce::StandardApplicationCommandIDs::paste
+                                              : juce::StandardApplicationCommandIDs::copy);
+        if (safeThis->isShowing()) safeThis->grabKeyboardFocus();
+    };
+    if (auto* prompt = findParentComponentOfClass<PromptComponent>();
+        prompt != nullptr && prompt->showInlineClipboardControls(*this,
+            !selection.isEmpty(), !isReadOnly(), clipboardAction))
+        return;
+
     const auto compactSize = getCompactControlSize(*this);
     auto anchor = juce::Rectangle<int>(2 * compactSize + getUiGap(*this), compactSize);
     anchor.setCentre(scope->getLocalPoint(this, event.getPosition()));

@@ -118,7 +118,7 @@ std::vector<ControlSearchEntry> AvaAudioProcessorEditor::findControls(const juce
         matches.insert(matches.begin(), {"COLLAPSE", "ACTION / COLLAPSE ALL BLOCKS", {}, {},
             ControlSearchEntry::Action::collapseAll});
     if (commandMatches({"UP", "TOP"}))
-        matches.insert(matches.begin(), {"UP", "ACTION / SCROLL TO TOP", {}, {},
+        matches.insert(matches.begin(), {"UP", "ACTION / TOP", {}, {},
             ControlSearchEntry::Action::scrollTop});
     return matches;
 }

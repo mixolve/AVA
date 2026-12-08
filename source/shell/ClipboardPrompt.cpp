@@ -18,6 +18,7 @@ public:
         setWantsKeyboardFocus(false);
         setMouseClickGrabsKeyboardFocus(false);
 
+        viewport.setOpaque(false);
         viewport.setViewedComponent(&content, false);
         viewport.setScrollBarsShown(false, true, false, false);
         viewport.setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::never);
@@ -31,6 +32,9 @@ public:
         {
             button.setButtonText(label);
             button.setEnabled(enabled);
+            button.setTextJustification(juce::Justification::centred);
+            button.getProperties().set("singleLineText", true);
+            button.getProperties().set("textContentInset", 0);
             button.getProperties().set("controlHelp", paste ? "PASTE. INSERTS CLIPBOARD TEXT."
                                                             : "COPY. COPIES THE SELECTED TEXT.");
             button.onClick = [this, paste]
@@ -41,8 +45,8 @@ public:
             };
             content.addAndMakeVisible(button);
         };
-        configure(copyButton, "COPY", canCopy, false);
-        configure(pasteButton, "PASTE", canPaste, true);
+        configure(copyButton, "CP", canCopy, false);
+        configure(pasteButton, "PST", canPaste, true);
 
         reveal.onUpdate = [this]
         {
@@ -79,12 +83,6 @@ public:
     }
 
 private:
-    struct Background final : juce::Component
-    {
-        Background() { setOpaque(true); }
-        void paint(juce::Graphics& g) override { paintPluginBackground(g); }
-    };
-
     void close()
     {
         if (closing) return;
@@ -109,7 +107,7 @@ private:
     std::function<void(bool)> onSelect;
     std::function<void()> onClose;
     std::optional<bool> pendingPaste;
-    Background panel, content;
+    juce::Component panel, content;
     UiScrollViewport viewport;
     BoxTextButton copyButton, pasteButton;
     DisclosureAnimation reveal;

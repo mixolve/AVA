@@ -144,6 +144,16 @@ void AvaAudioProcessorEditor::valueTreePropertyChanged(juce::ValueTree& treeWhos
         };
         refresh(refresh, *this);
     }
+    if (treeWhosePropertyHasChanged == valueTreeState.state
+        && property == shell_editor_ui::key("control_help_enabled"))
+    {
+        // Reflect help mode in the embedded ? indicator even after a state
+        // restore or a change initiated outside the button itself.
+        if (pinnedVerticalScrollControl != nullptr)
+            for (auto* child : pinnedVerticalScrollControl->getChildren())
+                if (child->getComponentID() == "vertical-scroll-help-toggle") child->repaint();
+        updateControlHelp();
+    }
     // Zoom and dock layout are presentation settings, not DAW undo events.
     if (property == shell_editor_ui::key("dock_count") || property == module_colours::stateKey)
     {

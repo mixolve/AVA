@@ -113,7 +113,7 @@ void CrossoverRangePage::ParameterGroup::enableHorizontalLayout()
 {
     horizontalRow = std::make_unique<HeaderControlRow>(*this);
     horizontalRow->attach(label.toLowerCase());
-    horizontalRow->setScrollLabel(label + "\nSCROLL");
+    horizontalRow->setScrollLabel(label);
 }
 
 int CrossoverRangePage::ParameterGroup::getPreferredHeight() const
@@ -164,7 +164,7 @@ void CrossoverRangePage::configureModuleScrollTile(juce::Component& block, const
         row = page->dynRow.get();
     if (row != nullptr)
     {
-        row->setScrollLabel(caption + "\nSCROLL");
+        row->setScrollLabel(caption);
         row->setModuleActions(isBypassed, toggle, copy, paste);
     }
 }
@@ -223,7 +223,7 @@ CrossoverRangePage::CrossoverRangePage(CrossoverModuleComponent& ownerIn,
     {
         dynRow = std::make_unique<HeaderControlRow>(*this);
         dynRow->attach("dyn");
-        dynRow->setScrollLabel("DYN\nSCROLL");
+        dynRow->setScrollLabel("DYN");
     }
     refreshRows();
 }

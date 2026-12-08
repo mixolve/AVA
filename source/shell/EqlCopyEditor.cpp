@@ -81,8 +81,9 @@ void AvaAudioProcessorEditor::EqlCopyEditor::initializeControls()
         target->onTrigger = std::move(action);
         addAndMakeVisible(*target);
     };
+    // Allow the copied EQL module's own SORT action to be pinned too.
+    // Its existing ID is scoped by the enclosing module copy UID and band.
     makeButton(sortButton, "SORT", "eql-sort-all-filters", [this] { sortFilters(); });
-    sortButton->getProperties().set("disableDockSelection", true);
 
     for (int i = 0; i < EqlModuleProcessor::maxFilterCount; ++i)
     {
@@ -264,7 +265,7 @@ void AvaAudioProcessorEditor::EqlCopyEditor::updateLayout(int width)
 void AvaAudioProcessorEditor::EqlCopyEditor::configureScrollTile(const juce::String& caption,
     const std::function<bool()>& isBypassed, const std::function<void()>& toggle)
 {
-    scrollRows.front()->setScrollLabel(caption + "\nSCROLL");
+    scrollRows.front()->setScrollLabel(caption);
     scrollRows.front()->setModuleActions(isBypassed, toggle,
         [this] { copyAllFilters(); }, [this] { pasteAllFilters(); },
         "ALL\nCOPY", "ALL\nPASTE");

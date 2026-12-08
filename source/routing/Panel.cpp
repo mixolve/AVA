@@ -1571,7 +1571,7 @@ RoutingPanel::RoutingPanel(AvaAudioProcessor& processor)
     addScrollControl(verticalScroll, viewport_scroll::Axis::vertical, "routing-vertical-scroll",
                      "VERTICAL SCROLL. DRAG TO MOVE THE ROUTING GRAPH UP OR DOWN.");
     addScrollControl(horizontalScroll, viewport_scroll::Axis::horizontal, "routing-horizontal-scroll",
-                     "HORIZ SCROLL. DRAG TO MOVE THE ROUTING GRAPH LEFT OR RIGHT.");
+                     "HORIZ. DRAG TO MOVE THE ROUTING GRAPH LEFT OR RIGHT.");
     horizontalScroll.setBottomActions({{
         "CN",
         [this]

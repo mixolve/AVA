@@ -180,7 +180,9 @@ void AvaAudioProcessorEditor::setupShellControls()
     }
 
     sortFiltersButton = std::make_unique<PushControl>("SORT");
-    sortFiltersButton->getProperties().set("disableDockSelection", true);
+    // SORT is an EQL action and can be pinned like the other EQL controls.
+    // Give the UI-only action a stable identity for dock persistence.
+    sortFiltersButton->setComponentID("eql-sort-filters");
     sortFiltersButton->setBottomIndicatorsVisible(false, false);
     sortFiltersButton->onTrigger = [this]
     {

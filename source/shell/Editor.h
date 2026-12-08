@@ -467,7 +467,7 @@ private:
     void syncSlotsVerticalScrollControl();
     void syncVerticalScrollControl();
     // Mode 0: normal extent; mode 1: stop at MODULES (after UNIT/INS);
-    // mode 2: stop after MODACT (after both module rows).
+    // mode 2: stop after MODULES ACTIVE (after both module rows).
     // The same persisted key previously held a boolean: true maps to mode 1.
     int getVerticalScrollFixMode() const;
     int getVerticalScrollFixedEnd() const;
@@ -560,7 +560,7 @@ private:
     int moduleListBand = -1;
     BackgroundClickComponent instanceContent;
     BackgroundClickComponent eqlContent;
-    inline static constexpr std::array eqlScrollLabels {"EQL\nSCROLL", "FILTER\nSCROLL", "FILTERS\nSCROLL"};
+    inline static constexpr std::array eqlScrollLabels {"EQL", "FILTER", "FILTERS"};
     using EqlScrollRows = std::array<std::unique_ptr<HeaderControlRow>, eqlScrollLabels.size()>;
     static int layoutEqlControlRows(const EqlScrollRows& scrollRows,
                                     std::array<std::vector<juce::Component*>, eqlScrollLabels.size()>& rows,

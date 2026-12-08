@@ -10,6 +10,120 @@ namespace
 {
 constexpr int promptEditorHeight = 30;
 
+// Occupies the control's normal lower indicator row while the context menu
+// is open. This component covers the original SL/BP (or other) indicators;
+// their native state and event handlers remain unchanged underneath.
+class InlineClipboardControls final : public juce::Component
+{
+public:
+    InlineClipboardControls()
+    {
+        setOpaque(true);
+        setWantsKeyboardFocus(false);
+        setMouseClickGrabsKeyboardFocus(false);
+    }
+
+    void open(bool copyAllowed, bool pasteAllowed, std::function<void(bool)> select)
+    {
+        canCopy = copyAllowed;
+        canPaste = pasteAllowed;
+        onSelect = std::move(select);
+        pressed = -1;
+        hovered = -1;
+        setVisible(true);
+        repaint();
+    }
+
+    void close()
+    {
+        setVisible(false);
+        pressed = hovered = -1;
+        onSelect = {};
+    }
+
+    void paint(juce::Graphics& g) override
+    {
+        // Explicitly erase every original internal control in the strip,
+        // including any intermediate actions between its two edge markers.
+        g.fillAll(uiGreyDark);
+        for (int index = 0; index < 2; ++index)
+        {
+            const auto zone = cell(index);
+            const auto enabled = index == 0 ? canCopy : canPaste;
+            const auto highlighted = enabled && (hovered == index || pressed == index);
+            g.setColour(!enabled ? uiIndicatorDisabled : highlighted ? uiWhite : uiGreyLight);
+            g.fillRect(zone);
+
+            const juce::String caption = index == 0 ? "CP" : "PST";
+            juce::GlyphArrangement letters;
+            letters.addLineOfText(makeUiFont(), caption, 0.0f, 0.0f);
+            juce::Path outline;
+            letters.createPath(outline);
+            const auto ink = outline.getBounds();
+            const auto interior = zone.reduced(1).toFloat();
+            if (ink.isEmpty() || interior.isEmpty()) continue;
+            const auto scale = juce::jmin(interior.getWidth() / ink.getWidth(),
+                                         interior.getHeight() / ink.getHeight());
+            const auto x = interior.getCentreX() - ink.getCentreX() * scale;
+            const auto y = interior.getCentreY() - ink.getCentreY() * scale;
+            g.setColour(juce::Colour(0xff222222));
+            g.fillPath(outline, juce::AffineTransform::scale(scale).translated(x, y));
+        }
+    }
+
+    void mouseDown(const juce::MouseEvent& event) override
+    {
+        pressed = event.mods.isLeftButtonDown() && !event.mods.isPopupMenu()
+            ? enabledIndexAt(event.getPosition()) : -1;
+        repaint();
+    }
+
+    void mouseDrag(const juce::MouseEvent& event) override
+    {
+        hovered = enabledIndexAt(event.getPosition());
+        repaint();
+    }
+
+    void mouseUp(const juce::MouseEvent& event) override
+    {
+        const auto index = std::exchange(pressed, -1);
+        repaint();
+        if (index < 0 || index != enabledIndexAt(event.getPosition())
+            || event.mouseWasDraggedSinceMouseDown()) return;
+        const auto callback = onSelect;
+        if (callback != nullptr) callback(index == 1);
+    }
+
+    void mouseMove(const juce::MouseEvent& event) override
+    {
+        const auto next = enabledIndexAt(event.getPosition());
+        if (next != hovered) { hovered = next; repaint(); }
+    }
+
+    void mouseExit(const juce::MouseEvent&) override
+    {
+        hovered = -1;
+        repaint();
+    }
+
+private:
+    juce::Rectangle<int> cell(int index) const
+    {
+        return controlStripCell(getLocalBounds(), index, 2);
+    }
+
+    int enabledIndexAt(juce::Point<int> point) const
+    {
+        if (canCopy && cell(0).contains(point)) return 0;
+        if (canPaste && cell(1).contains(point)) return 1;
+        return -1;
+    }
+
+    std::function<void(bool)> onSelect;
+    bool canCopy = false, canPaste = false;
+    int hovered = -1, pressed = -1;
+};
+
 class FloatingTextPrompt final : public PromptComponent, private juce::KeyListener, private juce::ComponentListener
 {
 public:
@@ -61,9 +175,34 @@ public:
         textEditor.onReturnKey = [this] { commit(); };
         addAndMakeVisible(editorClip);
         editorClip.addAndMakeVisible(textEditor);
+        addChildComponent(inlineClipboard);
     }
 
     void setResetAction(std::function<void()> action) override { textEditor.onResetRequested = std::move(action); }
+
+    bool showInlineClipboardControls(juce::Component& editor, bool canCopy, bool canPaste,
+                                     std::function<void(bool)> onSelect) override
+    {
+        if (&editor != &textEditor || anchorComponent == nullptr || closePending)
+            return false;
+        if (inlineClipboard.isVisible())
+        {
+            inlineClipboard.close();
+            textEditor.grabKeyboardFocus();
+            return true;
+        }
+        const auto strip = embeddedClipboardBounds();
+        if (strip.isEmpty()) return false;
+        inlineClipboard.open(canCopy, canPaste,
+            [this, action = std::move(onSelect)](bool paste)
+            {
+                inlineClipboard.close();
+                if (action) action(paste);
+            });
+        inlineClipboard.setBounds(strip);
+        inlineClipboard.toFront(false);
+        return true;
+    }
 
     ~FloatingTextPrompt() override
     {
@@ -151,6 +290,7 @@ public:
 
     void resized() override
     {
+        if (inlineClipboard.isVisible()) inlineClipboard.setBounds(embeddedClipboardBounds());
         if (!anchorBounds.isEmpty())
         {
             auto visible = anchorComponent != nullptr
@@ -213,6 +353,7 @@ public:
     bool hitTest(int x,int y) override
     {
         if (checkingBackground) return false;
+        if (inlineClipboard.isVisible() && inlineClipboard.getBounds().contains(x, y)) return true;
         auto* target = underlyingComponentAt({x, y});
         if (auto* field = target != nullptr ? target->findParentComponentOfClass<ParameterField>() : nullptr;
             field != nullptr && bool(field->getProperties().getWithDefault("unitPageBack", false)))
@@ -250,13 +391,29 @@ public:
             if (dynamic_cast<const PromptComponent*>(current) != nullptr)
                 return;
 
-        // Both background clicks caught by our overlay and clicks on controls
-        // deliberately exposed through hitTest() cancel the pending text.
-        // Never call onCommit for a click outside the editable rectangle.
+        // The global mouse listener receives the same event as the text editor.
+        // On macOS it can run AFTER the editor opens CP/PST. Never treat that
+        // popup gesture as an outside click and close the menu immediately.
         const auto position = getLocalPoint(nullptr, event.getScreenPosition());
         const auto editArea = anchorBounds.isEmpty()
             ? getLocalArea(&textEditor, textEditor.getLocalBounds()).getIntersection(editorClip.getBounds())
             : editorClip.getBounds();
+        if (event.mods.isPopupMenu() && editorClip.isVisible() && editArea.contains(position))
+        {
+            // A clipped editor may leave a few pixels inside the edit area
+            // targeting its overlay rather than the TextEditor itself.
+            if (source != &textEditor && !textEditor.isParentOf(source))
+                textEditor.showClipboardActions(event.getEventRelativeTo(&textEditor));
+            return;
+        }
+        // The temporary CP/PST row is part of the current edit. Clicking it
+        // must not dismiss the text prompt before the button receives mouseUp.
+        if (inlineClipboard.isVisible())
+        {
+            if (inlineClipboard.getBounds().contains(position)) return;
+            inlineClipboard.close();
+        }
+        // Background clicks outside the editable rectangle cancel the edit.
         if (!editorClip.isVisible() || !editArea.contains(position))
         {
             cancel();
@@ -278,6 +435,36 @@ public:
     }
 
 private:
+    juce::Rectangle<int> embeddedClipboardBounds() const
+    {
+        auto* anchor = anchorComponent.getComponent();
+        if (anchor == nullptr) return {};
+        if (auto* field = anchor->findParentComponentOfClass<ParameterField>();
+            field != nullptr && field->hasBottomInternalControls())
+        {
+            const auto local = field->getLocalBounds();
+            const auto strip = field->getBottomSideZone(local, 0)
+                                   .getUnion(field->getBottomSideZone(local, 1));
+            return getLocalArea(field, strip).getIntersection(getVisibleControlBounds(*field, *this));
+        }
+        if (auto* box = dynamic_cast<BoxTextButton*>(anchor);
+            box != nullptr && box->hasBottomInternalControls())
+        {
+            const auto strip = box->getBottomIndicatorBounds(0)
+                                   .getUnion(box->getBottomIndicatorBounds(1));
+            return getLocalArea(box, strip).getIntersection(getVisibleControlBounds(*box, *this));
+        }
+        if (auto* value = dynamic_cast<ValueBoxComponent*>(anchor);
+            value != nullptr && value->hasBottomInternalControls())
+        {
+            const auto area = RangeIndicator::boundsInside(*value, value->getLocalBounds());
+            const auto strip = value->getBottomIndicatorBounds(area, 0)
+                                     .getUnion(value->getBottomIndicatorBounds(area, 1));
+            return getLocalArea(value, strip).getIntersection(getVisibleControlBounds(*value, *this));
+        }
+        return {};
+    }
+
     juce::Component* underlyingComponentAt(juce::Point<int> position)
     {
         const juce::ScopedValueSetter<bool> checking(checkingBackground, true);
@@ -292,6 +479,12 @@ private:
 
     bool handleConfirmationKey(const juce::KeyPress& key)
     {
+        if (inlineClipboard.isVisible() && key.isKeyCode(juce::KeyPress::escapeKey))
+        {
+            inlineClipboard.close();
+            textEditor.grabKeyboardFocus();
+            return true;
+        }
         if (key.isKeyCode(juce::KeyPress::returnKey))
         {
             commit();
@@ -337,6 +530,7 @@ private:
     }
 
     juce::Component editorClip;
+    InlineClipboardControls inlineClipboard;
     juce::Component::SafePointer<juce::Component> mouseListenerRoot;
     ValueEditor textEditor;
     CommitCallback onCommit;

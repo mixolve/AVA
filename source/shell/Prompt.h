@@ -16,6 +16,10 @@ public:
     virtual void focusEditor() { grabKeyboardFocus(); }
     virtual void followAnchor(juce::Component&) {}
     virtual void setResetAction(std::function<void()>) {}
+    // Show clipboard actions in the anchor's existing internal-control strip
+    // instead of opening a detached popup over the editable value.
+    virtual bool showInlineClipboardControls(juce::Component&, bool, bool,
+                                             std::function<void(bool)>) { return false; }
 
 };
 

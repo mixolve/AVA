@@ -44,7 +44,7 @@ inline juce::StringArray zoomChoices()
     return choices;
 }
 
-inline constexpr int minEditorColumns = 2;
+inline constexpr int minEditorColumns = 3;
 inline constexpr int maxEditorColumns = 12;
 inline int editorColumns(const juce::ValueTree& state)
 {
@@ -135,7 +135,7 @@ inline std::optional<bool> validate(const juce::Identifier& property, const juce
         }
         return order.joinIntoString("|") == raw;
     }
-    if (property == key("invert_show"))
+    if (property == key("invert_show") || property == key("control_help_enabled"))
         return crossover_ui::hasExactBooleanValue(value);
     if (property == key("editor_columns"))
         return crossover_ui::hasExactIntegerValue(value, minEditorColumns, maxEditorColumns);

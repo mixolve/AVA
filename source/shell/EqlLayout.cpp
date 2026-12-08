@@ -395,7 +395,7 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
                 copy->configureScrollTile(caption, readBypass, toggleBypass);
             else
             {
-                eqlScrollRows.front()->setScrollLabel(caption + "\nSCROLL");
+                eqlScrollRows.front()->setScrollLabel(caption);
                 eqlScrollRows.front()->setModuleActions(readBypass, toggleBypass,
                     [safe] { if (safe != nullptr) safe->copyAllEqlFilters(); },
                     [safe] { if (safe != nullptr) safe->pasteAllEqlFilters(); },

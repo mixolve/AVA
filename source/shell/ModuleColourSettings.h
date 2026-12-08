@@ -18,7 +18,7 @@ struct GroupDescription
 };
 inline constexpr std::array<GroupDescription, size_t(Group::count)> groupDescriptions {{
     { "UNIT", 0xffff9999 }, { "INSTANCE", 0xff99ccff },
-    { "MODULES", 0xffcc99ff }, { "MODACT", 0xffcc99ff }
+    { "MODULES", 0xffcc99ff }, { "MODULES ACTIVE", 0xffcc99ff }
 }};
 
 struct Settings

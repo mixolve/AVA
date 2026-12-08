@@ -31,7 +31,6 @@ ValueBoxComponent::ValueBoxComponent(juce::Slider& sliderToControl)
 
 ValueBoxComponent::~ValueBoxComponent()
 {
-    cancelResetHold();
     if (momentaryDragging) juce::Component::beginDragAutoRepeat(0);
     directIndicator->end();
     slider.removeListener(this);
@@ -60,6 +59,36 @@ bool ValueBoxComponent::hasBottomInternalControls() const noexcept
     return isBottomIndicatorVisible(0) || isBottomIndicatorVisible(1);
 }
 
+bool ValueBoxComponent::canResetUsingHandle() const
+{
+    // Momentary/push actions do not represent a persistent value to reset.
+    // A two-position choice (including ON/OFF and two-item lists) does not
+    // expose a reset button either. Keep the same rule for painting, clicks
+    // and the shared control-help hit testing.
+    if (onResetRequested == nullptr || momentaryAction != nullptr || choiceCount() == 2
+        || !interactionEnabled || !isEnabled() || !isShowing()
+        || textInputActive || !hasTopInternalControls()) return false;
+    // Some two-state ranged parameters are represented by a stepped slider
+    // rather than by a ChoiceField / AudioParameterBool.
+    const auto range = slider.getNormalisableRange();
+    if (choiceCount() == 0 && range.interval > 0.0
+        && range.end > range.start && range.end - range.start <= range.interval * (1.0 + 1.0e-6))
+        return false;
+    if (const auto* field = findParentComponentOfClass<ParameterField>())
+        if (bool(field->getProperties().getWithDefault("readOnlyControl", false))) return false;
+    return true;
+}
+
+juce::Rectangle<int> ValueBoxComponent::getResetHandleBounds() const
+{
+    if (!canResetUsingHandle()) return {};
+    const auto area = RangeIndicator::potentiometerBounds(*this, getValueBounds());
+    const auto position = getIndicatorPosition();
+    return RangeIndicator::continuousMarker(area,
+        position >= 0.0 ? position : RangeIndicator::rangePosition(slider))
+        .getSmallestIntegerContainer();
+}
+
 bool ValueBoxComponent::areRangeIndicatorsVisible() const
 {
     const auto* field = findParentComponentOfClass<ParameterField>();
@@ -79,7 +108,6 @@ void ValueBoxComponent::enablementChanged()
 {
     if (!isEnabled())
     {
-        cancelResetHold();
         directIndicator->end();
         pointerDown = false;
         cancelMomentaryPress();
@@ -117,7 +145,7 @@ void ValueBoxComponent::setInteractionEnabled(const bool shouldEnable)
     interactionEnabled = shouldEnable;
     if (!interactionEnabled)
     {
-        cancelResetHold();
+        wheelChoiceRemainder = 0.0;
         cancelMomentaryPress();
         pointerDown = false;
         setPressPreviewPosition(-1.0);
@@ -162,6 +190,7 @@ void ValueBoxComponent::setDiscreteChoiceIndicator(int count, int selected)
     if (discreteChoiceCount == count && discreteChoiceIndex == selected) return;
     if (discreteChoiceCount != count)
     {
+        wheelChoiceRemainder = 0.0;
         directIndicator->end();
         setPressPreviewPosition(-1.0);
     }
@@ -330,7 +359,15 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
         && (selectionHighlighted || (isBinaryToggle() && getDisplayedValue() >= 0.5));
     const auto arrangementDragging = getParentComponent() != nullptr
         && bool(getParentComponent()->getProperties().getWithDefault("arrangementDragging", false));
-    paintControlTextButton(g, textBounds, interactionEnabled && isEnabled() && (valueVisible || dragTargetHighlighted), textInputActive || (interactionEnabled && isEnabled() && compactOn), arrangementDragging || (interactionEnabled && isEnabled() && pressPreviewPosition >= 0.0), interactionEnabled && isEnabled() ? juce::Colour(juce::uint32(juce::int64(base))) : uiIndicatorDisabled);
+    const bool captionActive = isEnabled() && (interactionEnabled
+        || bool(getProperties().getWithDefault("keepScrollCaptionActive", false)));
+    // An idle scroll tile keeps readable text, but has no hover/press
+    // feedback unless its viewport can actually be scrolled.
+    paintControlTextButton(g, textBounds,
+        interactionEnabled && captionActive && (valueVisible || dragTargetHighlighted),
+        textInputActive || (interactionEnabled && isEnabled() && compactOn),
+        arrangementDragging || (interactionEnabled && isEnabled() && pressPreviewPosition >= 0.0),
+        captionActive ? juce::Colour(juce::uint32(juce::int64(base))) : uiIndicatorDisabled);
     if (textInputActive && choiceCount() == 0) return;
     // INVERT SHOW only changes value-bearing controls. Labels, momentary
     // buttons and binary toggles retain their established presentation.
@@ -347,8 +384,7 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
         && (valueText.equalsIgnoreCase("OFF") || valueText.equalsIgnoreCase("ON"));
     const auto showIdleContent = (invertShow ? valueVisible : (!valueVisible || binaryStateText))
         && !textInputActive;
-    const auto text = resetHoldReady ? juce::String("RESET?")
-        : idleTextProvider != nullptr && showIdleContent ? idleTextProvider() : valueText;
+    const auto text = idleTextProvider != nullptr && showIdleContent ? idleTextProvider() : valueText;
     const auto elapsed = marqueeClock.elapsedSeconds(text);
     const bool compact = getHeight() <= getCompactControlSize(*this) + 2
         && getWidth() <= getCompactControlSize(*this) + 2;
@@ -515,6 +551,7 @@ void ValueBoxComponent::paintRangeIndicators(juce::Graphics& g, juce::Component&
                 + ":" + juce::String(bottomStates[0]) + ":" + juce::String(bottomStates[1])
                 + ":" + dockNumber
                 + ":" + juce::String(rangeVisible ? 1 : 0)
+                + ":" + juce::String(value->canResetUsingHandle() ? 1 : 0)
                 + ":" + juce::String(manuallySelected ? 1 : 0)
                 + ":" + juce::String(value->getBottomIndicatorBounds(indicatorBounds, 0).getWidth())
                 + ":" + juce::String(value->getBottomIndicatorBounds(indicatorBounds, 0).getHeight());

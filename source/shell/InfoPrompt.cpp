@@ -92,7 +92,7 @@ void paintAboutText(juce::Graphics& graphics, juce::Component& owner,
     graphics.setColour(uiGreyLight);
     graphics.fillRect(zone.expanded(getUiGap(owner), 0));
     juce::ignoreUnused(key);
-    layout.draw(graphics, area);
+    layout.draw(graphics, zone.toFloat());
 }
 
 class MarkdownLinkRow final : public juce::Component
@@ -100,8 +100,7 @@ class MarkdownLinkRow final : public juce::Component
 public:
     MarkdownLinkRow(juce::String text, juce::String urlText, juce::Font rowFont = makeUiFont())
         : linkButton(std::move(text),
-                     urlText.startsWithIgnoreCase("ava-manual://")
-                         || urlText.startsWithIgnoreCase("ava-licenses://")
+                     urlText.startsWithIgnoreCase("ava-licenses://")
                          ? juce::URL {}
                          : juce::URL(urlText))
     {
@@ -126,19 +125,7 @@ public:
         linkButton.setSize(1, rowHeight);
         linkButton.changeWidthToFitText();
 
-        if (urlText.startsWithIgnoreCase("ava-manual://"))
-        {
-            linkButton.onClick = []
-            {
-                const auto manualUrl = createOfflineDocumentUrl(
-                    "manual.md", BinaryData::manual_md,
-                    static_cast<size_t>(BinaryData::manual_mdSize));
-
-                if (manualUrl.isWellFormed())
-                    manualUrl.launchInDefaultBrowser();
-            };
-        }
-        else if (urlText.startsWithIgnoreCase("ava-licenses://"))
+        if (urlText.startsWithIgnoreCase("ava-licenses://"))
         {
             linkButton.onClick = []
             {
@@ -151,11 +138,9 @@ public:
             };
         }
 
-        linkButton.getProperties().set("controlHelp", urlText.startsWithIgnoreCase("ava-manual://")
-            ? juce::String("MANUAL. Opens the bundled AVA manual in your default browser.")
-            : urlText.startsWithIgnoreCase("ava-licenses://")
-                ? juce::String("LICENSES. Opens the bundled third-party licenses in your default browser.")
-                : linkButton.getButtonText() + ". Opens this link in your default browser.");
+        linkButton.getProperties().set("controlHelp", urlText.startsWithIgnoreCase("ava-licenses://")
+            ? juce::String("LICENSES. Opens the bundled third-party licenses in your default browser.")
+            : linkButton.getButtonText() + ". Opens this link in your default browser.");
         addAndMakeVisible(linkButton);
     }
 
@@ -264,6 +249,11 @@ public:
 
             const auto link = parseMarkdownLinkLine(trimmed);
 
+            // The manual is not shipped as a binary resource. Hide its obsolete
+            // internal link instead of displaying a button with no document.
+            if (link.url.startsWithIgnoreCase("ava-manual://"))
+                continue;
+
             if (link.url.isNotEmpty())
             {
                 auto linkRow = std::make_unique<MarkdownLinkRow>(link.label, link.url, makeUiFont());
@@ -289,7 +279,6 @@ public:
 
                 if (address.isNotEmpty())
                 {
-                    label->setTooltip("CLICK TO COPY");
                     label->setMouseCursor(juce::MouseCursor::PointingHandCursor);
                     juce::Component::SafePointer<AboutTextRow> safeLabel(label.get());
                     label->onClick = [safeLabel, email = address.toLowerCase(),
@@ -383,11 +372,15 @@ public:
     {
         const auto gap = getUiGap(*this);
         const auto side = getSquareControlSize(*this);
-        auto bounds = getLocalBounds();
-        const auto top = bounds.removeFromTop(juce::jmin(side, bounds.getHeight()));
-        back.setBounds(top.withWidth(juce::jmin(side, top.getWidth())));
-        bounds.removeFromTop(juce::jmin(gap, bounds.getHeight()));
-        viewport.setBounds(bounds.reduced(gap, 0));
+        const auto bounds = getLocalBounds();
+        back.setBounds(bounds.getX(), bounds.getY(),
+                       juce::jmin(side, bounds.getWidth()), juce::jmin(side, bounds.getHeight()));
+        // Keep ABOUT content starting at the top, but centre it across the
+        // full page width instead of shifting the whole document right.
+        auto viewportBounds = bounds;
+        viewportBounds.removeFromLeft(gap);
+        viewportBounds.removeFromRight(gap);
+        viewport.setBounds(viewportBounds);
         for (int pass = 0; pass < 2; ++pass)
         {
             const auto width = juce::jmax(1, viewport.getMaximumVisibleWidth());

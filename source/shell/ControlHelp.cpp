@@ -2,6 +2,7 @@
 #include "ChoiceControl.h"
 #include "ParameterControl.h"
 #include "TextControl.h"
+#include "ValueEditor.h"
 #include "Style.h"
 #include "UppercaseText.h"
 
@@ -137,7 +138,7 @@ constexpr Hint parameters[] {
 };
 
 constexpr Hint controls[] {
-    {"COLORS", "COLORS. OPENS THE PALETTE FOR UNIT, INSTANCE, MODULES, MODACT AND MODULE CONTROLS. SET THE CYCLE LENGTH OR GIVE EACH MODULE TYPE ITS OWN COLOR. THE PALETTE IS SAVED IN HOST PRESETS."},
+    {"COLORS", "COLORS. OPENS THE PALETTE FOR UNIT, INSTANCE, MODULES, MODULES ACTIVE AND MODULE CONTROLS. SET THE CYCLE LENGTH OR GIVE EACH MODULE TYPE ITS OWN COLOR. THE PALETTE IS SAVED IN HOST PRESETS."},
     {"ROUTING", "ROUTING. Opens the signal flow editor. Left to right is serial processing. Parallel branches are summed where they rejoin. Use BACK to return."},
     {"SLOTS", "SLOTS. Opens host automation and OSC assignments. Use SL on a parameter to assign it, then manage the assignments here. Use BACK to return."},
     {"ABOUT", "ABOUT. Opens information about AVA. Use BACK to return."},
@@ -150,7 +151,7 @@ constexpr Hint controls[] {
     {"PASTE", "UNIT PASTE. Applies a copied unit setup from the clipboard to this unit."},
     {"ZOOM", "ZOOM. Scales the interface, including the control tiles and their text. 100% is the base scale."},
     {"WINDOW WIDTH", "WINDOW WIDTH. Sets the expanded editor width in control columns."},
-    {"DOCK SIZE", "DOCK SIZE. Sets how many pinned-control slots are visible in the collapsed dock, alongside DOCK SCROLL. The expanded dock follows WINDOW WIDTH."},
+    {"DOCK SIZE", "DOCK SIZE. Sets how many pinned-control slots are visible in the collapsed dock, alongside DOCK. The expanded dock follows WINDOW WIDTH."},
     {"OSC", "OSC. Enables control and feedback via Open Sound Control. SLOTS shows the parameters currently assigned."},
     {"IN PORT", "IN PORT. UDP port on which AVA listens for incoming OSC. Match the destination port configured in the sender."},
     {"OUT PORT", "OUT PORT. Destination UDP port for outgoing OSC. Match the listening port of the receiver."},
@@ -219,7 +220,7 @@ constexpr Hint modules[] {
 constexpr Hint identities[] {
     {"SEARCH", "SEARCH. Type a control name to find and reveal it in this instance. Enter focuses search or opens the selected result. UP scrolls to the top; COLLAPSE folds open sections."},
     {"control-search-results", "SEARCH RESULTS. Choose a control to reveal and highlight it in the editor. Use the arrow keys and Enter, or click a result."},
-    {"dock-sort-overlay", "DOCK SORT MODE. Drag a pinned control into the desired position. Click S in DOCK SCROLL again to return to normal editing."},
+    {"dock-sort-overlay", "DOCK SORT MODE. Drag a pinned control into the desired position. Click S in DOCK again to return to normal editing."},
     {"sample-rate", "SAMPLE RATE / LATENCY. The top line is the host sample rate in Hz. The lower line is AVA's reported latency in samples."},
     {"status", "OSC PORT STATUS. BUSY indicates the configured input port is in use. FREE indicates that no port conflict is reported."},
     {"preset-list", "PRESET SELECT. Chooses an EQL preset and loads its filters into the current EQL module."},
@@ -237,9 +238,10 @@ constexpr Hint identities[] {
     {"Collapse or expand dock", "COLLAPSE / EXPAND. Switches between the full editor and the compact dock. The expanded window size is remembered."},
     {"Vertical dock", "VERTICAL DOCK. Rotates the collapsed dock between a horizontal row and a vertical column. Collapse the dock first."},
     {"window-drag-handle", "WINDOW. Drag the top margin to move the plugin window."},
-    {"vertical-scroll-fix-1", "F1. Limits vertical scrolling at the MODULES row. UNIT and INS can scroll out of view, while MODULES and MODACT remain visible. Press F1 again to restore normal scrolling; F1 and F2 are mutually exclusive."},
-    {"vertical-scroll-fix-2", "F2. Limits vertical scrolling immediately after the MODACT row. UNIT, INS, MODULES and MODACT can all scroll out of view. Press F2 again to restore normal scrolling; F1 and F2 are mutually exclusive."},
+    {"vertical-scroll-fix-1", "F1. Limits vertical scrolling at the MODULES row. UNIT and INS can scroll out of view, while MODULES and MODULES ACTIVE remain visible. Press F1 again to restore normal scrolling; F1 and F2 are mutually exclusive."},
+    {"vertical-scroll-fix-2", "F2. Limits vertical scrolling immediately after the MODULES ACTIVE row. UNIT, INS, MODULES and MODULES ACTIVE can all scroll out of view. Press F2 again to restore normal scrolling; F1 and F2 are mutually exclusive."},
     {"vertical-scroll-invert-show", "IS. INVERT SHOW. When enabled, value controls show their values at rest and their names on hover. When disabled, they show names at rest and values on hover. Buttons and switches are unchanged."},
+    {"vertical-scroll-help-toggle", "?. TOGGLES CONTROL HELP. When enabled, hover over a control to see its explanation. Press ? again to hide control help."},
     {"unit-copy-settings", "CP. Copies the entire unit's settings to the clipboard, including its routing and processing state."},
     {"unit-paste-settings", "PST. Pastes an entire unit setup from the clipboard, replacing the current unit settings."},
     {"instance-copy-all", "CP. Copies the current instance's processing settings to the clipboard."},
@@ -253,7 +255,7 @@ constexpr Hint identities[] {
     {"about-back", "BACK. Returns from ABOUT to the UNIT controls."},
     {"colors-back", "BACK. Returns from COLORS to the UNIT controls."},
     {"routing-vertical-scroll", "VERTICAL SCROLL. Moves the routing graph vertically. Drag, or use the mouse wheel and trackpad over this control."},
-    {"routing-horizontal-scroll", "HORIZ SCROLL. Moves the routing graph horizontally. Drag, or use the mouse wheel and trackpad over this control."},
+    {"routing-horizontal-scroll", "HORIZ. Moves the routing graph horizontally. Drag, or use the mouse wheel and trackpad over this control."},
     {"colors-vertical-scroll", "VERTICAL SCROLL. Moves through the color palette."},
 };
 
@@ -297,8 +299,8 @@ juce::String scrollHint(const juce::String& id, const juce::String& title)
     else if (id == "quick-access-scroll") target = "Moves through the pinned dock controls along the dock orientation.";
     else if (id == "slots-vertical-scroll") target = "Moves through the automation slots vertically.";
     else if (id == "pinned-instance-vertical-scroll") target = "Moves the current page vertically. F1 and F2 limit how far the page can scroll.";
-    else if (title.contains("MODACT")) target = "Moves the active-module tiles horizontally. Their DELETE buttons remove modules from this chain.";
-    else if (title.contains("MODULES")) target = "Moves the module catalog horizontally. Each module's ADD button inserts it into MODACT.";
+    else if (title.contains("MODULES ACTIVE")) target = "Moves the active-module tiles horizontally. Their DELETE buttons remove modules from this chain.";
+    else if (title.contains("MODULES")) target = "Moves the module catalog horizontally. Each module's ADD button inserts it into MODULES ACTIVE.";
     else if (title.contains("FILTERS")) target = "Moves through the current EQL filter tiles. ADD inserts a filter; DEL removes the selected one.";
     else if (title.contains("FILTER")) target = "Moves through the EQL filter parameters. CP and PST copy or paste the selected filter.";
     else if (title.contains("EQL")) target = "Moves through the EQL module controls. BP bypasses it; CP and PST copy or paste its full filter bank.";
@@ -321,11 +323,13 @@ juce::String embeddedActionHint(juce::Button& button)
     if (label == "F1") return lookup("vertical-scroll-fix-1", identities);
     if (label == "F2") return lookup("vertical-scroll-fix-2", identities);
     if (label == "IS") return lookup("vertical-scroll-invert-show", identities);
+    if (label == "?" && button.getComponentID() == "vertical-scroll-help-toggle")
+        return lookup("vertical-scroll-help-toggle", identities);
     if (label == "BP") return "BP. Bypasses processing for this module while retaining its settings. Press again to restore processing.";
     if (label == "CP" || label == "PST")
     {
         const bool copy = label == "CP";
-        if (owner.contains("FILTER SCROLL"))
+        if (owner == "FILTER")
             return copy ? lookup("eql-filter-copy", identities) : lookup("eql-filter-paste", identities);
         if (owner.contains("EQL"))
             return copy ? lookup("ALL\nCOPY", identities) : lookup("ALL\nPASTE", identities);
@@ -355,8 +359,14 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
     if (auto hint = lookup(component.getName(), identities); hint.isNotEmpty()) return hint;
     if (auto hint = lookup(component.getTitle(), identities); hint.isNotEmpty()) return hint;
 
+    if (auto* valueEditor = dynamic_cast<ValueEditor*>(&component))
+        if (valueEditor->onResetRequested != nullptr
+            && valueEditor->getResetHandleBounds().contains(point))
+            return "R. Resets this control to its default value. Click the handle to reset.";
     if (auto* value = dynamic_cast<ValueBoxComponent*>(&component))
     {
+        if (value->getResetHandleBounds().contains(point))
+            return "R. Resets this control to its default value. Click the handle to reset.";
         if (auto* field = value->findParentComponentOfClass<ParameterField>())
             if (field->getProperties()["dockInstanceNumber"].toString().isNotEmpty()
                 && value->getBottomIndicatorBounds(value->getValueBounds().reduced(controlEdgeInset), 0).contains(point))
@@ -369,7 +379,7 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
     if (auto* field = dynamic_cast<ParameterField*>(&component))
     {
         // Desktop hit testing can skip a disabled embedded button. Check its
-        // actual cell even then so Ctrl+Shift help explains why it is disabled.
+        // actual cell even then so the help mode explains why it is disabled.
         for (auto* child : field->getChildren())
         {
             if (!child->isVisible() || !child->getBounds().contains(point)) continue;
@@ -456,8 +466,8 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
         {
             if (tile->bottomIndicatorAt(point) == 0)
                 return catalogTile
-                    ? "ADD. Inserts this module into the end of the active MODACT chain. The module can also be added by dragging its tile."
-                    : "DELETE. Removes this module instance from the active MODACT chain. The same action is available by dragging the tile back to MODULES.";
+                    ? "ADD. Inserts this module into the end of the active MODULES ACTIVE chain. The module can also be added by dragging its tile."
+                    : "DELETE. Removes this module instance from the active MODULES ACTIVE chain. The same action is available by dragging the tile back to MODULES.";
             auto name = title;
             const auto suffix = title.fromLastOccurrenceOf(" ", false, false);
             if (suffix.isNotEmpty() && suffix.containsOnly("0123456789"))
@@ -466,8 +476,8 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
             auto hint = title + ". ";
             if (purpose.isNotEmpty()) hint << purpose << " ";
             return hint + (catalogTile
-                ? "Press ADD at the bottom or drag into MODACT to add it. Drag within MODULES to reorder the catalog."
-                : "Press DELETE at the bottom or drag back to MODULES to remove it. Drag within MODACT to reorder the chain.");
+                ? "Press ADD at the bottom or drag into MODULES ACTIVE to add it. Drag within MODULES to reorder the catalog."
+                : "Press DELETE at the bottom or drag back to MODULES to remove it. Drag within MODULES ACTIVE to reorder the chain.");
         }
         if (auto hint = lookup(title, controls); hint.isNotEmpty()) return hint;
         if (title.isNotEmpty()) return title + ". Click to select.";

@@ -195,7 +195,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     unitMainContent.setOpaque(false);
     moduleContent.addAndMakeVisible(unitMainContent);
     unitMainRow.attach("unit-main");
-    unitMainRow.setScrollLabel("UNIT\nSCROLL");
+    unitMainRow.setScrollLabel("UNIT");
     unitMainRow.setScrollActions(
         {"CP", "unit-copy-settings", [this]
             { ava::clipboard::copyPlugin(audioProcessor.getRoutingOwner()); }},
@@ -290,7 +290,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     pinnedRoutingViewport.setWantsKeyboardFocus(false);
     pinnedRoutingViewport.getProperties().set("foregroundOccluder", true);
     addChildComponent(pinnedRoutingViewport);
-    pinnedRoutingScrollControl = std::make_unique<LocalContinuousControl>("INSTS\nSCROLL");
+    pinnedRoutingScrollControl = std::make_unique<LocalContinuousControl>("INSTS");
     pinnedRoutingScrollControl->setName("insts scroll");
     pinnedRoutingScrollControl->setComponentID("pinned-routing-scroll");
     pinnedRoutingScrollControl->getProperties().set("disableDockSelection", true);
@@ -312,7 +312,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     pinnedVerticalScrollControl->getProperties().set("disableDockSelection", true);
     pinnedVerticalScrollControl->getProperties().set("foregroundOccluder", true);
     // Two mutually exclusive embedded toggles. Neither selected: normal extent.
-    // FIX 1 stops before MODULES; FIX 2 stops immediately after MODACT.
+    // FIX 1 stops before MODULES; FIX 2 stops immediately after MODULES ACTIVE.
     // The existing state key is kept for compatibility with the old boolean FIX.
     const auto toggleVerticalFix = [this](int requestedMode)
     {
@@ -339,7 +339,17 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
                       state.setProperty(key, !bool(state.getProperty(key, false)), nullptr);
                   },
                   [this] { return bool(getRootWindowState().getProperty(
-                      shell_editor_ui::key("invert_show"), false)); }}
+                      shell_editor_ui::key("invert_show"), false)); }},
+        {"?", [this]
+                  {
+                      auto& state = getRootWindowState();
+                      const auto key = shell_editor_ui::key("control_help_enabled");
+                      state.setProperty(key, !bool(state.getProperty(key, false)), nullptr);
+                      for (auto* child : pinnedVerticalScrollControl->getChildren()) child->repaint();
+                      updateControlHelp();
+                  },
+                  [this] { return bool(getRootWindowState().getProperty(
+                      shell_editor_ui::key("control_help_enabled"), false)); }}
     });
     for (auto* child : pinnedVerticalScrollControl->getChildren())
         if (auto* button = dynamic_cast<juce::Button*>(child))
@@ -347,6 +357,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
             if (button->getButtonText() == "F1") button->setComponentID("vertical-scroll-fix-1");
             if (button->getButtonText() == "F2") button->setComponentID("vertical-scroll-fix-2");
             if (button->getButtonText() == "IS") button->setComponentID("vertical-scroll-invert-show");
+            if (button->getButtonText() == "?") button->setComponentID("vertical-scroll-help-toggle");
         }
     pinnedVerticalScrollControl->onValueChanged = [this]
     {
@@ -363,7 +374,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     quickAccessViewport.setScrollBarsShown(false, false, false, false);
     quickAccessViewport.setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::never);
     quickAccessViewport.setWantsKeyboardFocus(false);
-    quickAccessScrollControl = std::make_unique<LocalContinuousControl>("DOCK\nSCROLL");
+    quickAccessScrollControl = std::make_unique<LocalContinuousControl>("DOCK");
     quickAccessScrollControl->setName("dock scroll");
     quickAccessScrollControl->setComponentID("quick-access-scroll");
     quickAccessScrollControl->getProperties().set("disableDockSelection", true);
@@ -386,6 +397,12 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     quickAccessStrip.getProperties().set("foregroundOccluder", true);
     dockControls.sort.onClick = [this]
     {
+        if (isDockOnly())
+        {
+            dockControls.sort.setToggleState(false, juce::dontSendNotification);
+            dockSortOverlay.setVisible(false);
+            return;
+        }
         dockDragSource = dockDropTarget = -1;
         for (auto& item : quickAccessItems)
         {
@@ -687,7 +704,7 @@ void AvaAudioProcessorEditor::refreshInstanceLinkControls()
     const auto number = registry.unitNumber(source);
     unitNumberControl->setSelectedChoiceIndex(number - 1, false);
     const auto unitNumber = InstanceLinkRegistry::formatUnitNumber(number);
-    unitMainRow.setScrollLabel("UNIT " + unitNumber + "\nSCROLL");
+    unitMainRow.setScrollLabel("UNIT " + unitNumber);
     unitSyncControls.pause.setToggleState(registry.isPaused(source), juce::dontSendNotification);
     const bool sending = registry.isSendEnabled(source);
     const bool receiving = registry.isReceiveEnabled(source);
