@@ -36,9 +36,23 @@ public:
         addAndMakeVisible(activeBlock);
         chainRow.attach("modules-active");
         chainRow.setScrollLabel("MODULES\nACTIVE");
+
+        // Both views occupy one row. Their separate viewports remain alive,
+        // preserving each horizontal position when CAT/ACT is switched.
+        catalogRow.setScrollActions(
+            {"CAT", "modules-view-cat", [this] { setActiveView(false); },
+                [this] { return !activeView; }},
+            {"ACT", "modules-view-act", [this] { setActiveView(true); },
+                [this] { return activeView; }});
+        chainRow.setScrollActions(
+            {"CAT", "modules-view-cat", [this] { setActiveView(false); },
+                [this] { return !activeView; }},
+            {"ACT", "modules-view-act", [this] { setActiveView(true); },
+                [this] { return activeView; }});
         for (const auto& type : module_order::descriptions)
             catalogTiles[size_t(type.id)] = makeTile(type.id, type.name, true);
         refreshItemsIfChanged();
+        updateViewVisibility();
     }
 
     ~ModuleList() override
@@ -77,16 +91,34 @@ public:
 
     static int getContentHeight(const juce::Component& layout)
     {
-        return 2 * getSquareControlSize(layout) + getUiGap(layout);
+        return getSquareControlSize(layout);
     }
 
     void resized() override
     {
         layoutCatalog();
         layoutChain();
+        updateViewVisibility();
     }
 
 private:
+    void setActiveView(bool showActive)
+    {
+        if (dragging || activeView == showActive) return;
+        activeView = showActive;
+        updateViewVisibility();
+        repaint();
+    }
+
+    void updateViewVisibility()
+    {
+        inactiveBlock.setVisible(!activeView);
+        activeBlock.setVisible(activeView);
+        // The selected CAT/ACT embedded button uses its existing active-state
+        // renderer, so no new highlight style or widget is introduced.
+        catalogRow.viewport.repaint();
+        chainRow.viewport.repaint();
+    }
     std::unique_ptr<BoxTextButton> makeTile(int id, const juce::String& name, bool fromCatalog)
     {
         auto tile = std::make_unique<BoxTextButton>();
@@ -95,9 +127,9 @@ private:
         tile->setDragRequiresControl(false);
         if (fromCatalog) tile->setClickOnRelease(BoxTextButton::ClickOnRelease::none);
         tile->setComponentID(juce::String(fromCatalog ? "module-type-" : "module-slot-") + juce::String(id));
-        // The embedded action duplicates dragging a catalog module into MODULES ACTIVE,
-        // or dragging an active module back to MODULES. Perform the transfer
-        // after mouseUp: removal may destroy the clicked tile.
+        // CAT and ACT occupy the same row, so transfer between views uses
+        // ADD/DELETE. Perform the action after mouseUp: removal may destroy
+        // the clicked tile. Reordering within the visible view still drags.
         tile->setBottomIndicator(0, {
             [] { return 0; },
             [this, id, fromCatalog](bool)
@@ -172,7 +204,9 @@ private:
             tiles.insert(tiles.begin() + std::ptrdiff_t(*insertion), nullptr);
         const auto side = getSquareControlSize(*this);
         const auto gap = getUiGap(*this);
-        activeBlock.setBounds(0, inactiveBlock.getBottom() + gap, getWidth(), side);
+        // ACT replaces CAT in the same row; the original viewports retain
+        // their own positions and only the selected one is visible.
+        activeBlock.setBounds(0, 0, getWidth(), side);
         const auto tileWidth = juce::jmax(0, getWidth() - side - gap);
         tiles.resize(juce::jmax(tiles.size(), size_t(chainRow.content.countFittingSlots(tileWidth))), nullptr);
         chainRow.layoutInline(activeBlock.getLocalBounds(), tiles);
@@ -258,5 +292,6 @@ private:
     std::vector<ModuleListItem> chainItems;
     Order order;
     std::optional<size_t> insertion;
+    bool activeView = false;
     bool dragging = false;
 };

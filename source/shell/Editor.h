@@ -212,6 +212,7 @@ public:
     {
         juce::String label, componentId;
         std::function<void()> trigger;
+        std::function<bool()> isActive;
     };
     void setScrollActions(ScrollAction first, ScrollAction second);
     void setScrollActionEnabled(const juce::String& label, bool enabled);
@@ -467,7 +468,7 @@ private:
     void syncSlotsVerticalScrollControl();
     void syncVerticalScrollControl();
     // Mode 0: normal extent; mode 1: stop at MODULES (after UNIT/INS);
-    // mode 2: stop after MODULES ACTIVE (after both module rows).
+    // mode 2: stop after the combined CAT/ACT module row.
     // The same persisted key previously held a boolean: true maps to mode 1.
     int getVerticalScrollFixMode() const;
     int getVerticalScrollFixedEnd() const;

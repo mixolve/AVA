@@ -218,6 +218,8 @@ constexpr Hint modules[] {
 };
 
 constexpr Hint identities[] {
+    {"modules-view-cat", "CAT. Shows the module catalog. ADD inserts a module into the active chain without leaving CAT."},
+    {"modules-view-act", "ACT. Shows the active module chain. DELETE removes a module; drag modules to reorder the chain."},
     {"SEARCH", "SEARCH. Type a control name to find and reveal it in this instance. Enter focuses search or opens the selected result. UP scrolls to the top; COLLAPSE folds open sections."},
     {"control-search-results", "SEARCH RESULTS. Choose a control to reveal and highlight it in the editor. Use the arrow keys and Enter, or click a result."},
     {"dock-sort-overlay", "DOCK SORT MODE. Drag a pinned control into the desired position. Click S in DOCK again to return to normal editing."},
@@ -238,8 +240,8 @@ constexpr Hint identities[] {
     {"Collapse or expand dock", "COLLAPSE / EXPAND. Switches between the full editor and the compact dock. The expanded window size is remembered."},
     {"Vertical dock", "VERTICAL DOCK. Rotates the collapsed dock between a horizontal row and a vertical column. Collapse the dock first."},
     {"window-drag-handle", "WINDOW. Drag the top margin to move the plugin window."},
-    {"vertical-scroll-fix-1", "F1. Limits vertical scrolling at the MODULES row. UNIT and INS can scroll out of view, while MODULES and MODULES ACTIVE remain visible. Press F1 again to restore normal scrolling; F1 and F2 are mutually exclusive."},
-    {"vertical-scroll-fix-2", "F2. Limits vertical scrolling immediately after the MODULES ACTIVE row. UNIT, INS, MODULES and MODULES ACTIVE can all scroll out of view. Press F2 again to restore normal scrolling; F1 and F2 are mutually exclusive."},
+    {"vertical-scroll-fix-1", "F1. Limits vertical scrolling at the combined MODULES CAT/ACT row. UNIT and INS can scroll out of view while the selected module view remains visible. Press F1 again to restore normal scrolling; F1 and F2 are mutually exclusive."},
+    {"vertical-scroll-fix-2", "F2. Limits vertical scrolling immediately after the combined MODULES CAT/ACT row. UNIT, INS and the module row can scroll out of view. Press F2 again to restore normal scrolling; F1 and F2 are mutually exclusive."},
     {"vertical-scroll-invert-show", "IS. INVERT SHOW. When enabled, value controls show their values at rest and their names on hover. When disabled, they show names at rest and values on hover. Buttons and switches are unchanged."},
     {"vertical-scroll-help-toggle", "?. TOGGLES CONTROL HELP. When enabled, hover over a control to see its explanation. Press ? again to hide control help."},
     {"unit-copy-settings", "CP. Copies the entire unit's settings to the clipboard, including its routing and processing state."},
@@ -299,8 +301,8 @@ juce::String scrollHint(const juce::String& id, const juce::String& title)
     else if (id == "quick-access-scroll") target = "Moves through the pinned dock controls along the dock orientation.";
     else if (id == "slots-vertical-scroll") target = "Moves through the automation slots vertically.";
     else if (id == "pinned-instance-vertical-scroll") target = "Moves the current page vertically. F1 and F2 limit how far the page can scroll.";
-    else if (title.contains("MODULES ACTIVE")) target = "Moves the active-module tiles horizontally. Their DELETE buttons remove modules from this chain.";
-    else if (title.contains("MODULES")) target = "Moves the module catalog horizontally. Each module's ADD button inserts it into MODULES ACTIVE.";
+    else if (title.contains("MODULES ACTIVE")) target = "Moves the active-module tiles horizontally. ACT shows added modules; DELETE removes them from the active chain.";
+    else if (title.contains("MODULES")) target = "Moves the module catalog horizontally. CAT shows module types; ADD inserts a module into ACT without switching views.";
     else if (title.contains("FILTERS")) target = "Moves through the current EQL filter tiles. ADD inserts a filter; DEL removes the selected one.";
     else if (title.contains("FILTER")) target = "Moves through the EQL filter parameters. CP and PST copy or paste the selected filter.";
     else if (title.contains("EQL")) target = "Moves through the EQL module controls. BP bypasses it; CP and PST copy or paste its full filter bank.";
@@ -466,8 +468,8 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
         {
             if (tile->bottomIndicatorAt(point) == 0)
                 return catalogTile
-                    ? "ADD. Inserts this module into the end of the active MODULES ACTIVE chain. The module can also be added by dragging its tile."
-                    : "DELETE. Removes this module instance from the active MODULES ACTIVE chain. The same action is available by dragging the tile back to MODULES.";
+                    ? "ADD. Inserts this module into the end of the active MODULES ACTIVE chain. CAT remains visible after adding; use ACT to inspect the active chain."
+                    : "DELETE. Removes this module instance from the active MODULES ACTIVE chain. Drag within ACT to reorder the chain.";
             auto name = title;
             const auto suffix = title.fromLastOccurrenceOf(" ", false, false);
             if (suffix.isNotEmpty() && suffix.containsOnly("0123456789"))
@@ -476,8 +478,8 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
             auto hint = title + ". ";
             if (purpose.isNotEmpty()) hint << purpose << " ";
             return hint + (catalogTile
-                ? "Press ADD at the bottom or drag into MODULES ACTIVE to add it. Drag within MODULES to reorder the catalog."
-                : "Press DELETE at the bottom or drag back to MODULES to remove it. Drag within MODULES ACTIVE to reorder the chain.");
+                ? "Press ADD at the bottom to insert a module into ACT without switching views. Drag within CAT to reorder the catalog."
+                : "Press DELETE at the bottom to remove this instance. Drag within ACT to reorder the chain.");
         }
         if (auto hint = lookup(title, controls); hint.isNotEmpty()) return hint;
         if (title.isNotEmpty()) return title + ". Click to select.";

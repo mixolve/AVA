@@ -312,7 +312,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     pinnedVerticalScrollControl->getProperties().set("disableDockSelection", true);
     pinnedVerticalScrollControl->getProperties().set("foregroundOccluder", true);
     // Two mutually exclusive embedded toggles. Neither selected: normal extent.
-    // FIX 1 stops before MODULES; FIX 2 stops immediately after MODULES ACTIVE.
+    // FIX 1 stops before CAT/ACT; FIX 2 stops immediately after that row.
     // The existing state key is kept for compatibility with the old boolean FIX.
     const auto toggleVerticalFix = [this](int requestedMode)
     {

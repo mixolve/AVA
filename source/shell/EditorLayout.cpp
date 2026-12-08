@@ -331,7 +331,7 @@ int AvaAudioProcessorEditor::getVerticalScrollFixedEnd() const
 
     // moduleList is a child of instanceContent, which is a child of moduleContent.
     // FIX 1 aligns MODULES with the viewport top (UNIT and INS are hidden).
-    // FIX 2 aligns the area after MODULES ACTIVE with the top (both module rows are hidden).
+    // FIX 2 aligns the area after the combined CAT/ACT row with the top.
     const int stopY = mode == 1 ? moduleList->getY()
                                 : moduleList->getBottom() + getUiGap(*this);
     return juce::jmax(0, instanceContent.getY() + stopY);
@@ -438,8 +438,8 @@ void HeaderControlRow::setScrollActions(ScrollAction first, ScrollAction second)
 {
     if (scrollControl == nullptr) return;
     // Use the same embedded buttons as the other parameter controls.
-    scrollControl->setBottomActions({{first.label, first.trigger, {}},
-                                     {second.label, second.trigger, {}}});
+    scrollControl->setBottomActions({{first.label, first.trigger, first.isActive},
+                                     {second.label, second.trigger, second.isActive}});
     for (auto* child : scrollControl->getChildren())
         if (auto* button = dynamic_cast<juce::Button*>(child))
         {
