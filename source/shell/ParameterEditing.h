@@ -12,6 +12,10 @@ public:
     void setBottomComponent(juce::Component& component);
     struct BottomAction { juce::String label; std::function<void()> action; std::function<bool()> isActive; int slot = -1; };
     void setBottomActions(std::initializer_list<BottomAction> actions);
+    // Temporarily replace the existing indicator row without discarding its
+    // actions, state, or callbacks (used by the SEARCH clipboard controls).
+    void setTemporaryBottomActions(std::initializer_list<BottomAction> actions);
+    void clearTemporaryBottomActions();
     void setBottomActionEnabled(const juce::String& label, bool enabled);
     void setBottomIndicatorsVisible(bool hostSlot, bool bypass)
     {
@@ -61,6 +65,7 @@ private:
     AccessoryButton* bottomAccessory = nullptr;
     juce::Component::SafePointer<juce::Component> bottomComponent;
     std::vector<std::unique_ptr<juce::Button>> bottomActions;
+    std::vector<std::unique_ptr<juce::Button>> temporaryBottomActions;
     std::array<bool, 2> bottomIndicatorsVisible { true, true };
 };
 

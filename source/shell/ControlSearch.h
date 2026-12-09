@@ -30,11 +30,17 @@ public:
     std::function<void()> onDisplayChanged;
     void refreshMatches();
     void focusSearch();
+    // The parent editor supplies VERTICAL SCROLL's embedded action row.
+    // A right-click in SEARCH substitutes CP/PST for F1/F2/IS/? until closed.
+    std::function<void(bool, bool, bool)> onClipboardActionsChanged;
+    void setClipboardActionHost(juce::Component* host);
+    void performClipboardAction(bool paste);
     void setHelpText(const juce::String& text);
     void setEmptyFieldLabel(const juce::String& text);
     void resized() override;
     void paint(juce::Graphics&) override;
     void paintOverChildren(juce::Graphics&) override;
+    void visibilityChanged() override;
 
 private:
     class SearchTextEditor final : public juce::TextEditor
@@ -55,8 +61,20 @@ private:
         ControlSearchPanel& owner;
         bool selectOnMouseUp = false;
         bool helpMarqueePending = false;
+        bool emptyLabelMarqueePending = false;
+        MarqueeClock emptyLabelMarquee;
     };
 
+    // TextEditor owns internal mouse targets; observe the whole SEARCH tree
+    // so a secondary click is recognized even when its child received it.
+    class SearchPopupMouseListener final : public juce::MouseListener
+    {
+    public:
+        explicit SearchPopupMouseListener(ControlSearchPanel& ownerIn) : owner(ownerIn) {}
+        void mouseDown(const juce::MouseEvent&) override;
+    private:
+        ControlSearchPanel& owner;
+    };
     // Search is a live query, unlike numeric/name prompts. A click away
     // restores the text that was present when this editing session began.
     class OutsideEditClickListener final : public juce::MouseListener
@@ -68,6 +86,9 @@ private:
         ControlSearchPanel& owner;
     };
     void beginSearchEdit();
+    void requestClipboardActionsToggle();
+    void toggleClipboardActions();
+    void closeClipboardActions();
     void endSearchEdit();
     void handleOutsideEditClick(const juce::MouseEvent&);
     bool handleSearchKey(const juce::KeyPress& key);
@@ -99,9 +120,14 @@ private:
     };
 
     SearchTextEditor input;
+    SearchPopupMouseListener searchPopupMouseListener { *this };
     OutsideEditClickListener outsideEditClickListener { *this };
     juce::Component::SafePointer<juce::Component> mouseListenerRoot;
     juce::String searchTextBeforeEdit;
+    juce::Component::SafePointer<juce::Component> clipboardActionHost;
+    juce::Range<int> clipboardSelection;
+    bool clipboardActionsOpen = false;
+    bool clipboardTogglePending = false;
     uint64_t searchEditGeneration = 0;
     UiScrollViewport listViewport;
     ResultCanvas resultsCanvas;

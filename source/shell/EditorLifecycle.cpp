@@ -15,6 +15,8 @@
 
 AvaAudioProcessorEditor::~AvaAudioProcessorEditor()
 {
+    if (controlSearchPanel != nullptr)
+        controlSearchPanel->onClipboardActionsChanged = {};
     // A deferred mouse-up may still be pending when the editor closes.
     if (hostStateActionTracker != nullptr)
     {

@@ -22,6 +22,7 @@ struct AvaAudioProcessorEditor::FilterSection
     void setGainDisplaysDegrees(bool shouldDisplayDegrees);
     void updatePhaseForType(bool normalizeSelection);
     void refreshTypeDependentControls(bool normalizePhaseSelection = true);
+    void setSelected(bool selected);
 
     BackgroundClickComponent body;
     std::unique_ptr<PushControl> header;

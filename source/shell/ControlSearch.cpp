@@ -11,6 +11,14 @@ constexpr int visibleRows = 4;
 constexpr int resultPadding = controlBlockPadding;
 constexpr int rowGap = uiGap;
 constexpr auto dark = 0xff222222;
+
+// macOS also treats Control-click as a secondary click. Recognise both the
+// explicit right button and JUCE's popup modifier consistently in SEARCH.
+bool isSearchContextClick(const juce::ModifierKeys modifiers)
+{
+    return modifiers.isPopupMenu() || modifiers.isRightButtonDown()
+        || (modifiers.isCtrlDown() && modifiers.isLeftButtonDown());
+}
 }
 
 ControlSearchPanel::ControlSearchPanel() : input(*this), resultsCanvas(*this)
@@ -21,10 +29,13 @@ ControlSearchPanel::ControlSearchPanel() : input(*this), resultsCanvas(*this)
     input.setMultiLine(false);
     input.setReturnKeyStartsNewLine(false);
     input.setScrollbarsShown(false);
-    // Keep the native single-line caret and selection positions unchanged.
-    // Glyphs are centred by their ink bounds in SearchTextEditor below.
-    constexpr float searchTextHeight = 18.0f;
-    input.setFont(makeUiFont().withHeight(searchTextHeight));
+    // The standard macOS/JUCE popup contains Cut/Delete/Undo/etc. SEARCH
+    // uses CP/PST in VERTICAL SCROLL's internal buttons instead.
+    input.setPopupMenuEnabled(false);
+    // Search query, track label and control help all use the same UI font.
+    // Keep the native single-line caret and selection positions unchanged;
+    // the glyph overlay below only adjusts optical vertical alignment.
+    input.setFont(makeUiFont());
     input.setBorder(juce::BorderSize<int>(0));
     input.setIndents(0, 0);
     input.setJustification(juce::Justification::centred);
@@ -35,11 +46,16 @@ ControlSearchPanel::ControlSearchPanel() : input(*this), resultsCanvas(*this)
     input.setColour(juce::TextEditor::textColourId, juce::Colours::transparentBlack);
     input.setColour(juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
     input.setColour(juce::TextEditor::focusedOutlineColourId, juce::Colours::transparentBlack);
-    input.setColour(juce::TextEditor::highlightColourId, juce::Colour(0xffdddddd));
+    // Draw the selected range at the height of the visible glyphs below,
+    // instead of JUCE's taller native line-height selection.
+    input.setColour(juce::TextEditor::highlightColourId, juce::Colours::transparentBlack);
     input.setColour(juce::TextEditor::highlightedTextColourId, juce::Colours::transparentBlack);
     input.setColour(juce::CaretComponent::caretColourId, juce::Colour(dark));
     input.onTextChange = [this] { updateQuery(); };
     addAndMakeVisible(input);
+    // Handle popup clicks on the TextEditor itself and its nested text holder.
+    // The deferred toggle coalesces duplicate notifications from both routes.
+    input.addMouseListener(&searchPopupMouseListener, true);
 
     listViewport.setViewedComponent(&resultsCanvas, false);
     listViewport.setScrollBarsShown(true, false, false, false);
@@ -49,6 +65,7 @@ ControlSearchPanel::ControlSearchPanel() : input(*this), resultsCanvas(*this)
 
 bool ControlSearchPanel::SearchTextEditor::keyPressed(const juce::KeyPress& key)
 {
+    if (owner.clipboardActionsOpen) owner.closeClipboardActions();
     if (owner.helpText.isNotEmpty() || owner.handleSearchKey(key)) return true;
     return juce::TextEditor::keyPressed(key);
 }
@@ -59,16 +76,17 @@ void ControlSearchPanel::SearchTextEditor::focusGained(FocusChangeType cause)
     owner.beginSearchEdit();
     // Select the previous query once on entering search mode. Subsequent
     // clicks while editing must be allowed to position the text caret.
-    setColour(juce::TextEditor::highlightColourId, uiPanelBackground);
     selectAll();
     repaint();
 }
 
 void ControlSearchPanel::SearchTextEditor::focusLost(FocusChangeType cause)
 {
-    owner.endSearchEdit();
     juce::TextEditor::focusLost(cause);
-    setColour(juce::TextEditor::highlightColourId, juce::Colour(0xffdddddd));
+    // Do not dismiss CP/PST here. JUCE can move keyboard focus while handling
+    // a secondary click, and clicking an embedded button also moves focus.
+    // OutsideEditClickListener owns dismissal on an actual outside click.
+    if (!owner.clipboardActionsOpen) owner.endSearchEdit();
     repaint();
 }
 
@@ -76,13 +94,21 @@ void ControlSearchPanel::SearchTextEditor::mouseDown(const juce::MouseEvent& eve
 {
     // Only the click that gives the editor focus begins a new search session.
     // Subsequent clicks move the caret or start a text selection normally.
-    selectOnMouseUp = !hasKeyboardFocus(true) && !event.mods.isPopupMenu();
+    if (isSearchContextClick(event.mods))
+    {
+        selectOnMouseUp = false;
+        owner.requestClipboardActionsToggle();
+        return;
+    }
+    owner.closeClipboardActions();
+    selectOnMouseUp = !hasKeyboardFocus(true);
     owner.reopenResults();
     juce::TextEditor::mouseDown(event);
 }
 
 void ControlSearchPanel::SearchTextEditor::mouseUp(const juce::MouseEvent& event)
 {
+    if (isSearchContextClick(event.mods)) return;
     juce::TextEditor::mouseUp(event);
     // JUCE may collapse focusGained()'s selection during the initial click.
     // Restore it once, but never replace a user-made drag selection.
@@ -100,58 +126,78 @@ void ControlSearchPanel::SearchTextEditor::paintOverChildren(juce::Graphics& g)
         return;
     }
     juce::TextEditor::paintOverChildren(g);
+
     const auto value = getText();
+    const auto font = getFont();
+    juce::GlyphArrangement glyphs;
+    glyphs.addLineOfText(font, value.isNotEmpty() ? value : juce::String("H"), 0.0f, 0.0f);
+    juce::Path ink;
+    glyphs.createPath(ink);
+    const auto inkBounds = ink.getBounds();
+    if (inkBounds.isEmpty()) return;
+
+    // Preserve the previous top edge and add exactly one pixel at the bottom
+    // of the caret/selection band. The visible glyphs remain centred.
+    const auto inkHeight = juce::jmax(1, juce::roundToInt(inkBounds.getHeight()));
+    const auto originalBandHeight = juce::jmin(getHeight(), inkHeight + 2);
+    const auto bandTop = (getHeight() - originalBandHeight) / 2;
+    const auto textBand = juce::Rectangle<int>(0, bandTop, getWidth(),
+        juce::jmin(getHeight() - bandTop, originalBandHeight + 1));
+    g.setColour(uiWhite);
+    g.fillRect(getLocalBounds().withBottom(textBand.getY()));
+    g.fillRect(getLocalBounds().withTop(textBand.getBottom()));
+
+    const auto selection = getHighlightedRegion();
+    if (hasKeyboardFocus(true) && !selection.isEmpty())
+        for (const auto& area : getTextBounds(selection))
+        {
+            const auto band = juce::Rectangle<int>(area.getX(), textBand.getY(),
+                                                    area.getWidth(), textBand.getHeight());
+            g.setColour(uiPanelBackground);
+            g.fillRect(band.getIntersection(getLocalBounds()));
+        }
+
     if (value.isEmpty())
     {
         if (!hasKeyboardFocus(true))
         {
             g.setColour(juce::Colour(dark));
-            g.setFont(getFont());
-            g.drawFittedText(owner.emptyFieldLabel, getLocalBounds().reduced(uiGap, 0),
-                             juce::Justification::centred, 1, 0.8f);
+            g.setFont(font);
+            // Track names, the search query, and help use one font size.
+            const auto label = owner.emptyFieldLabel;
+            if (drawLoopingText(g, label, getLocalBounds().reduced(uiGap, 0), font,
+                                juce::Justification::centred,
+                                emptyLabelMarquee.elapsedSeconds(label)))
+                scheduleMarqueeRepaint(*this, emptyLabelMarqueePending);
         }
         return;
     }
 
-    // JUCE positions the selection rectangles and flashing caret correctly,
-    // but its font baseline does not visually centre the uppercase ink. Use
-    // native text bounds for the horizontal position (including scrolling)
-    // and move ONLY the rendered glyph outlines along Y.
     const auto bounds = getTextBounds({0, value.length()});
     if (bounds.isEmpty()) return;
     juce::Rectangle<float> nativeTextArea;
     for (const auto& area : bounds)
         nativeTextArea = nativeTextArea.getUnion(area.toFloat());
 
-    juce::GlyphArrangement glyphs;
-    glyphs.addLineOfText(getFont(), value, 0.0f, 0.0f);
-    juce::Path ink;
-    glyphs.createPath(ink);
-    const auto inkBounds = ink.getBounds();
-    if (inkBounds.isEmpty()) return;
-
+    // Preserve the native horizontal coordinates for editing and scrolling;
+    // centre the visible outline vertically with the same band as the caret.
     const auto x = nativeTextArea.getCentreX() - inkBounds.getCentreX();
     const auto y = getLocalBounds().toFloat().getCentreY() - inkBounds.getCentreY();
     const auto shift = juce::AffineTransform::translation(x, y);
     const juce::Graphics::ScopedSaveState saved(g);
     g.reduceClipRegion(getLocalBounds());
-    g.setColour(juce::Colour(0xff222222));
+    g.setColour(juce::Colour(dark));
     g.fillPath(ink, shift);
 
-    // Preserve the existing focused selection's light glyphs over its dark
-    // native highlight without altering either selection or caret bounds.
-    if (hasKeyboardFocus(true))
-    {
-        const auto selection = getHighlightedRegion();
-        if (!selection.isEmpty())
-            for (const auto& area : getTextBounds(selection))
-            {
-                const juce::Graphics::ScopedSaveState selectionClip(g);
-                g.reduceClipRegion(area);
-                g.setColour(uiWhite);
-                g.fillPath(ink, shift);
-            }
-    }
+    if (hasKeyboardFocus(true) && !selection.isEmpty())
+        for (const auto& area : getTextBounds(selection))
+        {
+            const juce::Graphics::ScopedSaveState selectionClip(g);
+            g.reduceClipRegion(juce::Rectangle<int>(area.getX(), textBand.getY(),
+                                                    area.getWidth(), textBand.getHeight()));
+            g.setColour(uiWhite);
+            g.fillPath(ink, shift);
+        }
 }
 
 bool ControlSearchPanel::handleSearchKey(const juce::KeyPress& key)
@@ -182,6 +228,7 @@ bool ControlSearchPanel::handleSearchKey(const juce::KeyPress& key)
 void ControlSearchPanel::chooseRow(int index)
 {
     if (!juce::isPositiveAndBelow(index, int(results.size()))) return;
+    closeClipboardActions();
     const auto chosen = results[static_cast<size_t>(index)];
     // Mouse and Enter share one completion path. Dismiss BEFORE navigation,
     // since navigation can relayout and refocus components under the pointer.
@@ -199,6 +246,8 @@ void ControlSearchPanel::chooseRow(int index)
 
 void ControlSearchPanel::setHelpText(const juce::String& text)
 {
+    // Embedded clipboard actions take precedence over explanatory hover text.
+    if (clipboardActionsOpen && text.isNotEmpty()) return;
     if (helpText == text) return;
     const auto previousHeight = getDisplayedHeight();
     const bool wasShowingHelp = helpText.isNotEmpty();
@@ -258,8 +307,81 @@ void ControlSearchPanel::selectRow(int index)
 
 ControlSearchPanel::~ControlSearchPanel()
 {
+    // The parent destroys our clipboard host independently. It disconnects
+    // the callback before component destruction; no callback is fired here.
+    clipboardActionsOpen = false;
     endSearchEdit();
     listViewport.setViewedComponent(nullptr, false);
+}
+
+void ControlSearchPanel::setClipboardActionHost(juce::Component* host)
+{
+    clipboardActionHost = host;
+}
+
+void ControlSearchPanel::requestClipboardActionsToggle()
+{
+    // One native right-click may reach both TextEditor::mouseDown and the
+    // nested-component listener. Defer until the current mouse dispatch has
+    // finished, and toggle at most once for that click.
+    if (clipboardTogglePending) return;
+    clipboardTogglePending = true;
+    juce::MessageManager::callAsync(
+        [safe = juce::Component::SafePointer<ControlSearchPanel>(this)]
+        {
+            if (safe == nullptr) return;
+            safe->clipboardTogglePending = false;
+            if (!safe->input.isShowing()) return;
+            if (!safe->input.hasKeyboardFocus(true)) safe->input.grabKeyboardFocus();
+            safe->toggleClipboardActions();
+        });
+}
+
+void ControlSearchPanel::toggleClipboardActions()
+{
+    if (clipboardActionsOpen)
+    {
+        closeClipboardActions();
+        return;
+    }
+    if (helpText.isNotEmpty()) setHelpText({});
+    if (onClipboardActionsChanged == nullptr
+        || clipboardActionHost == nullptr || !clipboardActionHost->isShowing()) return;
+
+    clipboardSelection = input.getHighlightedRegion();
+    clipboardActionsOpen = true;
+    onClipboardActionsChanged(true, !clipboardSelection.isEmpty(), !input.isReadOnly());
+}
+
+void ControlSearchPanel::closeClipboardActions()
+{
+    if (!clipboardActionsOpen) return;
+    clipboardActionsOpen = false;
+    if (onClipboardActionsChanged != nullptr)
+        onClipboardActionsChanged(false, false, false);
+    if (!input.hasKeyboardFocus(false)) endSearchEdit();
+}
+
+void ControlSearchPanel::performClipboardAction(bool paste)
+{
+    if (!clipboardActionsOpen) return;
+    // Focus may have moved to CP/PST since opening. Restore the snapshot
+    // AFTER regaining focus, as focusGained() selects the whole query.
+    if (input.isShowing()) input.grabKeyboardFocus();
+    input.setHighlightedRegion(clipboardSelection);
+    if (paste)
+    {
+        if (!input.isReadOnly()) input.pasteFromClipboard();
+    }
+    else if (!clipboardSelection.isEmpty())
+        input.copyToClipboard();
+    closeClipboardActions();
+    if (input.isShowing() && helpText.isEmpty()) input.grabKeyboardFocus();
+}
+
+void ControlSearchPanel::visibilityChanged()
+{
+    if (!isShowing()) closeClipboardActions();
 }
 
 void ControlSearchPanel::beginSearchEdit()
@@ -283,6 +405,15 @@ void ControlSearchPanel::endSearchEdit()
     }
 }
 
+void ControlSearchPanel::SearchPopupMouseListener::mouseDown(const juce::MouseEvent& event)
+{
+    if (!isSearchContextClick(event.mods) || !owner.input.isShowing()) return;
+    // TextEditor has a nested text holder that receives some right-clicks
+    // instead of the outer editor. Route both paths to one deferred toggle.
+    if (!owner.input.getScreenBounds().contains(event.getScreenPosition())) return;
+    owner.requestClipboardActionsToggle();
+}
+
 void ControlSearchPanel::OutsideEditClickListener::mouseDown(const juce::MouseEvent& event)
 {
     owner.handleOutsideEditClick(event);
@@ -290,8 +421,12 @@ void ControlSearchPanel::OutsideEditClickListener::mouseDown(const juce::MouseEv
 
 void ControlSearchPanel::handleOutsideEditClick(const juce::MouseEvent& event)
 {
-    if (!input.hasKeyboardFocus(false)) return;
+    if (!input.hasKeyboardFocus(false) && !clipboardActionsOpen) return;
     const auto screen = event.getScreenPosition();
+    if (clipboardActionsOpen && clipboardActionHost != nullptr
+        && clipboardActionHost->getScreenBounds().contains(screen))
+        return; // CP/PST click: leave their buttons in place until mouseUp.
+    if (clipboardActionsOpen) closeClipboardActions();
     if (input.getScreenBounds().contains(screen)
         || (listViewport.isShowing() && listViewport.getScreenBounds().contains(screen)))
         return; // Clicking an actual search result is an explicit selection.

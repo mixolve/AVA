@@ -128,6 +128,7 @@ void ParameterField::paintOverChildren(juce::Graphics& graphics)
     };
     drawHover(bottomAccessory);
     for (const auto& button : bottomActions) drawHover(button.get());
+    for (const auto& button : temporaryBottomActions) drawHover(button.get());
 }
 
 void ParameterField::repaintBottomHover(const juce::Component& button)
@@ -162,7 +163,8 @@ bool ParameterField::hasTopInternalControls() const noexcept
 
 bool ParameterField::hasBottomInternalControls() const noexcept
 {
-    if (bottomAccessory != nullptr || bottomComponent != nullptr || !bottomActions.empty()) return true;
+    if (bottomAccessory != nullptr || bottomComponent != nullptr
+        || !bottomActions.empty() || !temporaryBottomActions.empty()) return true;
     for (auto* child : getChildren())
         if (const auto* value = dynamic_cast<const ValueBoxComponent*>(child))
             return value->hasBottomInternalControls();
@@ -176,7 +178,8 @@ int ParameterField::getBottomIndicatorSize() const noexcept
 
 int ParameterField::getBottomComponentCount() const noexcept
 {
-    return int(bottomActions.size()) + int(bottomAccessory != nullptr) + int(bottomComponent != nullptr);
+    const auto& actions = temporaryBottomActions.empty() ? bottomActions : temporaryBottomActions;
+    return int(actions.size()) + int(bottomAccessory != nullptr) + int(bottomComponent != nullptr);
 }
 
 juce::Rectangle<int> ParameterField::getBottomTextZone(juce::Rectangle<int> bounds, int index, int count) const
@@ -221,14 +224,15 @@ juce::Rectangle<int> ParameterField::getBottomSideZone(juce::Rectangle<int> boun
 void ParameterField::layoutBottomAccessory(juce::Rectangle<int> bounds)
 {
     if (bottomAccessory != nullptr) bottomAccessory->placeIn(bounds);
-    const auto actionCount = static_cast<int>(bottomActions.size());
+    const auto& actions = temporaryBottomActions.empty() ? bottomActions : temporaryBottomActions;
+    const auto actionCount = static_cast<int>(actions.size());
     const auto count = getBottomComponentCount();
     const auto firstAction = int(bottomAccessory != nullptr);
     for (int index = 0; index < actionCount; ++index)
     {
         const auto zone = getBottomTextZone(bounds, firstAction + index, count);
-        bottomActions[static_cast<size_t>(index)]->setBounds(zone);
-        bottomActions[static_cast<size_t>(index)]->toFront(false);
+        actions[static_cast<size_t>(index)]->setBounds(zone);
+        actions[static_cast<size_t>(index)]->toFront(false);
     }
     if (bottomComponent != nullptr)
     {
@@ -311,8 +315,43 @@ void ParameterField::setBottomActions(std::initializer_list<BottomAction> action
     resized();
 }
 
+void ParameterField::setTemporaryBottomActions(std::initializer_list<BottomAction> actions)
+{
+    // Do not reconstruct or rebind the ordinary F1/F2/IS/? buttons. They are
+    // hidden only for the lifetime of the temporary CP/PST actions.
+    temporaryBottomActions.clear();
+    if (actions.size() == 0)
+    {
+        for (auto& button : bottomActions) button->setVisible(true);
+    }
+    else
+    {
+        for (auto& button : bottomActions) button->setVisible(false);
+        for (const auto& action : actions)
+        {
+            auto button = std::make_unique<TextIndicatorButton>(action.label);
+            button->setComponentID("search-clipboard-" + action.label);
+            button->getProperties().set("controlHelp", action.label == "CP"
+                ? "CP. Copies the selected SEARCH text."
+                : "PST. Pastes clipboard text into SEARCH.");
+            button->onClick = action.action;
+            button->isActive = action.isActive;
+            addAndMakeVisible(*button);
+            temporaryBottomActions.push_back(std::move(button));
+        }
+    }
+    resized();
+    repaint();
+}
+
+void ParameterField::clearTemporaryBottomActions()
+{
+    if (!temporaryBottomActions.empty()) setTemporaryBottomActions({});
+}
+
 void ParameterField::setBottomActionEnabled(const juce::String& label, bool enabled)
 {
-    for (auto& button : bottomActions)
-        if (button->getButtonText() == label) button->setEnabled(enabled);
+    for (auto* actions : { &bottomActions, &temporaryBottomActions })
+        for (auto& button : *actions)
+            if (button->getButtonText() == label) button->setEnabled(enabled);
 }

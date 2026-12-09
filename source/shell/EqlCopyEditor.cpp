@@ -241,7 +241,7 @@ void AvaAudioProcessorEditor::EqlCopyEditor::updateLayout(int width)
         if (!f) continue;
         f->header->setTitleText(juce::String(position + 1) + " " + processor.getFilterHeaderText(i));
         const bool selected = i == currentFilter;
-        f->header->setSelectionHighlighted(selected);
+        f->setSelected(selected);
         for (auto* control : std::array<juce::Component*, 5> {
                 f->typeControl.get(), f->orderControl.get(), f->frequencyControl.get(),
                 f->bandwidthControl.get(), f->gainControl.get()})

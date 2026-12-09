@@ -327,6 +327,46 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
         syncVerticalScrollControl();
         for (auto* child : pinnedVerticalScrollControl->getChildren()) child->repaint();
     };
+    // SEARCH can belong to a nested instance, but the visible pinned
+    // VERTICAL SCROLL always belongs to the root editor. Route the temporary
+    // internal buttons to that visible tile in both cases.
+    auto* clipboardScrollHost = pinnedVerticalScrollControl.get();
+    if (routingInstanceId != 0)
+        if (auto* root = audioProcessor.getRoutingOwner().getContentEditor())
+            clipboardScrollHost = root->pinnedVerticalScrollControl.get();
+    controlSearchPanel->setClipboardActionHost(clipboardScrollHost);
+    const auto safeSearch = juce::Component::SafePointer<ControlSearchPanel>(controlSearchPanel.get());
+    const auto safeScroll = juce::Component::SafePointer<LocalContinuousControl>(clipboardScrollHost);
+    controlSearchPanel->onClipboardActionsChanged = [safeSearch, safeScroll](bool open, bool canCopy, bool canPaste)
+    {
+        if (safeScroll == nullptr) return;
+        if (!open)
+        {
+            safeScroll->clearTemporaryBottomActions();
+            return;
+        }
+        // Perform actions on the following message-loop turn, after button
+        // mouseUp/onClick returns. Closing the menu destroys its temporary
+        // buttons, which must not be deleted during their own callback.
+        safeScroll->setTemporaryBottomActions({
+            {"CP", [safeSearch]
+                {
+                    juce::MessageManager::callAsync([safeSearch]
+                    {
+                        if (safeSearch != nullptr) safeSearch->performClipboardAction(false);
+                    });
+                }},
+            {"PST", [safeSearch]
+                {
+                    juce::MessageManager::callAsync([safeSearch]
+                    {
+                        if (safeSearch != nullptr) safeSearch->performClipboardAction(true);
+                    });
+                }}
+        });
+        safeScroll->setBottomActionEnabled("CP", canCopy);
+        safeScroll->setBottomActionEnabled("PST", canPaste);
+    };
     pinnedVerticalScrollControl->setBottomActions({
         {"F1", [toggleVerticalFix] { toggleVerticalFix(1); },
                   [this] { return getVerticalScrollFixMode() == 1; }},

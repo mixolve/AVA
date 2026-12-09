@@ -45,6 +45,21 @@ AvaAudioProcessorEditor::FilterSection::FilterSection(juce::AudioProcessorValueT
     refreshTypeDependentControls();
 }
 
+void AvaAudioProcessorEditor::FilterSection::setSelected(bool selected)
+{
+    // Both primary and additional EQL editors must highlight the same way.
+    // The selected state alone is only painted on compact tiles; full-size
+    // filter headers additionally need the active text-zone background.
+    const auto colour = juce::int64(selected ? 0xffffffff : 0xffbbbbbb);
+    auto& properties = header->getProperties();
+    if (properties.getWithDefault("textButtonBaseColour", juce::int64(0xffbbbbbb)) != juce::var(colour))
+    {
+        properties.set("textButtonBaseColour", colour);
+        header->repaint();
+    }
+    header->setSelectionHighlighted(selected);
+}
+
 void AvaAudioProcessorEditor::FilterSection::detach() noexcept
 {
     if (typeControl != nullptr)

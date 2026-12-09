@@ -75,8 +75,7 @@ void AvaAudioProcessorEditor::updateEqlSectionStates(const int activeFilterCount
             section->header->setTitleText({});
 
         section->header->setVisible(isActive);
-        section->header->getProperties().set("textButtonBaseColour", juce::int64(sectionExpanded ? 0xffffffff : 0xffbbbbbb));
-        section->header->setSelectionHighlighted(sectionExpanded);
+        section->setSelected(sectionExpanded);
         section->typeControl->setVisible(sectionExpanded);
         section->orderControl->setVisible(sectionExpanded);
         section->orderControl->setInteractionEnabled(! orderInactive);
