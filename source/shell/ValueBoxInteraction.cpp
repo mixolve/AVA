@@ -9,16 +9,22 @@ void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
 {
     resetDoubleClickConsumed = false;
     resetHandlePressed = false;
-    wheelChoiceRemainder = 0.0;
+    // A new pointer gesture cancels an uncommitted wheel preview.
+    wheelGestureActive = false;
     const auto point = event.getEventRelativeTo(this).getPosition();
-    if (hasTopInternalControls())
+    // Two-option lists are click-only switches, including clicks on the
+    // rail. Never start the draggable RangeIndicator for those controls.
+    if (hasTopInternalControls() && !isTwoPositionChoice())
     {
         const auto rail = RangeIndicator::potentiometerBounds(*this, getValueBounds());
         if (rail.contains(point))
         {
             if (event.mods.isLeftButtonDown() && !event.mods.isPopupMenu()
                 && !event.mods.isAnyModifierKeyDown() && getResetHandleBounds().contains(point))
+            {
                 resetHandlePressed = true;
+                repaintValueOverlay(*this);
+            }
             return;
         }
     }
@@ -61,16 +67,24 @@ void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
 
     if (clickedComponent != this) return;
 
-    if (momentaryAction != nullptr || isBinaryToggle())
+    if (momentaryAction != nullptr)
     {
         if (!canAdjustValue() || event.mods.isPopupMenu() || !getValueBounds().contains(point))
             return;
         pointerDown = true;
-        momentaryPressed = momentaryAction != nullptr;
-        const auto next = momentaryPressed || RangeIndicator::rangePosition(slider) < 0.5 ? 1 : 0;
-        if (momentaryPressed ? momentaryPressFeedbackEnabled
-            : isDiscreteChoiceEnabled == nullptr || isDiscreteChoiceEnabled(next))
-            setPressPreviewPosition(double(next));
+        momentaryPressed = true;
+        if (momentaryPressFeedbackEnabled)
+            setPressPreviewPosition(1.0);
+        return;
+    }
+
+    if (isTwoPositionChoice())
+    {
+        if (!canAdjustValue() || event.mods.isPopupMenu() || !getValueBounds().contains(point))
+            return;
+        // A two-option list is committed only on mouseUp. Do not preview the
+        // next value or move its handle when the button is first pressed.
+        pointerDown = true;
         return;
     }
 
@@ -131,7 +145,10 @@ void ValueBoxComponent::mouseDrag(const juce::MouseEvent& event)
     if (resetHandlePressed)
     {
         if (event.getDistanceFromDragStart() >= 4 || event.mouseWasDraggedSinceMouseDown())
+        {
             resetHandlePressed = false;
+            repaintValueOverlay(*this);
+        }
         return;
     }
     if (onMomentaryDrag && momentaryPressed && (momentaryDragging || event.getDistanceFromDragStart() >= 4)) {
@@ -164,6 +181,7 @@ void ValueBoxComponent::mouseUp(const juce::MouseEvent& event)
     if (selectionGesture.finish(event)) return;
     if (std::exchange(resetHandlePressed, false))
     {
+        repaintValueOverlay(*this);
         const auto point = event.getEventRelativeTo(this).getPosition();
         if (getResetHandleBounds().contains(point)
             && !event.mouseWasDraggedSinceMouseDown() && !event.mods.isPopupMenu()
@@ -236,6 +254,22 @@ void ValueBoxComponent::mouseUp(const juce::MouseEvent& event)
     pointerDown = false;
     setPressPreviewPosition(-1.0);
 
+    // A genuine two-item choice list commits on release even if the pointer
+    // has travelled outside the tile. Movement never changes its value;
+    // unlike a binary toggle, leaving the tile does not cancel the click.
+    // Native toggle-style controls still require release inside the tile.
+    if (canAdjustValue() && isTwoPositionChoice() && (alwaysUseChoiceList || clicked))
+    {
+        const auto selected = juce::roundToInt(RangeIndicator::rangePosition(slider));
+        const auto next = 1 - selected;
+        if (isDiscreteChoiceEnabled == nullptr || isDiscreteChoiceEnabled(next))
+        {
+            juce::Slider::ScopedDragNotification gesture(slider);
+            slider.setValue(slider.proportionOfLengthToValue(double(next)), juce::sendNotificationSync);
+        }
+        return;
+    }
+
     if (clicked)
     {
         if (canAdjustValue() && choiceCount() > 1)
@@ -296,10 +330,19 @@ void ValueBoxComponent::updateDockInstanceHover(juce::Point<int> position)
         });
 }
 
+bool ValueBoxComponent::updateResetHandleHover(juce::Point<int> position)
+{
+    const auto hovered = getResetHandleBounds().contains(position);
+    if (hovered == resetHandleHovered) return false;
+    resetHandleHovered = hovered;
+    repaintValueOverlay(*this);
+    return true;
+}
+
 void ValueBoxComponent::mouseExit(const juce::MouseEvent&)
 {
-    wheelChoiceRemainder = 0.0;
     updateDockInstanceHover({ -1, -1 });
+    const auto resetHoverChanged = updateResetHandleHover({ -1, -1 });
     if (valueVisible && !directIndicator->isActive())
         valueTransitionAt = juce::Time::getMillisecondCounterHiRes() + valueTransitionDelayMs;
     else if (!valueVisible && !directIndicator->isActive() && !textInputActive)
@@ -308,7 +351,7 @@ void ValueBoxComponent::mouseExit(const juce::MouseEvent&)
         stopTimer();
     }
     if (isManualControlSelected(*this)) repaintValueOverlay(*this);
-    else repaint();
+    else if (!resetHoverChanged) repaint();
 
     if (auto* parent = getParentComponent()) parent->repaint();
 }
@@ -333,7 +376,7 @@ void ValueBoxComponent::mouseWheelMove(const juce::MouseEvent& event,
     // but never to read-only fields, push buttons, binary toggles, or a field
     // that is being edited or dragged with the pointer.
     if (!canAdjustValue() || directIndicator->isActive()
-        || momentaryAction != nullptr || isBinaryToggle()
+        || momentaryAction != nullptr || isTwoPositionChoice()
         || event.mods.isCtrlDown() || event.mods.isAltDown() || event.mods.isCommandDown())
     {
         juce::Component::mouseWheelMove(event, wheel);
@@ -352,42 +395,36 @@ void ValueBoxComponent::mouseWheelMove(const juce::MouseEvent& event,
                                                                  event.mods.isShiftDown());
     if (increment == 0.0) return;
 
-    if (choiceCount() > 1)
+    if (choiceCount() > 2)
     {
-        // Accumulate fractional deltas from smooth gestures before stepping
-        // a discrete choice. Follow the drag convention: wrap lists with more
-        // than two entries, and skip choices that are currently unavailable.
+        // Match discrete pointer drag: wheel movement drives a continuous
+        // handle, but the parameter is committed only when wheel input stops.
         const auto count = choiceCount();
-        wheelChoiceRemainder += increment * double(count - 1);
-        const auto steps = static_cast<int>(std::trunc(wheelChoiceRemainder));
-        if (steps == 0) return;
-        wheelChoiceRemainder -= double(steps);
-
-        auto selected = juce::roundToInt(RangeIndicator::rangePosition(slider) * double(count - 1));
-        auto next = selected;
-        const auto direction = steps > 0 ? 1 : -1;
-        for (int step = 0; step < juce::jmin(std::abs(steps), count * 4); ++step)
-        {
-            auto candidate = next;
-            bool found = false;
-            for (int attempt = 0; attempt < count; ++attempt)
+        int available = 0, nearestRank = 0, nearestDistance = count;
+        const auto selected = juce::roundToInt(RangeIndicator::rangePosition(slider) * double(count - 1));
+        for (int choice = 0; choice < count; ++choice)
+            if (isDiscreteChoiceEnabled == nullptr || isDiscreteChoiceEnabled(choice))
             {
-                candidate = count > 2 ? (candidate + direction + count) % count
-                                      : juce::jlimit(0, count - 1, candidate + direction);
-                if (candidate == next && count <= 2) break;
-                if (isDiscreteChoiceEnabled == nullptr || isDiscreteChoiceEnabled(candidate))
+                const auto distance = std::abs(choice - selected);
+                if (distance < nearestDistance)
                 {
-                    found = true;
-                    break;
+                    nearestDistance = distance;
+                    nearestRank = available;
                 }
+                ++available;
             }
-            if (!found) break;
-            next = candidate;
+        if (available <= 1) return;
+        if (!wheelGestureActive)
+        {
+            wheelGesturePosition = double(nearestRank) / double(available - 1);
+            wheelGestureActive = true;
         }
-        if (next == selected) return;
-        const juce::Slider::ScopedDragNotification gesture(slider);
-        slider.setValue(slider.proportionOfLengthToValue(double(next) / double(count - 1)),
-                        juce::sendNotificationSync);
+        const auto period = double(available) / double(available - 1);
+        wheelGesturePosition = std::fmod(wheelGesturePosition + increment, period);
+        if (wheelGesturePosition < 0.0) wheelGesturePosition += period;
+        wheelGestureLastEventMs = juce::Time::getMillisecondCounterHiRes();
+        if (!isTimerRunning()) startTimer(10);
+        repaintValueOverlay(*this);
         return;
     }
 
@@ -402,17 +439,19 @@ void ValueBoxComponent::mouseWheelMove(const juce::MouseEvent& event,
 void ValueBoxComponent::mouseMove(const juce::MouseEvent& event)
 {
     updateDockInstanceHover(event.getPosition());
+    const auto resetHoverChanged = updateResetHandleHover(event.getPosition());
     if (interactionEnabled && isEnabled() && !isTimerRunning()) startTimer(10);
     // The thumb is drawn in the editor's overlay, not in this component.
     // Refresh that overlay while hovering a manually marked control, even
     // when the cursor moves within the same ValueBox.
     if (isManualControlSelected(*this)) repaintValueOverlay(*this);
-    else repaint();
+    else if (!resetHoverChanged) repaint();
 }
 
 void ValueBoxComponent::mouseEnter(const juce::MouseEvent& event)
 {
     updateDockInstanceHover(event.getPosition());
+    const auto resetHoverChanged = updateResetHandleHover(event.getPosition());
     if (interactionEnabled && isEnabled()
         && (numericControlEnabled || choiceCount() > 0 || momentaryAction != nullptr || textInputEnabled))
     {
@@ -420,7 +459,7 @@ void ValueBoxComponent::mouseEnter(const juce::MouseEvent& event)
         if (!isTimerRunning()) startTimer(10);
     }
     if (isManualControlSelected(*this)) repaintValueOverlay(*this);
-    else repaint();
+    else if (!resetHoverChanged) repaint();
     if (auto* parent = getParentComponent()) parent->repaint();
 }
 
@@ -495,6 +534,9 @@ void ValueBoxComponent::applyValue(const double value)
 
 void ValueBoxComponent::sliderValueChanged(juce::Slider*)
 {
+    // Automation or another control changing the parameter supersedes the
+    // wheel preview. An idle wheel commit clears the flag before setValue.
+    wheelGestureActive = false;
     if (pointerOnValue() || directIndicator->isActive() || textInputActive) revealValue();
     repaintValueOverlay(*this);
 }

@@ -302,7 +302,13 @@ void LocalContinuousControl::setValue(double normalized, bool sendNotification)
 void LocalContinuousControl::setInteractionEnabled(bool enabled)
 {
     interactionEnabled = enabled;
-    if (valueBox != nullptr) valueBox->setInteractionEnabled(enabled);
+    if (valueBox != nullptr)
+    {
+        // No viewport overflow: dim only the moving thumb, not the rail,
+        // caption or internal action buttons.
+        valueBox->getProperties().set("scrollHandleDisabled", !enabled);
+        valueBox->setInteractionEnabled(enabled);
+    }
 }
 
 void LocalContinuousControl::mouseWheelMove(const juce::MouseEvent& event,
