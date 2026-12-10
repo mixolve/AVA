@@ -58,14 +58,8 @@ void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
         repaintValueOverlay(*this);
         return;
     }
-    auto* clickedComponent = event.originalComponent;
-    const auto clickIsInsideThisValueBox = clickedComponent != nullptr
-        && (clickedComponent == this || isParentOf(clickedComponent));
-
-    if (! event.mods.isLeftButtonDown())
+    if (!event.mods.isLeftButtonDown() || event.originalComponent != this)
         return;
-
-    if (clickedComponent != this) return;
 
     if (momentaryAction != nullptr)
     {

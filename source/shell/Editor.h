@@ -212,7 +212,7 @@ public:
     {
         juce::String label, componentId;
         std::function<void()> trigger;
-        std::function<bool()> isActive;
+        std::function<bool()> isActive = {};
     };
     void setScrollActions(ScrollAction first, ScrollAction second);
     void setScrollActionEnabled(const juce::String& label, bool enabled);

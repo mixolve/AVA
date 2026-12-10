@@ -10,7 +10,7 @@ public:
     virtual juce::String getTitleText() const = 0;
     void setBottomAccessory(AccessoryButton* accessory);
     void setBottomComponent(juce::Component& component);
-    struct BottomAction { juce::String label; std::function<void()> action; std::function<bool()> isActive; int slot = -1; };
+    struct BottomAction { juce::String label; std::function<void()> action; std::function<bool()> isActive = {}; int slot = -1; };
     void setBottomActions(std::initializer_list<BottomAction> actions);
     // Temporarily replace the existing indicator row without discarding its
     // actions, state, or callbacks (used by the SEARCH clipboard controls).
