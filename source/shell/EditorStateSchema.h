@@ -11,11 +11,49 @@ inline juce::Identifier key(const juce::String& name) { return juce::Identifier(
 
 inline const juce::Identifier inactiveModulesOrderKey = key("modules_inactive_order");
 
-inline module_order::CatalogOrder inactiveModulesOrder(const juce::ValueTree& state)
+inline constexpr int maxEditorColumns = 12;
+inline constexpr int catalogGroups = maxEditorColumns - 1; // One column for MODULES.
+inline constexpr int emptyCatalogCell = -1;
+using CatalogLayout = std::array<int, catalogGroups * 4>;
+static_assert(module_order::descriptions.size() <= CatalogLayout{}.size());
+
+inline bool parseCatalogLayout(juce::String text, CatalogLayout& layout)
 {
-    auto order = module_order::defaultCatalogOrder;
-    module_order::parse(state.getProperty(inactiveModulesOrderKey).toString(), order);
-    return order;
+    // Compact preset strings list the occupied cells consecutively.
+    module_order::CatalogOrder modules {};
+    if (text.length() == int(modules.size()) - 1) text += "F";
+    if (text.length() != int(modules.size()) && text.length() != int(layout.size())) return false;
+    if (!module_order::parse(text.removeCharacters("."), modules)) return false;
+
+    layout.fill(emptyCatalogCell);
+    size_t next = 0;
+    int cell = 0;
+    for (auto symbol : text)
+    {
+        if (symbol != '.') layout[size_t(cell)] = modules[next++];
+        ++cell;
+    }
+    return true;
+}
+
+inline juce::String serialiseCatalogLayout(const CatalogLayout& layout)
+{
+    juce::String result;
+    const juce::String symbols("0123456789ABCDEF");
+    for (const int type : layout)
+        result += type == emptyCatalogCell ? juce::juce_wchar('.') : symbols[type];
+    return result;
+}
+
+inline CatalogLayout inactiveModulesOrder(const juce::ValueTree& state)
+{
+    CatalogLayout layout;
+    if (!parseCatalogLayout(state.getProperty(inactiveModulesOrderKey).toString(), layout))
+    {
+        layout.fill(emptyCatalogCell);
+        std::copy(module_order::defaultCatalogOrder.begin(), module_order::defaultCatalogOrder.end(), layout.begin());
+    }
+    return layout;
 }
 
 // Persist eighths of the base size: controls and gaps stay whole pixels.
@@ -45,7 +83,6 @@ inline juce::StringArray zoomChoices()
 }
 
 inline constexpr int minEditorColumns = 3;
-inline constexpr int maxEditorColumns = 12;
 inline int editorColumns(const juce::ValueTree& state)
 {
     return juce::jlimit(minEditorColumns, maxEditorColumns,
@@ -115,8 +152,8 @@ inline std::optional<bool> validate(const juce::Identifier& property, const juce
     if (property == module_colours::stateKey) return module_colours::decode(value).has_value();
     if (property == inactiveModulesOrderKey)
     {
-        module_order::CatalogOrder order {};
-        return value.isString() && module_order::parse(value.toString(), order);
+        CatalogLayout layout {};
+        return value.isString() && parseCatalogLayout(value.toString(), layout);
     }
     if (property == key("pinned_routing_order"))
     {

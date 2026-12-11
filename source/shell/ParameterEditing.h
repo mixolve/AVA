@@ -9,6 +9,7 @@ class ParameterField : public juce::Component
 public:
     virtual juce::String getTitleText() const = 0;
     void setBottomAccessory(AccessoryButton* accessory);
+    const AccessoryButton* getBottomAccessory() const noexcept { return bottomAccessory; }
     void setBottomComponent(juce::Component& component);
     struct BottomAction { juce::String label; std::function<void()> action; std::function<bool()> isActive = {}; int slot = -1; };
     void setBottomActions(std::initializer_list<BottomAction> actions);

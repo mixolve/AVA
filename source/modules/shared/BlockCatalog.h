@@ -1,19 +1,20 @@
 #pragma once
 
 #include "BlockTypes.h"
-#include "../listen/Descriptor.h"
-#include "../gain/Descriptor.h"
-#include "../delay/Descriptor.h"
-#include "../phase/Descriptor.h"
-#include "../panorama/Descriptor.h"
-#include "../shear/Descriptor.h"
-#include "../balance/Descriptor.h"
-#include "../ortho/Descriptor.h"
-#include "../rect/Descriptor.h"
-#include "../comb/Descriptor.h"
-#include "../shift/Descriptor.h"
-#include "../varispeed/Descriptor.h"
-#include "../sibil/Descriptor.h"
+#include "../lsn/Descriptor.h"
+#include "../gn/Descriptor.h"
+#include "../dl/Descriptor.h"
+#include "../phs/Descriptor.h"
+#include "../pan/Descriptor.h"
+#include "../shr/Descriptor.h"
+#include "../bal/Descriptor.h"
+#include "../ort/Descriptor.h"
+#include "../rct/Descriptor.h"
+#include "../cmb/Descriptor.h"
+#include "../sft/Descriptor.h"
+#include "../vsd/Descriptor.h"
+#include "../sbl/Descriptor.h"
+#include "../sat/Descriptor.h"
 #include <array>
 
 namespace ava::modules::chain::blocks
@@ -31,6 +32,7 @@ inline constexpr std::array<Description, count> descriptions {{
     ava::modules::comb::description,
     ava::modules::shift::description,
     ava::modules::varispeed::description,
-    ava::modules::sibil::description
+    ava::modules::sibil::description,
+    ava::modules::sat::description
 }};
 }

@@ -1,19 +1,20 @@
 #pragma once
 #include "BlockTypes.h"
-#include "../gain/Order.h"
-#include "../listen/Parameters.h"
-#include "../gain/Parameters.h"
-#include "../delay/Parameters.h"
-#include "../phase/Parameters.h"
-#include "../panorama/Parameters.h"
-#include "../shear/Parameters.h"
-#include "../balance/Parameters.h"
-#include "../ortho/Parameters.h"
-#include "../rect/Parameters.h"
-#include "../comb/Parameters.h"
-#include "../shift/Parameters.h"
-#include "../varispeed/Parameters.h"
-#include "../sibil/Parameters.h"
+#include "../gn/Order.h"
+#include "../lsn/Parameters.h"
+#include "../gn/Parameters.h"
+#include "../dl/Parameters.h"
+#include "../phs/Parameters.h"
+#include "../pan/Parameters.h"
+#include "../shr/Parameters.h"
+#include "../bal/Parameters.h"
+#include "../ort/Parameters.h"
+#include "../rct/Parameters.h"
+#include "../cmb/Parameters.h"
+#include "../sft/Parameters.h"
+#include "../vsd/Parameters.h"
+#include "../sbl/Parameters.h"
+#include "../sat/Parameters.h"
 
 namespace ava::modules::chain::dsp {
 struct BlockParameters final {
@@ -30,6 +31,7 @@ struct BlockParameters final {
     ava::modules::shift::Parameters shift;
     ava::modules::varispeed::Parameters varispeed;
     ava::modules::sibil::Parameters sibil;
+    ava::modules::sat::Parameters sat;
     gain::Order gainOrder = gain::defaultOrder;
 };
 }

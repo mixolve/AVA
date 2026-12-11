@@ -2,7 +2,7 @@
 
 #include "Processor.h"
 #include "../modules/shared/BlockCatalog.h"
-#include "../modules/gain/Order.h"
+#include "../modules/gn/Order.h"
 #include "Style.h"
 #include "Controls.h"
 #include "ControlSearch.h"

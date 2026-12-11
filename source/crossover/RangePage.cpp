@@ -200,15 +200,15 @@ CrossoverRangePage::CrossoverRangePage(CrossoverModuleComponent& ownerIn,
     setName("page-" + juce::String(static_cast<int>(rangeIndex) + 1));
     addControlSpecs(owner.config.rangeControls, *this);
     if (owner.config.moduleKey == "chain") {
-        size_t index=0;
-        for(const auto& block:ava::modules::chain::blocks::descriptions)
-            for(size_t n=0;n<block.rows && index<rows.size();++n)
-            {
-                rows[index]->blockIndex=int(block.id);
-                if(block.id==ava::modules::chain::blocks::Id::gain) rows[index]->gainIndex=int(n);
-                ++index;
-            }
-        jassert(index==rows.size());
+        jassert(rows.size() == owner.config.rangeControls.size());
+        int gainIndex = 0;
+        for (size_t index = 0; index < rows.size(); ++index)
+        {
+            auto& row = *rows[index];
+            row.blockIndex = owner.config.rangeControls[index].blockIndex;
+            if (row.blockIndex == int(ava::modules::chain::blocks::Id::gain))
+                row.gainIndex = gainIndex++;
+        }
         groupBlockControls();
         if(owner.config.getGainOrder) applyGainOrder(owner.config.getGainOrder(rangeIndex));
     }

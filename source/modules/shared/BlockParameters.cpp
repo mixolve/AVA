@@ -119,6 +119,22 @@ inline constexpr std::array<ParameterSlot, numParameterSlots> parameterOrder {{
     ParameterSlot::sibilBypass, ParameterSlot::sibilHidden,
     ParameterSlot::sibilLookahead,
     ParameterSlot::sibilHold,
+    ParameterSlot::satDrive,
+    ParameterSlot::satEven,
+    ParameterSlot::satOdd,
+    ParameterSlot::satH2,
+    ParameterSlot::satH3,
+    ParameterSlot::satH4,
+    ParameterSlot::satH5,
+    ParameterSlot::satDynamics,
+    ParameterSlot::satMix,
+    ParameterSlot::satOutput,
+    ParameterSlot::satOversample,
+    ParameterSlot::satDelta,
+    ParameterSlot::satDc,
+    ParameterSlot::satAutoGain,
+    ParameterSlot::satBypass,
+    ParameterSlot::satHidden,
 }};
 
 static_assert(parameterOrder.size() == numParameterSlots);
@@ -169,6 +185,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
             else if (spec.type == ParameterType::choice)
             {
                 const auto choices = [&]() -> juce::StringArray {
+                    if (slot == ParameterSlot::satOversample) return { "00", "02", "04", "08", "16" };
                     if (slot == ParameterSlot::varispeedQuality) return { "DEFAULT", "FAST", "HIGH QUALITY" };
                     if (slot == ParameterSlot::shiftOrder) return { "1", "2", "4", "6", "8" };
                     if (slot == ParameterSlot::shiftWindow) return { "SHORT", "STANDARD", "LONG" };

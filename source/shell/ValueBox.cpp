@@ -109,7 +109,6 @@ void ValueBoxComponent::enablementChanged()
     if (!isEnabled())
     {
         directIndicator->end();
-        wheelGestureActive = false;
         pointerDown = false;
         cancelMomentaryPress();
         setPressPreviewPosition(-1.0);
@@ -146,7 +145,6 @@ void ValueBoxComponent::setInteractionEnabled(const bool shouldEnable)
     interactionEnabled = shouldEnable;
     if (!interactionEnabled)
     {
-        wheelGestureActive = false;
         cancelMomentaryPress();
         pointerDown = false;
         setPressPreviewPosition(-1.0);
@@ -165,7 +163,6 @@ void ValueBoxComponent::setTextInputActive(const bool shouldBeActive)
         return;
 
     textInputActive = shouldBeActive;
-    if (shouldBeActive) wheelGestureActive = false;
     marqueeClock.reset();
     // Keep the active dock tile alive while its floating value editor owns
     // the attachment. A layout refresh may otherwise recreate it mid-edit.
@@ -192,7 +189,6 @@ void ValueBoxComponent::setDiscreteChoiceIndicator(int count, int selected)
     if (discreteChoiceCount == count && discreteChoiceIndex == selected) return;
     if (discreteChoiceCount != count)
     {
-        wheelGestureActive = false;
         directIndicator->end();
         setPressPreviewPosition(-1.0);
     }
@@ -206,61 +202,14 @@ void ValueBoxComponent::setIdleTextProvider(std::function<juce::String()> provid
     idleTextProvider = std::move(provider);
     valueVisible = false;
     valueTransitionAt = 0.0;
-    if (!wheelGestureActive) stopTimer();
+    stopTimer();
     repaint();
-}
-
-int ValueBoxComponent::wheelGestureChoiceIndex() const
-{
-    if (!wheelGestureActive || choiceCount() <= 2) return -1;
-    int available = 0;
-    for (int choice = 0; choice < choiceCount(); ++choice)
-        if (isDiscreteChoiceEnabled == nullptr || isDiscreteChoiceEnabled(choice)) ++available;
-    if (available == 0) return -1;
-    if (available == 1)
-    {
-        for (int choice = 0; choice < choiceCount(); ++choice)
-            if (isDiscreteChoiceEnabled == nullptr || isDiscreteChoiceEnabled(choice)) return choice;
-        return -1;
-    }
-
-    // Match RangeIndicator's discrete drag: one additional interval wraps
-    // from the last option back to the first option.
-    const auto index = juce::roundToInt(wheelGesturePosition * double(available - 1)) % available;
-    int rank = (index + available) % available;
-    for (int choice = 0; choice < choiceCount(); ++choice)
-        if (isDiscreteChoiceEnabled == nullptr || isDiscreteChoiceEnabled(choice))
-        {
-            if (rank-- == 0) return choice;
-        }
-    return -1;
-}
-
-void ValueBoxComponent::finishWheelGesture()
-{
-    if (!wheelGestureActive) return;
-    const auto next = wheelGestureChoiceIndex();
-    wheelGestureActive = false;
-    const auto current = juce::roundToInt(
-        RangeIndicator::rangePosition(slider) * double(choiceCount() - 1));
-    if (next < 0 || next == current)
-    {
-        repaintValueOverlay(*this); // Snap without sending an unnecessary value change.
-        return;
-    }
-    const juce::Slider::ScopedDragNotification gesture(slider);
-    slider.setValue(slider.proportionOfLengthToValue(double(next) / double(choiceCount() - 1)),
-                    juce::sendNotificationSync);
-    // setValue can notify clients that rebuild this control. No member use below.
 }
 
 double ValueBoxComponent::getVisualPosition() const
 {
     if (pressPreviewPosition >= 0.0) return pressPreviewPosition;
-    const auto drag = directIndicator->visualPosition();
-    if (drag >= 0.0) return drag;
-    const auto wheelChoice = wheelGestureChoiceIndex();
-    return wheelChoice >= 0 ? double(wheelChoice) / double(choiceCount() - 1) : -1.0;
+    return directIndicator->visualPosition();
 }
 
 double ValueBoxComponent::getIndicatorPosition() const
@@ -275,36 +224,6 @@ double ValueBoxComponent::getIndicatorPosition() const
     // committed choice (and its displayed caption) is discrete.
     const auto dragPosition = directIndicator->dragHandlePosition(compactAvailable);
     if (dragPosition >= 0.0) return dragPosition;
-
-    // A wheel gesture uses the same fractional coordinate system as drag:
-    // the options are equally spaced in available-choice order, regardless
-    // of how sparse their original parameter indices are.
-    if (wheelGestureActive && count > 2)
-    {
-        const auto fraction = juce::jlimit(0.0, 1.0, wheelGesturePosition);
-        if (compactAvailable || isDiscreteChoiceEnabled == nullptr) return fraction;
-        int available = 0;
-        for (int choice = 0; choice < count; ++choice)
-            if (isDiscreteChoiceEnabled(choice)) ++available;
-        if (available <= 1)
-        {
-            const auto selected = wheelGestureChoiceIndex();
-            return selected >= 0 ? double(selected) / double(count - 1) : 0.0;
-        }
-        const auto scaled = fraction * double(available - 1);
-        const auto lower = juce::jlimit(0, available - 1, int(std::floor(scaled)));
-        const auto upper = juce::jmin(available - 1, lower + 1);
-        int rank = 0, first = -1, second = -1;
-        for (int choice = 0; choice < count; ++choice)
-            if (isDiscreteChoiceEnabled(choice))
-            {
-                if (rank == lower) first = choice;
-                if (rank == upper) { second = choice; break; }
-                ++rank;
-            }
-        return (double(first) + double(second - first) * (scaled - double(lower)))
-            / double(count - 1);
-    }
 
     const auto position = preview >= 0.0 ? preview : RangeIndicator::rangePosition(slider);
     if (!compactAvailable) return position;
@@ -355,11 +274,6 @@ void ValueBoxComponent::revealValue()
 void ValueBoxComponent::timerCallback()
 {
     const auto now = juce::Time::getMillisecondCounterHiRes();
-    if (wheelGestureActive && now - wheelGestureLastEventMs >= wheelGestureIdleMs)
-    {
-        finishWheelGesture();
-        return; // A parameter notification may destroy or rebuild this control.
-    }
     const auto showValue = interactionEnabled && isEnabled()
         && (pointerOnValue() || pressPreviewPosition >= 0.0 || momentaryPressed || directIndicator->isDragging() || textInputActive);
     if (showValue)
@@ -374,12 +288,12 @@ void ValueBoxComponent::timerCallback()
     if (!valueVisible)
     {
         valueTransitionAt = 0.0;
-        if (!wheelGestureActive) stopTimer();
+        stopTimer();
         return;
     }
     if (valueTransitionAt == 0.0) valueTransitionAt = now + valueTransitionDelayMs;
     if (now < valueTransitionAt) return;
-    if (!wheelGestureActive) stopTimer();
+    stopTimer();
     valueVisible = false;
     valueTransitionAt = 0.0;
     repaint();

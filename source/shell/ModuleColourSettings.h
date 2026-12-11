@@ -77,9 +77,14 @@ inline std::optional<Settings> decode(const juce::var& value)
     constexpr auto baseTokenCount = 2 + defaultCycle.size() + module_order::descriptions.size();
     constexpr auto tokenCount = baseTokenCount + groupDescriptions.size();
     if (!value.isString()) return std::nullopt;
-    const auto encoded = value.toString();
+    auto encoded = value.toString();
     if (encoded.length() > int(tokenCount * 7)) return std::nullopt;
-    const auto tokens = juce::StringArray::fromTokens(encoded, "|", "");
+    auto tokens = juce::StringArray::fromTokens(encoded, "|", "");
+    if (tokens.size() == int(baseTokenCount) - 1 || tokens.size() == int(tokenCount) - 1)
+    {
+        tokens.insert(int(baseTokenCount) - 1, "AUTO");
+        encoded = tokens.joinIntoString("|");
+    }
     const auto hasGroupColours = tokens.size() == int(tokenCount);
     if ((!hasGroupColours && tokens.size() != int(baseTokenCount)) || (tokens[0] != "0" && tokens[0] != "1"))
         return std::nullopt;

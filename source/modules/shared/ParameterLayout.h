@@ -18,6 +18,8 @@ struct ControlMetadata
     bool hostSlot = true;
     const char* modeSuffix = "";
     const char* noteSuffix = "";
+    const char* secondAuxiliarySuffix = "";
+    const char* secondAuxiliaryLabel = "";
 };
 
 struct ControlPolicy

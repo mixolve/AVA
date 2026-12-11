@@ -156,11 +156,11 @@ int AvaAudioProcessor::getMaximumChainLatencySamples() const noexcept
     if (renderingOwner == this && renderingGraph != nullptr) return renderingGraph->maximumLatency;
     if (currentSampleRate <= 0.0) return 0;
     const auto sibilMaximum = int(std::ceil(currentSampleRate * 0.001 * ava::modules::sibil::maximumLookaheadMs));
-    // The block chain can run negative delay, PHASE/COMB, SHIFT, VSPEED and SBL in series.
+    // The block chain can run negative delay, PHASE/COMB, SHIFT, VSPEED, SBL and SAT in series.
     int maximum = 0;
     if (const auto* chain = getBlockChainProcessor())
         maximum = int(std::ceil(currentSampleRate * 0.25)) + 576 + chain->getShiftLatencySamples()
-            + chain->getMaximumVarispeedLatencySamples() + sibilMaximum;
+            + chain->getMaximumVarispeedLatencySamples() + sibilMaximum + ava::modules::sat::latency.back();
     const auto dynMaximum = 16383 + int(std::ceil(currentSampleRate * 0.03))
         + dyn::dsp::TruePeakLimiter::delaySamples;
     if (getDynModuleProcessor() != nullptr) maximum += dynMaximum;
@@ -187,6 +187,7 @@ int AvaAudioProcessor::getMaximumChainLatencySamples() const noexcept
                     case 3: case 9: path += 576; break; // PHASE / COMB
                     case 10: path += copy.blocks->getShiftLatencySamples(); break;
                     case 11: path += copy.blocks->getMaximumVarispeedLatencySamples(); break;
+                    case module_order::sat: path += ava::modules::sat::latency.back(); break;
                     case module_order::sibil: path += sibilMaximum; break;
                     default: break;
                 }

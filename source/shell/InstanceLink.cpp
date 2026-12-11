@@ -5,7 +5,7 @@
 #include "ABCompareSerialization.h"
 #include "UnitSyncDelta.h"
 #include "../modules/shared/BlockChainProcessor.h"
-#include "../modules/sibil/Synchronization.h"
+#include "../modules/sbl/Synchronization.h"
 #include "../modules/dyn/Processor.h"
 #include "../modules/eql/RangeBank.h"
 #include "../modules/eql/Processor.h"

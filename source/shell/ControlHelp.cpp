@@ -19,54 +19,68 @@ constexpr Hint parameters[] {
     {"rr", "RIGHT RIGHT. Keeps the right channel in place and silences the left."},
     {"ss", "SIDE SIDE. Plays the side component in stereo with opposite polarity on the right."},
     {"ms+3", "MS+3. Adds 3 dB to the monitored signal in the Mid and Side modes."},
-    {"stereo.gain", "STEREO GAIN. Applies the same gain in dB to the left and right channels."},
-    {"left.gain", "LEFT GAIN. Adjusts the left channel level in dB."},
-    {"right.gain", "RIGHT GAIN. Adjusts the right channel level in dB."},
-    {"mid.gain", "MID GAIN. Adjusts the common component of the stereo signal in dB."},
-    {"side.gain", "SIDE GAIN. Adjusts the difference component in dB. Lower values narrow the stereo image."},
-    {"stereo.delay", "STEREO DELAY. Offsets both channels together in milliseconds. Use the individual LEFT and RIGHT controls to change the timing between channels."},
-    {"left.delay", "LEFT DELAY. Offsets the left channel in milliseconds. Compare against RIGHT to adjust relative timing."},
-    {"right.delay", "RIGHT DELAY. Offsets the right channel in milliseconds. Compare against LEFT to adjust relative timing."},
+    {"stereo.gain", "GN STEREO. Applies the same gain in dB to the left and right channels."},
+    {"left.gain", "GN LEFT. Adjusts the left channel level in dB."},
+    {"right.gain", "GN RIGHT. Adjusts the right channel level in dB."},
+    {"mid.gain", "GN MID. Adjusts the common component of the stereo signal in dB."},
+    {"side.gain", "GN SIDE. Adjusts the difference component in dB. Lower values narrow the stereo image."},
+    {"stereo.delay", "DL STEREO. Offsets both channels together in milliseconds. Use the individual LEFT and RIGHT controls to change the timing between channels."},
+    {"left.delay", "DL LEFT. Offsets the left channel in milliseconds. Compare against RIGHT to adjust relative timing."},
+    {"right.delay", "DL RIGHT. Offsets the right channel in milliseconds. Compare against LEFT to adjust relative timing."},
     {"delay.link.opp", "LINK OPPOSITE. Moving one channel delay moves the other by the opposite amount."},
-    {"stereo.phase", "STEREO PHASE. Rotates the phase of both channels by the same angle."},
-    {"left.phase", "LEFT PHASE. Rotates the phase of the left channel in degrees."},
-    {"right.phase", "RIGHT PHASE. Rotates the phase of the right channel in degrees."},
+    {"stereo.phase", "PHS STEREO. Rotates the phase of both channels by the same angle."},
+    {"left.phase", "PHS LEFT. Rotates the phase of the left channel in degrees."},
+    {"right.phase", "PHS RIGHT. Rotates the phase of the right channel in degrees."},
     {"left.pan", "LEFT PAN. Moves the left input across the stereo output."},
     {"right.pan", "RIGHT PAN. Moves the right input across the stereo output."},
     {"law", "PAN LAW. Adjusts the gain compensation as a channel is panned towards the centre."},
-    {"impact", "SHEAR IMPACT. Sets the amount of crossfeed between channels. DIRECT selects its direction."},
-    {"direction", "SHEAR DIRECT. Selects the direction of the channel crossfeed."},
-    {"mid.balance", "MID BALANCE. Moves the mid component across the stereo image."},
-    {"side.balance", "SIDE BALANCE. Adjusts the balance of the side component."},
-    {"degree", "ORTHO DEGREE. Rotates the two-channel signal by the selected angle."},
-    {"flip-right", "ORTHO FLIP RIGHT. Flips the right channel in the orthogonal stereo transform."},
+    {"impact", "SHR IMPACT. Sets the amount of crossfeed between channels. DIRECT selects its direction."},
+    {"direction", "SHR DIRECT. Selects the direction of the channel crossfeed."},
+    {"mid.balance", "BAL MID. Moves the mid component across the stereo image."},
+    {"side.balance", "BAL SIDE. Adjusts the balance of the side component."},
+    {"degree", "ORT DEGREE. Rotates the two-channel signal by the selected angle."},
+    {"flip-right", "ORT FLIP RIGHT. Flips the right channel in the orthogonal stereo transform."},
     {"hpos", "HALF POSITIVE. Keeps the positive half-wave and suppresses the negative half-wave."},
     {"hneg", "HALF NEGATIVE. Keeps the negative half-wave and suppresses the positive half-wave."},
     {"fpos", "FULL POSITIVE. Folds negative samples into the positive half-wave."},
     {"fneg", "FULL NEGATIVE. Folds positive samples into the negative half-wave."},
-    {"comb.count", "COMB COUNT. Sets the spacing of the comb teeth via its delay length. At zero the comb is inactive."},
-    {"comb.shift", "COMB SHIFT. Offsets the comb teeth by up to half their spacing in either direction. COUNT changes the spacing itself."},
-    {"comb.mix", "COMB MIX. Blends the comb-processed signal with the original."},
-    {"shift.pitch", "SHIFT PITCH. Transposes the processed signal in semitones. Use GAIN PITCHED and SOLO PITCHED to hear it separately."},
-    {"shift.freq", "SHIFT FREQ. Sets the split frequency in Hz. The low band stays unpitched and the high band uses PITCH."},
-    {"shift.order", "SHIFT ORDER. Chooses the order of the crossover filters that split the original and pitch-processed bands."},
-    {"shift.q", "SHIFT Q. Adjusts the crossover filter response around FREQ."},
+    {"comb.count", "CMB COUNT. Sets the spacing of the comb teeth via its delay length. At zero the comb is inactive."},
+    {"comb.shift", "CMB SHIFT. Offsets the comb teeth by up to half their spacing in either direction. COUNT changes the spacing itself."},
+    {"comb.mix", "CMB MIX. Blends the comb-processed signal with the original."},
+    {"shift.pitch", "SFT PITCH. Transposes the processed signal in semitones. Use GAIN PITCHED and SOLO PITCHED to hear it separately."},
+    {"shift.freq", "SFT FREQ. Sets the split frequency in Hz. The low band stays unpitched and the high band uses PITCH."},
+    {"shift.order", "SFT ORDER. Chooses the order of the crossover filters that split the original and pitch-processed bands."},
+    {"shift.q", "SFT Q. Adjusts the crossover filter response around FREQ."},
     {"shift.gain-orig", "GAIN ORIG. Sets the level of the original branch before summing with the shifted branch."},
     {"shift.gain-pitched", "GAIN PITCHED. Sets the level of the shifted branch before summing with the original."},
-    {"shift.solo-orig", "SOLO ORIG. Monitors the original branch of SHIFT."},
-    {"shift.solo-pitched", "SOLO PITCHED. Monitors the processed branch of SHIFT."},
-    {"shift.window", "SHIFT WINDOW. Chooses the processing window. Shorter windows track fast changes more closely; longer windows give finer frequency resolution."},
-    {"shift.pitch-mode", "SHIFT MODE. Selects the pitch algorithm for the transposed branch."},
-    {"shift.detector", "SHIFT DETECT. Selects how the pitch shifter detects the input material."},
-    {"shift.transients", "SHIFT TRANS. Chooses how the pitch shifter handles transients."},
+    {"shift.solo-orig", "SOLO ORIG. Monitors the original branch of SFT."},
+    {"shift.solo-pitched", "SOLO PITCHED. Monitors the processed branch of SFT."},
+    {"shift.window", "SFT WINDOW. Chooses the processing window. Shorter windows track fast changes more closely; longer windows give finer frequency resolution."},
+    {"shift.pitch-mode", "SFT MODE. Selects the pitch algorithm for the transposed branch."},
+    {"shift.detector", "SFT DETECT. Selects how the pitch shifter detects the input material."},
+    {"shift.transients", "SFT TRANS. Chooses how the pitch shifter handles transients."},
     {"shift.independent-phase", "INDEP PHASE. Switches the pitch algorithm from laminar to independent phase handling."},
-    {"varispeed.rate", "VSPEED RATE. Sets the playback speed multiplier. At 1 the original speed is unchanged. R/P changes the display to the equivalent pitch shift in semitones."},
+    {"varispeed.rate", "VSD RATE. Sets the playback speed multiplier. At 1 the original speed is unchanged. R/P changes the display to the equivalent pitch shift in semitones."},
     {"varispeed.preserve", "PRESERVE PITCH. Uses time stretching to change speed while keeping the original pitch."},
     {"varispeed.units", "R/P. Switches between showing the varispeed amount as a rate multiplier or a pitch interval in semitones. The same underlying rate is kept."},
     {"varispeed.quality", "ST QUALITY. Selects the quality of the pitch-preserving time stretch."},
-    {"varispeed.threshold", "VSPEED THRESH. Sets the level used to detect an event for retriggering the varispeed engine."},
-    {"varispeed.retrigger", "VSPEED RETRIG. Sets the minimum time between detected onsets that can retrigger the engine."},
-    {"varispeed.crossfade", "VSPEED FADE. Sets the crossfade length at varispeed transitions in milliseconds."},
+    {"varispeed.threshold", "VSD THRESH. Sets the level used to detect an event for retriggering the varispeed engine."},
+    {"varispeed.retrigger", "VSD RETRIG. Sets the minimum time between detected onsets that can retrigger the engine."},
+    {"varispeed.crossfade", "VSD FADE. Sets the crossfade length at varispeed transitions in milliseconds."},
+    {"sat.drive", "DRIVE. HIGHER VALUES GIVE A SHALLOWER HARMONIC SLOPE. AT 12 DB WITH EVEN AND ODD AT 100% A FULL-SCALE SINE DROPS ABOUT 6 DB PER HARMONIC. AT 0 DB ONLY H2 TO H5 CAN ADD DISTORTION."},
+    {"sat.even", "EVEN. SCALES EVEN DISTORTION, INCLUDING H2 AND H4. SET TO ZERO TO REMOVE THE EVEN COMPONENT."},
+    {"sat.odd", "ODD. SCALES ODD DISTORTION, INCLUDING H3 AND H5. AT ZERO THE ORIGINAL SIGNAL PASSES THROUGH WITH ONLY EVEN DISTORTION ADDED."},
+    {"sat.h2", "H2. ADDS THE SECOND CHEBYSHEV HARMONIC IN DB. -60 DB IS OFF. EVEN CONTROLS ITS LEVEL."},
+    {"sat.h3", "H3. ADDS THE THIRD CHEBYSHEV HARMONIC IN DB. -60 DB IS OFF. ODD CONTROLS ITS LEVEL."},
+    {"sat.h4", "H4. ADDS THE FOURTH CHEBYSHEV HARMONIC IN DB. -60 DB IS OFF. EVEN CONTROLS ITS LEVEL."},
+    {"sat.h5", "H5. ADDS THE FIFTH CHEBYSHEV HARMONIC IN DB. -60 DB IS OFF. ODD CONTROLS ITS LEVEL."},
+    {"sat.dynamics", "DYNAMICS. POSITIVE VALUES FAVOR LOUD PEAKS, NEGATIVE VALUES FAVOR QUIET PASSAGES. ZERO APPLIES THE FULL DRIVE CURVE AT ALL LEVELS."},
+    {"sat.mix", "MIX. BLENDS THE LATENCY-ALIGNED INPUT WITH THE SATURATED SIGNAL BEFORE OUTPUT GAIN."},
+    {"sat.output", "OUTPUT. ADJUSTS THE FINAL LEVEL AFTER MIX FROM -48 TO +48 DB. AG MATCHES THE WET LEVEL AND DC REMOVES OFFSET FROM THE ADDED DISTORTION."},
+    {"sat.oversample", "OVER SAMPLE. 00 USES THE HOST RATE. 02, 04, 08 AND 16 REDUCE ALIASING WITH HIGHER CPU USE AND LATENCY."},
+    {"sat.delta", "DT. PLAYS THE FINAL SAT OUTPUT MINUS THE TIME-ALIGNED INPUT."},
+    {"sat.dc", "DC. REMOVES DC FROM THE ADDED DISTORTION WITH AN 8 HZ HIGH-PASS FILTER."},
+    {"sat.ag", "AG. MATCHES THE WET RMS LEVEL TO THE INPUT BEFORE MIX AND OUTPUT. BOTH CHANNELS SHARE THE SAME GAIN."},
     {"sibil.solo-rest", "SOLO TONAL. Monitors the remainder of the signal after the detected sibilant portion is separated."},
     {"sibil.gain-rest", "GAIN TONAL. Adjusts the level of the remainder after separation, before the two portions are recombined."},
     {"sibil.solo-s", "SOLO S. Monitors the isolated sibilant portion. Use it to hear what the detector is picking up. Listen for vowel fragments that should stay in TONAL."},
@@ -182,7 +196,7 @@ constexpr Hint controls[] {
     {"FILTER BW", "FILTER BW. Sets the bandwidth in octaves. A smaller width concentrates the effect closer to the centre frequency."},
     {"FILTER GAIN", "FILTER GAIN. Boosts or cuts in dB where the selected filter type supports gain. With PH on, it sets the phase amount in degrees."},
     {"SORT", "EQL SORT. Sorts the filter tiles by ascending frequency, with volume filters first and phase-only filters in their own group at the end."},
-    {"POSITION", "POSITION. Displays the current ORTHO angle and right-channel flip state."},
+    {"POSITION", "POSITION. Displays the current ORT angle and right-channel flip state."},
     {"SYNC", "SBL SYNC. Pairs this SBL with another instance. It takes the selected peer's detector settings when linked, and later detector edits follow both ways. TONAL and S solo and gain stay local. Choose NONE to unlink."},
     {"BP", "BP. Bypasses processing for this module while retaining its settings. Click again to restore the module."},
     {"SL", "SL. Assigns the parameter to a host automation slot or removes its assignment."},
@@ -202,23 +216,24 @@ constexpr Hint controls[] {
 constexpr Hint modules[] {
     {"EQL", "Shapes frequency response with a bank of parametric filters."},
     {"DYN", "Processes dynamics in the time or spectral domain, with compression, clipping and transient/sustain shaping."},
+    {"SAT", "ADDS SATURATION AND CONTROLS EVEN AND ODD HARMONICS. H2 TO H5 ARE CALIBRATED FOR A FULL-SCALE SINE."},
     {"SBL", "Separates sibilants from the rest of the signal so their gain and monitoring can be adjusted independently."},
-    {"LISTEN", "Auditions individual channels, mid or side without changing their source routing."},
-    {"GAIN", "Adjusts stereo, left, right, mid and side levels."},
-    {"DELAY", "Aligns or offsets the timing of the stereo channels."},
-    {"PHASE", "Rotates phase on both channels together or on each channel separately."},
+    {"LSN", "Auditions individual channels, mid or side without changing their source routing."},
+    {"GN", "Adjusts stereo, left, right, mid and side levels."},
+    {"DL", "Aligns or offsets the timing of the stereo channels."},
+    {"PHS", "Rotates phase on both channels together or on each channel separately."},
     {"PAN", "Pans the left and right input channels independently."},
-    {"SHEAR", "Feeds one stereo channel into the other by a controlled amount."},
-    {"MS BAL", "Adjusts the stereo balance of the mid and side components separately."},
-    {"ORTHO", "Rotates the stereo signal in the two-channel plane."},
-    {"RECT", "Applies half-wave or full-wave rectification to the waveform."},
-    {"COMB", "Processes the signal with a comb response, with adjustable count, offset and wet/dry mix."},
-    {"SHIFT", "Splits the signal into original and pitch-processed branches around an adjustable cutoff."},
-    {"VSPEED", "Changes playback speed with optional pitch preservation."},
+    {"SHR", "Feeds one stereo channel into the other by a controlled amount."},
+    {"BAL", "Adjusts the stereo balance of the mid and side components separately."},
+    {"ORT", "Rotates the stereo signal in the two-channel plane."},
+    {"RCT", "Applies half-wave or full-wave rectification to the waveform."},
+    {"CMB", "Processes the signal with a comb response, with adjustable count, offset and wet/dry mix."},
+    {"SFT", "Splits the signal into original and pitch-processed branches around an adjustable cutoff."},
+    {"VSD", "Changes playback speed with optional pitch preservation."},
 };
 
 constexpr Hint identities[] {
-    {"modules-view-cat", "CAT. Shows the module catalog. ADD inserts a module into the active chain without leaving CAT."},
+    {"modules-view-cat", "CAT. Click a module to append it to the active chain. Drag to a free cell to move a module, or onto another module to reorder. Presets save the positions."},
     {"modules-view-act", "ACT. Shows the active module chain. DELETE removes a module; drag modules to reorder the chain."},
     {"SEARCH", "SEARCH. Type a control name to find and reveal it in this instance. Enter focuses search or opens the selected result. UP scrolls to the top; COLLAPSE folds open sections."},
     {"control-search-results", "SEARCH RESULTS. Choose a control to reveal and highlight it in the editor. Use the arrow keys and Enter, or click a result."},
@@ -302,7 +317,7 @@ juce::String scrollHint(const juce::String& id, const juce::String& title)
     else if (id == "slots-vertical-scroll") target = "Moves through the automation slots vertically.";
     else if (id == "pinned-instance-vertical-scroll") target = "Moves the current page vertically. F1 and F2 limit how far the page can scroll.";
     else if (title.contains("MODULES ACTIVE")) target = "Moves the active-module tiles horizontally. ACT shows added modules; DELETE removes them from the active chain.";
-    else if (title.contains("MODULES")) target = "Moves the module catalog horizontally. CAT shows module types; ADD inserts a module into ACT without switching views.";
+    else if (title.contains("MODULES")) target = "Moves the module catalog horizontally. Click a module in CAT to append it to ACT.";
     else if (title.contains("FILTERS")) target = "Moves through the current EQL filter tiles. ADD inserts a filter; DEL removes the selected one.";
     else if (title.contains("FILTER")) target = "Moves through the EQL filter parameters. CP and PST copy or paste the selected filter.";
     else if (title.contains("EQL")) target = "Moves through the EQL module controls. BP bypasses it; CP and PST copy or paste its full filter bank.";
@@ -466,10 +481,8 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
         const auto catalogTile = id.startsWith("module-type-");
         if (catalogTile || id.startsWith("module-slot-"))
         {
-            if (tile->bottomIndicatorAt(point) == 0)
-                return catalogTile
-                    ? "ADD. Inserts this module into the end of the active MODULES ACTIVE chain. CAT remains visible after adding; use ACT to inspect the active chain."
-                    : "DELETE. Removes this module instance from the active MODULES ACTIVE chain. Drag within ACT to reorder the chain.";
+            if (!catalogTile && tile->bottomIndicatorAt(point) == 0)
+                return "DELETE. Removes this module instance from the active chain. Drag within ACT to reorder the chain.";
             auto name = title;
             const auto suffix = title.fromLastOccurrenceOf(" ", false, false);
             if (suffix.isNotEmpty() && suffix.containsOnly("0123456789"))
@@ -478,7 +491,7 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
             auto hint = title + ". ";
             if (purpose.isNotEmpty()) hint << purpose << " ";
             return hint + (catalogTile
-                ? "Press ADD at the bottom to insert a module into ACT without switching views. Drag within CAT to reorder the catalog."
+                ? "Click to append this module to ACT. Drag to a free cell to move a module, or onto another module to reorder. Presets save the positions."
                 : "Press DELETE at the bottom to remove this instance. Drag within ACT to reorder the chain.");
         }
         if (auto hint = lookup(title, controls); hint.isNotEmpty()) return hint;

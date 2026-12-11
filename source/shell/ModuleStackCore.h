@@ -12,7 +12,7 @@
 namespace ava::module_stack {
 // Existing positive original/copy UIDs never move when a type is added.
 inline constexpr int originalCount = 14;
-inline constexpr int typeCount = 15;
+inline constexpr int typeCount = 16;
 inline constexpr int originalUid(int type) { return type < originalCount ? type : originalCount - type - 2; }
 inline constexpr int maximumSlotsPerBand = 64;
 struct Slot {

@@ -97,11 +97,8 @@ DockModuleIdentity dockModuleIdentity(const juce::Component& control)
 // the sound parameter itself remains in its owning routing instance.
 const AccessoryButton* dockEmbeddedAccessory(const juce::Component& source)
 {
-    if (dynamic_cast<const ParameterField*>(&source) == nullptr) return nullptr;
-    for (auto* child : source.getChildren())
-        if (auto* accessory = dynamic_cast<const AccessoryButton*>(child))
-            return accessory;
-    return nullptr;
+    const auto* field = dynamic_cast<const ParameterField*>(&source);
+    return field != nullptr ? field->getBottomAccessory() : nullptr;
 }
 
 juce::Identifier dockMetadataKey(const juce::String& id)
@@ -859,6 +856,9 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
             }
         if (source != nullptr && bool(source->getProperties().getWithDefault("readOnlyControl", false)))
             copy->getProperties().set("readOnlyControl", true);
+        for (auto* child : copy->getChildren())
+            if (auto* accessory = dynamic_cast<AccessoryButton*>(child))
+                accessory->getProperties().set("independentDockSelection", false);
         copy->getProperties().set("quickAccessSelectionKey", prefix + id);
         quickAccessContent.addAndMakeVisible(*copy);
         quickAccessItems.push_back({ id, juce::Component::SafePointer<juce::Component>(source),

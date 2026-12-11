@@ -2,6 +2,7 @@
 #include "ParameterEditing.h"
 #include "ValueEditor.h"
 #include "../modules/shared/ParameterLayout.h"
+#include "../modules/shared/BlockParameters.h"
 
 #include <utility>
 
@@ -83,6 +84,7 @@ double ParameterControl::getValue() const noexcept
 
 void ParameterControl::detach() noexcept
 {
+    secondAccessory.reset();
     if (valueBox != nullptr)
     {
         valueBox->setNumericControlEnabled(false);
@@ -103,6 +105,7 @@ void ParameterControl::rebind(juce::AudioProcessorValueTreeState& state,
 {
     if (valueBox != nullptr) valueBox->setNumericControlEnabled(false);
     attachment.reset();
+    secondAccessory.reset();
     parameterId = parameterIdIn;
     boundState = &state;
     parameter = state.getParameter(parameterId);
@@ -120,6 +123,21 @@ void ParameterControl::rebind(juce::AudioProcessorValueTreeState& state,
                                       range.symmetricSkew });
     }
 
+    // Build the second button from the parameter ID for both live and docked fields.
+    if (state.state.hasType("chain_state"))
+    {
+        const auto suffix = parameterId.fromFirstOccurrenceOf("_", false, false);
+        for (const auto& spec : ava::modules::chain::parameters::parameterSpecs)
+        {
+            if (spec.control.secondAuxiliarySuffix[0] == 0 || suffix != spec.suffix) continue;
+            secondAccessory = std::make_unique<AccessoryButton>(spec.control.secondAuxiliaryLabel);
+            const auto prefix = parameterId.upToFirstOccurrenceOf("_", true, false);
+            secondAccessory->bindParameter(state, prefix + spec.control.secondAuxiliarySuffix);
+            secondAccessory->setEnabled(interactionEnabled);
+            setBottomComponent(*secondAccessory);
+            break;
+        }
+    }
     customSliderMapping = false;
     attachment = std::make_unique<Attachment>(state, parameterId, slider);
     updateSliderMapping();
@@ -166,6 +184,7 @@ void ParameterControl::clearOverrideText()
 void ParameterControl::setInteractionEnabled(const bool shouldEnable)
 {
     interactionEnabled = shouldEnable;
+    if (secondAccessory) secondAccessory->setEnabled(shouldEnable);
     valueBox->setInteractionEnabled(shouldEnable);
 }
 

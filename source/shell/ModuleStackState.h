@@ -107,6 +107,14 @@ inline std::optional<Decoded> decode(const juce::String& serialized, size_t expe
         std::array<int, typeCount> counters {};
         for (int type = 0; type < typeCount; ++type)
         {
+            // An optional module can be absent from a saved band until first use.
+            if (type >= originalCount && !addedCreated.getDynamicObject()->hasProperty(juce::Identifier(juce::String(type))))
+            {
+                if (order.size() < maximumSlotsPerBand && !ids.contains(originalUid(type)))
+                    order.push_back({originalUid(type), type, 1, true, false});
+                counters[size_t(type)] = 1;
+                continue;
+            }
             const auto serial = type < originalCount ? (*serials)[type]
                 : addedCreated.getProperty(juce::Identifier(juce::String(type)), {});
             if (!serial.isInt() || int(serial) < 1 || int(serial) > maximumSavedSerial)

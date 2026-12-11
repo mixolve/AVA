@@ -50,7 +50,11 @@ public:
             {"ACT", "modules-view-act", [this] { setActiveView(true); },
                 [this] { return activeView; }});
         for (const auto& type : module_order::descriptions)
-            catalogTiles[size_t(type.id)] = makeTile(type.id, type.name, true);
+        {
+            auto& tile = catalogTiles[size_t(type.id)];
+            tile = makeTile(type.id, type.name, true);
+            catalogGrid.addAndMakeVisible(*tile);
+        }
         refreshItemsIfChanged();
         updateViewVisibility();
     }
@@ -125,30 +129,35 @@ private:
         tile->setButtonText(name);
         tile->setTextJustification(juce::Justification::centred);
         tile->setDragRequiresControl(false);
-        if (fromCatalog) tile->setClickOnRelease(BoxTextButton::ClickOnRelease::none);
         tile->setComponentID(juce::String(fromCatalog ? "module-type-" : "module-slot-") + juce::String(id));
-        // CAT and ACT occupy the same row, so transfer between views uses
-        // ADD/DELETE. Perform the action after mouseUp: removal may destroy
-        // the clicked tile. Reordering within the visible view still drags.
-        tile->setBottomIndicator(0, {
-            [] { return 0; },
-            [this, id, fromCatalog](bool)
+        if (fromCatalog)
+        {
+            tile->setClickOnRelease(BoxTextButton::ClickOnRelease::withoutFlash);
+            tile->onClick = [this, id]
             {
-                juce::MessageManager::callAsync(
-                    [safe = juce::Component::SafePointer<ModuleList>(this), id, fromCatalog]
+                if (dragging) return;
+                const auto insert = actions.insert;
+                const auto safe = juce::Component::SafePointer<ModuleList>(this);
+                insert(id, order.size());
+                if (safe != nullptr) safe->refreshItemsIfChanged();
+            };
+        }
+        else
+        {
+            // Defer removal because it can destroy the tile handling mouseUp.
+            tile->setBottomIndicator(0, {
+                [] { return 0; },
+                [this, id](bool)
+                {
+                    juce::MessageManager::callAsync([safe = juce::Component::SafePointer<ModuleList>(this), id]
                     {
                         if (safe == nullptr || safe->dragging) return;
-                        const auto callbacks = safe->actions;
-                        if (fromCatalog)
-                            callbacks.insert(id, safe->order.size());
-                        else
-                            callbacks.remove(id, false);
+                        const auto remove = safe->actions.remove;
+                        remove(id, false);
                         if (safe != nullptr) safe->refreshItemsIfChanged();
                     });
-            }
-        }, fromCatalog ? "ADD" : "DELETE");
-        if (!fromCatalog)
-        {
+                }
+            }, "DELETE");
             tile->getProperties().set("preserveCtrlClick", true);
             tile->onModifiedClick = [this, id](juce::ModifierKeys modifiers)
             {
@@ -163,9 +172,10 @@ private:
                 });
             };
         }
-        tile->onControlDragStarted = [this, button = tile.get()]
+        tile->onControlDragStarted = [this, fromCatalog, button = tile.get()]
         {
             dragging = true;
+            if (fromCatalog) catalogBeforeDrag = catalogOrder;
             button->getProperties().set("routing.instance.dragging", true);
             button->repaint();
             juce::Component::beginDragAutoRepeat(40);
@@ -179,11 +189,28 @@ private:
 
     void layoutCatalog()
     {
-        std::array<juce::Component*, module_order::descriptions.size()> tiles {};
+        const auto side = getCompactControlSize(*this);
+        const auto gap = getUiGap(*this);
+        const auto step = side + gap;
+        const auto square = getSquareControlSize(*this);
+        const std::array<juce::Component*, 1> grid { &catalogGrid };
+        const std::array<int, 1> spans { shell_editor_ui::catalogGroups };
+        inactiveBlock.setBounds(0, 0, getWidth(), square);
+        catalogRow.layoutInline(inactiveBlock.getLocalBounds(), grid, true, spans);
+
+        // Fill each standard cell left to right, then top to bottom.
+        std::vector<juce::Rectangle<int>> emptySlots;
         for (size_t index = 0; index < catalogOrder.size(); ++index)
-            tiles[index] = catalogTiles[size_t(catalogOrder[index])].get();
-        inactiveBlock.setBounds(0, 0, getWidth(), getSquareControlSize(*this));
-        catalogRow.layoutInline(inactiveBlock.getLocalBounds(), tiles);
+        {
+            const int column = 2 * int(index / 4) + int(index % 2);
+            const int row = int(index / 2) % 2;
+            const juce::Rectangle<int> cell { column * step, row * step, side, side };
+            if (catalogOrder[index] != shell_editor_ui::emptyCatalogCell)
+                catalogTiles[size_t(catalogOrder[index])]->setBounds(cell);
+            else
+                emptySlots.push_back(cell);
+        }
+        catalogGrid.setEmptySlots(std::move(emptySlots));
     }
 
     void layoutChain()
@@ -200,8 +227,6 @@ private:
                 : item->name + "\n" + juce::String(item->serial).paddedLeft('0', 2));
             tiles.push_back(&tile);
         }
-        if (insertion)
-            tiles.insert(tiles.begin() + std::ptrdiff_t(*insertion), nullptr);
         const auto side = getSquareControlSize(*this);
         const auto gap = getUiGap(*this);
         // ACT replaces CAT in the same row; the original viewports retain
@@ -212,86 +237,103 @@ private:
         chainRow.layoutInline(activeBlock.getLocalBounds(), tiles);
     }
 
+    void previewCatalogMove(int id, juce::Point<int> point)
+    {
+        const int gap = getUiGap(*this);
+        const int step = getCompactControlSize(*this) + gap;
+        const int column = (point.x + gap / 2) / step;
+        const int row = (point.y + gap / 2) / step;
+        const int target = 4 * (column / 2) + 2 * row + column % 2;
+        if (!juce::isPositiveAndBelow(target, int(catalogOrder.size()))) return;
+
+        // Base every preview on the initial grid so passing over occupied
+        // cells on the way to a free one never rearranges other modules.
+        auto next = catalogBeforeDrag;
+        const auto source = std::find(next.begin(), next.end(), id);
+        if (source == next.end()) return;
+        if (next[size_t(target)] == shell_editor_ui::emptyCatalogCell)
+            std::swap(*source, next[size_t(target)]);
+        else
+        {
+            // Reorder occupied cells while keeping all gaps in place.
+            int index = int(source - next.begin());
+            int previous = index;
+            const int direction = index < target ? 1 : -1;
+            while (index != target)
+            {
+                index += direction;
+                if (next[size_t(index)] != shell_editor_ui::emptyCatalogCell)
+                {
+                    std::swap(next[size_t(previous)], next[size_t(index)]);
+                    previous = index;
+                }
+            }
+        }
+        if (next == catalogOrder) return;
+        catalogOrder = next;
+        layoutCatalog();
+    }
+
     void handleDrag(int id, bool fromCatalog, BoxTextButton& button, const juce::MouseEvent& event, bool released)
     {
         if (!dragging) return;
-        auto& chainViewport = chainRow.viewport;
-        auto& catalogViewport = catalogRow.viewport;
-        const auto point = chainViewport.getLocalPoint(event.eventComponent, event.getPosition());
-        const bool overChain = chainViewport.isShowing() && chainViewport.getLocalBounds().contains(point);
-        const auto catalogPoint = catalogViewport.getLocalPoint(event.eventComponent, event.getPosition());
-        const bool overCatalog = catalogViewport.isShowing() && catalogViewport.getLocalBounds().contains(catalogPoint);
-        const auto side = getSquareControlSize(*this);
+        auto& viewport = fromCatalog ? catalogRow.viewport : chainRow.viewport;
+        const auto point = viewport.getLocalPoint(event.eventComponent, event.getPosition());
+        const bool inside = viewport.isShowing() && viewport.getLocalBounds().contains(point);
         const auto gap = getUiGap(*this);
-        if (overChain && !released)
-            chainViewport.autoScroll(point.x, point.y, 2 * gap, gap);
-        const auto index = (point.x + chainViewport.getViewPositionX() + side / 2) / (side + gap);
+        if (inside && !released) viewport.autoScroll(point.x, point.y, 2 * gap, gap);
+
+        if (fromCatalog && inside)
+            previewCatalogMove(id, catalogGrid.getLocalPoint(&viewport, point));
+
         if (!released)
         {
-            if (fromCatalog)
-            {
-                if (overCatalog)
-                {
-                    catalogViewport.autoScroll(catalogPoint.x, catalogPoint.y, 2 * gap, gap);
-                    const auto from = int(std::find(catalogOrder.begin(), catalogOrder.end(), id) - catalogOrder.begin());
-                    const auto slot = (catalogPoint.x + catalogViewport.getViewPositionX() + gap / 2) / (side + gap);
-                    const auto to = juce::jlimit(0, int(catalogOrder.size()) - 1, slot);
-                    if (ava::pinned_routing::moveToIndex(catalogOrder, from, to)) layoutCatalog();
-                }
-                const auto target = overChain ? std::optional<size_t>(juce::jlimit(0, int(order.size()), index)) : std::nullopt;
-                if (insertion == target) return;
-                insertion = target;
-            }
-            else if (overChain)
-            {
-                const auto from = int(std::find(order.begin(), order.end(), id) - order.begin());
-                const auto to = juce::jlimit(0, int(order.size()) - 1, index);
-                if (!ava::pinned_routing::moveToIndex(order, from, to)) return;
-                ava::pinned_routing::moveToIndex(chainTiles, from, to);
-            }
-            else return;
+            if (fromCatalog || !inside) return;
+            const auto side = getSquareControlSize(*this);
+            const auto index = (point.x + viewport.getViewPositionX() + side / 2) / (side + gap);
+            const auto from = int(std::find(order.begin(), order.end(), id) - order.begin());
+            const auto to = juce::jlimit(0, int(order.size()) - 1, index);
+            if (!ava::pinned_routing::moveToIndex(order, from, to)) return;
+            ava::pinned_routing::moveToIndex(chainTiles, from, to);
             layoutChain();
             return;
         }
 
-        const auto next = order;
-        const auto dropIndex = size_t(juce::jlimit(0, int(order.size()), index));
-        if (fromCatalog && overCatalog && catalogOrder != shell_editor_ui::inactiveModulesOrder(viewState))
-            viewState.setProperty(shell_editor_ui::inactiveModulesOrderKey, module_order::serialise(catalogOrder), nullptr);
-        if (insertion)
-        {
-            insertion.reset();
-            layoutChain();
-        }
         button.getProperties().set("routing.instance.dragging", false);
         button.repaint();
         juce::Component::beginDragAutoRepeat(0);
-        // The tile under the pointer may be removed by this action after mouseUp.
-        juce::MessageManager::callAsync([safe = juce::Component::SafePointer<ModuleList>(this),
-                                       id, fromCatalog, overChain, overCatalog, dropIndex, next]
+        if (fromCatalog)
+        {
+            dragging = false;
+            if (inside && catalogOrder != catalogBeforeDrag)
+                viewState.setProperty(shell_editor_ui::inactiveModulesOrderKey,
+                                      shell_editor_ui::serialiseCatalogLayout(catalogOrder), nullptr);
+            refreshItemsIfChanged();
+            return;
+        }
+
+        juce::MessageManager::callAsync([safe = juce::Component::SafePointer<ModuleList>(this), inside, next = order]
         {
             if (safe == nullptr) return;
-            const auto callbacks = safe->actions;
-            if (fromCatalog && overChain) callbacks.insert(id, dropIndex);
-            else if (!fromCatalog && overCatalog) callbacks.remove(id, false);
-            else if (!fromCatalog && overChain) callbacks.reorder(next);
+            const auto reorder = safe->actions.reorder;
+            if (inside) reorder(next);
             if (safe == nullptr) return;
             safe->dragging = false;
-            safe->refreshItemsIfChanged(!fromCatalog);
+            safe->refreshItemsIfChanged(true);
         });
     }
 
     const Actions actions;
     juce::ValueTree& viewState;
-    module_order::CatalogOrder catalogOrder;
+    shell_editor_ui::CatalogLayout catalogOrder, catalogBeforeDrag {};
     BackgroundClickComponent inactiveBlock, activeBlock;
     HeaderControlRow catalogRow {inactiveBlock};
     HeaderControlRow chainRow {activeBlock};
+    DockSlotContent catalogGrid;
     std::vector<std::unique_ptr<BoxTextButton>> chainTiles;
     std::array<std::unique_ptr<BoxTextButton>, module_order::descriptions.size()> catalogTiles;
     std::vector<ModuleListItem> chainItems;
     Order order;
-    std::optional<size_t> insertion;
     bool activeView = false;
     bool dragging = false;
 };

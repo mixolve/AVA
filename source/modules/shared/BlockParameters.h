@@ -1,19 +1,20 @@
 #pragma once
 
 #include "BlockParameterTypes.h"
-#include "../listen/ParameterCatalog.h"
-#include "../gain/ParameterCatalog.h"
-#include "../delay/ParameterCatalog.h"
-#include "../phase/ParameterCatalog.h"
-#include "../panorama/ParameterCatalog.h"
-#include "../shear/ParameterCatalog.h"
-#include "../balance/ParameterCatalog.h"
-#include "../ortho/ParameterCatalog.h"
-#include "../rect/ParameterCatalog.h"
-#include "../comb/ParameterCatalog.h"
-#include "../shift/ParameterCatalog.h"
-#include "../varispeed/ParameterCatalog.h"
-#include "../sibil/ParameterCatalog.h"
+#include "../lsn/ParameterCatalog.h"
+#include "../gn/ParameterCatalog.h"
+#include "../dl/ParameterCatalog.h"
+#include "../phs/ParameterCatalog.h"
+#include "../pan/ParameterCatalog.h"
+#include "../shr/ParameterCatalog.h"
+#include "../bal/ParameterCatalog.h"
+#include "../ort/ParameterCatalog.h"
+#include "../rct/ParameterCatalog.h"
+#include "../cmb/ParameterCatalog.h"
+#include "../sft/ParameterCatalog.h"
+#include "../vsd/ParameterCatalog.h"
+#include "../sbl/ParameterCatalog.h"
+#include "../sat/ParameterCatalog.h"
 
 namespace ava::modules::chain::parameters
 {
@@ -40,6 +41,7 @@ inline constexpr auto parameterSpecs = []
     assign(ava::modules::shift::parameterCatalog);
     assign(ava::modules::varispeed::parameterCatalog);
     assign(ava::modules::sibil::parameterCatalog);
+    assign(ava::modules::sat::parameterCatalog);
     return result;
 }();
 
@@ -64,6 +66,7 @@ inline constexpr auto hostLabels = []
     assign(ava::modules::shift::parameterCatalog);
     assign(ava::modules::varispeed::parameterCatalog);
     assign(ava::modules::sibil::parameterCatalog);
+    assign(ava::modules::sat::parameterCatalog);
     return result;
 }();
 
@@ -88,6 +91,7 @@ inline constexpr bool allParameterSlotsOwnedExactlyOnce = []
     mark(ava::modules::shift::parameterCatalog);
     mark(ava::modules::varispeed::parameterCatalog);
     mark(ava::modules::sibil::parameterCatalog);
+    mark(ava::modules::sat::parameterCatalog);
     for (const auto usesForSlot : uses)
         if (usesForSlot != 1) return false;
     return true;
@@ -95,8 +99,8 @@ inline constexpr bool allParameterSlotsOwnedExactlyOnce = []
 static_assert(allParameterSlotsOwnedExactlyOnce, "Every parameter slot must have exactly one owning block");
 static_assert(parameterSpecs.size() == numParameterSlots);
 
-inline constexpr std::array blockBypassSlots { ParameterSlot::listenBypass, ParameterSlot::gainBypass, ParameterSlot::delayBypass, ParameterSlot::phaseBypass, ParameterSlot::panoramaBypass, ParameterSlot::shearBypass, ParameterSlot::balanceBypass, ParameterSlot::orthoBypass, ParameterSlot::rectBypass, ParameterSlot::combCountBypass, ParameterSlot::shiftBypass, ParameterSlot::varispeedBypass, ParameterSlot::sibilBypass };
-inline constexpr std::array blockHiddenSlots { ParameterSlot::listenHidden, ParameterSlot::gainHidden, ParameterSlot::delayHidden, ParameterSlot::phaseHidden, ParameterSlot::panoramaHidden, ParameterSlot::shearHidden, ParameterSlot::balanceHidden, ParameterSlot::orthoHidden, ParameterSlot::rectHidden, ParameterSlot::combHidden, ParameterSlot::shiftHidden, ParameterSlot::varispeedHidden, ParameterSlot::sibilHidden };
+inline constexpr std::array blockBypassSlots { ParameterSlot::listenBypass, ParameterSlot::gainBypass, ParameterSlot::delayBypass, ParameterSlot::phaseBypass, ParameterSlot::panoramaBypass, ParameterSlot::shearBypass, ParameterSlot::balanceBypass, ParameterSlot::orthoBypass, ParameterSlot::rectBypass, ParameterSlot::combCountBypass, ParameterSlot::shiftBypass, ParameterSlot::varispeedBypass, ParameterSlot::sibilBypass, ParameterSlot::satBypass };
+inline constexpr std::array blockHiddenSlots { ParameterSlot::listenHidden, ParameterSlot::gainHidden, ParameterSlot::delayHidden, ParameterSlot::phaseHidden, ParameterSlot::panoramaHidden, ParameterSlot::shearHidden, ParameterSlot::balanceHidden, ParameterSlot::orthoHidden, ParameterSlot::rectHidden, ParameterSlot::combHidden, ParameterSlot::shiftHidden, ParameterSlot::varispeedHidden, ParameterSlot::sibilHidden, ParameterSlot::satHidden };
 inline constexpr std::array gainBypassSlots { ParameterSlot::gainStereoBypass, ParameterSlot::gainLeftBypass, ParameterSlot::gainRightBypass, ParameterSlot::gainMidBypass, ParameterSlot::gainSideBypass };
 
 inline constexpr std::array listenExclusiveSlots { ParameterSlot::listenLc, ParameterSlot::listenRc,

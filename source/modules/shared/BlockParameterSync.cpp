@@ -153,6 +153,22 @@ ava::modules::chain::dsp::DspCore::Parameters BlockChainProcessor::readCrossover
     parameters.sibil.holdMs=loadFloat(ParameterSlot::sibilHold);
     parameters.sibil.gainS=loadFloat(ParameterSlot::sibilGainS);
     parameters.sibil.gainTonal=loadFloat(ParameterSlot::sibilGainTonal);
+
+    auto& sat = parameters.sat;
+    sat.hidden = loadBool(ParameterSlot::satHidden);
+    sat.bypassed = loadBool(ParameterSlot::satBypass);
+    sat.driveDb = loadFloat(ParameterSlot::satDrive);
+    sat.even = loadFloat(ParameterSlot::satEven);
+    sat.odd = loadFloat(ParameterSlot::satOdd);
+    sat.harmonicsDb = { loadFloat(ParameterSlot::satH2), loadFloat(ParameterSlot::satH3),
+                        loadFloat(ParameterSlot::satH4), loadFloat(ParameterSlot::satH5) };
+    sat.dynamics = loadFloat(ParameterSlot::satDynamics);
+    sat.mix = loadFloat(ParameterSlot::satMix);
+    sat.outputDb = loadFloat(ParameterSlot::satOutput);
+    sat.oversample = juce::roundToInt(loadFloat(ParameterSlot::satOversample));
+    sat.delta = loadBool(ParameterSlot::satDelta);
+    sat.dc = loadBool(ParameterSlot::satDc);
+    sat.autoGain = loadBool(ParameterSlot::satAutoGain);
     return parameters;
 }
 

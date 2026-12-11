@@ -2,19 +2,20 @@
 
 #include "BlockDspParameters.h"
 #include "SampleRangeBank.h"
-#include "../listen/Processor.h"
-#include "../gain/Processor.h"
-#include "../delay/Processor.h"
-#include "../phase/Processor.h"
-#include "../panorama/Processor.h"
-#include "../shear/Processor.h"
-#include "../balance/Processor.h"
-#include "../ortho/Processor.h"
-#include "../rect/Processor.h"
-#include "../comb/Processor.h"
-#include "../shift/Processor.h"
-#include "../varispeed/Processor.h"
-#include "../sibil/Processor.h"
+#include "../lsn/Processor.h"
+#include "../gn/Processor.h"
+#include "../dl/Processor.h"
+#include "../phs/Processor.h"
+#include "../pan/Processor.h"
+#include "../shr/Processor.h"
+#include "../bal/Processor.h"
+#include "../ort/Processor.h"
+#include "../rct/Processor.h"
+#include "../cmb/Processor.h"
+#include "../sft/Processor.h"
+#include "../vsd/Processor.h"
+#include "../sbl/Processor.h"
+#include "../sat/Processor.h"
 
 #include <optional>
 #include <cstdint>
@@ -56,6 +57,7 @@ private:
     ShiftProcessor shift;
     VarispeedProcessor varispeed;
     SibilProcessor sibil;
+    sat::Processor saturation;
     Parameters parameters;
     bool hasProcessedSamples=false;
 };

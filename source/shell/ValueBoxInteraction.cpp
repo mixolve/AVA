@@ -9,8 +9,6 @@ void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
 {
     resetDoubleClickConsumed = false;
     resetHandlePressed = false;
-    // A new pointer gesture cancels an uncommitted wheel preview.
-    wheelGestureActive = false;
     const auto point = event.getEventRelativeTo(this).getPosition();
     // Two-option lists are click-only switches, including clicks on the
     // rail. Never start the draggable RangeIndicator for those controls.
@@ -366,11 +364,11 @@ void ValueBoxComponent::mouseWheelMove(const juce::MouseEvent& event,
         return;
     }
 
-    // The same wheel sensitivity also applies to ordinary draggable rails,
-    // but never to read-only fields, push buttons, binary toggles, or a field
-    // that is being edited or dragged with the pointer.
+    // Choices and whole-step numeric fields accept pointer edits only.
+    if (choiceCount() > 0 || slider.getInterval() >= 1.0) return;
+
     if (!canAdjustValue() || directIndicator->isActive()
-        || momentaryAction != nullptr || isTwoPositionChoice()
+        || momentaryAction != nullptr
         || event.mods.isCtrlDown() || event.mods.isAltDown() || event.mods.isCommandDown())
     {
         juce::Component::mouseWheelMove(event, wheel);
@@ -388,39 +386,6 @@ void ValueBoxComponent::mouseWheelMove(const juce::MouseEvent& event,
     const auto increment = RangeIndicator::normalizedWheelDelta(delta, *this, rail,
                                                                  event.mods.isShiftDown());
     if (increment == 0.0) return;
-
-    if (choiceCount() > 2)
-    {
-        // Match discrete pointer drag: wheel movement drives a continuous
-        // handle, but the parameter is committed only when wheel input stops.
-        const auto count = choiceCount();
-        int available = 0, nearestRank = 0, nearestDistance = count;
-        const auto selected = juce::roundToInt(RangeIndicator::rangePosition(slider) * double(count - 1));
-        for (int choice = 0; choice < count; ++choice)
-            if (isDiscreteChoiceEnabled == nullptr || isDiscreteChoiceEnabled(choice))
-            {
-                const auto distance = std::abs(choice - selected);
-                if (distance < nearestDistance)
-                {
-                    nearestDistance = distance;
-                    nearestRank = available;
-                }
-                ++available;
-            }
-        if (available <= 1) return;
-        if (!wheelGestureActive)
-        {
-            wheelGesturePosition = double(nearestRank) / double(available - 1);
-            wheelGestureActive = true;
-        }
-        const auto period = double(available) / double(available - 1);
-        wheelGesturePosition = std::fmod(wheelGesturePosition + increment, period);
-        if (wheelGesturePosition < 0.0) wheelGesturePosition += period;
-        wheelGestureLastEventMs = juce::Time::getMillisecondCounterHiRes();
-        if (!isTimerRunning()) startTimer(10);
-        repaintValueOverlay(*this);
-        return;
-    }
 
     const auto position = juce::jlimit(0.0, 1.0,
         RangeIndicator::rangePosition(slider) + increment);
@@ -528,9 +493,6 @@ void ValueBoxComponent::applyValue(const double value)
 
 void ValueBoxComponent::sliderValueChanged(juce::Slider*)
 {
-    // Automation or another control changing the parameter supersedes the
-    // wheel preview. An idle wheel commit clears the flag before setValue.
-    wheelGestureActive = false;
     if (pointerOnValue() || directIndicator->isActive() || textInputActive) revealValue();
     repaintValueOverlay(*this);
 }

@@ -127,6 +127,7 @@ void ParameterField::paintOverChildren(juce::Graphics& graphics)
         RangeIndicator::paintHover(graphics, *button, *this, fieldBounds, true);
     };
     drawHover(bottomAccessory);
+    drawHover(dynamic_cast<AccessoryButton*>(bottomComponent.getComponent()));
     for (const auto& button : bottomActions) drawHover(button.get());
     for (const auto& button : temporaryBottomActions) drawHover(button.get());
 }

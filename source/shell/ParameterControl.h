@@ -62,6 +62,7 @@ private:
     juce::Slider slider;
     std::unique_ptr<Attachment> attachment;
     std::unique_ptr<ValueBoxComponent> valueBox;
+    std::unique_ptr<AccessoryButton> secondAccessory;
     juce::String overrideText;
     ava::modules::parameters::NumericPresentation valuePresentation;
     bool interactionEnabled = true;

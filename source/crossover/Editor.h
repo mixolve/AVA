@@ -2,7 +2,7 @@
 #include "../shell/Controls.h"
 
 #include "../modules/shared/BlockCatalog.h"
-#include "../modules/gain/Order.h"
+#include "../modules/gn/Order.h"
 
 #include "Splitter.h"
 #include "Page.h"
@@ -49,6 +49,7 @@ public:
         int sourceRangeIndex = -1;
         int controlsInRow = 1;
         bool startNewControlRow = false;
+        int blockIndex = -1;
     };
 
     struct Config

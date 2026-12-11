@@ -1,5 +1,5 @@
 #include "../modules/shared/TimeUnits.h"
-#include "../modules/sibil/Synchronization.h"
+#include "../modules/sbl/Synchronization.h"
 #include "ModuleBindings.h"
 #include "../shell/EditorSetup.h"
 #include "ParameterIds.h"
@@ -128,7 +128,18 @@ CrossoverModuleComponent::Config makeCrossoverConfig(AvaAudioProcessor& processo
 
 std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeControls()
 {
-    return {
+    using ava::modules::chain::blocks::Id;
+    std::vector<CrossoverControlSpec> controls;
+    const auto addBlock = [&controls](Id id, std::initializer_list<CrossoverControlSpec> fields)
+    {
+        for (auto field : fields)
+        {
+            field.blockIndex = static_cast<int>(id);
+            controls.push_back(field);
+        }
+    };
+
+    addBlock(Id::listen, {
         toggleControl("lc", "LEFT\nCENTER", false),
         toggleControl("rc", "RIGHT\nCENTER"),
         toggleControl("mc", "MID\nCENTER"),
@@ -137,7 +148,8 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
         toggleControl("ll", "LEFT\nLEFT"),
         toggleControl("rr", "RIGHT\nRIGHT"),
         toggleControl("ss", "SIDE\nSIDE"),
-
+    });
+    addBlock(Id::gain, {
         []
         {
             auto spec = parameterControl("stereo.gain", "STEREO", 2);
@@ -148,26 +160,32 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
         parameterControl("right.gain", "RIGHT", 2),
         parameterControl("mid.gain", "MID", 2),
         parameterControl("side.gain", "SIDE", 2),
-
+    });
+    addBlock(Id::delay, {
         parameterControl("stereo.delay", "STEREO", 2, -1, true),
         parameterControl("left.delay", "LEFT", 2),
         parameterControl("right.delay", "RIGHT", 2),
         toggleControl("delay.link.opp", "LINK\nOPPOSITE", false),
-
+    });
+    addBlock(Id::phase, {
         parameterControl("stereo.phase", "STEREO", 2, -1, true),
         parameterControl("left.phase", "LEFT", 2),
         parameterControl("right.phase", "RIGHT", 2),
-
+    });
+    addBlock(Id::panorama, {
         parameterControl("left.pan", "LEFT", 2, -1, true),
         parameterControl("right.pan", "RIGHT", 2),
         parameterControl("law", "LAW", 2),
-
+    });
+    addBlock(Id::shear, {
         parameterControl("impact", "IMPACT", 2, -1, true),
         choiceControl("direction", "DIRECT"),
-
+    });
+    addBlock(Id::balance, {
         parameterControl("mid.balance", "MID", 2, -1, true),
         parameterControl("side.balance", "SIDE", 2),
-
+    });
+    addBlock(Id::ortho, {
         [] {
             auto spec = parameterControl("degree", "DEGREE", 2);
             spec.hasTopGap = true;
@@ -175,12 +193,14 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
         }(),
         toggleControl("flip-right", "FLIP\nRIGHT", false),
         readoutControl("degree", "POSITION", "flip-right", false),
-
+    });
+    addBlock(Id::rect, {
         toggleControl("hpos", "HALF\nPOSITIVE", true, 2),
         toggleControl("hneg", "HALF\nNEGATIVE"),
         toggleControl("fpos", "FULL\nPOSITIVE", true, 2),
         toggleControl("fneg", "FULL\nNEGATIVE"),
-
+    });
+    addBlock(Id::comb, {
         [] {
             auto spec=parameterControl("comb.count", "COUNT", 0);
             spec.hasTopGap = true;
@@ -192,6 +212,8 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
             return spec;
         }(),
         parameterControl("comb.mix", "MIX", 2),
+    });
+    addBlock(Id::shift, {
         parameterControl("shift.pitch", "PITCH", 2, -1, true),
         parameterControl("shift.freq", "FREQ", 2),
         choiceControl("shift.order", "ORDER"),
@@ -213,12 +235,16 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
         choiceControl("shift.detector", "DETECT"),
         choiceControl("shift.transients", "TRANS"),
         toggleControl("shift.independent-phase", "INDEP\nPHASE"),
+    });
+    addBlock(Id::varispeed, {
         parameterControl("varispeed.rate", "RATE", 3),
         toggleControl("varispeed.preserve", "PRESERVE\nPITCH"),
         choiceControl("varispeed.quality", "ST-QUALITY"),
         parameterControl("varispeed.threshold", "THRESH", 2),
         parameterControl("varispeed.retrigger", "RETRIG", 2),
         parameterControl("varispeed.crossfade", "FADE", 2),
+    });
+    addBlock(Id::sibil, {
         toggleControl("sibil.solo-rest", "SOLO\nTONAL"),
         parameterControl("sibil.gain-rest", "GAIN\nTONAL", 2),
         toggleControl("sibil.solo-s", "SOLO\nS"),
@@ -229,7 +255,21 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
         parameterControl("sibil.lookahead", "LOOK\nAHEAD", 2),
         parameterControl("sibil.hold", "HOLD", 2),
         parameterControl("sibil.fade", "CROSS\nFADE", 2),
-    };
+    });
+    addBlock(Id::sat, {
+        parameterControl("sat.drive", "DRIVE", 2),
+        parameterControl("sat.even", "EVEN", 2),
+        parameterControl("sat.odd", "ODD", 2),
+        parameterControl("sat.h2", "H2", 2),
+        parameterControl("sat.h3", "H3", 2),
+        parameterControl("sat.h4", "H4", 2),
+        parameterControl("sat.h5", "H5", 2),
+        parameterControl("sat.dynamics", "DYNAMICS", 2),
+        parameterControl("sat.mix", "MIX", 2),
+        parameterControl("sat.output", "OUTPUT", 2),
+        choiceControl("sat.oversample", "OVER\nSAMPLE"),
+    });
+    return controls;
 }
 
 CrossoverModuleComponent::Config makeBlockChainCrossoverConfig(BlockChainProcessor& processor)

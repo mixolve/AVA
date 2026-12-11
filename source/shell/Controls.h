@@ -402,8 +402,6 @@ private:
     void setPressPreviewPosition(double position);
     double getVisualPosition() const;
     double getIndicatorPosition() const;
-    int wheelGestureChoiceIndex() const;
-    void finishWheelGesture();
     void paintValueFrame(juce::Graphics&, juce::Rectangle<int>, bool overlayOnly = false);
     void finishIndicatorDrag();
     std::function<juce::String()> idleTextProvider;
@@ -412,7 +410,7 @@ private:
     void revealValue();
     bool pointerOnValue() const;
     int choiceCount() const noexcept { return discreteChoiceCount; }
-    // A two-option list behaves like a switch for pointer and wheel input,
+    // A two-option list behaves like a switch for pointer input,
     // even when its presentation explicitly stays in choice-list style.
     bool isTwoPositionChoice() const noexcept { return choiceCount() == 2 && momentaryAction == nullptr; }
     bool isBinaryToggle() const noexcept { return choiceCount() == 2 && !alwaysUseChoiceList; }
@@ -432,12 +430,6 @@ private:
     bool resetDoubleClickConsumed = false;
     bool resetHandlePressed = false;
     bool resetHandleHovered = false;
-    // Discrete wheel/trackpad gestures preview a fractional rail position
-    // and commit to the closest available choice after the input goes idle.
-    bool wheelGestureActive = false;
-    double wheelGesturePosition = 0.0;
-    double wheelGestureLastEventMs = 0.0;
-    static constexpr double wheelGestureIdleMs = 180.0;
     double pressPreviewPosition = -1.0;
     bool momentaryPressed = false;
     bool momentaryDragging = false, dragTargetHighlighted = false;
