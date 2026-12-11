@@ -114,11 +114,22 @@ void CrossoverRangePage::ParameterGroup::enableHorizontalLayout()
     horizontalRow = std::make_unique<HeaderControlRow>(*this);
     horizontalRow->attach(label.toLowerCase());
     horizontalRow->setScrollLabel(label);
+    if (blockIndex == int(ava::modules::chain::blocks::Id::sat))
+    {
+        dynamicsRow = std::make_unique<HeaderControlRow>(*this);
+        dynamicsRow->attach("sat-dynamics");
+        dynamicsRow->setScrollLabel("DYNA\nMICS");
+        harmonicsRow = std::make_unique<HeaderControlRow>(*this);
+        harmonicsRow->attach("sat-harmonics");
+        harmonicsRow->setScrollLabel("HARMS");
+    }
 }
 
 int CrossoverRangePage::ParameterGroup::getPreferredHeight() const
 {
-    return getSquareControlSize(*this);
+    const auto side = getSquareControlSize(*this);
+    return harmonicsRow != nullptr ? 3 * side + 2 * getUiRowGap(*this)
+        : dynamicsRow != nullptr ? 2 * side + getUiRowGap(*this) : side;
 }
 
 int CrossoverRangePage::ParameterGroup::getPreferredWidth() const
@@ -142,13 +153,31 @@ void CrossoverRangePage::ParameterGroup::resized()
     if (horizontalRow == nullptr) return;
     std::vector<juce::Component*> controls;
     std::vector<int> spans;
+    std::vector<juce::Component*> dynamicsControls, harmonicsControls;
+    std::vector<int> dynamicsSpans, harmonicsSpans;
+    int rowIndex = 0;
     for (const auto& member : members)
-        if (!member->layoutHidden)
-        {
-            controls.push_back(member.get());
-            spans.push_back(member->getCellSpan());
-        }
-    horizontalRow->layoutModuleControls(getLocalBounds(), controls, spans);
+    {
+        if (member->layoutHidden) continue;
+        if (dynamicsRow != nullptr
+            && bool(member->getProperties().getWithDefault("startNewControlRow", false)))
+            rowIndex = juce::jmin(rowIndex + 1, harmonicsRow != nullptr ? 2 : 1);
+        auto& rowControls = rowIndex == 0 ? controls : rowIndex == 1 ? dynamicsControls : harmonicsControls;
+        auto& rowSpans = rowIndex == 0 ? spans : rowIndex == 1 ? dynamicsSpans : harmonicsSpans;
+        rowControls.push_back(member.get());
+        rowSpans.push_back(member->getCellSpan());
+    }
+    const auto side = getSquareControlSize(*this);
+    const auto gap = getUiRowGap(*this);
+    horizontalRow->layoutModuleControls(getLocalBounds().withHeight(side), controls, spans);
+    if (dynamicsRow != nullptr)
+        dynamicsRow->layoutModuleControls(
+            getLocalBounds().withTrimmedTop(side + gap).withHeight(side),
+            dynamicsControls, dynamicsSpans);
+    if (harmonicsRow != nullptr)
+        harmonicsRow->layoutModuleControls(
+            getLocalBounds().withTrimmedTop(2 * (side + gap)).withHeight(side),
+            harmonicsControls, harmonicsSpans);
 }
 
 void CrossoverRangePage::configureModuleScrollTile(juce::Component& block, const juce::String& caption,

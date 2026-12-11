@@ -29,6 +29,9 @@ private:
     {
         std::array<double, 32> input {}, odd {};
         std::array<double, 32> even {};
+        // The even harmonic generator has its own AC-coupled output. Keep its
+        // oversampling history separate from the DRIVE/odd-harmonic signal.
+        std::array<double, 32> evenHarmonicOdd {}, evenHarmonicEven {};
         size_t index = 0;
     };
     struct Channel
@@ -36,23 +39,42 @@ private:
         std::array<Stage, 4> filters {};
         std::array<double, latency.back()> dry {};
         double dc = 0.0;
+        double evenHarmonicDc = 0.0;
+        double harmonicPeak = 0.0;
+        int harmonicPeakHold = 0;
+        int quietSamples = 0;
+        double harmonicPresence = 1.0;
     };
     struct Settings
     {
         double driveGain = 1, even = 1, odd = 1;
-        std::array<double, 4> harmonics {};
-        double makeSide = 0, makeSideLr = 0;
+        std::array<double, 8> harmonics {};
+        double makeSideMs = 0, makeSideLr = 0;
         double dynamics = 0, mix = 1, output = 1, delta = 0, dc = 0, ag = 0;
+        double dynamicsAttackCoeff = 1.0, dynamicsReleaseCoeff = 1.0;
+        double dynamicsSensitivity = 0.12589254117941673; // -18 dBFS
+        double dynamicsKneeDb = dynamicsKneeDefaultDb;
     };
     void smooth() noexcept;
-    double residual(double input, double driveGain, double amount, bool evenOnly, double evenPolarity) const noexcept;
+    // Hold a per-channel input peak as a reference for level-aware harmonics.
+    double updateHarmonicReference(Channel& channel, double input) const noexcept;
+    struct ShapedSample
+    {
+        double remainder = 0.0;
+        double evenHarmonic = 0.0;
+    };
+    ShapedSample residual(double input, double driveGain, double amount, bool evenOnly,
+                          double evenPolarity, double harmonicReference,
+                          double harmonicBias = 0.0, bool includeHarmonics = true,
+                          double harmonicPolarity = 1.0) const noexcept;
     struct Transfer
     {
         double driveGain, amount;
         bool evenOnly = false;
         double bias = 0.0, origin = 0.0, evenPolarity = 1.0;
+        double harmonicPolarity = 1.0, harmonicReference = 1.0;
     };
-    double oversampled(Channel& channel, double input, size_t level, const Transfer& transfer) const noexcept;
+    ShapedSample oversampled(Channel& channel, double input, size_t level, const Transfer& transfer) const noexcept;
     std::array<HalfBand, 4> kernels {};
     std::array<Channel, 2> channels {};
     Channel sideChannel;
@@ -60,7 +82,11 @@ private:
     Settings target, current;
     size_t stages = 0, delayIndex = 0;
     bool enabled = false, running = false;
-    double smoothRate = 1, dcRate = 1, rmsRate = 1, release = 0, gainRate = 1;
+    double smoothRate = 1, dcRate = 1, evenHarmonicDcRate = 1;
+    double rmsRate = 1, harmonicRelease = 0, gainRate = 1;
+    double sampleRateHz = 44100.0;
+    double harmonicQuietDecay = 0, harmonicWakeRate = 1;
+    int harmonicPeakHoldSamples = 0, harmonicQuietHoldSamples = 0;
     double peak = 0, inputPower = 0, wetPower = 0, compensation = 1;
 };
 }

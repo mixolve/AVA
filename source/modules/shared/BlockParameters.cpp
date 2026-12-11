@@ -135,8 +135,24 @@ inline constexpr std::array<ParameterSlot, numParameterSlots> parameterOrder {{
     ParameterSlot::satAutoGain,
     ParameterSlot::satBypass,
     ParameterSlot::satHidden,
-    ParameterSlot::satMakeSide,
+    ParameterSlot::satMakeSideMs,
     ParameterSlot::satMakeSideLr,
+    ParameterSlot::satH2Phase,
+    ParameterSlot::satH3Phase,
+    ParameterSlot::satH4Phase,
+    ParameterSlot::satH5Phase,
+    ParameterSlot::satDynamicsAttack,
+    ParameterSlot::satDynamicsRelease,
+    ParameterSlot::satDynamicsSensitivity,
+    ParameterSlot::satDynamicsKnee,
+    ParameterSlot::satH1,
+    ParameterSlot::satH6,
+    ParameterSlot::satH7,
+    ParameterSlot::satH8,
+    ParameterSlot::satH1Phase,
+    ParameterSlot::satH6Phase,
+    ParameterSlot::satH7Phase,
+    ParameterSlot::satH8Phase,
 }};
 
 static_assert(parameterOrder.size() == numParameterSlots);
@@ -226,8 +242,15 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
                 group->addChild(makeFloatParameter(
                     parameterId, parameterName,
                     range, spec.defaultValue,
-                    [decimalPlaces = spec.displayDecimals, gain = juce::String(spec.suffix).endsWith(".gain")] (float value) -> ValueText
+                    [decimalPlaces = spec.displayDecimals,
+                     gain = juce::String(spec.suffix).endsWith(".gain"),
+                     harmonic = slot == ParameterSlot::satH1 || slot == ParameterSlot::satH2
+                             || slot == ParameterSlot::satH3 || slot == ParameterSlot::satH4
+                             || slot == ParameterSlot::satH5 || slot == ParameterSlot::satH6
+                             || slot == ParameterSlot::satH7 || slot == ParameterSlot::satH8]
+                    (float value) -> ValueText
                     {
+                        if (harmonic && value <= ava::modules::sat::harmonicOffDb) return ValueText::named("MUTED", true);
                         if (gain && ava::modules::dsp::isGainMuted(value)) return ValueText::named("MUTED", true);
                         return ava::modules::parameters::formatFixedDecimalValue(value, decimalPlaces);
                     }, spec.label));

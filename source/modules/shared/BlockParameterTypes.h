@@ -123,8 +123,22 @@ enum class ParameterSlot : size_t
     satAutoGain,
     satBypass,
     satHidden,
-    satMakeSide,
+    satMakeSideMs,
     satMakeSideLr,
+    // Append to preserve the order of existing parameter slot indices.
+    satH2Phase,
+    satH3Phase,
+    satH4Phase,
+    satH5Phase,
+    // Append: do not shift established host parameter slot indices.
+    satDynamicsAttack,
+    satDynamicsRelease,
+    satDynamicsSensitivity,
+    // Append new parameters to preserve host slot numbering.
+    satDynamicsKnee,
+    // New harmonics append after all established host slots.
+    satH1, satH6, satH7, satH8,
+    satH1Phase, satH6Phase, satH7Phase, satH8Phase,
     count
 };
 

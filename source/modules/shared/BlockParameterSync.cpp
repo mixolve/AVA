@@ -160,11 +160,21 @@ ava::modules::chain::dsp::DspCore::Parameters BlockChainProcessor::readCrossover
     sat.driveDb = loadFloat(ParameterSlot::satDrive);
     sat.even = loadFloat(ParameterSlot::satEven);
     sat.odd = loadFloat(ParameterSlot::satOdd);
-    sat.harmonicsDb = { loadFloat(ParameterSlot::satH2), loadFloat(ParameterSlot::satH3),
-                        loadFloat(ParameterSlot::satH4), loadFloat(ParameterSlot::satH5) };
+    sat.harmonicsDb = { loadFloat(ParameterSlot::satH1), loadFloat(ParameterSlot::satH2),
+                        loadFloat(ParameterSlot::satH3), loadFloat(ParameterSlot::satH4),
+                        loadFloat(ParameterSlot::satH5), loadFloat(ParameterSlot::satH6),
+                        loadFloat(ParameterSlot::satH7), loadFloat(ParameterSlot::satH8) };
+    sat.harmonicPhaseInverted = { loadBool(ParameterSlot::satH1Phase), loadBool(ParameterSlot::satH2Phase),
+                                  loadBool(ParameterSlot::satH3Phase), loadBool(ParameterSlot::satH4Phase),
+                                  loadBool(ParameterSlot::satH5Phase), loadBool(ParameterSlot::satH6Phase),
+                                  loadBool(ParameterSlot::satH7Phase), loadBool(ParameterSlot::satH8Phase) };
     sat.makeSideLr = loadFloat(ParameterSlot::satMakeSideLr);
-    sat.makeSide = loadFloat(ParameterSlot::satMakeSide);
+    sat.makeSideMs = loadFloat(ParameterSlot::satMakeSideMs);
     sat.dynamics = loadFloat(ParameterSlot::satDynamics);
+    sat.dynamicsAttackMs = loadFloat(ParameterSlot::satDynamicsAttack);
+    sat.dynamicsReleaseMs = loadFloat(ParameterSlot::satDynamicsRelease);
+    sat.dynamicsSensitivityDb = loadFloat(ParameterSlot::satDynamicsSensitivity);
+    sat.dynamicsKneeDb = loadFloat(ParameterSlot::satDynamicsKnee);
     sat.mix = loadFloat(ParameterSlot::satMix);
     sat.outputDb = loadFloat(ParameterSlot::satOutput);
     sat.oversample = juce::roundToInt(loadFloat(ParameterSlot::satOversample));

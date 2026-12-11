@@ -405,7 +405,27 @@ void AccessoryButton::paintButton(juce::Graphics& graphics, bool hovered, bool p
     if (inverted) { graphics.setColour(juce::Colour(0xff666666)); graphics.fillRect(textBounds); }
     const auto textColour = inverted ? uiWhite : juce::Colour(0xff222222);
     const auto text = getButtonText();
-    if (drawEmbeddedButtonText(graphics, text, textBounds, textColour, marqueeClock.elapsedSeconds(text)))
+    if (text == "PHASE")
+    {
+        // PHASE uses a narrow internal cell alongside SL. Fit its complete
+        // caption rather than scrolling a clipped word through the button.
+        juce::GlyphArrangement glyphs;
+        glyphs.addLineOfText(makeUiFont(), text, 0.0f, 0.0f);
+        juce::Path ink;
+        glyphs.createPath(ink);
+        const auto shape = ink.getBounds();
+        const auto zone = textBounds.reduced(1).toFloat();
+        if (!shape.isEmpty() && !zone.isEmpty())
+        {
+            const auto scale = juce::jmin(zone.getWidth() / shape.getWidth(),
+                                          zone.getHeight() / shape.getHeight());
+            graphics.setColour(textColour);
+            graphics.fillPath(ink, juce::AffineTransform::scale(scale).translated(
+                zone.getCentreX() - scale * shape.getCentreX(),
+                zone.getCentreY() - scale * shape.getCentreY()));
+        }
+    }
+    else if (drawEmbeddedButtonText(graphics, text, textBounds, textColour, marqueeClock.elapsedSeconds(text)))
         scheduleMarqueeRepaint(*this, marqueeRepaintPending);
     if (isManualControlSelected(*this))
         paintUiFrame(graphics, textBounds.toFloat(), uiWhite,
