@@ -1,7 +1,7 @@
 #pragma once
 #include <array>
 
-namespace ava::modules::balance {
+namespace ava::modules::msb {
 struct Parameters {
     bool hidden = false;
     bool bypassed = false;

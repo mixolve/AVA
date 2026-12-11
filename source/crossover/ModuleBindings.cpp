@@ -265,6 +265,8 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
         parameterControl("sat.h4", "H4", 2),
         parameterControl("sat.h5", "H5", 2),
         parameterControl("sat.dynamics", "DYNAMICS", 2),
+        parameterControl("sat.make-side-lr", "MAKE\nSIDE LR", 2),
+        parameterControl("sat.make-side", "MAKE\nSIDE", 2),
         parameterControl("sat.mix", "MIX", 2),
         parameterControl("sat.output", "OUTPUT", 2),
         choiceControl("sat.oversample", "OVER\nSAMPLE"),

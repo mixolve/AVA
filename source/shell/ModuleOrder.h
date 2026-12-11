@@ -52,7 +52,14 @@ inline constexpr std::array<Description, 16> descriptions {{
     {sat, ava::modules::sat::description.name}
 }};
 using CatalogOrder = std::array<int, descriptions.size()>;
-inline constexpr CatalogOrder defaultCatalogOrder {eql,dyn,sibil,sat,0,1,2,3,4,5,6,7,8,9,10,11};
+// Each column is a top/bottom pair in ModuleList::layoutCatalog():
+// EQL/DYN, LSN/GN, SAT/SBL, PAN/MSB, DL/PHS, SFT/VSD, CMB/RCT, ORT/SHR.
+inline constexpr CatalogOrder defaultCatalogOrder {
+    eql, 0, dyn, 1,       // EQL / DYN; LSN / GN
+    sat, 4, sibil, 6,    // SAT / SBL; PAN / MSB
+    2, 10, 3, 11,        // DL / PHS; SFT / VSD
+    9, 7, 8, 5           // CMB / RCT; ORT / SHR
+};
 
 using ava::modules::order::valid;
 using ava::modules::order::pack;

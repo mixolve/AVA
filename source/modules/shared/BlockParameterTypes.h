@@ -123,6 +123,8 @@ enum class ParameterSlot : size_t
     satAutoGain,
     satBypass,
     satHidden,
+    satMakeSide,
+    satMakeSideLr,
     count
 };
 

@@ -153,7 +153,7 @@ void BlockChainProcessor::processBlockRange(size_t rangeIndex, ava::modules::cha
     auto* left = buffer.getWritePointer(0);
     auto* right = buffer.getNumChannels() > 1 ? buffer.getWritePointer(1) : nullptr;
     for (int sample = 0; sample < buffer.getNumSamples(); ++sample) {
-        const auto result = core->processBlockSample(block, left[sample], right != nullptr ? right[sample] : left[sample]);
+        const auto result = core->processBlockSample(block, left[sample], right != nullptr ? right[sample] : left[sample], right != nullptr);
         left[sample] = float(result.left);
         if (right != nullptr) right[sample] = float(result.right);
     }

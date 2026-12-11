@@ -60,8 +60,8 @@ ava::modules::chain::dsp::DspCore::Parameters BlockChainProcessor::readCrossover
     parameters.panorama.bypassed = loadBool(ava::modules::chain::parameters::blockBypassSlots[4]);
     parameters.shear.hidden = loadBool(ava::modules::chain::parameters::blockHiddenSlots[5]);
     parameters.shear.bypassed = loadBool(ava::modules::chain::parameters::blockBypassSlots[5]);
-    parameters.balance.hidden = loadBool(ava::modules::chain::parameters::blockHiddenSlots[6]);
-    parameters.balance.bypassed = loadBool(ava::modules::chain::parameters::blockBypassSlots[6]);
+    parameters.msb.hidden = loadBool(ava::modules::chain::parameters::blockHiddenSlots[6]);
+    parameters.msb.bypassed = loadBool(ava::modules::chain::parameters::blockBypassSlots[6]);
     parameters.ortho.hidden = loadBool(ava::modules::chain::parameters::blockHiddenSlots[7]);
     parameters.ortho.bypassed = loadBool(ava::modules::chain::parameters::blockBypassSlots[7]);
     parameters.rect.hidden = loadBool(ava::modules::chain::parameters::blockHiddenSlots[8]);
@@ -94,8 +94,8 @@ ava::modules::chain::dsp::DspCore::Parameters BlockChainProcessor::readCrossover
     parameters.panorama.law = loadFloat(ParameterSlot::law);
     parameters.shear.impact = loadFloat(ParameterSlot::impact);
     parameters.shear.impactToRight = loadBool(ParameterSlot::impactDirection);
-    parameters.balance.mid = loadFloat(ParameterSlot::mid);
-    parameters.balance.side = loadFloat(ParameterSlot::side);
+    parameters.msb.mid = loadFloat(ParameterSlot::mid);
+    parameters.msb.side = loadFloat(ParameterSlot::side);
     parameters.ortho.degree = loadFloat(ParameterSlot::degree);
     parameters.ortho.flipRight = loadBool(ParameterSlot::flipRight);
     parameters.ortho.flipRightBypassed = loadBool(ParameterSlot::flipRightBypass);
@@ -162,6 +162,8 @@ ava::modules::chain::dsp::DspCore::Parameters BlockChainProcessor::readCrossover
     sat.odd = loadFloat(ParameterSlot::satOdd);
     sat.harmonicsDb = { loadFloat(ParameterSlot::satH2), loadFloat(ParameterSlot::satH3),
                         loadFloat(ParameterSlot::satH4), loadFloat(ParameterSlot::satH5) };
+    sat.makeSideLr = loadFloat(ParameterSlot::satMakeSideLr);
+    sat.makeSide = loadFloat(ParameterSlot::satMakeSide);
     sat.dynamics = loadFloat(ParameterSlot::satDynamics);
     sat.mix = loadFloat(ParameterSlot::satMix);
     sat.outputDb = loadFloat(ParameterSlot::satOutput);

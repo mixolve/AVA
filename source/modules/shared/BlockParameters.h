@@ -7,7 +7,7 @@
 #include "../phs/ParameterCatalog.h"
 #include "../pan/ParameterCatalog.h"
 #include "../shr/ParameterCatalog.h"
-#include "../bal/ParameterCatalog.h"
+#include "../msb/ParameterCatalog.h"
 #include "../ort/ParameterCatalog.h"
 #include "../rct/ParameterCatalog.h"
 #include "../cmb/ParameterCatalog.h"
@@ -34,7 +34,7 @@ inline constexpr auto parameterSpecs = []
     assign(ava::modules::phase::parameterCatalog);
     assign(ava::modules::panorama::parameterCatalog);
     assign(ava::modules::shear::parameterCatalog);
-    assign(ava::modules::balance::parameterCatalog);
+    assign(ava::modules::msb::parameterCatalog);
     assign(ava::modules::ortho::parameterCatalog);
     assign(ava::modules::rect::parameterCatalog);
     assign(ava::modules::comb::parameterCatalog);
@@ -59,7 +59,7 @@ inline constexpr auto hostLabels = []
     assign(ava::modules::phase::parameterCatalog);
     assign(ava::modules::panorama::parameterCatalog);
     assign(ava::modules::shear::parameterCatalog);
-    assign(ava::modules::balance::parameterCatalog);
+    assign(ava::modules::msb::parameterCatalog);
     assign(ava::modules::ortho::parameterCatalog);
     assign(ava::modules::rect::parameterCatalog);
     assign(ava::modules::comb::parameterCatalog);
@@ -84,7 +84,7 @@ inline constexpr bool allParameterSlotsOwnedExactlyOnce = []
     mark(ava::modules::phase::parameterCatalog);
     mark(ava::modules::panorama::parameterCatalog);
     mark(ava::modules::shear::parameterCatalog);
-    mark(ava::modules::balance::parameterCatalog);
+    mark(ava::modules::msb::parameterCatalog);
     mark(ava::modules::ortho::parameterCatalog);
     mark(ava::modules::rect::parameterCatalog);
     mark(ava::modules::comb::parameterCatalog);

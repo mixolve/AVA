@@ -8,7 +8,7 @@
 #include "../phs/Processor.h"
 #include "../pan/Processor.h"
 #include "../shr/Processor.h"
-#include "../bal/Processor.h"
+#include "../msb/Processor.h"
 #include "../ort/Processor.h"
 #include "../rct/Processor.h"
 #include "../cmb/Processor.h"
@@ -30,7 +30,7 @@ public:
     void prepare(double sampleRate,int maxBlockSize,int numChannels);
     void reset();
     void setParameters(const Parameters& next);
-    StereoSample processBlockSample(blocks::Id block,double left,double right);
+    StereoSample processBlockSample(blocks::Id block,double left,double right, bool stereo);
     int getLatencySamples() const noexcept;
     int getBlockLatencySamples(blocks::Id id) const noexcept;
     int getShiftLatencySamples() const noexcept { return shift.getShiftLatencySamples(); }
@@ -42,7 +42,7 @@ public:
         varispeed.beginBlock(sample,playing,offline);
     }
 private:
-    void processStage(blocks::Id id,double& left,double& right) noexcept;
+    void processStage(blocks::Id id,double& left,double& right, bool stereo) noexcept;
     bool stageActive(blocks::Id id) const noexcept;
     ListenProcessor listen;
     GainProcessor gainStage;
@@ -50,7 +50,7 @@ private:
     PhaseProcessor phase;
     PanoramaProcessor panorama;
     ShearProcessor shear;
-    BalanceProcessor balance;
+    MsbProcessor msb;
     OrthoProcessor ortho;
     RectProcessor rect;
     CombProcessor comb;

@@ -5,7 +5,7 @@ void DspCore::prepare(double sampleRate,int,int) {
     if(sampleRate<=0.)sampleRate=44100.;
     listen.prepare(sampleRate);gainStage.prepare(sampleRate);delay.prepare(sampleRate);
     phase.prepare(sampleRate);panorama.prepare(sampleRate);shear.prepare(sampleRate);
-    balance.prepare(sampleRate);ortho.prepare(sampleRate);rect.prepare(sampleRate);
+    msb.prepare(sampleRate);ortho.prepare(sampleRate);rect.prepare(sampleRate);
     comb.prepare(sampleRate);shift.prepare(sampleRate);varispeed.prepare(sampleRate);sibil.prepare(sampleRate);
     saturation.prepare(sampleRate);
     hasProcessedSamples=false;
@@ -14,7 +14,7 @@ void DspCore::prepare(double sampleRate,int,int) {
 }
 void DspCore::reset() {
     listen.reset();gainStage.reset();delay.reset();phase.reset();panorama.reset();
-    shear.reset();balance.reset();ortho.reset();rect.reset();comb.reset();shift.reset();varispeed.reset();sibil.reset();
+    shear.reset();msb.reset();ortho.reset();rect.reset();comb.reset();shift.reset();varispeed.reset();sibil.reset();
     saturation.reset();
     gainStage.setOrder(parameters.gainOrder);
     hasProcessedSamples=false;
@@ -29,7 +29,7 @@ void DspCore::setParameters(const Parameters& next) {
     phase.setParameters(parameters.phase,hasProcessedSamples);
     panorama.setParameters(parameters.panorama,hasProcessedSamples);
     shear.setParameters(parameters.shear,hasProcessedSamples);
-    balance.setParameters(parameters.balance,hasProcessedSamples);
+    msb.setParameters(parameters.msb,hasProcessedSamples);
     ortho.setParameters(parameters.ortho,hasProcessedSamples);
     rect.setParameters(parameters.rect,hasProcessedSamples);
     comb.setParameters(parameters.comb,hasProcessedSamples);
@@ -38,7 +38,7 @@ void DspCore::setParameters(const Parameters& next) {
     sibil.setParameters(parameters.sibil,hasProcessedSamples);
     saturation.setParameters(parameters.sat);
 }
-void DspCore::processStage(const blocks::Id id,double& left,double& right) noexcept {
+void DspCore::processStage(const blocks::Id id,double& left,double& right, bool stereo) noexcept {
     switch(id) {
     case blocks::Id::listen: listen.process(left,right);break;
     case blocks::Id::gain: gainStage.process(left,right);break;
@@ -46,13 +46,13 @@ void DspCore::processStage(const blocks::Id id,double& left,double& right) noexc
     case blocks::Id::phase: phase.process(left,right);break;
     case blocks::Id::panorama: panorama.process(left,right);break;
     case blocks::Id::shear: shear.process(left,right);break;
-    case blocks::Id::balance: balance.process(left,right);break;
+    case blocks::Id::balance: msb.process(left,right);break;
     case blocks::Id::ortho: ortho.process(left,right);break;
     case blocks::Id::rect: rect.process(left,right);break;
     case blocks::Id::comb: comb.process(left,right);break;
     case blocks::Id::shift: shift.process(left,right);break;
     case blocks::Id::varispeed: varispeed.process(left,right);break;
-    case blocks::Id::sat: saturation.process(left, right); break;
+    case blocks::Id::sat: saturation.process(left, right, stereo); break;
     case blocks::Id::sibil: sibil.process(left,right);break;
     }
 }
@@ -64,7 +64,7 @@ bool DspCore::stageActive(const blocks::Id id) const noexcept {
     case blocks::Id::phase: return phase.isActive();
     case blocks::Id::panorama: return panorama.isActive();
     case blocks::Id::shear: return shear.isActive();
-    case blocks::Id::balance: return balance.isActive();
+    case blocks::Id::balance: return msb.isActive();
     case blocks::Id::ortho: return ortho.isActive();
     case blocks::Id::rect: return rect.isActive();
     case blocks::Id::comb: return comb.isActive();
@@ -75,9 +75,9 @@ bool DspCore::stageActive(const blocks::Id id) const noexcept {
     }
     return false;
 }
-DspCore::StereoSample DspCore::processBlockSample(blocks::Id block,double left,double right) {
+DspCore::StereoSample DspCore::processBlockSample(blocks::Id block,double left,double right, bool stereo) {
     hasProcessedSamples=true;
-    if(stageActive(block))processStage(block,left,right);
+    if(stageActive(block))processStage(block,left,right,stereo);
     return {left,right};
 }
 int DspCore::getLatencySamples() const noexcept {

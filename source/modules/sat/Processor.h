@@ -13,7 +13,7 @@ public:
     void setParameters(const Parameters& parameters) noexcept;
     bool isActive() const noexcept { return enabled; }
     int getLatencySamples() const noexcept { return enabled ? latency[stages] : 0; }
-    void process(double& left, double& right) noexcept;
+    void process(double& left, double& right, bool stereo = true) noexcept;
 
 private:
     // In each 2x half-band FIR, the even phase is a pure delay.
@@ -39,15 +39,24 @@ private:
     };
     struct Settings
     {
-        double driveDb = 0, even = 1, odd = 1;
+        double driveGain = 1, even = 1, odd = 1;
         std::array<double, 4> harmonics {};
-        double dynamics = 0, mix = 1, output = 1, delta = 0, dc = 1, ag = 0;
+        double makeSide = 0, makeSideLr = 0;
+        double dynamics = 0, mix = 1, output = 1, delta = 0, dc = 0, ag = 0;
     };
     void smooth() noexcept;
-    double residual(double input, double curve, double amount) const noexcept;
-    double oversampled(Channel& channel, double input, size_t level, double curve, double amount) const noexcept;
+    double residual(double input, double driveGain, double amount, bool evenOnly, double evenPolarity) const noexcept;
+    struct Transfer
+    {
+        double driveGain, amount;
+        bool evenOnly = false;
+        double bias = 0.0, origin = 0.0, evenPolarity = 1.0;
+    };
+    double oversampled(Channel& channel, double input, size_t level, const Transfer& transfer) const noexcept;
     std::array<HalfBand, 4> kernels {};
     std::array<Channel, 2> channels {};
+    Channel sideChannel;
+    std::array<double, 2> lrInputPower {}, lrOutputPower {}, lrGain {1.0, 1.0};
     Settings target, current;
     size_t stages = 0, delayIndex = 0;
     bool enabled = false, running = false;

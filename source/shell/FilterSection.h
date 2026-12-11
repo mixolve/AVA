@@ -36,6 +36,7 @@ struct AvaAudioProcessorEditor::FilterSection
     juce::AudioParameterBool* phaseParameter = nullptr;
     juce::AudioParameterFloat* frequencyParameter = nullptr;
     juce::AudioParameterChoice* orderParameter = nullptr;
+    juce::AudioParameterBool* bypassParameter = nullptr;
     int filterIndex = 0;
     bool expanded = false;
     bool gainDisplaysDegrees = false;

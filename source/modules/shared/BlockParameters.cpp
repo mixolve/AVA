@@ -135,6 +135,8 @@ inline constexpr std::array<ParameterSlot, numParameterSlots> parameterOrder {{
     ParameterSlot::satAutoGain,
     ParameterSlot::satBypass,
     ParameterSlot::satHidden,
+    ParameterSlot::satMakeSide,
+    ParameterSlot::satMakeSideLr,
 }};
 
 static_assert(parameterOrder.size() == numParameterSlots);

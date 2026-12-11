@@ -7,7 +7,7 @@
 #include "../phs/Descriptor.h"
 #include "../pan/Descriptor.h"
 #include "../shr/Descriptor.h"
-#include "../bal/Descriptor.h"
+#include "../msb/Descriptor.h"
 #include "../ort/Descriptor.h"
 #include "../rct/Descriptor.h"
 #include "../cmb/Descriptor.h"
@@ -26,7 +26,7 @@ inline constexpr std::array<Description, count> descriptions {{
     ava::modules::phase::description,
     ava::modules::panorama::description,
     ava::modules::shear::description,
-    ava::modules::balance::description,
+    ava::modules::msb::description,
     ava::modules::ortho::description,
     ava::modules::rect::description,
     ava::modules::comb::description,

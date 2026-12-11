@@ -29,13 +29,29 @@ AvaAudioProcessorEditor::FilterSection::FilterSection(juce::AudioProcessorValueT
     // filters are added, removed or reordered. Never allow any of its UI
     // controls (including its header and phase accessory) into the dock.
     header->setBottomIndicatorsVisible(false, false);
-    header->getProperties().set("controlHelp", "FILTER TILE. Click to select this filter for editing. Drag to move it in the filter list.");
+    // BP belongs to the filter tile in FILTERS, not to FILTER GAIN.
+    // The same FilterSection is used by original and copied EQL modules.
+    header->setBottomActions({{"BP",
+        [this]
+        {
+            if (bypassParameter == nullptr) return;
+            auto safeHeader = juce::Component::SafePointer<PushControl>(header.get());
+            auto* parameter = bypassParameter;
+            parameter->beginChangeGesture();
+            parameter->setValueNotifyingHost(parameter->get() ? 0.0f : 1.0f);
+            parameter->endChangeGesture();
+            if (safeHeader != nullptr) safeHeader->repaint();
+        },
+        [this] { return bypassParameter != nullptr && bypassParameter->get(); }}});
+    header->getProperties().set("controlHelp", "FILTER TILE. Click to select this filter for editing. Drag to move it in the filter list. BP bypasses this filter.");
     body.getProperties().set("disableDockSelection", true);
     for (auto* control : std::array<juce::Component*, 6> {
             header.get(), typeControl.get(), orderControl.get(),
             frequencyControl.get(), bandwidthControl.get(), gainControl.get() })
         control->getProperties().set("disableDockSelection", true);
-    for (auto* control : std::array<ParameterField*, 4> { typeControl.get(), orderControl.get(), frequencyControl.get(), bandwidthControl.get() })
+    for (auto* control : std::array<ParameterField*, 5> {
+            typeControl.get(), orderControl.get(), frequencyControl.get(),
+            bandwidthControl.get(), gainControl.get() })
         control->setBottomIndicatorsVisible(true, false);
     phaseIndicator = std::make_unique<AccessoryButton>("PH");
     phaseIndicator->getProperties().set("disableDockSelection", true);
@@ -83,6 +99,7 @@ void AvaAudioProcessorEditor::FilterSection::detach() noexcept
     phaseParameter = nullptr;
     orderParameter = nullptr;
     frequencyParameter = nullptr;
+    bypassParameter = nullptr;
 }
 
 void AvaAudioProcessorEditor::FilterSection::rebind(juce::AudioProcessorValueTreeState& state)
@@ -105,6 +122,7 @@ void AvaAudioProcessorEditor::FilterSection::cacheParameterPointers(juce::AudioP
     phaseParameter = dynamic_cast<juce::AudioParameterBool*>(state.getParameter(EqlModuleProcessor::getFilterPhaseParamId(filterIndex)));
     orderParameter = dynamic_cast<juce::AudioParameterChoice*>(state.getParameter(EqlModuleProcessor::getFilterOrderParamId(filterIndex)));
     frequencyParameter = dynamic_cast<juce::AudioParameterFloat*>(state.getParameter(EqlModuleProcessor::getFilterFrequencyParamId(filterIndex)));
+    bypassParameter = dynamic_cast<juce::AudioParameterBool*>(state.getParameter(EqlModuleProcessor::getFilterBypassParamId(filterIndex)));
 }
 
 AvaAudioProcessorEditor::FilterSection::FilterType AvaAudioProcessorEditor::FilterSection::getFilterType() const noexcept

@@ -7,7 +7,7 @@
 #include "../phs/Parameters.h"
 #include "../pan/Parameters.h"
 #include "../shr/Parameters.h"
-#include "../bal/Parameters.h"
+#include "../msb/Parameters.h"
 #include "../ort/Parameters.h"
 #include "../rct/Parameters.h"
 #include "../cmb/Parameters.h"
@@ -24,7 +24,7 @@ struct BlockParameters final {
     ava::modules::phase::Parameters phase;
     ava::modules::panorama::Parameters panorama;
     ava::modules::shear::Parameters shear;
-    ava::modules::balance::Parameters balance;
+    ava::modules::msb::Parameters msb;
     ava::modules::ortho::Parameters ortho;
     ava::modules::rect::Parameters rect;
     ava::modules::comb::Parameters comb;
