@@ -5,6 +5,7 @@
 #include "BlockDspCore.h"
 #include "BlockParameters.h"
 #include "ParameterHost.h"
+#include "../nst/DropPanel.h"
 
 #include <array>
 #include <atomic>
@@ -16,6 +17,8 @@ public:
     explicit BlockChainProcessor(juce::AudioProcessor& ownerProcessor);
     ~BlockChainProcessor() override;
     juce::AudioProcessor& getOwnerProcessor() noexcept { return ownerProcessor; }
+
+    std::shared_ptr<ava::modules::nst_drop::Session> getNstSession(size_t band);
 
     void prepareToPlay(double sampleRate, int samplesPerBlock);
     void releaseResources();
@@ -57,6 +60,7 @@ private:
     ava::ModuleParameterHost moduleParameterHost;
     juce::AudioProcessorValueTreeState valueTreeState;
     ava::modules::chain::dsp::ProcessorBank processorBank;
+    std::array<std::shared_ptr<ava::modules::nst_drop::Session>, numRanges> nstSessions;
     std::array<std::array<std::atomic<float>*, numParameterSlots>, numRanges> rawRangeParameters {};
     std::array<ava::modules::chain::dsp::DspCore::Parameters, numRanges> currentRangeParameters {};
     std::array<std::atomic<uint64_t>, numRanges> gainOrders {};

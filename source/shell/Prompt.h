@@ -56,7 +56,8 @@ std::unique_ptr<PromptComponent> makeTextPrompt(juce::String currentText,
                                                 bool uppercaseInput = true, bool allowEmpty = false,
                                                 juce::Slider* numericControl = nullptr,
                                                 std::function<double(const juce::String&)> textToValue = {},
-                                                std::function<juce::String()> valueToText = {});
+                                                std::function<juce::String()> valueToText = {},
+                                                bool multiline = false);
 
 std::unique_ptr<PromptComponent> makeClipboardPrompt(juce::Rectangle<int> anchorBounds,
                                                       bool canCopy, bool canPaste,

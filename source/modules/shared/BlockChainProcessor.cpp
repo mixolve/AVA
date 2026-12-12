@@ -275,3 +275,11 @@ void BlockChainProcessor::setGainOrder(const size_t range, const ava::modules::c
     if(range>=numRanges || !ava::modules::chain::gain::valid(order) || getGainOrder(range)==order) return;
     valueTreeState.state.setProperty(ava::modules::chain::gain::stateKey(range),ava::modules::chain::gain::serialise(order),nullptr);
 }
+
+
+std::shared_ptr<ava::modules::nst_drop::Session> BlockChainProcessor::getNstSession(size_t band)
+{
+    auto& session = nstSessions.at(band);
+    if (!session) session = ava::modules::nst_drop::makeSession();
+    return session;
+}

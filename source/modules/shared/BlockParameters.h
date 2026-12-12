@@ -15,6 +15,7 @@
 #include "../vsd/ParameterCatalog.h"
 #include "../sbl/ParameterCatalog.h"
 #include "../sat/ParameterCatalog.h"
+#include "../nst/ParameterCatalog.h"
 
 namespace ava::modules::chain::parameters
 {
@@ -42,6 +43,7 @@ inline constexpr auto parameterSpecs = []
     assign(ava::modules::varispeed::parameterCatalog);
     assign(ava::modules::sibil::parameterCatalog);
     assign(ava::modules::sat::parameterCatalog);
+    assign(ava::modules::nst_drop::parameterCatalog);
     return result;
 }();
 
@@ -67,6 +69,7 @@ inline constexpr auto hostLabels = []
     assign(ava::modules::varispeed::parameterCatalog);
     assign(ava::modules::sibil::parameterCatalog);
     assign(ava::modules::sat::parameterCatalog);
+    assign(ava::modules::nst_drop::parameterCatalog);
     return result;
 }();
 
@@ -92,6 +95,7 @@ inline constexpr bool allParameterSlotsOwnedExactlyOnce = []
     mark(ava::modules::varispeed::parameterCatalog);
     mark(ava::modules::sibil::parameterCatalog);
     mark(ava::modules::sat::parameterCatalog);
+    mark(ava::modules::nst_drop::parameterCatalog);
     for (const auto usesForSlot : uses)
         if (usesForSlot != 1) return false;
     return true;

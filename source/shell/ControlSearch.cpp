@@ -119,6 +119,23 @@ void ControlSearchPanel::SearchTextEditor::mouseUp(const juce::MouseEvent& event
 
 void ControlSearchPanel::SearchTextEditor::paintOverChildren(juce::Graphics& g)
 {
+    const auto font = getFont();
+    const auto drawCentredLabel = [&](const juce::String& label, double elapsedSeconds, bool& pending)
+    {
+        g.setColour(juce::Colour(dark));
+        g.setFont(font);
+        if (drawLoopingText(g, label, getLocalBounds().reduced(uiGap, 0), font,
+                            juce::Justification::centred, elapsedSeconds))
+            scheduleMarqueeRepaint(*this, pending);
+    };
+    if (owner.hoverStatus.isNotEmpty())
+    {
+        g.fillAll(uiWhite);
+        const auto& text = owner.hoverStatus;
+        const auto key = text.retainCharacters("ABCDEFGHIJKLMNOPQRSTUVWXYZ |");
+        drawCentredLabel(text, statusMarquee.elapsedSeconds(key), statusMarqueePending);
+        return;
+    }
     if (owner.helpText.isNotEmpty())
     {
         if (control_help::paint(g, owner.helpText, getLocalBounds(), owner.helpStartedAtMs))
@@ -128,7 +145,6 @@ void ControlSearchPanel::SearchTextEditor::paintOverChildren(juce::Graphics& g)
     juce::TextEditor::paintOverChildren(g);
 
     const auto value = getText();
-    const auto font = getFont();
     juce::GlyphArrangement glyphs;
     glyphs.addLineOfText(font, value.isNotEmpty() ? value : juce::String("H"), 0.0f, 0.0f);
     juce::Path ink;
@@ -161,14 +177,8 @@ void ControlSearchPanel::SearchTextEditor::paintOverChildren(juce::Graphics& g)
     {
         if (!hasKeyboardFocus(true))
         {
-            g.setColour(juce::Colour(dark));
-            g.setFont(font);
-            // Track names, the search query, and help use one font size.
-            const auto label = owner.emptyFieldLabel;
-            if (drawLoopingText(g, label, getLocalBounds().reduced(uiGap, 0), font,
-                                juce::Justification::centred,
-                                emptyLabelMarquee.elapsedSeconds(label)))
-                scheduleMarqueeRepaint(*this, emptyLabelMarqueePending);
+            const auto& label = owner.emptyFieldLabel;
+            drawCentredLabel(label, emptyLabelMarquee.elapsedSeconds(label), emptyLabelMarqueePending);
         }
         return;
     }
@@ -266,6 +276,13 @@ void ControlSearchPanel::setHelpText(const juce::String& text)
         if (!showingHelp)
             listViewport.setViewPosition(resultsScrollBeforeHelp);
     }
+    input.repaint();
+}
+
+void ControlSearchPanel::setHoverStatus(const juce::String& text)
+{
+    if (hoverStatus == text) return;
+    hoverStatus = text;
     input.repaint();
 }
 

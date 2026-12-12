@@ -387,12 +387,32 @@ void ValueBoxComponent::mouseWheelMove(const juce::MouseEvent& event,
                                                                  event.mods.isShiftDown());
     if (increment == 0.0) return;
 
-    const auto position = juce::jlimit(0.0, 1.0,
-        RangeIndicator::rangePosition(slider) + increment);
-    const auto value = RangeIndicator::valueAt(slider, position);
-    if (juce::exactlyEqual(value, slider.getValue())) return;
-    const juce::Slider::ScopedDragNotification gesture(slider);
-    slider.setValue(value, juce::sendNotificationSync);
+    const auto currentValue = slider.getValue();
+    auto position = RangeIndicator::rangePosition(slider) + increment;
+    if (stepWheelEnabled)
+    {
+        if (!juce::approximatelyEqual(lastWheelValue, currentValue)) wheelRemainder = 0.0;
+        position += wheelRemainder;
+        if (!wheel.isSmooth && !event.mods.isShiftDown())
+        {
+            wheelRemainder = 0.0;
+            const auto next = currentValue + std::copysign(slider.getInterval(), double(delta));
+            position = slider.valueToProportionOfLength(juce::jlimit(slider.getMinimum(), slider.getMaximum(), next));
+        }
+    }
+    position = juce::jlimit(0.0, 1.0, position);
+    auto value = RangeIndicator::valueAt(slider, position);
+    if (stepWheelEnabled) value = slider.getNormalisableRange().snapToLegalValue(value);
+    if (!juce::exactlyEqual(value, currentValue))
+    {
+        const juce::Slider::ScopedDragNotification gesture(slider);
+        slider.setValue(value, juce::sendNotificationSync);
+    }
+    if (stepWheelEnabled)
+    {
+        lastWheelValue = slider.getValue();
+        wheelRemainder = position - RangeIndicator::rangePosition(slider);
+    }
 }
 
 void ValueBoxComponent::mouseMove(const juce::MouseEvent& event)

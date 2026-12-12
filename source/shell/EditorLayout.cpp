@@ -421,11 +421,10 @@ void HeaderControlRow::setModuleActions(const std::function<bool()>& isBypassed,
                                         const juce::String& pasteId)
 {
     if (scrollControl == nullptr) return;
-    // All module operations remain inside the pinned scroll tile. Keep the
-    // existing bypass action while replacing the old COPY/PASTE cells.
-    scrollControl->setBottomActions({{"BP", toggle, isBypassed},
-                                     {"CP", copy, {}},
-                                     {"PST", paste, {}}});
+    if (toggle)
+        scrollControl->setBottomActions({{"BP", toggle, isBypassed}, {"CP", copy, {}}, {"PST", paste, {}}});
+    else
+        scrollControl->setBottomActions({{"CP", copy, {}}, {"PST", paste, {}}});
     for (auto* child : scrollControl->getChildren())
         if (auto* button = dynamic_cast<juce::Button*>(child))
         {
@@ -455,9 +454,9 @@ void HeaderControlRow::setScrollActionEnabled(const juce::String& label, bool en
 
 void HeaderControlRow::layoutModuleControls(juce::Rectangle<int> bounds,
                                           std::vector<juce::Component*>& controls,
-                                          std::span<const int> columnSpans)
+                                          std::span<const int> columnSpans, std::span<const int> cellWidths)
 {
-    layoutInline(bounds, controls, true, columnSpans);
+    layoutRow(bounds, controls, true, columnSpans, {}, cellWidths);
 }
 
 void HeaderControlRow::layoutInline(juce::Rectangle<int> bounds,
@@ -471,17 +470,21 @@ void HeaderControlRow::layoutInline(juce::Rectangle<int> bounds,
 void HeaderControlRow::layoutRow(juce::Rectangle<int> bounds,
                                  std::span<juce::Component* const> controls,
                                  bool visible, std::span<const int> columnSpans,
-                                 std::span<const int> groupBreaks)
+                                 std::span<const int> groupBreaks, std::span<const int> cellWidths)
 {
     const auto side = getSquareControlSize(block);
     const auto gap = getUiGap(block);
     const auto step = side + gap;
-    int contentWidth = 0;
-    for (size_t index = 0; index < controls.size(); ++index)
+    const auto cellWidth = [&](size_t index)
     {
-        contentWidth += juce::jmax(1, index < columnSpans.size() ? columnSpans[index] : 1) * step;
-    }
-    content.setSize(juce::jmax(0, contentWidth - (controls.empty() ? 0 : gap)), side);
+        if (index < cellWidths.size()) return cellWidths[index];
+        const auto columns = juce::jmax(1, index < columnSpans.size() ? columnSpans[index] : 1);
+        return columns * step - gap;
+    };
+    int contentWidth = controls.empty() ? 0 : -gap;
+    for (size_t index = 0; index < controls.size(); ++index)
+        contentWidth += cellWidth(index) + gap;
+    content.setSize(juce::jmax(0, contentWidth), side);
     for (int index = content.getNumChildComponents(); --index >= 0;)
         if (std::find(controls.begin(), controls.end(), content.getChildComponent(index)) == controls.end())
             content.removeChildComponent(index);
@@ -492,8 +495,7 @@ void HeaderControlRow::layoutRow(juce::Rectangle<int> bounds,
     {
         if (index > 0 && std::find(groupBreaks.begin(), groupBreaks.end(), int(index)) != groupBreaks.end())
             separators.emplace_back(x - (gap + 2) / 2, 0, 2, side);
-        const int columns = juce::jmax(1, index < columnSpans.size() ? columnSpans[index] : 1);
-        const juce::Rectangle<int> cell {x, 0, columns * step - gap, side};
+        const juce::Rectangle<int> cell {x, 0, cellWidth(index), side};
         auto* control = controls[index];
         if (control == nullptr) emptySlots.push_back(cell);
         else
@@ -501,7 +503,7 @@ void HeaderControlRow::layoutRow(juce::Rectangle<int> bounds,
             if (control->getParentComponent() != &content) content.addAndMakeVisible(*control);
             control->setBounds(cell);
         }
-        x += columns * step;
+        x += cell.getWidth() + gap;
     }
     content.setEmptySlots(std::move(emptySlots));
     content.setGroupSeparators(std::move(separators));

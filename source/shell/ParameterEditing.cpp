@@ -78,6 +78,20 @@ void parameter_control_support::bindParameterIndicators(ValueBoxComponent& value
     juce::Component& source, std::function<juce::String()> parameterId,
     std::function<juce::RangedAudioParameter*()> parameter, juce::AudioProcessorValueTreeState& state)
 {
+    const auto suffix = parameterId().fromFirstOccurrenceOf("_", false, false);
+    const auto& specs = ava::modules::chain::parameters::parameterSpecs;
+    const auto spec = std::find_if(specs.begin(), specs.end(),
+                                   [&suffix](const auto& entry) { return suffix == entry.suffix; });
+    const auto allowsHostSlot = !state.state.hasType("chain_state") || spec == specs.end() || spec->control.hostSlot;
+    value.getProperties().set("hostSlotUnavailable", !allowsHostSlot);
+    if (!allowsHostSlot)
+    {
+        if (auto* field = dynamic_cast<ParameterField*>(&source))
+            field->setBottomIndicatorsVisible(false, field->isBottomIndicatorVisible(1));
+        value.bottomIndicators[0] = {};
+        bindBypassIndicator(value, std::move(parameterId), state);
+        return;
+    }
     value.bottomIndicators[0] = {
         [&source, parameterId, parameter] () -> int
         {

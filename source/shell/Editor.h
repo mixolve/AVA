@@ -217,7 +217,8 @@ public:
     void setScrollActions(ScrollAction first, ScrollAction second);
     void setScrollActionEnabled(const juce::String& label, bool enabled);
     void layoutModuleControls(juce::Rectangle<int> bounds, std::vector<juce::Component*>& controls,
-                              std::span<const int> columnSpans = {});
+                              std::span<const int> columnSpans = {},
+                              std::span<const int> cellWidths = {});
     void syncScrollControl();
 
     DockSlotContent content;
@@ -227,7 +228,7 @@ private:
     void scrollToPosition();
     void layoutRow(juce::Rectangle<int> bounds, std::span<juce::Component* const> controls,
                    bool visible, std::span<const int> columnSpans,
-                   std::span<const int> groupBreaks = {});
+                   std::span<const int> groupBreaks = {}, std::span<const int> cellWidths = {});
 
     ControlBlockComponent& block;
     std::unique_ptr<LocalContinuousControl> scrollControl;
@@ -528,7 +529,7 @@ private:
     std::vector<QuickAccessItem> quickAccessItems;
     juce::String quickAccessOrderCache;
     std::unique_ptr<juce::TooltipWindow> dockTooltipWindow;
-    juce::Component::SafePointer<ControlSearchPanel> controlHelpPanel;
+    juce::Component::SafePointer<ControlSearchPanel> controlHelpPanel, nstStatusPanel;
     std::optional<juce::Point<int>> controlHelpReflowPointer;
     juce::String controlHelpText;
     double controlHelpStartedAtMs = 0.0;
@@ -536,6 +537,7 @@ private:
     bool controlHelpMarqueePending = false;
     void paintControlHelpOverlay(juce::Graphics&);
     void updateControlHelp();
+    void updateNstHoverStatus();
     std::unique_ptr<ControlSearchPanel> controlSearchPanel;
     uint32_t lastHostTrackNameRefreshMs = 0;
     HorizontalControlViewport pinnedRoutingViewport;

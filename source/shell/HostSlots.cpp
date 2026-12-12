@@ -27,6 +27,17 @@
 
 using shell_host_slot::DelegatedBoolParameter;
 
+namespace
+{
+bool isNstParameterTarget(const juce::String& id)
+{
+    int copyUid = -1;
+    juce::String copiedParameter;
+    const auto& local = ava::module_copy_targets::parse(id, copyUid, copiedParameter) ? copiedParameter : id;
+    return local.fromFirstOccurrenceOf("_", false, false).startsWith("nst.");
+}
+}
+
 juce::String AvaAudioProcessor::getHostAssignmentTargetId(const juce::String& parameterId) const
 {
     auto id = parameterId.trim();
@@ -284,6 +295,7 @@ juce::RangedAudioParameter* AvaAudioProcessor::findHostSlotTarget(const juce::St
 
 void AvaAudioProcessor::registerModuleSlotBypassTarget(const size_t band, const int uid, const int type)
 {
+    if (type == module_order::nst) return;
     const auto key = std::make_pair(band, uid);
     if (moduleSlotBypassTargets.contains(key)) return;
     const auto id = ava::module_slot_targets::make(band, uid);
@@ -296,6 +308,7 @@ void AvaAudioProcessor::registerModuleSlotBypassTarget(const size_t band, const 
 
 void AvaAudioProcessor::assignNewModuleBypassToHostSlot(const size_t band, const int uid)
 {
+    if (!moduleSlotBypassTargets.contains(std::make_pair(band, uid))) return;
     auto& owner = getRoutingOwner();
     const auto targetId = ava::routing::parameterTargetId(getRoutingInstanceId(),
         ava::module_slot_targets::make(band, uid));
@@ -315,7 +328,7 @@ void AvaAudioProcessor::assignNewModuleBypassToHostSlot(const size_t band, const
 juce::RangedAudioParameter* AvaAudioProcessor::findLocalHostSlotTarget(const juce::String& parameterId) const noexcept
 {
     if (parameterId.isEmpty() || parameterId.startsWith(paramHostSlotPrefix)
-        || parameterId.startsWith("instance-")) return nullptr;
+        || parameterId.startsWith("instance-") || isNstParameterTarget(parameterId)) return nullptr;
     if (auto* parameter = parameters.getParameter(parameterId))
         return parameter;
 
@@ -514,9 +527,38 @@ void AvaAudioProcessor::refreshHostSlotTargets()
                     triggerAsyncUpdate();
                 }));
 
+    const auto isNstTarget = [&](const juce::String& id)
+    {
+        if (id.isEmpty()) return false;
+        int instance = topology.rootInstanceId;
+        juce::String local;
+        if (!ava::routing::parseParameterTarget(id, instance, local))
+        {
+            instance = topology.rootInstanceId;
+            local = id;
+        }
+        if (isNstParameterTarget(local)) return true;
+        size_t band = 0;
+        int uid = -1;
+        if (!ava::module_slot_targets::parse(local, band, uid)) return false;
+        if (uid == ava::module_stack::originalUid(module_order::nst)) return true;
+        const auto child = instance != topology.rootInstanceId && routingRuntime != nullptr
+            ? routingRuntime->getInstanceHandle(instance) : nullptr;
+        const auto* processor = instance == topology.rootInstanceId ? this : child.get();
+        if (processor == nullptr) return false;
+        const auto found = processor->moduleCopies.find(uid);
+        return found != processor->moduleCopies.end() && found->second->type == module_order::nst;
+    };
     for (int slotIndex = 0; slotIndex < assignableHostSlotCount; ++slotIndex)
     {
-        const auto targetParameterId = parameters.state.getProperty(getHostSlotTargetStateKey(slotIndex)).toString();
+        const auto key = getHostSlotTargetStateKey(slotIndex);
+        auto targetParameterId = parameters.state.getProperty(key).toString();
+        const auto removedNstTarget = isNstTarget(targetParameterId);
+        if (removedNstTarget)
+        {
+            parameters.state.removeProperty(key, nullptr);
+            targetParameterId.clear();
+        }
         auto* target = findHostSlotTarget(targetParameterId);
         const auto index = size_t(slotIndex);
         const auto previousTarget = hostSlotTargets[index].exchange(target, std::memory_order_acq_rel);
@@ -542,6 +584,9 @@ void AvaAudioProcessor::refreshHostSlotTargets()
             binding->bind(source);
             binding->domain = getFilterParameterDomain(targetParameterId);
         }
+        if (removedNstTarget)
+            if (auto* parameter = hostSlotParameters[index])
+                parameter->setValueNotifyingHost(0.0f);
         // Do not destroy an assignment just because its source is temporarily
         // unresolved. During freeze/unfreeze the routing and child processors
         // are restored in several steps; the next refresh will rebind it.

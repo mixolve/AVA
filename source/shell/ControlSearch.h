@@ -36,6 +36,7 @@ public:
     void setClipboardActionHost(juce::Component* host);
     void performClipboardAction(bool paste);
     void setHelpText(const juce::String& text);
+    void setHoverStatus(const juce::String& text);
     void setEmptyFieldLabel(const juce::String& text);
     void resized() override;
     void paint(juce::Graphics&) override;
@@ -62,7 +63,8 @@ private:
         bool selectOnMouseUp = false;
         bool helpMarqueePending = false;
         bool emptyLabelMarqueePending = false;
-        MarqueeClock emptyLabelMarquee;
+        MarqueeClock emptyLabelMarquee, statusMarquee;
+        bool statusMarqueePending = false;
     };
 
     // TextEditor owns internal mouse targets; observe the whole SEARCH tree
@@ -132,7 +134,7 @@ private:
     UiScrollViewport listViewport;
     ResultCanvas resultsCanvas;
     std::vector<ControlSearchEntry> results;
-    juce::String helpText;
+    juce::String helpText, hoverStatus;
     juce::String emptyFieldLabel;
     double helpStartedAtMs = 0.0;
     juce::Point<int> resultsScrollBeforeHelp;

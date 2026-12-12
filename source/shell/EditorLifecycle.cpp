@@ -10,6 +10,8 @@
 #include "../routing/Panel.h"
 #include "OscPanel.h"
 #include "../modules/eql/PresetStorage.h"
+#include "../modules/shared/BlockChainProcessor.h"
+#include "../modules/nst/DropPanel.h"
 
 #include <cmath>
 
@@ -169,11 +171,54 @@ void AvaAudioProcessorEditor::timerCallback()
     updateControlHelp();
 }
 
+void AvaAudioProcessorEditor::updateNstHoverStatus()
+{
+    auto* visibleEditor = activeInstanceEditor != nullptr ? activeInstanceEditor.get() : this;
+    auto* panel = visibleEditor->controlSearchPanel.get();
+    if (panel != nullptr && (!panel->isShowing() || isDockOnly())) panel = nullptr;
+    if (nstStatusPanel != panel)
+    {
+        if (nstStatusPanel != nullptr) nstStatusPanel->setHoverStatus({});
+        nstStatusPanel = panel;
+    }
+    if (panel == nullptr) return;
+
+    const auto screen = juce::Desktop::getInstance().getMainMouseSource().getScreenPosition().roundToInt();
+    auto* hit = juce::Desktop::getInstance().findComponentAt(screen);
+    if (hit != nullptr && visibleEditor->isParentOf(hit))
+        for (auto* control = hit; control != visibleEditor; control = control->getParentComponent())
+        {
+            if (control->getComponentID() != "nst-scroll") continue;
+            auto& processor = visibleEditor->audioProcessor;
+            auto* chain = processor.getBlockChainProcessor();
+            auto band = processor.getSelectedCrossoverRange();
+            for (auto* parent = control->getParentComponent(); parent != visibleEditor; parent = parent->getParentComponent())
+            {
+                const int uid = int(parent->getProperties().getWithDefault("moduleCopyUid", -1));
+                if (uid < ava::module_stack::originalCount) continue;
+                chain = processor.getCopiedBlockChainProcessor(uid);
+                band = size_t(int(parent->getProperties().getWithDefault("moduleCopyBand", int(band))));
+                break;
+            }
+            if (chain != nullptr)
+            {
+                if (auto session = chain->getNstSession(band))
+                {
+                    panel->setHoverStatus(ava::modules::nst_drop::getStatusText(*session));
+                    return;
+                }
+            }
+            break;
+        }
+    panel->setHoverStatus({});
+}
+
 void AvaAudioProcessorEditor::updateControlHelp()
 {
     // The root owns the gesture even when the hovered control is in a nested
     // instance editor or a pinned row belonging to the unit.
     if (routingInstanceId != 0) return;
+    updateNstHoverStatus();
 
     const auto clearPanel = [this]
     {

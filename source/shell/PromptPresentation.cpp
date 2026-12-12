@@ -28,12 +28,15 @@ void AvaAudioProcessorEditor::showTextPrompt(const juce::String& currentText,
 
     const auto preservedFilterScrollY = filterViewport.getViewPositionY();
 
+    const auto freeform = anchorComponent != nullptr
+        && bool(anchorComponent->getProperties().getWithDefault("freeformTextPrompt", false));
     auto prompt = makeTextPrompt(currentText,
                                  std::move(onCommit),
                                  anchorBounds,
                                  std::move(onDismiss),
                                  makeScrollPreservingPromptClose(*this, std::move(onClose)),
-                                 uppercaseInput, false, numericControl, std::move(textToValue), std::move(valueToText));
+                                 uppercaseInput && !freeform, freeform, numericControl, std::move(textToValue),
+                                 std::move(valueToText), freeform);
     prompt->setResetAction(std::move(resetAction));
     if (!suspendedPromptOverlays.empty())
         for (const auto* property : { "hidesModuleContent", "paintControlIndicators" })

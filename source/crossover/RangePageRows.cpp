@@ -47,6 +47,25 @@ CrossoverRangePage::ParameterRow::ParameterRow(CrossoverRangePage& pageIn,
     refreshInteractionState();
 
     bindAuxiliary(*control, owner.valueTreeState, auxiliaryToggleParameterId, policy, control.get());
+    const juce::String suffix(spec.suffix);
+    if (suffix == "nst.seed-left" || suffix == "nst.seed-right")
+    {
+        auxiliaryIndicator = std::make_unique<AccessoryButton>("RN");
+        auxiliaryIndicator->getProperties().set("disableDockSelection", true);
+        const auto otherSuffix = suffix == "nst.seed-left" ? "nst.seed-right" : "nst.seed-left";
+        auto* seed = owner.valueTreeState.getParameter(parameterId);
+        auto* other = owner.valueTreeState.getRawParameterValue(owner.config.makeRangeParameterId(page.rangeIndex, otherSuffix));
+        auxiliaryIndicator->onClick = [seed, other]
+        {
+            if (seed == nullptr || other == nullptr) return;
+            auto value = juce::Random::getSystemRandom().nextInt(100000);
+            if (value == juce::roundToInt(other->load())) value = (value + 1) % 100000;
+            seed->beginChangeGesture();
+            seed->setValueNotifyingHost(seed->convertTo0to1(float(value)));
+            seed->endChangeGesture();
+        };
+        control->setBottomAccessory(auxiliaryIndicator.get());
+    }
     if (auxiliaryIndicator != nullptr) auxiliaryIndicator->onValueChanged = [this] { refreshInteractionState(); };
     refreshInteractionState();
 }

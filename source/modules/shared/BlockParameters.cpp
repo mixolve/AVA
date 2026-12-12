@@ -17,6 +17,12 @@ using ava::crossover::parameters::makeRangeParameterId;
 
 namespace
 {
+constexpr auto nstStrengthScale = 100.0 / (::nst::maxStrength - ::nst::minStrength);
+const ava::modules::parameters::NumericPresentation nstStrengthText{
+    nstStrengthScale, {0.0, 100.0}, ava::modules::parameters::NumericPresentation::Mapping::linear,
+    -::nst::minStrength * nstStrengthScale
+};
+
 inline constexpr std::array<ParameterSlot, numParameterSlots> parameterOrder {{
     ParameterSlot::gainMid,
     ParameterSlot::gainMidMute,
@@ -137,6 +143,8 @@ inline constexpr std::array<ParameterSlot, numParameterSlots> parameterOrder {{
     ParameterSlot::satHidden,
     ParameterSlot::satMakeSideMs,
     ParameterSlot::satMakeSideLr,
+    ParameterSlot::nstBypass,
+    ParameterSlot::nstHidden,
     ParameterSlot::satH2Phase,
     ParameterSlot::satH3Phase,
     ParameterSlot::satH4Phase,
@@ -153,6 +161,14 @@ inline constexpr std::array<ParameterSlot, numParameterSlots> parameterOrder {{
     ParameterSlot::satH6Phase,
     ParameterSlot::satH7Phase,
     ParameterSlot::satH8Phase,
+    ParameterSlot::nstStrength,
+    ParameterSlot::nstSteps,
+    ParameterSlot::nstMode,
+    ParameterSlot::nstCfg,
+    ParameterSlot::nstApg,
+    ParameterSlot::nstSeedLeft,
+    ParameterSlot::nstSeedRight,
+    ParameterSlot::nstChunks,
 }};
 
 static_assert(parameterOrder.size() == numParameterSlots);
@@ -204,6 +220,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
             {
                 const auto choices = [&]() -> juce::StringArray {
                     if (slot == ParameterSlot::satOversample) return { "00", "02", "04", "08", "16" };
+                    if (slot == ParameterSlot::nstMode) return { "1", "2" };
+                    if (slot == ParameterSlot::nstChunks) return { "1", "2", "4", "8" };
                     if (slot == ParameterSlot::varispeedQuality) return { "DEFAULT", "FAST", "HIGH QUALITY" };
                     if (slot == ParameterSlot::shiftOrder) return { "1", "2", "4", "6", "8" };
                     if (slot == ParameterSlot::shiftWindow) return { "SHORT", "STANDARD", "LONG" };
@@ -238,6 +256,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
                             return juce::jlimit(minimum, maximum, std::round(value * 100.0f) / 100.0f);
                         });
                     range.interval = spec.step;
+                }
+                if (slot == ParameterSlot::nstStrength)
+                {
+                    group->addChild(makeFloatParameter(parameterId, parameterName, range, spec.defaultValue,
+                        [](float value) -> ValueText { return juce::String(juce::roundToInt(nstStrengthText.toDisplay(value))); },
+                        {}, false, juce::AudioParameterFloatAttributes().withAutomatable(false), 1.0, nstStrengthText));
+                    continue;
                 }
                 group->addChild(makeFloatParameter(
                     parameterId, parameterName,
@@ -291,6 +316,20 @@ ControlPolicy getControlPolicy(const juce::AudioProcessorValueTreeState& state, 
         result.dependencies = dependencies;
         const auto* count = state.getRawParameterValue(id);
         result.enabled = count != nullptr && count->load() > 0.0f;
+    }
+    if (suffix == "nst.seed-right")
+    {
+        static const char* const dependencies[] { "nst.mode" };
+        result.dependencies = dependencies;
+        const auto* mode = state.getRawParameterValue(ava::crossover::parameters::makeRangeParameterId(range, "nst.mode"));
+        result.enabled = mode != nullptr && mode->load() >= .5f;
+    }
+    if (suffix == "nst.apg")
+    {
+        static const char* const dependencies[] { "nst.cfg" };
+        result.dependencies = dependencies;
+        const auto* cfg = state.getRawParameterValue(ava::crossover::parameters::makeRangeParameterId(range, "nst.cfg"));
+        result.enabled = cfg != nullptr && !juce::approximatelyEqual(cfg->load(), 1.f);
     }
     return result;
 }

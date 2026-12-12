@@ -28,20 +28,22 @@ struct NumericPresentation
     juce::Range<double> limits;
     enum class Mapping { linear, rateToSemitones };
     Mapping mapping = Mapping::linear;
+    double offset = 0.0;
     bool operator==(const NumericPresentation& other) const noexcept {
         return mapping == other.mapping && juce::approximatelyEqual(scale, other.scale)
+            && juce::approximatelyEqual(offset, other.offset)
             && juce::approximatelyEqual(limits.getStart(), other.limits.getStart())
             && juce::approximatelyEqual(limits.getEnd(), other.limits.getEnd());
     }
-    bool isIdentity() const noexcept { return mapping == Mapping::linear && juce::approximatelyEqual(scale, 1.0) && limits.isEmpty(); }
+    bool isIdentity() const noexcept { return mapping == Mapping::linear && juce::approximatelyEqual(scale, 1.0) && juce::approximatelyEqual(offset, 0.0) && limits.isEmpty(); }
     double toDisplay(double value) const {
         const auto result = mapping == Mapping::rateToSemitones
-            ? 12.0 * std::log2(std::max(value, std::numeric_limits<double>::min())) : value * scale;
+            ? 12.0 * std::log2(std::max(value, std::numeric_limits<double>::min())) : value * scale + offset;
         return limits.isEmpty() ? result : limits.clipValue(result);
     }
     double toPlain(double value) const {
         const auto display = limits.isEmpty() ? value : limits.clipValue(value);
-        return mapping == Mapping::rateToSemitones ? std::exp2(display / 12.0) : display / scale;
+        return mapping == Mapping::rateToSemitones ? std::exp2(display / 12.0) : (display - offset) / scale;
     }
 };
 

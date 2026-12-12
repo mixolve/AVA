@@ -316,6 +316,11 @@ class ValueBoxComponent final : public juce::Component, public juce::SettableToo
 public:
     explicit ValueBoxComponent(juce::Slider& sliderToControl);
     ~ValueBoxComponent() override;
+    void setStepWheelEnabled(bool enabled) noexcept
+    {
+        stepWheelEnabled = enabled;
+        wheelRemainder = 0.0;
+    }
 
     static void paintRangeIndicators(juce::Graphics& g, juce::Component& root,
         const std::function<bool(const juce::Component&)>& include = {});
@@ -425,6 +430,9 @@ private:
 
     std::unique_ptr<RangeIndicator> directIndicator;
     juce::Slider& slider;
+    bool stepWheelEnabled = false;
+    double wheelRemainder = 0.0;
+    double lastWheelValue = 0.0;
     bool interactionEnabled = true;
     bool pointerDown = false;
     bool resetDoubleClickConsumed = false;

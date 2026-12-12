@@ -57,23 +57,26 @@ public:
     ValueParameter(const juce::String& parameterId, const juce::String& parameterName,
         const juce::NormalisableRange<float>& plainRange, float defaultValue, Formatter formatter,
         const juce::String& unitLabel, bool noteInput,
-        juce::AudioParameterFloatAttributes attributes, double textScale = 1.0)
+        juce::AudioParameterFloatAttributes attributes, double textScale = 1.0,
+        NumericPresentation defaultPresentation = {})
         : juce::AudioParameterFloat(juce::ParameterID { parameterId, 1 }, parameterName, plainRange, defaultValue,
             attributes.withLabel(unitLabel)
                 .withStringFromValueFunction([formatter] (float value, int) { return formatter(value).text; })
-                .withValueFromStringFunction([formatter, plainRange, noteInput, defaultValue, textScale] (const juce::String& text)
+                .withValueFromStringFunction([formatter, plainRange, noteInput, defaultValue, textScale, defaultPresentation] (const juce::String& text)
                     {
-                        const auto value = parse(text, plainRange, formatter, noteInput) / textScale;
+                        const auto parsed = parse(text, plainRange, formatter, noteInput);
+                        const auto value = defaultPresentation.isIdentity() ? parsed / textScale : defaultPresentation.toPlain(parsed);
                         return std::isfinite(value) ? float(juce::jlimit(double(plainRange.start), double(plainRange.end), value)) : defaultValue;
                     })),
-          valueFormatter(std::move(formatter)), notesAllowed(noteInput) {}
+          valueFormatter(std::move(formatter)), notesAllowed(noteInput), defaultTextPresentation(defaultPresentation) {}
 
     double parsePlainValue(const juce::String& text, const NumericPresentation& presentation) const
     {
-        if (!presentation.isIdentity())
+        const auto& mapping = presentation.isIdentity() ? defaultTextPresentation : presentation;
+        if (!mapping.isIdentity())
         {
             const auto value = parseNumericInput(text);
-            return std::isfinite(value) ? presentation.toPlain(value) : value;
+            return std::isfinite(value) ? mapping.toPlain(value) : value;
         }
         return parse(text, getNormalisableRange(), valueFormatter, notesAllowed);
     }
@@ -84,6 +87,7 @@ public:
         {
             const auto resolved = valueFormatter(float(value));
             if (resolved.isName && (!editing || resolved.keepNameWhenEditing)) return resolved.text;
+            if (!defaultTextPresentation.isIdentity()) return resolved.text;
         }
         auto text = formatRangeDecimalValue(presentation.toDisplay(value), presentation.toDisplay(minimum),
                                             presentation.toDisplay(maximum), decimals);
@@ -102,6 +106,7 @@ private:
     }
     Formatter valueFormatter;
     bool notesAllowed = false;
+    NumericPresentation defaultTextPresentation;
 };
 
 inline std::unique_ptr<juce::RangedAudioParameter> makeFloatParameter(
@@ -109,8 +114,8 @@ inline std::unique_ptr<juce::RangedAudioParameter> makeFloatParameter(
     const juce::NormalisableRange<float>& range, const float defaultValue,
     ValueParameter::Formatter formatter, const juce::String& label = {}, bool noteInput = false,
     juce::AudioParameterFloatAttributes attributes = juce::AudioParameterFloatAttributes().withAutomatable(false),
-    double textScale = 1.0)
+    double textScale = 1.0, NumericPresentation defaultPresentation = {})
 {
-    return std::make_unique<ValueParameter>(id, name, range, defaultValue, std::move(formatter), label, noteInput, attributes, textScale);
+    return std::make_unique<ValueParameter>(id, name, range, defaultValue, std::move(formatter), label, noteInput, attributes, textScale, defaultPresentation);
 }
 }

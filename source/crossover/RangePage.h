@@ -99,8 +99,8 @@ private:
         void resized() override;
         std::vector<std::unique_ptr<RowBase>> members;
         std::unique_ptr<HeaderControlRow> horizontalRow;
-        std::unique_ptr<HeaderControlRow> dynamicsRow;
-        std::unique_ptr<HeaderControlRow> harmonicsRow;
+        std::unique_ptr<HeaderControlRow> secondaryRow;
+        std::unique_ptr<HeaderControlRow> tertiaryRow;
     };
 
     struct ParameterRow final : public RowBase

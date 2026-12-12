@@ -42,6 +42,7 @@ bool ValueBoxComponent::isBottomIndicatorVisible(int index) const
     if (index == 0)
         if (const auto* field = findParentComponentOfClass<ParameterField>())
             if (field->getProperties()["dockInstanceNumber"].toString().isNotEmpty()) return true;
+    if (index == 0 && bool(getProperties().getWithDefault("hostSlotUnavailable", false))) return false;
     // Visibility follows the actual bypass binding, independently of the
     // value representation (continuous, discrete, note or momentary).
     if (index == 1 && bottomIndicators[1].state() < 0) return false;

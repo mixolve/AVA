@@ -1,4 +1,5 @@
 #include "RangePage.h"
+#include <array>
 #include "UiSupport.h"
 #include "../shell/EditorSetup.h"
 #include "../shell/Editor.h"
@@ -114,22 +115,24 @@ void CrossoverRangePage::ParameterGroup::enableHorizontalLayout()
     horizontalRow = std::make_unique<HeaderControlRow>(*this);
     horizontalRow->attach(label.toLowerCase());
     horizontalRow->setScrollLabel(label);
-    if (blockIndex == int(ava::modules::chain::blocks::Id::sat))
+    const auto isSat = blockIndex == int(ava::modules::chain::blocks::Id::sat);
+    const auto isNst = blockIndex == int(ava::modules::chain::blocks::Id::nst);
+    if (isSat || isNst)
     {
-        dynamicsRow = std::make_unique<HeaderControlRow>(*this);
-        dynamicsRow->attach("sat-dynamics");
-        dynamicsRow->setScrollLabel("DYNA\nMICS");
-        harmonicsRow = std::make_unique<HeaderControlRow>(*this);
-        harmonicsRow->attach("sat-harmonics");
-        harmonicsRow->setScrollLabel("HARM\nONICS");
+        secondaryRow = std::make_unique<HeaderControlRow>(*this);
+        secondaryRow->attach(isNst ? "nst-actions" : "sat-dynamics");
+        secondaryRow->setScrollLabel(isNst ? "ACTIONS" : "DYNA\nMICS");
+        tertiaryRow = std::make_unique<HeaderControlRow>(*this);
+        tertiaryRow->attach(isNst ? "nst-promts" : "sat-harmonics");
+        tertiaryRow->setScrollLabel(isNst ? "PROMTS" : "HARM\nONICS");
     }
 }
 
 int CrossoverRangePage::ParameterGroup::getPreferredHeight() const
 {
     const auto side = getSquareControlSize(*this);
-    return harmonicsRow != nullptr ? 3 * side + 2 * getUiRowGap(*this)
-        : dynamicsRow != nullptr ? 2 * side + getUiRowGap(*this) : side;
+    return tertiaryRow != nullptr ? 3 * side + 2 * getUiRowGap(*this)
+        : secondaryRow != nullptr ? 2 * side + getUiRowGap(*this) : side;
 }
 
 int CrossoverRangePage::ParameterGroup::getPreferredWidth() const
@@ -153,31 +156,42 @@ void CrossoverRangePage::ParameterGroup::resized()
     if (horizontalRow == nullptr) return;
     std::vector<juce::Component*> controls;
     std::vector<int> spans;
-    std::vector<juce::Component*> dynamicsControls, harmonicsControls;
-    std::vector<int> dynamicsSpans, harmonicsSpans;
+    std::vector<juce::Component*> secondaryControls, tertiaryControls;
+    std::vector<int> secondarySpans, tertiarySpans;
     int rowIndex = 0;
     for (const auto& member : members)
     {
         if (member->layoutHidden) continue;
-        if (dynamicsRow != nullptr
+        if (secondaryRow != nullptr
             && bool(member->getProperties().getWithDefault("startNewControlRow", false)))
-            rowIndex = juce::jmin(rowIndex + 1, harmonicsRow != nullptr ? 2 : 1);
-        auto& rowControls = rowIndex == 0 ? controls : rowIndex == 1 ? dynamicsControls : harmonicsControls;
-        auto& rowSpans = rowIndex == 0 ? spans : rowIndex == 1 ? dynamicsSpans : harmonicsSpans;
+            rowIndex = juce::jmin(rowIndex + 1, tertiaryRow != nullptr ? 2 : 1);
+        auto& rowControls = rowIndex == 0 ? controls : rowIndex == 1 ? secondaryControls : tertiaryControls;
+        auto& rowSpans = rowIndex == 0 ? spans : rowIndex == 1 ? secondarySpans : tertiarySpans;
         rowControls.push_back(member.get());
         rowSpans.push_back(member->getCellSpan());
     }
     const auto side = getSquareControlSize(*this);
     const auto gap = getUiRowGap(*this);
     horizontalRow->layoutModuleControls(getLocalBounds().withHeight(side), controls, spans);
-    if (dynamicsRow != nullptr)
-        dynamicsRow->layoutModuleControls(
+    if (secondaryRow != nullptr)
+        secondaryRow->layoutModuleControls(
             getLocalBounds().withTrimmedTop(side + gap).withHeight(side),
-            dynamicsControls, dynamicsSpans);
-    if (harmonicsRow != nullptr)
-        harmonicsRow->layoutModuleControls(
-            getLocalBounds().withTrimmedTop(2 * (side + gap)).withHeight(side),
-            harmonicsControls, harmonicsSpans);
+            secondaryControls, secondarySpans);
+    if (tertiaryRow != nullptr)
+    {
+        const auto bounds = getLocalBounds().withTrimmedTop(2 * (side + gap)).withHeight(side);
+        if (blockIndex == int(ava::modules::chain::blocks::Id::nst) && tertiaryControls.size() == 2)
+        {
+            const auto columnGap = getUiGap(*this);
+            const auto step = side + columnGap;
+            const auto available = juce::jmax(0, bounds.getWidth() - step - columnGap);
+            const auto columns = (available + 2 * columnGap) / step;
+            const auto first = columns >= 2 ? ((columns + 1) / 2) * step - columnGap : (available + 1) / 2;
+            const std::array widths{first, available - first};
+            tertiaryRow->layoutModuleControls(bounds, tertiaryControls, {}, widths);
+        }
+        else tertiaryRow->layoutModuleControls(bounds, tertiaryControls, tertiarySpans);
+    }
 }
 
 void CrossoverRangePage::configureModuleScrollTile(juce::Component& block, const juce::String& caption,
@@ -187,14 +201,18 @@ void CrossoverRangePage::configureModuleScrollTile(juce::Component& block, const
                                                   const std::function<void()>& paste)
 {
     HeaderControlRow* row = nullptr;
+    bool includeBypass = true;
     if (auto* group = dynamic_cast<ParameterGroup*>(&block))
+    {
         row = group->horizontalRow.get();
+        includeBypass = group->blockIndex != int(ava::modules::chain::blocks::Id::nst);
+    }
     else if (auto* page = dynamic_cast<CrossoverRangePage*>(&block))
         row = page->dynRow.get();
     if (row != nullptr)
     {
         row->setScrollLabel(caption);
-        row->setModuleActions(isBypassed, toggle, copy, paste);
+        row->setModuleActions(isBypassed, includeBypass ? toggle : std::function<void()>{}, copy, paste);
     }
 }
 
@@ -378,10 +396,16 @@ void CrossoverRangePage::addControlSpecs(const std::vector<CrossoverControlSpec>
 {
     for (const auto& spec : specs)
     {
-        if(spec.kind==ControlKind::custom && owner.config.makeCustomControl) {
-            auto row=std::make_unique<CustomRow>(owner.config.makeCustomControl(rangeIndex,spec.suffix));
-            row->label=spec.label;row->setName(spec.label);row->hasTopGap=spec.hasTopGap;
-            parent.addAndMakeVisible(*row);rows.push_back(std::move(row));continue;
+        if (spec.kind == ControlKind::custom && owner.config.makeCustomControl)
+        {
+            auto row = std::make_unique<CustomRow>(owner.config.makeCustomControl(rangeIndex, spec.suffix));
+            row->label = spec.label;
+            row->setName(spec.label);
+            row->hasTopGap = spec.hasTopGap;
+            if (spec.startNewControlRow) row->getProperties().set("startNewControlRow", true);
+            parent.addAndMakeVisible(*row);
+            rows.push_back(std::move(row));
+            continue;
         }
         const auto policy = owner.config.getControlPolicy(rangeIndex, spec.suffix);
         for (const auto* dependency : policy.dependencies)

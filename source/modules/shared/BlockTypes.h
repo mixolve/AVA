@@ -3,8 +3,8 @@
 
 namespace ava::modules::chain::blocks
 {
-enum class Id : unsigned char { listen, gain, delay, phase, panorama, shear, balance, ortho, rect, comb, shift, varispeed, sibil, sat };
-inline constexpr size_t count = 14;
+enum class Id : unsigned char { listen, gain, delay, phase, panorama, shear, balance, ortho, rect, comb, shift, varispeed, sibil, sat, nst };
+inline constexpr size_t count = 15;
 struct Description
 {
     Id id;

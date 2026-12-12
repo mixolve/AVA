@@ -14,6 +14,7 @@ namespace
 constexpr auto pluginHeader = "AVA-PLUGIN-V1\n";
 constexpr auto instanceHeader = "AVA-INSTANCE-ALL-V1\n";
 constexpr auto moduleHeader = "AVA-MODULE-V1\n";
+constexpr const char* nstPromptSuffixes[] { "nst.prompt", "nst.negative-prompt" };
 const juce::Identifier moduleSettingsType {"module_settings"};
 
 struct ModuleSettingsTarget
@@ -211,6 +212,13 @@ bool copyModule(AvaAudioProcessor& processor, size_t band, int uid)
     if (target.type == int(ava::modules::chain::blocks::Id::gain))
         settings.setProperty("gain_order", ava::modules::chain::gain::serialise(target.chain->getGainOrder(band)), nullptr);
 
+    if (target.type == module_order::nst)
+        for (const auto* suffix : nstPromptSuffixes)
+        {
+            const auto key = ava::crossover::parameters::makeRangeParameterId(band, suffix);
+            settings.setProperty(suffix, target.state->state.getProperty(key).toString(), nullptr);
+        }
+
     auto xml = settings.createXml();
     if (xml == nullptr) return false;
     juce::MemoryBlock bytes;
@@ -255,6 +263,12 @@ bool pasteModule(AvaAudioProcessor& processor, size_t band, int uid)
         parameter->endChangeGesture();
     }
     if (isGain) target.chain->setGainOrder(band, gainOrder);
+    if (target.type == module_order::nst)
+        for (const auto* suffix : nstPromptSuffixes)
+        {
+            const auto key = ava::crossover::parameters::makeRangeParameterId(band, suffix);
+            target.state->state.setProperty(key, settings.getProperty(suffix).toString(), nullptr);
+        }
     return true;
 }
 }

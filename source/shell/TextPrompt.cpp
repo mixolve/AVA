@@ -139,7 +139,7 @@ public:
                        const bool uppercaseInput, const bool allowEmptyIn,
                        juce::Slider* numericControl,
                        std::function<double(const juce::String&)> textToValue,
-                       std::function<juce::String()> valueToText)
+                       std::function<juce::String()> valueToText, bool multiline)
         : onCommit(std::move(commitCallback)),
             anchorBounds(anchorBoundsIn),
           onDismiss(std::move(dismissCallback)),
@@ -168,6 +168,7 @@ public:
             textEditor.setInputFilter(new KeyboardLayoutEditorInputFilter(), true);
             currentText = uppercaseText(currentText);
         }
+        if (multiline) textEditor.setMultiLine(true);
         textEditor.setText(std::move(currentText), false);
         textEditor.setReturnKeyStartsNewLine(false);
         textEditor.setEscapeAndReturnKeysConsumed(true);
@@ -487,7 +488,9 @@ private:
         }
         if (key.isKeyCode(juce::KeyPress::returnKey))
         {
-            commit();
+            if (textEditor.isMultiLine() && key.getModifiers().isShiftDown())
+                textEditor.insertTextAtCaret("\n");
+            else commit();
             return true;
         }
         return false;
@@ -572,12 +575,13 @@ std::unique_ptr<PromptComponent> makeTextPrompt(juce::String currentText,
                                                 const bool uppercaseInput, const bool allowEmpty,
                                                 juce::Slider* numericControl,
                                                 std::function<double(const juce::String&)> textToValue,
-                       std::function<juce::String()> valueToText)
+                       std::function<juce::String()> valueToText, bool multiline)
 {
     return std::make_unique<FloatingTextPrompt>(std::move(currentText),
                                                 std::move(onCommit),
                                                 anchorBounds,
                                                 std::move(onDismiss),
                                                 std::move(onClose),
-                                                uppercaseInput, allowEmpty, numericControl, std::move(textToValue), std::move(valueToText));
+                                                uppercaseInput, allowEmpty, numericControl, std::move(textToValue),
+                                                std::move(valueToText), multiline);
 }

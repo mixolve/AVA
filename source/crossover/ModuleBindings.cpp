@@ -279,6 +279,31 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
         parameterControl("sat.h7", "H7", 2),
         parameterControl("sat.h8", "H8", 2),
     });
+    const auto nstControl = [](const char* suffix, const char* label)
+    {
+        CrossoverControlSpec spec;
+        spec.kind = ControlKind::custom;
+        spec.suffix = suffix;
+        spec.label = label;
+        return spec;
+    };
+    addBlock(Id::nst, {
+        choiceControl("nst.mode", "MODE"),
+        parameterControl("nst.strength", "STRENGTH", 0),
+        parameterControl("nst.steps", "STEPS", 0),
+        parameterControl("nst.seed-left", "SEED 1", 0),
+        parameterControl("nst.seed-right", "SEED 2", 0),
+        parameterControl("nst.cfg", "CFG", 2),
+        parameterControl("nst.apg", "APG", 2),
+        choiceControl("nst.chunks", "CHUNKS"),
+        startControlRow(nstControl("nst.file", "DROP\nHERE")),
+        nstControl("nst.drag-1", "DRAG 1"),
+        nstControl("nst.drag-2", "DRAG 2"),
+        nstControl("nst.drag-both", "DRAG\nBOTH"),
+        nstControl("nst.weights", "LOAD\nWEIGHTS"),
+        startControlRow(nstControl("nst.prompt", "PROMPT")),
+        nstControl("nst.negative-prompt", "NEGATIVE\nPROMPT"),
+    });
     return controls;
 }
 
@@ -287,6 +312,15 @@ CrossoverModuleComponent::Config makeBlockChainCrossoverConfig(BlockChainProcess
     CrossoverModuleComponent::Config config;
     config.processorIdentity = &processor;
     config.makeCustomControl=[&processor](size_t band,const juce::String& suffix)->std::unique_ptr<juce::Component>{
+        if (suffix == "nst.file")
+            return ava::modules::nst_drop::makePanel(processor.getNstSession(band), processor.getValueTreeState(), band);
+        namespace nst = ava::modules::nst_drop;
+        if (suffix == "nst.weights") return nst::makeWeightsControl(processor.getNstSession(band));
+        if (suffix == "nst.drag-1") return nst::makeResultControl(processor.getNstSession(band), nst::Result::first);
+        if (suffix == "nst.drag-2") return nst::makeResultControl(processor.getNstSession(band), nst::Result::second);
+        if (suffix == "nst.drag-both") return nst::makeResultControl(processor.getNstSession(band), nst::Result::both);
+        if (suffix == "nst.prompt" || suffix == "nst.negative-prompt")
+            return ava::modules::nst_drop::makePrompt(processor.getValueTreeState(), band, suffix == "nst.negative-prompt");
         return suffix=="sibil.sync"?ava::modules::sibil::makeLinkControl(processor,band):nullptr;
     };
     config.moduleKey = "chain";

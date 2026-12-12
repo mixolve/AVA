@@ -80,9 +80,17 @@ inline std::optional<Settings> decode(const juce::var& value)
     auto encoded = value.toString();
     if (encoded.length() > int(tokenCount * 7)) return std::nullopt;
     auto tokens = juce::StringArray::fromTokens(encoded, "|", "");
-    if (tokens.size() == int(baseTokenCount) - 1 || tokens.size() == int(tokenCount) - 1)
+    const int baseSize = int(baseTokenCount);
+    const int totalSize = int(tokenCount);
+    if (tokens.size() >= baseSize - 2 && tokens.size() < baseSize)
     {
-        tokens.insert(int(baseTokenCount) - 1, "AUTO");
+        while (tokens.size() < baseSize) tokens.add("AUTO");
+        encoded = tokens.joinIntoString("|");
+    }
+    else if (tokens.size() >= totalSize - 2 && tokens.size() < totalSize)
+    {
+        while (tokens.size() < totalSize)
+            tokens.insert(tokens.size() - int(groupDescriptions.size()), "AUTO");
         encoded = tokens.joinIntoString("|");
     }
     const auto hasGroupColours = tokens.size() == int(tokenCount);

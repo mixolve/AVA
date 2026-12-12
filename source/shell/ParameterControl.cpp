@@ -109,6 +109,7 @@ void ParameterControl::rebind(juce::AudioProcessorValueTreeState& state,
     parameterId = parameterIdIn;
     boundState = &state;
     parameter = state.getParameter(parameterId);
+    valueBox->setStepWheelEnabled(parameterId.endsWith("_nst.apg"));
     parameter_control_support::bindParameterIndicators(*valueBox, *this,
         [this] { return parameterId; }, [this] { return parameter; }, state);
     jassert(parameter != nullptr);

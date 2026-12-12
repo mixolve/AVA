@@ -52,6 +52,7 @@ void DspCore::processStage(const blocks::Id id,double& left,double& right, bool 
     case blocks::Id::comb: comb.process(left,right);break;
     case blocks::Id::shift: shift.process(left,right);break;
     case blocks::Id::varispeed: varispeed.process(left,right);break;
+    case blocks::Id::nst: break;
     case blocks::Id::sat: saturation.process(left, right, stereo); break;
     case blocks::Id::sibil: sibil.process(left,right);break;
     }
@@ -72,6 +73,7 @@ bool DspCore::stageActive(const blocks::Id id) const noexcept {
     case blocks::Id::varispeed: return varispeed.isActive();
     case blocks::Id::sibil: return sibil.isActive();
     case blocks::Id::sat: return saturation.isActive();
+    case blocks::Id::nst: return false;
     }
     return false;
 }
@@ -94,6 +96,7 @@ int DspCore::getBlockLatencySamples(const blocks::Id id) const noexcept {
     case blocks::Id::varispeed: return varispeed.getLatencySamples();
     case blocks::Id::sibil: return sibil.getLatencySamples();
     case blocks::Id::sat: return saturation.getLatencySamples();
+    case blocks::Id::nst: return 0;
     case blocks::Id::listen:
     case blocks::Id::gain:
     case blocks::Id::panorama:

@@ -19,27 +19,39 @@ static_assert(module_order::descriptions.size() <= CatalogLayout{}.size());
 
 inline bool parseCatalogLayout(juce::String text, CatalogLayout& layout)
 {
-    // Compact preset strings list the occupied cells consecutively.
-    module_order::CatalogOrder modules {};
-    if (text.length() == int(modules.size()) - 1) text += "F";
-    if (text.length() != int(modules.size()) && text.length() != int(layout.size())) return false;
-    if (!module_order::parse(text.removeCharacters("."), modules)) return false;
+    // Accept older catalogs and append newly added modules to vacant cells.
+    const juce::String symbols("0123456789ABCDEFG");
+    if (text.length() != int(layout.size()) && (text.length() < 15 || text.length() > symbols.length()))
+        return false;
 
-    layout.fill(emptyCatalogCell);
-    size_t next = 0;
+    CatalogLayout decoded;
+    decoded.fill(emptyCatalogCell);
+    std::array<bool, module_order::descriptions.size()> seen {};
     int cell = 0;
-    for (auto symbol : text)
+    for (const auto symbol : text)
     {
-        if (symbol != '.') layout[size_t(cell)] = modules[next++];
+        if (symbol != '.')
+        {
+            const auto type = symbols.indexOfChar(symbol);
+            if (!juce::isPositiveAndBelow(type, int(seen.size())) || seen[size_t(type)]) return false;
+            decoded[size_t(cell)] = type;
+            seen[size_t(type)] = true;
+        }
         ++cell;
     }
+    for (size_t type = 0; type < 15; ++type)
+        if (!seen[type]) return false;
+    for (const int type : module_order::defaultCatalogOrder)
+        if (!seen[size_t(type)])
+            *std::find(decoded.begin(), decoded.end(), emptyCatalogCell) = type;
+    layout = decoded;
     return true;
 }
 
 inline juce::String serialiseCatalogLayout(const CatalogLayout& layout)
 {
     juce::String result;
-    const juce::String symbols("0123456789ABCDEF");
+    const juce::String symbols("0123456789ABCDEFG");
     for (const int type : layout)
         result += type == emptyCatalogCell ? juce::juce_wchar('.') : symbols[type];
     return result;
