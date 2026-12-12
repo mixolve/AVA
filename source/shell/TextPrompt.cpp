@@ -232,11 +232,13 @@ public:
             textEditor.setBorder(juce::BorderSize<int>(
                 text.getY() - area.getY(), 1, area.getBottom() - text.getBottom(), 1));
         }
-        else if (const auto* value = dynamic_cast<ValueBoxComponent*>(&component);
-                 component.findParentComponentOfClass<LocalContinuousControl>() != nullptr
-                     || (value != nullptr && value->hasPassiveRangeIndicator()))
+        else if (dynamic_cast<ValueBoxComponent*>(&component) != nullptr
+                 || component.findParentComponentOfClass<LocalContinuousControl>() != nullptr)
         {
-            // Centre the editable value in the tile's text area between its strips.
+            // All value boxes (not just scroll controls) must edit inside the
+            // same text zone used to paint the idle value. Otherwise the
+            // selection/caret is centred over the upper potentiometer strip
+            // as well, appearing too high in the white value area.
             textEditor.setBorder(juce::BorderSize<int>(
                 text.getY() - area.getY(), text.getX() - area.getX(),
                 area.getBottom() - text.getBottom(), area.getRight() - text.getRight()));

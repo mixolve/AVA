@@ -297,6 +297,8 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
         parameterControl("nst.apg", "APG", 2),
         choiceControl("nst.chunks", "CHUNKS"),
         startControlRow(nstControl("nst.file", "DROP\nHERE")),
+        nstControl("nst.start", "START"),
+        nstControl("nst.progress", "PROGRESS"),
         nstControl("nst.drag-1", "DRAG 1"),
         nstControl("nst.drag-2", "DRAG 2"),
         nstControl("nst.drag-both", "DRAG\nBOTH"),
@@ -315,6 +317,9 @@ CrossoverModuleComponent::Config makeBlockChainCrossoverConfig(BlockChainProcess
         if (suffix == "nst.file")
             return ava::modules::nst_drop::makePanel(processor.getNstSession(band), processor.getValueTreeState(), band);
         namespace nst = ava::modules::nst_drop;
+        if (suffix == "nst.start")
+            return nst::makeStartControl(processor.getNstSession(band), processor.getValueTreeState(), band);
+        if (suffix == "nst.progress") return nst::makeProgressControl(processor.getNstSession(band));
         if (suffix == "nst.weights") return nst::makeWeightsControl(processor.getNstSession(band));
         if (suffix == "nst.drag-1") return nst::makeResultControl(processor.getNstSession(band), nst::Result::first);
         if (suffix == "nst.drag-2") return nst::makeResultControl(processor.getNstSession(band), nst::Result::second);

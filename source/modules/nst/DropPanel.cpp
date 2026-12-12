@@ -1,7 +1,9 @@
 #include "DropPanel.h"
 #include "../../shell/Controls.h"
+#include "../../shell/ChoiceControl.h"
 #include "../../shell/TextControl.h"
 #include "../../crossover/ParameterIds.h"
+#include "../../shell/MacFilePromiseDrop.h"
 
 #if AVA_NST_RENDERER
 #include "Job.h"
@@ -14,6 +16,7 @@
 #include <limits>
 #include <stdexcept>
 #include <thread>
+#include <vector>
 
 namespace ava::modules::nst_drop
 {
@@ -26,13 +29,10 @@ juce::String parameterId(size_t band, const char* suffix)
 
 juce::String formatRenderElapsed(double seconds)
 {
-    const auto tenths = static_cast<juce::int64>(seconds * 10.0);
-    const auto wholeSeconds = tenths / 10;
-    const auto hours = wholeSeconds / 3600;
-    const auto minutes = (wholeSeconds / 60) % 60;
-    const auto prefix = hours > 0 ? juce::String(hours).paddedLeft('0', 2) + ":" : juce::String();
-    return prefix + juce::String(minutes).paddedLeft('0', 2)
-        + ":" + juce::String(wholeSeconds % 60).paddedLeft('0', 2) + "." + juce::String(tenths % 10);
+    const auto wholeSeconds = static_cast<juce::int64>(juce::jmax(0.0, seconds));
+    const auto minutes = wholeSeconds / 60;
+    return juce::String(minutes).paddedLeft('0', 2)
+        + ":" + juce::String(wholeSeconds % 60).paddedLeft('0', 2);
 }
 
 struct RenderSettings
@@ -62,6 +62,8 @@ public:
     {
         cancel = true;
         if (worker.joinable()) worker.join();
+        for (const auto& directory : temporaryImports)
+            directory.deleteRecursively();
     }
 
     bool accepts(const juce::File& file) const
@@ -78,6 +80,84 @@ public:
     }
 
     void stop() noexcept { cancel = true; }
+
+    // AVA has one file-based input; ARA source/item scopes are not available.
+
+    void selectSource(const juce::File& file)
+    {
+       #if AVA_NST_RENDERER
+        if (isBusy()) return;
+        if (file.isDirectory()) { selectWeights(file); return; }
+        if (!file.existsAsFile() || !accepts(file))
+        {
+            status = "FILE ERROR";
+            return;
+        }
+        const auto parent = file.getParentDirectory();
+        if (parent.getFileName().startsWith("ava-nst-promise-")
+            && parent.isAChildOf(juce::File::getSpecialLocation(juce::File::tempDirectory)))
+            temporaryImports.push_back(parent);
+        source = file;
+        outputs = {};
+        finishedElapsed = 0.0;
+        renderInfo.clear();
+        status = "SOURCE\nREADY";
+       #else
+        juce::ignoreUnused(file);
+       #endif
+    }
+
+    void beginImport()
+    {
+        if (isBusy()) return;
+        source = juce::File{};
+        outputs = {};
+        renderInfo.clear();
+        finishedElapsed = 0.0;
+        status = "IMPORTING FILE";
+    }
+
+    void reportImportStatus(const juce::String& message)
+    {
+        if (!isBusy())
+        {
+            renderInfo.clear();
+            status = message;
+        }
+    }
+
+    bool hasSource() const { return source.existsAsFile(); }
+    juce::File sourceFile() const { return source; }
+    bool canStart() const { return !isBusy() && hasSource(); }
+    int progress() const { return percentage.load(); }
+
+    double elapsedSeconds() const
+    {
+        return isBusy()
+            ? juce::jmax(0.0, (juce::Time::getMillisecondCounterHiRes() - renderStartedAt) / 1000.0)
+            : finishedElapsed;
+    }
+
+    juce::String weightsState()
+    {
+       #if AVA_NST_RENDERER
+        const auto now = juce::Time::getMillisecondCounter();
+        if (weightsStatusText.isEmpty() || now - lastWeightsCheck >= 1000)
+        {
+            weightsStatusText = hasWeights(selectedWeights()) ? "LOADED" : "NOT LOADED";
+            lastWeightsCheck = now;
+        }
+        return weightsStatusText;
+       #else
+        return "NOT LOADED";
+       #endif
+    }
+
+    void start(RenderSettings settings)
+    {
+        if (!canStart()) return;
+        drop(source, std::move(settings));
+    }
 
     void drop(const juce::File& file, RenderSettings settings)
     {
@@ -143,43 +223,25 @@ public:
 
     juce::String label() const
     {
-        if (busy.load()) return "RENDER\n" + juce::String(percentage.load()) + "%";
-        return status;
-    }
-
-    juce::String infoLine()
-    {
-        const auto now = juce::Time::getMillisecondCounter();
-        if (weightsStatusText.isEmpty() || now - lastWeightsCheck >= 1000)
-        {
-            weightsStatusText = weightsStatus();
-            lastWeightsCheck = now;
-        }
-
-        juce::StringArray parts;
-        if (isBusy())
-        {
-            parts.add(formatRenderElapsed((juce::Time::getMillisecondCounterHiRes() - renderStartedAt) / 1000.0));
-            parts.add(cancel.load() ? "STOPPING RENDER" : "RENDER " + juce::String(percentage.load()) + "%");
-        }
-        else if (finishedElapsed > 0.0 || renderInfo.isNotEmpty())
-        {
-            if (finishedElapsed > 0.0) parts.add(formatRenderElapsed(finishedElapsed));
-            if (renderInfo.isNotEmpty()) parts.add(renderInfo);
-        }
-        else if (status != "DROP\nHERE" && status != "DROP\nWEIGHTS" && status != weightsStatusText)
-            parts.add(status);
-        if (weightsStatusText.isNotEmpty()) parts.add(weightsStatusText);
-        return parts.joinIntoString(" | ").replaceCharacters("\r\n", "  ").toUpperCase();
-    }
-
-    static juce::String weightsStatus()
-    {
        #if AVA_NST_RENDERER
-        return hasWeights(selectedWeights()) ? "LOADED | SA3 MEDIUM" : "WAITING FOR LOADING WEIGHTS";
+        return "DROP\nHERE";
        #else
-        return {};
+        return status;
        #endif
+    }
+
+    juce::String infoLine() const
+    {
+        // The model, numeric progress, elapsed time, and weights availability
+        // are shown in their own NST controls rather than repeated here.
+        juce::String message;
+        if (isBusy())
+            message = cancel.load() ? "STOPPING RENDER" : "RENDERING";
+        else if (renderInfo.isNotEmpty())
+            message = renderInfo;
+        else if (status != "DROP\nHERE")
+            message = status;
+        return message.replace(" | ", " :: ").replaceCharacters("\r\n", "  ").toUpperCase();
     }
 
     static juce::File weightsPreferences()
@@ -303,8 +365,9 @@ private:
         if (ready)
         {
             outputs = destinations;
-            const auto timing = detail.fromFirstOccurrenceOf("NST_RENDER_TIMING ", false, false);
-            renderInfo = timing.isEmpty() ? juce::String("RENDERED") : "RENDERED | " + timing;
+            // The progress control already reports the render result. Keep
+            // technical block/pass counts out of the hover information line.
+            renderInfo.clear();
         }
         else
         {
@@ -322,6 +385,8 @@ private:
     }
    #endif
 
+    juce::File source;
+    std::vector<juce::File> temporaryImports;
     std::thread worker;
     std::atomic<bool> cancel {false}, busy {false};
     std::atomic<int> percentage {0};
@@ -339,50 +404,154 @@ private:
 class DropPanel final : public juce::Component, public juce::FileDragAndDropTarget, private juce::Timer
 {
 public:
-    DropPanel(std::shared_ptr<Session> renderSession, juce::AudioProcessorValueTreeState& stateIn, size_t bandIn)
-        : session(std::move(renderSession)), state(stateIn), band(bandIn)
+    explicit DropPanel(std::shared_ptr<Session> renderSession)
+        : session(std::move(renderSession))
     {
         setComponentID("nst-drop");
         addAndMakeVisible(tile);
         tile.setClickOnRelease(BoxTextButton::ClickOnRelease::none);
+        tile.setInteractionOutlineEnabled(false); // Passive drop body; LOAD keeps its own hover.
+        tile.setBottomIndicator(0, {[] { return 0; }, [this](bool) { chooseSource(); }}, "LOAD");
+        tile.getProperties().set("controlHelp", "DROP AN AUDIO FILE HERE, OR PRESS LOAD TO OPEN A FILE. START RENDERS THE SELECTED FILE.");
         getProperties().set("disableDockSelection", true);
         timerCallback();
         startTimerHz(8);
+    }
+
+    ~DropPanel() override
+    {
+       #if JUCE_MAC
+        uninstallMacFilePromiseDrop(*this);
+       #endif
     }
 
     void resized() override { tile.setBounds(getLocalBounds()); }
 
     bool isInterestedInFileDrag(const juce::StringArray& files) override
     {
+        // A REAPER render-on-drag URL may be advertised before its WAV exists.
+        // Check the extension now, and wait for the exported file after drop.
         return files.size() == 1 && !session->isBusy() && session->accepts(juce::File(files[0]));
     }
 
     void filesDropped(const juce::StringArray& files, int, int) override
     {
-        if (isInterestedInFileDrag(files)) session->drop(juce::File(files[0]), readSettings(state, band));
+        if (files.size() != 1)
+            session->reportImportStatus("DROP ONE FILE");
+        else if (isInterestedInFileDrag(files))
+            receiveFile(juce::File(files[0]), {});
+        else
+            session->reportImportStatus("UNSUPPORTED FILE");
         timerCallback();
     }
 
 private:
-    void timerCallback() override
+    void receiveFile(const juce::File& file, const juce::String& error)
     {
-        const auto label = session->label();
-        if (tile.getButtonText() != label) tile.setButtonText(label);
-        const bool busy = session->isBusy();
-        if (busy != wasBusy)
+        if (session->isBusy()) return;
+        if (error.isNotEmpty())
         {
-            wasBusy = busy;
-            tile.setBottomIndicator(0, busy ? ValueBoxComponent::BottomIndicator{
-                [] { return 0; }, [owner = session](bool) { owner->stop(); }} : ValueBoxComponent::BottomIndicator{},
-                busy ? "STOP" : "");
+            pendingFile = juce::File{};
+            juce::Logger::writeToLog("AVA NST drop: " + error);
+            session->reportImportStatus("DROP ERROR :: " + error);
+        }
+        else if (!session->accepts(file))
+        {
+            session->reportImportStatus("UNSUPPORTED FILE");
+        }
+        else if (file.existsAsFile())
+        {
+            pendingFile = juce::File{};
+            session->selectSource(file);
+        }
+        else
+        {
+            // Some hosts resolve promised file URLs only after drop returns.
+            pendingFile = file;
+            pendingLastSize = -1;
+            pendingSizeChangedAt = juce::Time::getMillisecondCounter();
+            pendingUntil = pendingSizeChangedAt + 120000u;
+            session->beginImport();
         }
     }
 
+    void timerCallback() override
+    {
+       #if JUCE_MAC
+        // JUCE's native file URL receiver does not materialise macOS file
+        // promises. Install the scoped AppKit adapter for REAPER item drags.
+        installMacFilePromiseDrop(*this,
+            [safe = juce::Component::SafePointer<DropPanel>(this)]
+            (const juce::File& file, const juce::String& error)
+            {
+                if (safe != nullptr) safe->receiveFile(file, error);
+            });
+       #endif
+        if (pendingFile != juce::File())
+        {
+            const auto now = juce::Time::getMillisecondCounter();
+            if (pendingFile.existsAsFile() && pendingFile.getSize() > 44)
+            {
+                const auto size = pendingFile.getSize();
+                if (size != pendingLastSize)
+                {
+                    pendingLastSize = size;
+                    pendingSizeChangedAt = now;
+                }
+                else if (now - pendingSizeChangedAt >= 1000u)
+                {
+                    auto file = pendingFile;
+                    pendingFile = juce::File{};
+                    session->selectSource(file);
+                }
+            }
+            if (pendingFile != juce::File()
+                && static_cast<juce::int32>(now - pendingUntil) >= 0)
+            {
+                pendingFile = juce::File{};
+                session->reportImportStatus("DROP TIMEOUT");
+            }
+        }
+        const auto label = session->label();
+        if (tile.getButtonText() != label) tile.setButtonText(label);
+        tile.setEnabled(!session->isBusy());
+    }
+
+    void chooseSource()
+    {
+       #if AVA_NST_RENDERER
+        if (chooser != nullptr || session->isBusy()) return;
+        const auto source = session->sourceFile();
+        const auto initial = source.existsAsFile() ? source
+            : juce::File::getSpecialLocation(juce::File::userMusicDirectory);
+        chooser = std::make_unique<juce::FileChooser>("Select NST audio file", initial, "");
+        chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+            [safe = juce::Component::SafePointer<DropPanel>(this)](const auto& picker)
+            {
+                if (safe == nullptr) return;
+                const auto file = picker.getResult();
+                if (file != juce::File())
+                {
+                    safe->pendingFile = juce::File{};
+                    if (safe->session->accepts(file)) safe->session->selectSource(file);
+                    else juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,
+                        "NST", "This audio format is not supported.");
+                }
+                safe->timerCallback();
+                juce::MessageManager::callAsync([safe]
+                {
+                    if (safe != nullptr) safe->chooser.reset();
+                });
+            });
+       #endif
+    }
+
     std::shared_ptr<Session> session;
-    juce::AudioProcessorValueTreeState& state;
-    const size_t band;
-    bool wasBusy = false;
     BoxTextButton tile;
+    std::unique_ptr<juce::FileChooser> chooser;
+    juce::File pendingFile;
+    juce::int64 pendingLastSize = -1;
+    juce::uint32 pendingSizeChangedAt = 0, pendingUntil = 0;
 };
 
 std::shared_ptr<Session> makeSession() { return std::make_shared<Session>(); }
@@ -390,7 +559,93 @@ std::shared_ptr<Session> makeSession() { return std::make_shared<Session>(); }
 std::unique_ptr<juce::Component> makePanel(std::shared_ptr<Session> session,
                                            juce::AudioProcessorValueTreeState& state, size_t band)
 {
-    return std::make_unique<DropPanel>(std::move(session), state, band);
+    juce::ignoreUnused(state, band);
+    return std::make_unique<DropPanel>(std::move(session));
+}
+
+// START with its internal STOP action, following the original NST action tile.
+class StartAction final : public juce::Component, private juce::Timer
+{
+public:
+    StartAction(std::shared_ptr<Session> sessionIn, juce::AudioProcessorValueTreeState& stateIn, size_t bandIn)
+        : session(std::move(sessionIn)), state(stateIn), band(bandIn)
+    {
+        addAndMakeVisible(tile);
+        tile.setBottomIndicatorsVisible(false, false);
+        tile.getProperties().set("disableDockSelection", true);
+        tile.setBottomActions({{"STOP",
+            [owner = session] { if (owner->isBusy()) owner->stop(); },
+            [owner = session] { return owner->isBusy(); }}});
+        tile.onTrigger = [this]
+        {
+            if (session->canStart()) session->start(readSettings(state, band));
+            timerCallback();
+        };
+        timerCallback();
+        startTimerHz(8);
+    }
+
+    void resized() override { tile.setBounds(getLocalBounds()); }
+
+private:
+    void timerCallback() override
+    {
+        // Keep the parent enabled so the STOP action can work while START is
+        // inactive. The main PushControl value box is independently disabled.
+        tile.setInteractionEnabled(session->canStart());
+        for (auto* child : tile.getChildren())
+            if (child->getComponentID() == "sort-STOP")
+                child->setEnabled(session->isBusy());
+    }
+
+    std::shared_ptr<Session> session;
+    juce::AudioProcessorValueTreeState& state;
+    const size_t band;
+    PushControl tile {"START"};
+};
+
+// Model / numeric progress / elapsed time share one three-line readout.
+// ARA item counters are not applicable to AVA's single-file render.
+class RenderProgress final : public juce::Component, private juce::Timer
+{
+public:
+    explicit RenderProgress(std::shared_ptr<Session> sessionIn) : session(std::move(sessionIn))
+    {
+        addAndMakeVisible(tile);
+        tile.getProperties().set("disableDockSelection", true);
+        tile.getProperties().set("threeLineStatusText", true);
+        tile.setClickOnRelease(BoxTextButton::ClickOnRelease::none);
+        tile.setInteractionOutlineEnabled(false);
+        tile.setInterceptsMouseClicks(false, false); // Read-only progress, no body hover.
+        timerCallback();
+        startTimerHz(8);
+    }
+
+    void resized() override { tile.setBounds(getLocalBounds()); }
+
+private:
+    void timerCallback() override
+    {
+        const auto percent = session->isBusy() ? juce::jlimit(0, 99, session->progress()) : 0;
+        const auto progress = juce::String(percent).paddedLeft('0', 2);
+        const auto elapsed = formatRenderElapsed(session->elapsedSeconds());
+        const auto text = juce::String("SA3 MED\n") + progress + "\n" + elapsed;
+        if (tile.getButtonText() != text) tile.setButtonText(text);
+    }
+
+    std::shared_ptr<Session> session;
+    BoxTextButton tile;
+};
+
+std::unique_ptr<juce::Component> makeStartControl(std::shared_ptr<Session> session,
+    juce::AudioProcessorValueTreeState& state, size_t band)
+{
+    return std::make_unique<StartAction>(std::move(session), state, band);
+}
+
+std::unique_ptr<juce::Component> makeProgressControl(std::shared_ptr<Session> session)
+{
+    return std::make_unique<RenderProgress>(std::move(session));
 }
 
 class FileAction final : public juce::Component, private juce::Timer
@@ -399,49 +654,78 @@ public:
     FileAction(std::shared_ptr<Session> sessionIn, std::optional<Result> resultIn)
         : session(std::move(sessionIn)), result(resultIn)
     {
-        addAndMakeVisible(tile);
-        tile.getProperties().set("disableDockSelection", true);
+        getProperties().set("disableDockSelection", true);
         if (result)
         {
+            addAndMakeVisible(tile);
+            tile.getProperties().set("disableDockSelection", true);
             constexpr const char* labels[] {"DRAG 1", "DRAG 2", "DRAG\nBOTH"};
             tile.setButtonText(labels[size_t(*result)]);
             tile.setClickOnRelease(BoxTextButton::ClickOnRelease::none);
             tile.setDragRequiresControl(false);
+            // BoxTextButton starts a drag only when onControlDrag exists. With
+            // only onControlDragStarted assigned, DRAG 1/2/BOTH never fired.
+            tile.onControlDrag = [](const juce::MouseEvent&, bool) {};
             tile.onControlDragStarted = [this]
             {
                 const auto file = session->result(*result);
-                if (file.existsAsFile())
-                    juce::DragAndDropContainer::performExternalDragDropOfFiles({file.getFullPathName()}, false, &tile);
+                if (file.existsAsFile()
+                    && ! juce::DragAndDropContainer::performExternalDragDropOfFiles(
+                        {file.getFullPathName()}, false, &tile))
+                    session->reportImportStatus("DRAG ERROR");
             };
             tile.setBottomIndicator(0, {[] { return 0; }, [this](bool) { chooseFile(); }}, "SAVE");
         }
         else
         {
-            tile.setButtonText("LOAD\nWEIGHTS");
-            tile.onClick = [this] { chooseFile(); };
+            // LOAD WEIGHTS is an ordinary AVA push control, with the top handle.
+            weightsTile = std::make_unique<PushControl>("LOAD\nWEIGHTS");
+            weightsTile->setBottomIndicatorsVisible(false, false);
+            weightsTile->getProperties().set("disableDockSelection", true);
+            weightsTile->onTrigger = [this] { chooseFile(); };
            #if AVA_NST_RENDERER
-            tile.setBottomIndicator(0, {[] { return 0; }, [](bool)
+            weightsTile->setBottomActions({{"DOWNLOAD", []
             {
                 constexpr auto base = "https://huggingface.co/stabilityai/stable-audio-3-optimized/resolve/main/MLX/";
                 for (const auto* file : ::nst::modelFiles)
                     juce::URL(juce::String(base) + file + "?download=true").launchInDefaultBrowser();
-            }}, "DOWNLOAD");
+            }}});
            #endif
+            addAndMakeVisible(*weightsTile);
         }
        #if AVA_NST_RENDERER
         timerCallback();
         startTimerHz(8);
        #else
-        tile.setEnabled(false);
+        if (weightsTile != nullptr)
+        {
+            weightsTile->setDisplayText(session->weightsState());
+            weightsTile->setEnabled(false);
+        }
+        else tile.setEnabled(false);
        #endif
     }
 
-    void resized() override { tile.setBounds(getLocalBounds()); }
+    void resized() override
+    {
+        if (weightsTile != nullptr) weightsTile->setBounds(getLocalBounds());
+        else tile.setBounds(getLocalBounds());
+    }
 
 private:
     void timerCallback() override
     {
-        tile.setEnabled(result ? session->result(*result).existsAsFile() : !session->isBusy());
+        if (weightsTile != nullptr)
+        {
+            const auto state = session->weightsState();
+            if (state != displayedWeightsState)
+            {
+                displayedWeightsState = state;
+                weightsTile->setDisplayText(state);
+            }
+            weightsTile->setEnabled(!session->isBusy());
+        }
+        else tile.setEnabled(session->result(*result).existsAsFile());
     }
 
     void chooseFile()
@@ -484,6 +768,8 @@ private:
     std::shared_ptr<Session> session;
     const std::optional<Result> result;
     BoxTextButton tile;
+    std::unique_ptr<PushControl> weightsTile;
+    juce::String displayedWeightsState;
     std::unique_ptr<juce::FileChooser> chooser;
 };
 

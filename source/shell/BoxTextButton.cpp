@@ -218,7 +218,9 @@ void BoxTextButton::paintButton(juce::Graphics& graphics, const bool shouldDrawB
     const auto textInkBounds = textBounds.reduced(int(getProperties().getWithDefault("textContentInset", 0)), 0);
     graphics.setFont(font);
     bool scrolling = false;
-    if (getHeight() <= getCompactControlSize(*this) + 2
+    if (bool(getProperties().getWithDefault("threeLineStatusText", false)))
+        drawMultilineStatusText(graphics, text, textInkBounds);
+    else if (getHeight() <= getCompactControlSize(*this) + 2
         && getWidth() <= getCompactControlSize(*this) + 2)
         scrolling = drawCompactControlText(graphics, text, textInkBounds, textJustification);
     else if (bool(getProperties().getWithDefault("singleLineText", false)))

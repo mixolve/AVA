@@ -50,7 +50,7 @@ CrossoverRangePage::ParameterRow::ParameterRow(CrossoverRangePage& pageIn,
     const juce::String suffix(spec.suffix);
     if (suffix == "nst.seed-left" || suffix == "nst.seed-right")
     {
-        auxiliaryIndicator = std::make_unique<AccessoryButton>("RN");
+        auxiliaryIndicator = std::make_unique<AccessoryButton>("RANDOM");
         auxiliaryIndicator->getProperties().set("disableDockSelection", true);
         const auto otherSuffix = suffix == "nst.seed-left" ? "nst.seed-right" : "nst.seed-left";
         auto* seed = owner.valueTreeState.getParameter(parameterId);

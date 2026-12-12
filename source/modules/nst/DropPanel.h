@@ -6,6 +6,8 @@ namespace ava::modules::nst_drop
 class Session;
 std::shared_ptr<Session> makeSession();
 std::unique_ptr<juce::Component> makePanel(std::shared_ptr<Session>, juce::AudioProcessorValueTreeState&, size_t band);
+std::unique_ptr<juce::Component> makeStartControl(std::shared_ptr<Session>, juce::AudioProcessorValueTreeState&, size_t band);
+std::unique_ptr<juce::Component> makeProgressControl(std::shared_ptr<Session>);
 enum class Result : size_t { first, second, both };
 juce::String getStatusText(Session&);
 std::unique_ptr<juce::Component> makeWeightsControl(std::shared_ptr<Session>);
