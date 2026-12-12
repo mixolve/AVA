@@ -257,7 +257,7 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
         parameterControl("sibil.fade", "CROSS\nFADE", 2),
     });
     addBlock(Id::sat, {
-        parameterControl("sat.drive", "DRIVE", 2),
+        parameterControl("sat.drive", "IN\nGAIN", 2),
         parameterControl("sat.even", "EVEN", 2),
         parameterControl("sat.odd", "ODD", 2),
         parameterControl("sat.make-side-lr", "MAKE\nSIDE LR", 2),
@@ -369,6 +369,47 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeDynRangeControls
         });
         if (position != controls.end())
             controls.insert(std::next(position), toggleControl("true-peak", "TRUE\nPEAK"));
+    }
+    // DYN: arrange the three horizontal rows by function, not by the old
+    // nine-group presentation. Keep mode-specific parameters in the main row,
+    // detector parameters in DETECT and envelopes/ballistics in TIME.
+    // The ordering also covers CORR, spectral and TRANS/SUST variants.
+    static constexpr const char* dynRowOrder[] {
+        // DYN: processing and output
+        "input", "domain", "mode", "morph", "ratio", "comp-knee", "corr-knee",
+        "feedback", "clip-knee", "fft-size", "fft-overlap", "spectral-slope",
+        "corr-slope", "trans-gain", "sust-gain", "retrigger", "corr-smoothing",
+        "corr-impact", "true-peak", "make-up", "mix", "output",
+        // DETECT: channel, thresholds and detector shape
+        "sc-channel", "threshold", "corr-threshold", "thresh-hyst", "corr-thresh-hyst",
+        "range", "adaptive", "adap-time", "offset", "corr-offset", "peak-rms",
+        "peak-crest", "corr-peak-crest", "rms-time", "tension", "tension-floor",
+        "corr-tension-floor", "tension-hyst",
+        // TIME: lookahead, attack, hold and release
+        "lookahead", "lookahead-curve", "processor-attack", "attack-curve",
+        "processor-hold", "processor-release-peak", "processor-release-rms",
+        "release-curve", "auto-rel", "rel-memory", "rel-depth"
+    };
+    constexpr int detectorStart = 22;
+    constexpr int timeStart = 40;
+    const auto orderedIndex = [] (const CrossoverControlSpec& spec)
+    {
+        for (int i = 0; i < int(std::size(dynRowOrder)); ++i)
+            if (juce::String(spec.suffix) == dynRowOrder[i]) return i;
+        jassertfalse; // Every DYN control should have an explicit position.
+        return int(std::size(dynRowOrder));
+    };
+    std::stable_sort(controls.begin(), controls.end(), [&] (const auto& a, const auto& b)
+    {
+        return orderedIndex(a) < orderedIndex(b);
+    });
+    int previousRow = 0;
+    for (auto& control : controls)
+    {
+        const auto index = orderedIndex(control);
+        const int currentRow = index < detectorStart ? 0 : index < timeStart ? 1 : 2;
+        control.startNewControlRow = currentRow != previousRow;
+        previousRow = currentRow;
     }
     const auto modeControl = std::find_if(controls.begin(), controls.end(),
         [] (const auto& control) { return juce::String(control.suffix) == "mode"; });

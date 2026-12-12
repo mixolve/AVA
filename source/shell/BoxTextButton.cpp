@@ -189,7 +189,7 @@ void BoxTextButton::paintButton(juce::Graphics& graphics, const bool shouldDrawB
         paintControlTextButton(graphics, caption, hover, isEnabled() && active,
                                isEnabled() && (moving || pressHighlight || shouldDrawButtonAsDown),
                                isEnabled() ? uiGreyLight : uiIndicatorDisabled);
-        if (drawSquareControlText(graphics, text, caption, textJustification, elapsed))
+        if (drawSquareControlText(graphics, text, caption, textJustification, elapsed, true))
             scheduleMarqueeRepaint(*this, marqueeRepaintPending);
         paintBottomIndicators(graphics);
         return;
@@ -225,7 +225,7 @@ void BoxTextButton::paintButton(juce::Graphics& graphics, const bool shouldDrawB
         scrolling = drawLoopingText(graphics, text, textInkBounds, font, textJustification, elapsed);
     else if (bool(getProperties().getWithDefault("twoLineText", false))
              || std::abs(getHeight() - getSquareControlSize(*this)) <= 1)
-        scrolling = drawSquareControlText(graphics, text, textInkBounds, textJustification, elapsed);
+        scrolling = drawSquareControlText(graphics, text, textInkBounds, textJustification, elapsed, true);
     else
     {
         scrolling = drawLoopingText(graphics, text, textInkBounds, font, textJustification, elapsed);

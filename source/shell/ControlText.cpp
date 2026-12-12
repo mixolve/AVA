@@ -112,7 +112,8 @@ double MarqueeClock::elapsedSeconds(const juce::String& text)
 }
 
 bool drawSquareControlText(juce::Graphics& graphics, const juce::String& source,
-                           juce::Rectangle<int> bounds, juce::Justification justification, double elapsedSeconds)
+                           juce::Rectangle<int> bounds, juce::Justification justification, double elapsedSeconds,
+                           bool hyphenateTwoLineCaption)
 {
     if (bounds.isEmpty()) return false;
     const juce::Graphics::ScopedSaveState saved(graphics);
@@ -121,6 +122,13 @@ bool drawSquareControlText(juce::Graphics& graphics, const juce::String& source,
     const auto lineHeight = juce::jmax(1, juce::roundToInt(font.getHeight()));
     const auto maxLines = juce::jlimit(1, 2, bounds.getHeight() / lineHeight);
     const auto explicitLines = source.containsChar('\n');
+    // Explicit line breaks usually separate whole words (IN / GAIN,
+    // MAKE / SIDE LR). Only these intentionally split a single word.
+    // This is presentation-only: stored titles and parameter IDs stay intact.
+    const auto explicitBreakInsideWord = source.equalsIgnoreCase("COMPEN\nSATION")
+        || source.equalsIgnoreCase("DYNA\nMICS")
+        || source.equalsIgnoreCase("OVER\nSAMPLE")
+        || source.equalsIgnoreCase("HARM\nONICS");
     auto text = visibleControlCaption(source);
     const auto compound = source.containsChar('-') && source.indexOfChar('-') > 0;
     const auto words = juce::StringArray::fromTokens(text, " ", "");
@@ -144,7 +152,17 @@ bool drawSquareControlText(juce::Graphics& graphics, const juce::String& source,
     bool scrolling = false;
     for (int index = 0; index < count; ++index)
     {
-        scrolling = drawLoopingText(graphics, lines[index], bounds.withY(y).withHeight(lineHeight),
+        auto line = lines[index];
+        // Hyphenate only when the break is inside a word, never between words.
+        // Automatic wrapping above splits at spaces, so it needs no hyphen.
+        if (hyphenateTwoLineCaption && explicitBreakInsideWord
+            && count == 2 && lines.size() == 2 && index == 0)
+        {
+            line = line.trimEnd();
+            if (line.isNotEmpty() && !line.endsWithChar('-'))
+                line += "-";
+        }
+        scrolling = drawLoopingText(graphics, line, bounds.withY(y).withHeight(lineHeight),
                                     font, justification, elapsedSeconds) || scrolling;
         y += lineHeight;
     }

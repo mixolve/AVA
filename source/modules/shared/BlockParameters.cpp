@@ -119,7 +119,7 @@ inline constexpr std::array<ParameterSlot, numParameterSlots> parameterOrder {{
     ParameterSlot::sibilBypass, ParameterSlot::sibilHidden,
     ParameterSlot::sibilLookahead,
     ParameterSlot::sibilHold,
-    ParameterSlot::satDrive,
+    ParameterSlot::satInGain,
     ParameterSlot::satEven,
     ParameterSlot::satOdd,
     ParameterSlot::satH2,

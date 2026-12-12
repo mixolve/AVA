@@ -14,7 +14,7 @@ inline constexpr std::array<int, 5> latency { 0, 32, 40, 42, 43 };
 
 struct Parameters
 {
-    float driveDb = 0.0f;
+    float inGainDb = 0.0f;
     float even = 100.0f, odd = 100.0f;
     // Indices are harmonic order minus one (H1..H8). H1 is the wet source, unity by default.
     std::array<float, 8> harmonicsDb { 0.0f, harmonicOffDb, harmonicOffDb, harmonicOffDb,

@@ -297,7 +297,7 @@ public:
             const auto text = getText();
             const auto elapsed = marqueeClock.elapsedSeconds(text);
             const auto scrolling = compact ? drawCompactControlText(g, text, textBounds, getJustificationType())
-                : drawSquareControlText(g, text, textBounds, getJustificationType(), elapsed);
+                : drawSquareControlText(g, text, textBounds, getJustificationType(), elapsed, true);
             if (scrolling) scheduleMarqueeRepaint(*this, marqueeRepaintPending);
         }
     }

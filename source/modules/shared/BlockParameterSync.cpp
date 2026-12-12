@@ -157,7 +157,7 @@ ava::modules::chain::dsp::DspCore::Parameters BlockChainProcessor::readCrossover
     auto& sat = parameters.sat;
     sat.hidden = loadBool(ParameterSlot::satHidden);
     sat.bypassed = loadBool(ParameterSlot::satBypass);
-    sat.driveDb = loadFloat(ParameterSlot::satDrive);
+    sat.inGainDb = loadFloat(ParameterSlot::satInGain);
     sat.even = loadFloat(ParameterSlot::satEven);
     sat.odd = loadFloat(ParameterSlot::satOdd);
     sat.harmonicsDb = { loadFloat(ParameterSlot::satH1), loadFloat(ParameterSlot::satH2),

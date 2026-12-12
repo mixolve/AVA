@@ -80,7 +80,8 @@ private:
 
 bool drawSquareControlText(juce::Graphics& graphics, const juce::String& text,
                            juce::Rectangle<int> bounds,
-                           juce::Justification justification, double elapsedSeconds);
+                           juce::Justification justification, double elapsedSeconds,
+                           bool hyphenateTwoLineCaption = false);
 void drawMultilineStatusText(juce::Graphics& graphics, const juce::String& text,
                              juce::Rectangle<int> bounds);
 int getTextPixelWidth(const juce::Font& font, const juce::String& text);

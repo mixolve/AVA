@@ -30,7 +30,7 @@ private:
         std::array<double, 32> input {}, odd {};
         std::array<double, 32> even {};
         // The even harmonic generator has its own AC-coupled output. Keep its
-        // oversampling history separate from the DRIVE/odd-harmonic signal.
+        // oversampling history separate from the saturator/odd-harmonic signal.
         std::array<double, 32> evenHarmonicOdd {}, evenHarmonicEven {};
         size_t index = 0;
     };
@@ -47,7 +47,7 @@ private:
     };
     struct Settings
     {
-        double driveGain = 1, even = 1, odd = 1;
+        double inGain = 1, even = 1, odd = 1;
         std::array<double, 8> harmonics {};
         double makeSideMs = 0, makeSideLr = 0;
         double dynamics = 0, mix = 1, output = 1, delta = 0, dc = 0, ag = 0;
@@ -63,16 +63,14 @@ private:
         double remainder = 0.0;
         double evenHarmonic = 0.0;
     };
-    ShapedSample residual(double input, double driveGain, double amount, bool evenOnly,
-                          double evenPolarity, double harmonicReference,
-                          double harmonicBias = 0.0, bool includeHarmonics = true,
-                          double harmonicPolarity = 1.0) const noexcept;
+    ShapedSample residual(double input, double inGain, double amount, bool evenOnly,
+                          double harmonicReference, double harmonicBias = 0.0,
+                          bool includeHarmonics = true) const noexcept;
     struct Transfer
     {
-        double driveGain, amount;
-        bool evenOnly = false;
-        double bias = 0.0, origin = 0.0, evenPolarity = 1.0;
-        double harmonicPolarity = 1.0, harmonicReference = 1.0;
+        double inGain, amount;
+        bool evenOnly = false, halfWaveSide = false;
+        double bias = 0.0, origin = 0.0, harmonicReference = 1.0;
     };
     ShapedSample oversampled(Channel& channel, double input, size_t level, const Transfer& transfer) const noexcept;
     std::array<HalfBand, 4> kernels {};

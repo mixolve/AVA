@@ -121,7 +121,7 @@ void CrossoverRangePage::ParameterGroup::enableHorizontalLayout()
         dynamicsRow->setScrollLabel("DYNA\nMICS");
         harmonicsRow = std::make_unique<HeaderControlRow>(*this);
         harmonicsRow->attach("sat-harmonics");
-        harmonicsRow->setScrollLabel("HARMS");
+        harmonicsRow->setScrollLabel("HARM\nONICS");
     }
 }
 
@@ -253,6 +253,12 @@ CrossoverRangePage::CrossoverRangePage(CrossoverModuleComponent& ownerIn,
         dynRow = std::make_unique<HeaderControlRow>(*this);
         dynRow->attach("dyn");
         dynRow->setScrollLabel("DYN");
+        dynDetectRow = std::make_unique<HeaderControlRow>(*this);
+        dynDetectRow->attach("dyn-detect");
+        dynDetectRow->setScrollLabel("DETECT");
+        dynTimeRow = std::make_unique<HeaderControlRow>(*this);
+        dynTimeRow->attach("dyn-time");
+        dynTimeRow->setScrollLabel("TIME");
     }
     refreshRows();
 }
@@ -280,7 +286,7 @@ void CrossoverRangePage::refreshExternalState()
 
 int CrossoverRangePage::getPreferredHeight() const
 {
-    if (dynRow != nullptr) return getSquareControlSize(*this);
+    if (dynRow != nullptr) return 3 * getSquareControlSize(*this) + 2 * getUiRowGap(*this);
     return measureRows(rows, 0, juce::jmax(1, getWidth() - int(getProperties().getWithDefault("contentRightInset", 0)))).y
         + 2 * (getEditorContentInset(*this) - 2 * getUiGap(*this));
 }
@@ -290,12 +296,27 @@ void CrossoverRangePage::resized()
     if (bool(getProperties().getWithDefault("flatBlocks", false))) return;
     if (dynRow != nullptr)
     {
-        std::vector<juce::Component*> controls;
-        controls.reserve(rows.size());
-        for (auto& row : rows)
-            if (!row->layoutHidden) controls.push_back(row.get());
+        std::vector<juce::Component*> controls, detectorControls, timeControls;
+        std::vector<int> controlSpans, detectorSpans, timeSpans;
+        int rowIndex = 0;
+        for (const auto& row : rows)
+        {
+            if (row->layoutHidden) continue;
+            if (bool(row->getProperties().getWithDefault("startNewControlRow", false)))
+                rowIndex = juce::jmin(rowIndex + 1, 2);
+            auto& destination = rowIndex == 0 ? controls : rowIndex == 1 ? detectorControls : timeControls;
+            auto& spans = rowIndex == 0 ? controlSpans : rowIndex == 1 ? detectorSpans : timeSpans;
+            destination.push_back(row.get());
+            spans.push_back(row->getCellSpan());
+        }
 
-        dynRow->layoutModuleControls(getLocalBounds().withHeight(getSquareControlSize(*this)), controls);
+        const auto side = getSquareControlSize(*this);
+        const auto gap = getUiRowGap(*this);
+        dynRow->layoutModuleControls(getLocalBounds().withHeight(side), controls, controlSpans);
+        dynDetectRow->layoutModuleControls(
+            getLocalBounds().withTrimmedTop(side + gap).withHeight(side), detectorControls, detectorSpans);
+        dynTimeRow->layoutModuleControls(
+            getLocalBounds().withTrimmedTop(2 * (side + gap)).withHeight(side), timeControls, timeSpans);
         return;
     }
     for (auto& row : rows) row->setVisible(!row->layoutHidden);

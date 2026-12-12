@@ -9,7 +9,7 @@ using ava::modules::chain::parameters::ParameterType;
 using ava::modules::chain::parameters::SlotDefinition;
 
 inline constexpr auto parameterCatalog = std::to_array<SlotDefinition>({
-    {ParameterSlot::satDrive, {"sat.drive", ParameterType::floating, 0, 48, 0.01f, 0, "dB"}, {"SAT", "DRIVE"}},
+    {ParameterSlot::satInGain, {"sat.drive", ParameterType::floating, -48, 48, 0.01f, 0, "dB"}, {"SAT", "IN GAIN"}},
     {ParameterSlot::satEven, {"sat.even", ParameterType::floating, 0, 100, 0.01f, 100, "%"}, {"SAT", "EVEN"}},
     {ParameterSlot::satOdd, {"sat.odd", ParameterType::floating, 0, 100, 0.01f, 100, "%"}, {"SAT", "ODD"}},
     {ParameterSlot::satH1, {"sat.h1", ParameterType::floating, harmonicOffDb, 0, 0.01f, 0, "dB", 2, "", {.auxiliarySuffix = "sat.h1.phase", .auxiliaryLabel = "INV"}}, {"SAT", "H1"}},

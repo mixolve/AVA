@@ -107,7 +107,7 @@ enum class ParameterSlot : size_t
     sibilDetectorLevel, sibilSensitivity, sibilNoise, sibilFade, sibilGainS, sibilGainTonal, sibilSoloS, sibilSoloTonal, sibilBypass, sibilHidden,
     sibilLookahead,
     sibilHold,
-    satDrive,
+    satInGain,
     satEven,
     satOdd,
     satH2,

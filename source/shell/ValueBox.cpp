@@ -412,7 +412,8 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
     }
     if (std::abs(getHeight() - getSquareControlSize(*this)) <= 1)
     {
-        if (drawSquareControlText(g, text, textBounds, juce::Justification::centred, elapsed))
+        if (drawSquareControlText(g, text, textBounds, juce::Justification::centred, elapsed,
+                                  idleTextProvider != nullptr && showIdleContent))
             scheduleMarqueeRepaint(*this, marqueeRepaintPending);
         return;
     }

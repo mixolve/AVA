@@ -222,5 +222,7 @@ private:
     std::vector<std::unique_ptr<RowBase>> rows;
     ava::modules::chain::gain::Order displayedGainOrder = ava::modules::chain::gain::defaultOrder;
     std::unique_ptr<HeaderControlRow> dynRow;
+    std::unique_ptr<HeaderControlRow> dynDetectRow;
+    std::unique_ptr<HeaderControlRow> dynTimeRow;
     std::vector<juce::String> listenedParameterIds;
 };

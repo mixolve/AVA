@@ -78,7 +78,7 @@ void Processor::setParameters(const Parameters& p) noexcept
     const bool restart = nextStages != stages || enabled != active;
     stages = nextStages;
     enabled = active;
-    target.driveGain = std::pow(10.0, p.driveDb / 20.0);
+    target.inGain = std::pow(10.0, p.inGainDb / 20.0);
     target.even = p.even * 0.01;
     target.odd = p.odd * 0.01;
     for (size_t i = 0; i < target.harmonics.size(); ++i)
@@ -123,7 +123,7 @@ void Processor::smooth() noexcept
         value += smoothRate * (goal - value);
         if (std::abs(goal - value) < 1.0e-10) value = goal;
     };
-    step(current.driveGain, target.driveGain);
+    step(current.inGain, target.inGain);
     step(current.even, target.even);
     step(current.odd, target.odd);
     for (size_t i = 0; i < current.harmonics.size(); ++i)
@@ -153,6 +153,15 @@ double Processor::updateHarmonicReference(Channel& channel, double input) const 
         channel.harmonicPeak = magnitude;
         channel.harmonicPeakHold = harmonicPeakHoldSamples;
     }
+    else if (channel.harmonicPeak > 0.0 && magnitude >= 0.995 * channel.harmonicPeak)
+    {
+        // The sampled peaks of a steady sine do not all reach precisely the
+        // same value. Refresh the hold on near-peaks rather than repeatedly
+        // releasing the reference and snapping it back to the next peak.
+        // Those 40 ms envelope jumps amplitude-modulate the harmonic
+        // polynomials and create wide spectral skirts around the harmonics.
+        channel.harmonicPeakHold = harmonicPeakHoldSamples;
+    }
     else if (channel.harmonicPeakHold > 0)
         --channel.harmonicPeakHold;
     else
@@ -177,18 +186,22 @@ double Processor::updateHarmonicReference(Channel& channel, double input) const 
     return std::min(1.0, channel.harmonicPeak) * channel.harmonicPresence;
 }
 
-Processor::ShapedSample Processor::residual(double input, double driveGain, double amount, bool evenOnly,
-                                            double evenPolarity, double harmonicReference,
-                                            double harmonicBias, bool includeHarmonics,
-                                            double harmonicPolarity) const noexcept
+Processor::ShapedSample Processor::residual(double input, double inGain, double amount, bool evenOnly,
+                                            double harmonicReference, double harmonicBias,
+                                            bool includeHarmonics) const noexcept
 {
     // MAKE SIDE LR biases the saturator's transfer curve, not the H1-H8
     // generators. Their amplitude-aware polynomials must receive the original
     // (unbiased) sample to avoid turning the harmonic generators into mostly the
     // input fundamental when the channel biases are enabled.
     const auto unbiasedInput = input - harmonicBias;
-    const auto x = std::clamp(unbiasedInput, -1.0, 1.0);
-    const auto a2 = harmonicReference * harmonicReference;
+    // Negative IN GAIN attenuates the signal feeding H2-H8. The H1 source
+    // stays at its user-set level, as before. Leave the 0..+48 dB harmonic
+    // response unchanged so existing SAT settings retain their sound.
+    const auto harmonicInputGain = std::min(1.0, inGain);
+    const auto x = std::clamp(unbiasedInput * harmonicInputGain, -1.0, 1.0);
+    const auto effectiveReference = harmonicReference * harmonicInputGain;
+    const auto a2 = effectiveReference * effectiveReference;
     const auto& h = current.harmonics;
 
     // Recurrence for amplitude-aware Chebyshev polynomials Pn = A^n Tn(x/A):
@@ -224,13 +237,18 @@ Processor::ShapedSample Processor::residual(double input, double driveGain, doub
         }
     }
     double even = 0.0, odd = 0.0;
-    if (driveGain > 1.0)
+    // The LR bias is an independent input to the nonlinear transfer curve.
+    // IN GAIN=0 dB must not bypass that curve while MAKE SIDE LR is enabled:
+    // opposite biases must still produce different L/R distortion residuals.
+    // When MAKE SIDE LR is off, retain the previous 0..+48 dB response.
+    const auto biasAmount = std::clamp(std::abs(harmonicBias * inGain), 0.0, 1.0);
+    if (inGain > 1.0 || biasAmount > 0.0)
     {
         // Keep the rational shape fixed and drive it with actual input gain.
         // The inverse gain returns the residual to the original signal scale.
         constexpr double a = 0.8;
         constexpr double a2 = a * a;
-        const auto driven = input * driveGain;
+        const auto driven = input * inGain;
         const auto limited = std::clamp(driven, -1.0, 1.0);
         const auto squared = limited * limited;
         const auto denominator = 1.0 - a2 * squared;
@@ -246,21 +264,26 @@ Processor::ShapedSample Processor::residual(double input, double driveGain, doub
             evenPart += 0.5 * (positive - negative);
             oddPart += limited * (0.5 * (positive + negative) - excess);
         }
-        // Fade into the curve from the exact 0 dB bypass point.
-        const auto inverseGain = 1.0 / driveGain;
-        const auto blend = amount * (1.0 - inverseGain) * inverseGain;
+        // Keep the former 0..+48 dB drive response exactly. Below 0 dB,
+        // no negative distortion blend is generated: the reduced input level
+        // instead attenuates the saturator's response. The bias component
+        // remains independent of input gain and does not grow as 1/gain^2.
+        const auto inversePositiveGain = 1.0 / std::max(1.0, inGain);
+        const auto driveBlend = amount * (1.0 - inversePositiveGain) * inversePositiveGain;
+        const auto biasBlend = amount * biasAmount * inversePositiveGain * inversePositiveGain;
+        const auto blend = driveBlend + biasBlend;
         even += blend * evenPart;
         odd += blend * oddPart;
     }
-    // Opposite L/R polarity creates a side component from each selected
-    // harmonic without introducing a shared fundamental through DC bias.
-    // The DRIVE shaper keeps its original reflected-even transfer curve.
-    // Apply the same envelope-derived DYNAMICS amount to both the DRIVE
-    // residual and the independently generated H2-H8 harmonics (also in MS).
-    return {amount * harmonicPolarity * (evenOnly ? 0.0 : current.odd * harmonicOdd)
-                + evenPolarity * current.even * even
+    // MAKE SIDE LR creates side information only through the different
+    // transfer curves of the oppositely biased L/R saturators. The H2-H8
+    // generators use the unbiased input and retain their own INV polarity;
+    // do not flip their right-channel polarity as MAKE SIDE LR increases.
+    // IMPACT still scales the saturator and both harmonic branches equally.
+    return {amount * (evenOnly ? 0.0 : current.odd * harmonicOdd)
+                + current.even * even
                 + (evenOnly ? 0.0 : current.odd * odd),
-            amount * harmonicPolarity * current.even * harmonicEven};
+            amount * current.even * harmonicEven};
 }
 
 Processor::ShapedSample Processor::oversampled(Channel& channel, double input, size_t level,
@@ -268,9 +291,25 @@ Processor::ShapedSample Processor::oversampled(Channel& channel, double input, s
 {
     if (level == stages)
     {
-        auto shaped = residual(input + transfer.bias, transfer.driveGain, transfer.amount,
-                               transfer.evenOnly, transfer.evenPolarity, transfer.harmonicReference,
-                               transfer.bias, true, transfer.harmonicPolarity);
+        if (transfer.halfWaveSide)
+        {
+            // MAKE SIDE MS: rectify the Mid at the *oversampled* rate,
+            // independently saturate its positive and negative half-waves,
+            // and take the difference of their NEW distortion components.
+            // Residuals exclude the input's linear component, so H1 / dry Mid
+            // cannot leak into this Side generator when no distortion exists.
+            const auto positive = residual(std::max(0.0, input), transfer.inGain,
+                                           transfer.amount, false,
+                                           transfer.harmonicReference);
+            const auto negative = residual(std::min(0.0, input), transfer.inGain,
+                                           transfer.amount, false,
+                                           transfer.harmonicReference);
+            return {positive.remainder - negative.remainder,
+                    positive.evenHarmonic - negative.evenHarmonic};
+        }
+        auto shaped = residual(input + transfer.bias, transfer.inGain, transfer.amount,
+                               transfer.evenOnly, transfer.harmonicReference,
+                               transfer.bias, true);
         shaped.remainder -= transfer.origin;
         return shaped;
     }
@@ -336,7 +375,7 @@ void Processor::process(double& left, double& right, bool stereo) noexcept
     }
     const auto weight = current.dynamics >= 0 ? loudness : 1.0 - loudness;
     const auto amount = 1.0 - std::abs(current.dynamics) * (1.0 - weight);
-    const auto driveGain = current.driveGain;
+    const auto inGain = current.inGain;
     // H1 is the original signal in the wet path, not an extra harmonic.
     // It is independent of IMPACT, EVEN/ODD and MAKE SIDE polarity.
     const auto sourceGain = current.harmonics[0];
@@ -345,28 +384,22 @@ void Processor::process(double& left, double& right, bool stereo) noexcept
         auto& channel = channels[i];
         dry[i] = delay == 0 ? input[i] : channel.dry[delayIndex];
         channel.dry[delayIndex] = input[i];
-        Transfer transfer {driveGain, amount};
+        Transfer transfer {inGain, amount};
         transfer.harmonicReference = updateHarmonicReference(channel, input[i]);
         if (stereo && current.makeSideLr > 0.0)
         {
             // residual() takes input-referred samples. Divide the bias by
-            // DRIVE so the shaper receives input * driveGain + signedBias.
-            const auto inputBias = current.makeSideLr / driveGain;
+            // IN GAIN so the shaper receives input * inGain + signedBias.
+            const auto inputBias = current.makeSideLr / inGain;
             transfer.bias = i == 0 ? inputBias : -inputBias;
-            // Reflect the right transfer so F_R(x) = -F_L(-x), including
-            // its even harmonics. Ease the reflection in as spread leaves zero.
-            const auto transition = std::min(1.0, 4.0 * current.makeSideLr);
-            const auto reflection = transition * transition * (3.0 - 2.0 * transition);
-            if (i == 1)
-            {
-                transfer.evenPolarity = 1.0 - 2.0 * reflection;
-                transfer.harmonicPolarity = transfer.evenPolarity;
-            }
-            // Remove only the biased DRIVE shaper's DC baseline. Subtracting
+            // The sign of the bias, not an artificial channel polarity flip,
+            // makes the two nonlinear transfer curves different. Even/odd
+            // The saturator and H2-H8 retain their normal polarity in both channels.
+            // Remove only the biased saturator's DC baseline. Subtracting
             // the harmonic generators' value at zero would destroy H2/H4's
             // zero-mean cancellation and reintroduce an unwanted DC term.
-            transfer.origin = residual(transfer.bias, driveGain, amount,
-                                       false, transfer.evenPolarity, transfer.harmonicReference,
+            transfer.origin = residual(transfer.bias, inGain, amount,
+                                       false, transfer.harmonicReference,
                                        transfer.bias, false).remainder;
         }
         const auto shaped = oversampled(channel, input[i], 0, transfer);
@@ -390,14 +423,18 @@ void Processor::process(double& left, double& right, bool stereo) noexcept
     double halfWaveDifference = 0.0;
     if (stereo && current.makeSideMs > 0.0)
     {
-        // The even part is half the difference of the two half-wave
-        // magnitudes when the same saturator is evaluated at Mid and -Mid.
+        // Independent half-wave saturation of Mid, not an even-harmonics
+        // tap. The nonlinear difference creates *new* Side information from
+        // the differing positive/negative envelopes. The untreated Mid never
+        // enters this branch; only its nonlinear residual does.
         const auto mid = 0.5 * (input[0] + input[1]);
-        Transfer sideTransfer {driveGain, amount, true};
+        Transfer sideTransfer {inGain, amount};
+        sideTransfer.halfWaveSide = true;
         sideTransfer.harmonicReference = updateHarmonicReference(sideChannel, mid);
         const auto shaped = oversampled(sideChannel, mid, 0, sideTransfer);
-        // The MAKE SIDE MS path already removes its DC at 8 Hz.
         const auto difference = shaped.remainder + shaped.evenHarmonic;
+        // Remove the DC generated by half-wave asymmetry independently of
+        // the main SAT DC option. No high-passed signal is added to Mid.
         sideChannel.dc += dcRate * (difference - sideChannel.dc);
         halfWaveDifference = current.makeSideMs * (difference - sideChannel.dc);
     }
@@ -433,6 +470,8 @@ void Processor::process(double& left, double& right, bool stereo) noexcept
         }
     }
     const auto sideOutput = current.mix * gain * halfWaveDifference;
+    // Side is added with opposite polarity, so switching MAKE SIDE MS cannot
+    // change the Mid: (left + right) / 2 stays exactly at the main SAT output.
     // DELTA is the processed residual without the H1 source, including
     // its contribution through MIX, output gain, AG and L/R compensation.
     left = current.output * (mixed[0] + sideOutput - current.delta * sourceMixed[0]);
