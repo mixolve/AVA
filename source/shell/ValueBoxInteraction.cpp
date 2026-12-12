@@ -65,8 +65,7 @@ void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
             return;
         pointerDown = true;
         momentaryPressed = true;
-        if (momentaryPressFeedbackEnabled)
-            setPressPreviewPosition(1.0);
+        setPressPreviewPosition(1.0);
         return;
     }
 

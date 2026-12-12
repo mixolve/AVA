@@ -19,9 +19,8 @@ static_assert(module_order::descriptions.size() <= CatalogLayout{}.size());
 
 inline bool parseCatalogLayout(juce::String text, CatalogLayout& layout)
 {
-    // Accept older catalogs and append newly added modules to vacant cells.
     const juce::String symbols("0123456789ABCDEFG");
-    if (text.length() != int(layout.size()) && (text.length() < 15 || text.length() > symbols.length()))
+    if (text.isEmpty() || text.length() > int(layout.size()))
         return false;
 
     CatalogLayout decoded;
@@ -39,8 +38,6 @@ inline bool parseCatalogLayout(juce::String text, CatalogLayout& layout)
         }
         ++cell;
     }
-    for (size_t type = 0; type < 15; ++type)
-        if (!seen[type]) return false;
     for (const int type : module_order::defaultCatalogOrder)
         if (!seen[size_t(type)])
             *std::find(decoded.begin(), decoded.end(), emptyCatalogCell) = type;
@@ -121,12 +118,6 @@ inline bool hasPluginKeyboardFocus(const juce::Component& component)
     return topLevel->hasKeyboardFocus(true);
 }
 
-inline juce::ModifierKeys pluginModifierKeys(const juce::Component& component)
-{
-    return hasPluginKeyboardFocus(component)
-        ? juce::ModifierKeys::getCurrentModifiersRealtime()
-        : juce::ModifierKeys();
-}
 inline std::optional<bool> validate(const juce::Identifier& property, const juce::var& value)
 {
     const auto collapsedPrefix = key("collapsed.").toString();

@@ -38,7 +38,7 @@ std::vector<ControlSearchEntry> AvaAudioProcessorEditor::findControls(const juce
         // A disabled module has no target in the ALL viewport. Collapsed blocks,
         // by contrast, are indexed with their children so a result can reopen them.
         if (&component == &eqlContent
-            && audioProcessor.isModuleHiddenForRange(audioProcessor.getSelectedCrossoverRange(),
+            && audioProcessor.isOriginalModuleBypassed(audioProcessor.getSelectedCrossoverRange(),
                                                       module_order::eql)) return;
         if (&component == dynModuleEditor.get() && !component.isVisible()) return;
         // Filter objects are allocated at maximum capacity but only the active

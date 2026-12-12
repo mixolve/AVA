@@ -106,32 +106,48 @@ void AvaAudioProcessor::reset()
 
 }
 
+bool AvaAudioProcessor::shouldProcessModuleSlot(size_t band, const ava::module_stack::Slot& slot,
+                                                unsigned bypassMask) const noexcept
+{
+    if (!ava::module_stack::processingActive(slot) || slot.type == module_order::nst)
+        return false;
+    if (module_order::isChain(slot.type)) return (bypassMask & 1u) == 0;
+
+    const auto moduleMask = slot.type == module_order::eql ? 2u : 4u;
+    return (bypassMask & moduleMask) == 0
+        && (slot.uid >= ava::module_stack::originalCount || !isOriginalModuleBypassed(band, slot.type));
+}
+
 ava::crossover::BufferRouter::RangeLatencies AvaAudioProcessor::getModuleChainRangeLatencies(unsigned bypassMask) const noexcept
 {
     ava::crossover::BufferRouter::RangeLatencies result {};
     if (bypassMask == ~0u) bypassMask = getModuleBypassMask();
     const auto& stacks = renderingOwner == this && renderingGraph != nullptr ? renderingGraph->moduleStacks : moduleStacks;
     const auto& copies = renderingOwner == this && renderingGraph != nullptr ? renderingGraph->moduleCopies : moduleCopies;
-    for(size_t band=0;band<stacks.size();++band)
-        for(const auto& slot:stacks[band]) {
-            if(!ava::module_stack::processingActive(slot))continue;
-            const auto id=slot.type;
-            const bool original=slot.uid<ava::module_stack::originalCount;
-            if(module_order::isChain(id) && (bypassMask & 1u)==0) {
-                const auto* chain=original ? getBlockChainProcessor()
-                    : (copies.contains(slot.uid) ? copies.at(slot.uid)->blocks.get() : nullptr);
-                if(chain!=nullptr)
-                    result[band]+=chain->getBlockRangeLatency(band,ava::modules::chain::blocks::Id(module_order::chainIndex(id)));
-            } else if(id==module_order::eql && (bypassMask & 2u)==0
-                && (!original || !isModuleHiddenForRange(band,id))) {
-                const auto* eql=original?getEqlProcessorBank()
-                    : (copies.contains(slot.uid)?copies.at(slot.uid)->eql.get():nullptr);
-                if(eql!=nullptr && band<eql->getCreatedRangeCount())result[band]+=eql->getRangeLatencies()[band];
-            } else if(id==module_order::dyn && (bypassMask & 4u)==0
-                && (!original || !isModuleHiddenForRange(band,id))) {
-                const auto* dyn=original?getDynModuleProcessor()
-                    : (copies.contains(slot.uid)?copies.at(slot.uid)->dyn.get():nullptr);
-                if(dyn!=nullptr && band<dyn->getCreatedRangeCount())result[band]+=dyn->getRangeLatencies()[band];
+    for (size_t band = 0; band < stacks.size(); ++band)
+        for (const auto& slot : stacks[band])
+        {
+            if (!shouldProcessModuleSlot(band, slot, bypassMask)) continue;
+            const auto id = slot.type;
+            const bool original = slot.uid < ava::module_stack::originalCount;
+            const auto found = original ? copies.end() : copies.find(slot.uid);
+            if (!original && found == copies.end()) continue;
+
+            if (module_order::isChain(id))
+            {
+                const auto* chain = original ? getBlockChainProcessor() : found->second->blocks.get();
+                if (chain != nullptr)
+                    result[band] += chain->getBlockRangeLatency(band, ava::modules::chain::blocks::Id(module_order::chainIndex(id)));
+            }
+            else if (id == module_order::eql)
+            {
+                const auto* eql = original ? getEqlProcessorBank() : found->second->eql.get();
+                if (eql != nullptr) result[band] += eql->getRangeLatency(band);
+            }
+            else if (id == module_order::dyn)
+            {
+                const auto* dyn = original ? getDynModuleProcessor() : found->second->dyn.get();
+                if (dyn != nullptr) result[band] += dyn->getRangeLatency(band);
             }
         }
     return result;
@@ -486,38 +502,27 @@ void AvaAudioProcessor::processOwnBlock(juce::AudioBuffer<float>& buffer,
         const auto& stacks = renderingGraph->moduleStacks;
         for (const auto& slot : stacks[rangeIndex])
         {
-            if (!ava::module_stack::processingActive(slot)) continue;
+            if (!shouldProcessModuleSlot(rangeIndex, slot, bypassMask)) continue;
             const auto id = slot.type;
-            if (slot.uid < ava::module_stack::originalCount)
+            const bool original = slot.uid < ava::module_stack::originalCount;
+            const auto& copies = renderingGraph->moduleCopies;
+            const auto found = original ? copies.end() : copies.find(slot.uid);
+            if (!original && found == copies.end()) continue;
+
+            if (module_order::isChain(id))
             {
-                if (module_order::isChain(id))
-                {
-                    if ((bypassMask & 1u) == 0)
-                        if (auto* processor = getBlockChainProcessor())
-                            processor->processBlockRange(rangeIndex, ava::modules::chain::blocks::Id(module_order::chainIndex(id)), rangeBuffer);
-                }
-                else if (id == module_order::dyn && (bypassMask & 4u) == 0
-                         && !isModuleHiddenForRange(rangeIndex, id))
-                {
-                    if (auto* processor = getDynModuleProcessor()) processor->processRange(rangeIndex, rangeBuffer, routingInputs, blockStart);
-                }
-                else if (id == module_order::eql && (bypassMask & 2u) == 0
-                         && !isModuleHiddenForRange(rangeIndex, id))
-                {
-                    if (auto* processor = getEqlProcessorBank()) processor->processRange(rangeIndex, rangeBuffer);
-                }
-                continue;
+                if (auto* chain = original ? getBlockChainProcessor() : found->second->blocks.get())
+                    chain->processBlockRange(rangeIndex, ava::modules::chain::blocks::Id(module_order::chainIndex(id)), rangeBuffer);
             }
-            if (const auto found = renderingGraph->moduleCopies.find(slot.uid);
-                found != renderingGraph->moduleCopies.end())
+            else if (id == module_order::dyn)
             {
-                const auto& copy = *found->second;
-                if (module_order::isChain(id) && (bypassMask & 1u) == 0 && copy.blocks != nullptr)
-                    copy.blocks->processBlockRange(rangeIndex, ava::modules::chain::blocks::Id(module_order::chainIndex(id)), rangeBuffer);
-                else if (id == module_order::dyn && (bypassMask & 4u) == 0 && copy.dyn != nullptr)
-                    copy.dyn->processRange(rangeIndex, rangeBuffer, routingInputs, blockStart);
-                else if (id == module_order::eql && (bypassMask & 2u) == 0 && copy.eql != nullptr)
-                    copy.eql->processRange(rangeIndex, rangeBuffer);
+                if (auto* dyn = original ? getDynModuleProcessor() : found->second->dyn.get())
+                    dyn->processRange(rangeIndex, rangeBuffer, routingInputs, blockStart);
+            }
+            else if (id == module_order::eql)
+            {
+                if (auto* eql = original ? getEqlProcessorBank() : found->second->eql.get())
+                    eql->processRange(rangeIndex, rangeBuffer);
             }
         }
     });

@@ -7,8 +7,6 @@
 #include <vector>
 
 void paintPluginBackground(juce::Graphics& graphics);
-juce::Rectangle<int> getControlBlockFrameBounds(juce::Rectangle<int> content) noexcept;
-juce::Rectangle<int> getModuleBlockFrameBounds(juce::Rectangle<int> blocks) noexcept;
 void paintControlBlockFrame(juce::Graphics&, juce::Rectangle<int>, const juce::String& title,
                             juce::Colour colour = juce::Colour(0xffffffff), bool hovered = false,
                             bool collapsed = false, bool centreInkVertically = false);
@@ -34,12 +32,6 @@ int getUiGap(const juce::Component& component) noexcept;
 int getUiRowGap(const juce::Component& component) noexcept;
 int getSquareControlSize(const juce::Component& component) noexcept;
 int getCompactControlSize(const juce::Component& component) noexcept;
-
-struct ControlGridCell { juce::Component* component; int span = 1; bool startNewRow = false; };
-juce::Rectangle<int> measureControlGrid(const juce::Component&, juce::Rectangle<int>,
-                                      const std::vector<ControlGridCell>&);
-juce::Rectangle<int> layoutControlGrid(const juce::Component& owner, juce::Rectangle<int> bounds,
-                                        const std::vector<ControlGridCell>& cells);
 
 inline constexpr int squareControlSize = 80;
 inline constexpr int standardControlTextZoneHeight = 44;

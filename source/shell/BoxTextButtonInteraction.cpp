@@ -9,7 +9,6 @@ void BoxTextButton::enablementChanged()
         pointerDown = false;
         dragActive = false;
         pressHighlight = false;
-        pressCanceled = false;
         pressedBottomIndicator = -1;
     }
 
@@ -44,7 +43,6 @@ void BoxTextButton::mouseDown(const juce::MouseEvent& event)
     controlDragActive = false;
     pointerDown = true;
     dragActive = false;
-    pressCanceled = false;
     pressHighlight = true;
     repaint();
 }
@@ -79,13 +77,6 @@ void BoxTextButton::mouseDrag(const juce::MouseEvent& event)
         const auto action = onControlDrag;
         action(event, false);
         return;
-    }
-
-    if (cancelClickOnLeave && ! pressCanceled && ! contains(event.getPosition()))
-    {
-        pressCanceled = true;
-        pressHighlight = false;
-        repaint();
     }
 
     if (! dragActive && event.getDistanceFromDragStart() >= 4)
@@ -128,7 +119,6 @@ void BoxTextButton::mouseUp(const juce::MouseEvent& event)
         pointerDown = false;
         dragActive = false;
         pressHighlight = false;
-        pressCanceled = false;
         repaint();
         const auto action = onControlDrag;
         if (action != nullptr)
@@ -137,12 +127,11 @@ void BoxTextButton::mouseUp(const juce::MouseEvent& event)
         return;
     }
 
-    const auto shouldClick = pointerDown && ! pressCanceled && ! dragActive
+    const auto shouldClick = pointerDown && ! dragActive
         && ! event.mouseWasDraggedSinceMouseDown() && contains(event.getPosition());
     pointerDown = false;
     dragActive = false;
     pressHighlight = false;
-    pressCanceled = false;
     repaint();
 
     if (! shouldClick)
@@ -177,7 +166,6 @@ void BoxTextButton::mouseExit(const juce::MouseEvent&)
         return;
     }
 
-    if (cancelClickOnLeave) pressCanceled = true;
 
     pressHighlight = false;
     repaint();

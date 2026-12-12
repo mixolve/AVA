@@ -18,7 +18,7 @@ public:
     void resetProcessingState() noexcept;
     void syncParameters(const std::array<int, numRanges>& limits, bool acceptModel = true) noexcept;
     void processRange(size_t rangeIndex, juce::AudioBuffer<float>& buffer);
-    ava::modules::ProcessorRangeBank<EqlModuleProcessor>::RangeLatencies getRangeLatencies() const noexcept;
+    int getRangeLatency(size_t band) const noexcept;
     void loadInitialFilterPreset();
     size_t ensureRangeCount(size_t rangeCount);
     size_t getCreatedRangeCount() const noexcept;

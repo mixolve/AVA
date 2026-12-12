@@ -350,7 +350,6 @@ public:
 
     void setInteractionEnabled(bool shouldEnable);
     void setMomentaryAction(std::function<void()> action) { momentaryAction = std::move(action); }
-    void setMomentaryPressFeedbackEnabled(bool enabled) noexcept { momentaryPressFeedbackEnabled = enabled; }
     std::function<void(const juce::MouseEvent&, bool released)> onMomentaryDrag;
     std::function<void()> onMomentaryDragCancelled;
     void setDragTargetHighlighted(bool highlighted) { if (dragTargetHighlighted != highlighted) { dragTargetHighlighted = highlighted; repaintValueOverlay(*this); } }
@@ -443,7 +442,6 @@ private:
     bool momentaryDragging = false, dragTargetHighlighted = false;
     juce::MouseCursor momentaryDragCursor;
     bool momentaryRestingState = false;
-    bool momentaryPressFeedbackEnabled = true;
     bool selectionHighlighted = false;
     std::function<void()> momentaryAction;
     bool textInputActive = false;
@@ -469,8 +467,6 @@ public:
     void setInteractionOutlineEnabled(bool shouldEnable) noexcept;
     void setFillColour(juce::Colour colour) noexcept;
     void setTextJustification(juce::Justification justification) noexcept;
-    void setBorderVisible(bool shouldShow) noexcept;
-    void setCancelClickOnLeave(bool shouldEnable) noexcept;
     void flashConfirmation();
     void setDragTargetHighlighted(bool shouldShow) noexcept;
     void setMoveTargetAvailable(bool available);
@@ -505,10 +501,7 @@ private:
     bool pointerDown = false;
     bool dragActive = false;
     bool pressHighlight = false;
-    bool cancelClickOnLeave = false;
-    bool pressCanceled = false;
     juce::Justification textJustification = juce::Justification::centred;
-    bool borderVisible = true;
     bool confirmationFlashActive = false;
     bool dragTargetHighlighted = false;
     bool moveTargetAvailable = false;

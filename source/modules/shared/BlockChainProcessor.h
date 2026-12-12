@@ -26,12 +26,9 @@ public:
 
     void getStateInformation(juce::MemoryBlock& destData) const;
     bool setStateInformation(const void* data, int sizeInBytes);
-    static bool isCurrentState(const juce::ValueTree& state,
-                               juce::AudioProcessorValueTreeState& parameters);
 
     juce::AudioProcessorValueTreeState& getValueTreeState() noexcept;
     const juce::AudioProcessorValueTreeState& getValueTreeState() const noexcept;
-    ava::modules::chain::dsp::ProcessorBank::RangeLatencies getRangeLatencies() const noexcept;
     size_t ensureRangeCount(size_t rangeCount);
     int getShiftLatencySamples() const noexcept;
     int getMaximumVarispeedLatencySamples() const noexcept;
@@ -48,6 +45,7 @@ private:
     static constexpr size_t numParameterSlots = ava::modules::chain::parameters::numParameterSlots;
 
     void cacheParameterPointers();
+    void resetDelayLinkReference() noexcept;
     void updateOppositeDelay(const juce::String& parameterId, float newValue);
     void publishGainOrders();
     void valueTreePropertyChanged(juce::ValueTree&, const juce::Identifier&) override;

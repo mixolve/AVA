@@ -77,15 +77,6 @@ int AvaAudioProcessorEditor::getActiveFilterContentHeight() const
     return moduleContent.getHeight();
 }
 
-void AvaAudioProcessorEditor::layoutGlobalSections(juce::Rectangle<int>& bounds)
-{
-    // A full-size overlay only hit-tests the 16px top margin.
-    // No sidebar column or extra left padding is reserved.
-    juce::ignoreUnused(bounds);
-    if (windowDragHandle != nullptr)
-        windowDragHandle->setBounds(getLocalBounds());
-}
-
 void AvaAudioProcessorEditor::applyPromptVisibility()
 {
     if (textPromptOverlay != nullptr
@@ -187,7 +178,7 @@ void AvaAudioProcessorEditor::resized()
     bounds.removeFromBottom(editorInsetBottom);
     bounds.removeFromTop(editorInsetTop);
 
-    layoutGlobalSections(bounds);
+    if (windowDragHandle != nullptr) windowDragHandle->setBounds(getLocalBounds());
     layoutQuickAccessStrip();
     const auto canvas = getLocalBounds();
     bounds = bounds.withY(canvas.getY() + editorInsetTop)
@@ -205,7 +196,7 @@ void AvaAudioProcessorEditor::resized()
 
     layoutUnifiedBlocks(bounds);
 
-    // Reposition the UNIT-owned PIN ROUTING tiles in this same layout pass.
+    // Reposition the UNIT-owned PIN INSTS tiles in this same layout pass.
     // Otherwise the first expanded frame paints their compact-dock positions
     // and the periodic timer visibly moves them to the right afterwards.
     if (routingInstanceId == 0 && !isDockOnly())
@@ -318,7 +309,6 @@ juce::Rectangle<int> AvaAudioProcessorEditor::getModuleViewportBounds() const
 
 int AvaAudioProcessorEditor::getVerticalScrollFixMode() const
 {
-    // The previous boolean FIX setting remains compatible: false -> 0, true -> 1.
     return juce::jlimit(0, 2, int(getRootWindowState().getProperty(
         shell_editor_ui::key("scroll.vertical.fix"), 0)));
 }

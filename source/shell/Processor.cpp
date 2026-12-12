@@ -40,10 +40,8 @@ AvaAudioProcessor::AvaAudioProcessor(const bool routingInstanceIn)
     parameters(*this, nullptr, "ava_state", createParameterLayout()),
     routingInstance(routingInstanceIn)
 {
-    for (auto& order : bandModuleOrders)
-        order.store(module_order::pack(module_order::defaultOrder), std::memory_order_relaxed);
-    for (auto& mask : bandHiddenMasks)
-        mask.store(module_order::defaultHiddenMask, std::memory_order_relaxed);
+    for (auto& mask : originalModuleBypassMasks)
+        mask.store(module_order::defaultBypassMask, std::memory_order_relaxed);
     for (const auto& module : module_bypass::descriptions)
         moduleBypassTargets[size_t(module.id)] = std::make_unique<DelegatedBoolParameter>(
             module.bypassStateKey, juce::String(module.name) + "-BYPASS",

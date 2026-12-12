@@ -21,7 +21,7 @@ struct Copy
 {
     int band = 0;
     Slot slot;
-    juce::String encodedState;
+    juce::MemoryBlock state;
 };
 
 struct Decoded
@@ -71,10 +71,10 @@ inline std::optional<Decoded> decode(const juce::String& serialized, size_t expe
         const auto* entries = entriesValue.getArray();
         const auto* serials = serialsValue.getArray();
         const auto addedCreated = object->getProperty("addedCreated");
-        if (entries == nullptr || serials == nullptr
-            || entries->size() > maximumSlotsPerBand
-            || serials->size() != originalCount
-            || (typeCount > originalCount && addedCreated.getDynamicObject() == nullptr))
+        const auto* addedSerials = addedCreated.getDynamicObject();
+        if (entries == nullptr || entries->size() > maximumSlotsPerBand
+            || (!serialsValue.isVoid() && (serials == nullptr || serials->size() != originalCount))
+            || (!addedCreated.isVoid() && addedSerials == nullptr))
             return std::nullopt;
 
         Order order;
@@ -104,26 +104,34 @@ inline std::optional<Decoded> decode(const juce::String& serialized, size_t expe
                 return std::nullopt;
         }
 
-        std::array<int, typeCount> counters {};
+        std::array<int, typeCount> counters;
+        counters.fill(1);
+        for (const auto& slot : order)
+        {
+            auto& last = counters[size_t(slot.type)];
+            last = std::max(last, slot.created);
+        }
+
         for (int type = 0; type < typeCount; ++type)
         {
-            // An optional module can be absent from a saved band until first use.
-            if (type >= originalCount && !addedCreated.getDynamicObject()->hasProperty(juce::Identifier(juce::String(type))))
+            juce::var serial;
+            if (type < originalCount)
             {
-                if (order.size() < maximumSlotsPerBand && !ids.contains(originalUid(type)))
-                    order.push_back({originalUid(type), type, 1, true, false});
-                counters[size_t(type)] = 1;
-                continue;
+                if (serials == nullptr) continue;
+                serial = (*serials)[type];
             }
-            const auto serial = type < originalCount ? (*serials)[type]
-                : addedCreated.getProperty(juce::Identifier(juce::String(type)), {});
-            if (!serial.isInt() || int(serial) < 1 || int(serial) > maximumSavedSerial)
-                return std::nullopt;
-            counters[size_t(type)] = int(serial);
+            else
+            {
+                const auto key = juce::Identifier(juce::String(type));
+                if (addedSerials == nullptr || !addedSerials->hasProperty(key)) continue;
+                serial = addedSerials->getProperty(key);
+            }
 
+            auto& last = counters[size_t(type)];
+            if (!serial.isInt() || int(serial) < last || int(serial) > maximumSavedSerial)
+                return std::nullopt;
+            last = int(serial);
         }
-        for (const auto& slot : order)
-            if (slot.created > counters[size_t(slot.type)]) return std::nullopt;
         result.stacks.push_back(std::move(order));
         result.lastCreated.push_back(counters);
     }
@@ -139,11 +147,9 @@ inline std::optional<Decoded> decode(const juce::String& serialized, size_t expe
         if (object == nullptr || found == result.copies.end() || !decoded.insert(uid).second)
             return std::nullopt;
         const auto saved = object->getProperty("state");
-        if (!saved.isString()) return std::nullopt;
-        juce::MemoryBlock bytes;
-        if (!bytes.fromBase64Encoding(saved.toString()) || bytes.isEmpty())
-            return std::nullopt;
-        found->second.encodedState = saved.toString();
+        auto& bytes = found->second.state;
+        if (saved.isString() && !bytes.fromBase64Encoding(saved.toString()))
+            bytes.reset();
     }
     return result;
 }

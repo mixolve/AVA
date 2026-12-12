@@ -37,13 +37,10 @@ void retainValidProperties(juce::ValueTree& incoming,
 
     for (size_t band = 0; band < ava::crossover::BufferRouter::numRanges; ++band)
     {
-        const auto orderKey = module_order::bandStateKey(band);
-        module_order::Order order;
-        check(orderKey, module_order::parse(incoming.getProperty(orderKey).toString(), order));
         for (const auto id : {module_order::eql, module_order::dyn})
         {
-            const auto hiddenKey = module_order::bandHiddenKey(band, id);
-            check(hiddenKey, crossover_ui::hasExactBooleanValue(incoming.getProperty(hiddenKey)));
+            const auto bypassKey = module_order::bandBypassKey(band, id);
+            check(bypassKey, crossover_ui::hasExactBooleanValue(incoming.getProperty(bypassKey)));
         }
         const auto filterOrderKey = AvaAudioProcessor::getEditorFilterDisplayOrderStateKey(band);
         check(filterOrderKey,
@@ -67,8 +64,7 @@ void retainValidProperties(juce::ValueTree& incoming,
             if (!*valid) keepCurrent(property);
             continue;
         }
-        if (crossover_ui::isCurrentStateProperty(property, "crossover")
-            && !crossover_ui::isCurrentStatePropertyValue(incoming, property, "crossover"))
+        if (!crossover_ui::validateStateProperty(incoming, property, "crossover").value_or(true))
             keepCurrent(property);
     }
 
@@ -129,7 +125,7 @@ void retainValidProperties(juce::ValueTree& incoming,
 
     // Routing graph properties form one internally linked structure. If that
     // graph is malformed, leave it alone while still restoring other settings.
-    if (!ava::routing::isCurrentState(incoming))
+    if (!ava::routing::isValidTopology(incoming))
         for (const auto key : {ava::routing::instancesStateKey,
                                ava::routing::nextInstanceIdStateKey,
                                ava::routing::rootInstanceIdStateKey,

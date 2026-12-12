@@ -95,10 +95,9 @@ uint64_t AvaAudioProcessor::getRenderControlSignature(const RenderGraph& graph) 
 {
     uint64_t result = uint64_t(moduleBypasses.load()) << 60;
     const auto mix = [&result](uint64_t value) { result ^= value + 0x9e3779b97f4a7c15ULL + (result << 6) + (result >> 2); };
-    for (size_t band = 0; band < bandModuleOrders.size(); ++band)
+    for (size_t band = 0; band < graph.moduleStacks.size(); ++band)
     {
-        mix(bandModuleOrders[band].load(std::memory_order_acquire));
-        mix(bandHiddenMasks[band].load(std::memory_order_acquire));
+        mix(originalModuleBypassMasks[band].load(std::memory_order_acquire));
         for (const auto& slot : graph.moduleStacks[band])
             mix(uint64_t(slot.uid + 1) << 32 | uint32_t(ava::module_stack::processingActive(slot)));
     }

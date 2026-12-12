@@ -110,6 +110,17 @@ inline std::optional<float> readParameterPlainValue(const juce::ValueTree& state
     return std::nullopt;
 }
 
+inline std::optional<float> readSavedParameterValue(const juce::ValueTree& child,
+                                                   const juce::RangedAudioParameter& parameter)
+{
+    if (child.getNumChildren() != 0) return std::nullopt;
+    const auto value = parseExactFiniteNumber(child.getProperty("value"));
+    const auto& range = parameter.getNormalisableRange();
+    if (!value || *value < double(range.start) - 1.0e-5 || *value > double(range.end) + 1.0e-5)
+        return std::nullopt;
+    return static_cast<float>(*value);
+}
+
 // JUCE applies the recognized IDs and supplies the live values for absent IDs.
 inline bool hasValidParameterState(const juce::ValueTree& candidate,
                                    const juce::AudioProcessorValueTreeState& parameters)
@@ -127,12 +138,7 @@ inline bool hasValidParameterState(const juce::ValueTree& candidate,
         const auto* parameter = parameters.getParameter(id);
         if (parameter == nullptr) continue;
 
-        const auto value = parseExactFiniteNumber(child.getProperty("value"));
-        if (child.getNumChildren() != 0 || received.contains(id) || !value.has_value()) return false;
-
-        const auto range = parameter->getNormalisableRange();
-        if (*value < static_cast<double>(range.start) - 1.0e-5
-            || *value > static_cast<double>(range.end) + 1.0e-5)
+        if (received.contains(id) || !readSavedParameterValue(child, *parameter))
             return false;
 
         received.set(id, true);

@@ -153,65 +153,6 @@ int getCompactControlSize(const juce::Component& component) noexcept
 
 namespace
 {
-template <typename Place>
-juce::Rectangle<int> visitControlGrid(const juce::Component& owner, juce::Rectangle<int> bounds,
-                                       const std::vector<ControlGridCell>& cells, Place&& place)
-{
-    const auto size = getSquareControlSize(owner), gap = getUiGap(owner);
-    const auto columns = juce::jmax(1, (bounds.getWidth() + gap) / (size + gap));
-    struct Placement { juce::Component* component; int column, row, span; };
-    std::vector<Placement> placements;
-    int column = 0, row = 0;
-    for (const auto& cell : cells)
-    {
-        if (cell.component == nullptr) continue;
-        const auto span = juce::jlimit(1, columns, cell.span);
-        if (column > 0 && (cell.startNewRow || column + span > columns)) { column = 0; ++row; }
-        placements.push_back({cell.component, column, row, span});
-        column += span;
-    }
-    juce::Rectangle<int> occupied;
-    for (const auto& placement : placements)
-    {
-        const juce::Rectangle<int> field(bounds.getX() + placement.column * (size + gap),
-            bounds.getY() + placement.row * (size + getUiRowGap(owner)), placement.span * size + (placement.span - 1) * gap, size);
-        place(*placement.component, field);
-        occupied = occupied.getUnion(field);
-    }
-    return occupied;
-}
-}
-
-juce::Rectangle<int> measureControlGrid(const juce::Component& owner, juce::Rectangle<int> bounds,
-                                        const std::vector<ControlGridCell>& cells)
-{
-    return visitControlGrid(owner, bounds, cells, [](auto&, auto) {});
-}
-
-juce::Rectangle<int> layoutControlGrid(const juce::Component& owner, juce::Rectangle<int> bounds,
-                                       const std::vector<ControlGridCell>& cells)
-{
-    return visitControlGrid(owner, bounds, cells, [](auto& component, auto field) { component.setBounds(field); });
-}
-
-juce::Rectangle<int> getControlBlockFrameBounds(juce::Rectangle<int> content) noexcept
-{
-    if (content.isEmpty()) return {};
-    content.setWidth(juce::jmax(content.getWidth(), minimumControlColumns * squareControlSize + (minimumControlColumns - 1) * uiGap));
-    const auto frame = content.expanded(controlBlockFrameOutset);
-    return frame.withTrimmedTop(-controlBlockHeaderHeight);
-}
-
-juce::Rectangle<int> getModuleBlockFrameBounds(juce::Rectangle<int> blocks) noexcept
-{
-    if (blocks.isEmpty()) return {};
-    auto frame = blocks.expanded(controlBlockFrameOutset);
-    frame.setTop(blocks.getY() - controlBlockHeaderHeight - uiGap);
-    return frame;
-}
-
-namespace
-{
 juce::Path makeControlBlockTitlePath(juce::Rectangle<int> header, const juce::String& title,
                                      bool centreInkVertically)
 {

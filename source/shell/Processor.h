@@ -150,7 +150,6 @@ public:
     ava::crossover::Settings getCrossoverSettings() const noexcept;
     static const char* stateIdForModule(ActiveModule module) noexcept;
     ActiveModule getActiveModule() const noexcept;
-    module_order::Order getModuleOrderForRange(size_t rangeIndex) const noexcept;
     std::vector<ava::module_stack::Slot> getModuleStackForRange(size_t rangeIndex) const;
     int addModuleCopy(size_t rangeIndex, int type, std::optional<size_t> shownIndex = std::nullopt);
     int insertModuleAt(size_t rangeIndex, int type, size_t shownIndex);
@@ -163,8 +162,8 @@ public:
     BlockChainProcessor* getCopiedBlockChainProcessor(int uid) noexcept;
     DynModuleProcessor* getCopiedDynProcessor(int uid) noexcept;
     EqlModuleProcessor* getCopiedEqlProcessor(int uid, size_t band) noexcept;
-    bool isModuleHiddenForRange(size_t rangeIndex, int moduleId) const noexcept;
-    void setModuleHiddenForRange(size_t rangeIndex, int moduleId, bool hidden);
+    bool isOriginalModuleBypassed(size_t rangeIndex, int moduleId) const noexcept;
+    void setOriginalModuleBypassed(size_t rangeIndex, int moduleId, bool bypassed);
     bool setModuleSlotShown(size_t rangeIndex, int uid, bool shown);
     unsigned getModuleBypassMask() const noexcept;
     void setModuleBypassed(int id, bool bypassed);
@@ -295,6 +294,8 @@ private:
     juce::RangedAudioParameter* findLocalHostSlotTarget(const juce::String& parameterId) const noexcept;
     bool createModuleInstance(ActiveModule module);
     static ActiveModule moduleFromStateId(const juce::String& moduleId);
+    bool shouldProcessModuleSlot(size_t band, const ava::module_stack::Slot& slot,
+                                 unsigned bypassMask) const noexcept;
     ava::crossover::BufferRouter::RangeLatencies getModuleChainRangeLatencies(unsigned bypassMask = ~0u) const noexcept;
     void refreshModuleBypasses();
     void registerModuleSlotBypassTarget(size_t band, int uid, int type);
@@ -339,7 +340,9 @@ private:
         unsigned bypassMask = 0;
     };
     struct ModuleCopy {
-        int uid = 0, type = 0, range = 0, serial = 0;
+        int type = 0, range = 0;
+        juce::MemoryBlock saveState() const;
+        bool restoreState(const juce::MemoryBlock& state);
         std::shared_ptr<BlockChainProcessor> blocks;
         std::shared_ptr<DynModuleProcessor> dyn;
         std::shared_ptr<EqlProcessorBank> eql;
@@ -460,14 +463,13 @@ private:
     void resetModuleCopies();
     void saveModuleCopies(juce::ValueTree& state) const;
     bool restoreModuleCopies(const juce::ValueTree& state);
-    std::shared_ptr<ModuleCopy> makeModuleCopy(int type,int range,int uid,int serial);
+    std::shared_ptr<ModuleCopy> makeModuleCopy(int type, int range);
     std::array<std::unique_ptr<juce::RangedAudioParameter>, 3> moduleBypassTargets;
     // One stable, automatable BP proxy per MODULES tile, including module copies.
     std::map<std::pair<size_t, int>, std::unique_ptr<juce::RangedAudioParameter>> moduleSlotBypassTargets;
     std::atomic<unsigned> moduleBypasses { 0 };
-    std::array<std::atomic<uint64_t>, ava::crossover::BufferRouter::numRanges> bandModuleOrders {};
     // Local EQL/DYN visibility is independent for each crossover range.
-    std::array<std::atomic<unsigned>, ava::crossover::BufferRouter::numRanges> bandHiddenMasks {};
+    std::array<std::atomic<unsigned>, ava::crossover::BufferRouter::numRanges> originalModuleBypassMasks {};
     std::atomic<ActiveModule> activeModule { ActiveModule::none };
     std::atomic<bool> processingPrepared { false };
     std::atomic<int> lastEditorWidth { 0 };

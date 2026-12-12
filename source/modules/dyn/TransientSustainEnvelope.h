@@ -28,7 +28,6 @@ public:
     void reset();
     void setParameters(const Parameters& newParameters);
     float processAmount(float detectorLevel, float thresholdDb, float kneeDb, float triggerLevel = -1.0f) noexcept;
-    bool isAttacking() const noexcept { return detector.attackActive; }
 
 private:
     struct DerivedParameters

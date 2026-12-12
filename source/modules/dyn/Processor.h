@@ -23,12 +23,10 @@ public:
 
     void getStateInformation(juce::MemoryBlock& destData) const;
     bool setStateInformation(const void* data, int sizeInBytes);
-    static bool isCurrentState(const juce::ValueTree& state,
-                               juce::AudioProcessorValueTreeState& parameters);
 
     juce::AudioProcessorValueTreeState& getValueTreeState() noexcept;
     const juce::AudioProcessorValueTreeState& getValueTreeState() const noexcept;
-    dyn::dsp::ProcessorBank::RangeLatencies getRangeLatencies() const noexcept;
+    int getRangeLatency(size_t range) const noexcept;
     size_t ensureRangeCount(size_t rangeCount);
     size_t getCreatedRangeCount() const noexcept;
     void processRange(size_t rangeIndex, juce::AudioBuffer<float>& buffer,

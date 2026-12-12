@@ -384,7 +384,6 @@ private:
     int getActiveFilterContentHeight() const;
     void handleEqlBackgroundClick(const juce::MouseEvent& event);
     int getActiveFilterCount() const noexcept;
-    void layoutGlobalSections(juce::Rectangle<int>& bounds);
     void layoutQuickAccessStrip();
     int getDockStripHeight() const noexcept;
     int getMainViewportTop(int searchHeight) const noexcept;

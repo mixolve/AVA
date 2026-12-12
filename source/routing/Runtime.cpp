@@ -166,8 +166,8 @@ bool Runtime::needsUpstreamForListen(const AvaAudioProcessor& processor) const n
                 continue;
             if (slot.uid < ava::module_stack::originalCount)
             {
-                const auto* dyn = processor.getDynModuleProcessor();
-                if (dyn != nullptr && !processor.isModuleHiddenForRange(band, slot.type)
+                const auto* dyn = graph->dyn.get();
+                if (dyn != nullptr && !processor.isOriginalModuleBypassed(band, slot.type)
                     && dyn->listensToOtherInput(band, buffers.inputChoice))
                     return true;
             }

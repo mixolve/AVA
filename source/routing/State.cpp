@@ -452,44 +452,10 @@ bool setGroupCompensated(juce::ValueTree& tree, int id, bool enabled)
     return true;
 }
 
-bool isCurrentState(const juce::ValueTree& tree)
+bool isValidTopology(const juce::ValueTree& tree)
 {
     State ignored;
     return decode(tree, ignored);
-}
-
-bool hasCurrentProcessorStates(const juce::ValueTree& tree)
-{
-    if (! tree.hasProperty(processorStatesKey))
-        return true;
-
-    const auto xml = juce::XmlDocument::parse(tree.getProperty(processorStatesKey).toString());
-    if (xml == nullptr || ! xml->hasTagName("routing_processors"))
-        return false;
-
-    const auto topology = readState(tree);
-    const auto stored = juce::ValueTree::fromXml(*xml);
-    std::set<int> seen;
-    if (stored.getNumChildren() > maximumInstanceCount - 1)
-        return false;
-    for (const auto item : stored)
-    {
-        const auto id = static_cast<int>(item.getProperty("id", 0));
-        if (! item.hasType("instance") || id <= 0 || id == topology.rootInstanceId
-            || ! seen.insert(id).second
-            || std::none_of(topology.nodes.begin(), topology.nodes.end(),
-                            [id] (const auto& node) { return node.id == id && ! node.container; }))
-            return false;
-        juce::MemoryBlock binary;
-        if (! binary.fromBase64Encoding(item.getProperty("state").toString())
-            || binary.isEmpty())
-            return false;
-        const auto childXml = juce::AudioProcessor::getXmlFromBinary(binary.getData(),
-                                                                     static_cast<int>(binary.getSize()));
-        if (childXml == nullptr || ! childXml->hasTagName("ava_state"))
-            return false;
-    }
-    return true;
 }
 
 State readState(const juce::ValueTree& tree)
@@ -577,7 +543,7 @@ static bool insertParallelAtInstance(juce::ValueTree& tree, const int targetId, 
     if (! attachParallelAtInstance(state, id, targetId, before)) return false;
     auto candidate = tree.createCopy();
     write(candidate, state);
-    if (! isCurrentState(candidate)) return false;
+    if (! isValidTopology(candidate)) return false;
     write(tree, state);
     return true;
 }
@@ -589,7 +555,7 @@ static bool moveParallelAtInstance(juce::ValueTree& tree, const int id, const in
         || ! attachParallelAtInstance(state, id, targetId, before)) return false;
     auto candidate = tree.createCopy();
     write(candidate, state);
-    if (! isCurrentState(candidate)) return false;
+    if (! isValidTopology(candidate)) return false;
     write(tree, state);
     return true;
 }
@@ -679,7 +645,7 @@ static bool moveInstanceAtGroup(juce::ValueTree& tree, const int id, int firstId
     }
     auto candidate = tree.createCopy();
     write(candidate, state);
-    if (! isCurrentState(candidate))
+    if (! isValidTopology(candidate))
         return false;
     write(tree, state);
     return true;
@@ -748,7 +714,7 @@ bool insertParallelOutsideGroup(juce::ValueTree& tree, const int firstId, const 
     if (! attachParallelOutsideGroup(state, id, firstId, before)) return false;
     auto candidate = tree.createCopy();
     write(candidate, state);
-    if (! isCurrentState(candidate)) return false;
+    if (! isValidTopology(candidate)) return false;
     write(tree, state);
     return true;
 }
@@ -766,7 +732,7 @@ bool moveParallelOutsideGroup(juce::ValueTree& tree, const int id, int firstId, 
     if (! detachForMove(state, id) || ! attachParallelOutsideGroup(state, id, firstId, before)) return false;
     auto candidate = tree.createCopy();
     write(candidate, state);
-    if (! isCurrentState(candidate)) return false;
+    if (! isValidTopology(candidate)) return false;
     write(tree, state);
     return true;
 }
@@ -847,7 +813,7 @@ static bool moveInstanceLink(juce::ValueTree& tree,
     target->*link = instanceId;
     auto candidate = tree.createCopy();
     write(candidate, state);
-    if (! isCurrentState(candidate))
+    if (! isValidTopology(candidate))
         return false;
     write(tree, state);
     return true;
@@ -861,7 +827,7 @@ static bool moveInstanceBefore(juce::ValueTree& tree, const int instanceId, cons
         return false;
     auto candidate = tree.createCopy();
     write(candidate, state);
-    if (! isCurrentState(candidate))
+    if (! isValidTopology(candidate))
         return false;
     write(tree, state);
     return true;

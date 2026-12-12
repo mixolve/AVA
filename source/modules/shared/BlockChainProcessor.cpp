@@ -54,13 +54,6 @@ void BlockChainProcessor::getStateInformation(juce::MemoryBlock& destData) const
         juce::AudioProcessor::copyXmlToBinary(*stateXml, destData);
 }
 
-bool BlockChainProcessor::isCurrentState(const juce::ValueTree& state,
-                                        juce::AudioProcessorValueTreeState& parameters)
-{
-    return ava::modules::state::hasValidParameterState(state, parameters)
-        && crossover_ui::hasCurrentStateProperties(state, "chain");
-}
-
 bool BlockChainProcessor::setStateInformation(const void* data, const int sizeInBytes)
 {
     auto xmlState = juce::AudioProcessor::getXmlFromBinary(data, sizeInBytes);
@@ -70,29 +63,14 @@ bool BlockChainProcessor::setStateInformation(const void* data, const int sizeIn
 
     auto restoredState = juce::ValueTree::fromXml(*xmlState);
 
-    // Older SAT states used -60 dB as the off sentinel. The new range allows
-    // -60 dB as an ordinary gain, so migrate *only* legacy states (identified
-    // by the absence of the new phase parameters), preserving their mute.
-    const auto firstPhaseId = ava::crossover::parameters::makeRangeParameterId(0, "sat.h2.phase");
-    if (!restoredState.getChildWithProperty("id", firstPhaseId).isValid())
-        for (size_t range = 0; range < numRanges; ++range)
-            for (const auto* suffix : {"sat.h2", "sat.h3", "sat.h4", "sat.h5"})
-            {
-                const auto id = ava::crossover::parameters::makeRangeParameterId(range, suffix);
-                auto value = restoredState.getChildWithProperty("id", id);
-                const auto oldValue = ava::modules::state::readParameterPlainValue(restoredState, id);
-                if (value.isValid() && oldValue.has_value() && *oldValue == -60.0f)
-                    value.setProperty("value", -99.0, nullptr);
-            }
-
-    if (!isCurrentState(restoredState, valueTreeState))
+    if (!ava::modules::state::hasValidParameterState(restoredState, valueTreeState)
+        || !crossover_ui::hasValidStateProperties(restoredState, "chain"))
         return false;
 
     // Restoring a saved pair must not apply the link to intermediate values.
     setParameterListenersEnabled(false);
     valueTreeState.replaceState(restoredState);
-    publishGainOrders();
-    cacheParameterPointers();
+    resetDelayLinkReference();
     setParameterListenersEnabled(true);
     markParametersDirty();
     syncParameters(true);
@@ -107,11 +85,6 @@ juce::AudioProcessorValueTreeState& BlockChainProcessor::getValueTreeState() noe
 const juce::AudioProcessorValueTreeState& BlockChainProcessor::getValueTreeState() const noexcept
 {
     return valueTreeState;
-}
-
-ava::modules::chain::dsp::ProcessorBank::RangeLatencies BlockChainProcessor::getRangeLatencies() const noexcept
-{
-    return processorBank.getRangeLatencies();
 }
 
 int BlockChainProcessor::getShiftLatencySamples() const noexcept

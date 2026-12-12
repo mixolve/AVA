@@ -6,11 +6,6 @@
 #include <cmath>
 #include <utility>
 
-void BoxTextButton::setCancelClickOnLeave(const bool shouldEnable) noexcept
-{
-    cancelClickOnLeave = shouldEnable;
-}
-
 BoxTextButton::BoxTextButton()
 {
     setWantsKeyboardFocus(false);
@@ -35,7 +30,6 @@ bool BoxTextButton::hasActiveHighlight() const noexcept
 void BoxTextButton::paintOutline(juce::Graphics& graphics,const juce::Rectangle<int> bounds) const
 {
     ControlAppearance style;
-    style.frameVisible=borderVisible;
     const juce::Graphics::ScopedSaveState saved(graphics);
     graphics.reduceClipRegion(bounds);
     style.paintFrame(graphics, bounds);
@@ -85,15 +79,6 @@ int BoxTextButton::bottomIndicatorAt(juce::Point<int> point) const
 void BoxTextButton::setTextJustification(const juce::Justification justification) noexcept
 {
     textJustification = justification;
-    repaint();
-}
-
-void BoxTextButton::setBorderVisible(const bool shouldShow) noexcept
-{
-    if (borderVisible == shouldShow)
-        return;
-
-    borderVisible = shouldShow;
     repaint();
 }
 

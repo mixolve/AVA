@@ -113,7 +113,6 @@ bool isInstanceProperty(const juce::String& name)
         || name == AvaAudioProcessor::eqlModuleStateKey
         || name == AvaAudioProcessor::dynModuleStateKey
         || name == AvaAudioProcessor::blockChainModuleStateKey
-        || name.startsWith("ava.block_order.")
         || name.startsWith("ava.block_hidden.")
         || name.startsWith("ava.module_bypass.")
         || name.startsWith("ava.crossover.")

@@ -66,9 +66,10 @@ void EqlProcessorBank::processRange(const size_t rangeIndex, juce::AudioBuffer<f
     ranges.processRange(rangeIndex, buffer);
 }
 
-ava::modules::ProcessorRangeBank<EqlModuleProcessor>::RangeLatencies EqlProcessorBank::getRangeLatencies() const noexcept
+int EqlProcessorBank::getRangeLatency(size_t band) const noexcept
 {
-    return ranges.getRangeLatencies();
+    if (const auto* processor = ranges.getProcessor(band)) return processor->getLatencySamples();
+    return 0;
 }
 
 void EqlProcessorBank::loadInitialFilterPreset()
@@ -130,7 +131,6 @@ std::optional<std::vector<juce::ValueTree>> eql_state::readBankState(
     const juce::ValueTree& bankState, juce::AudioProcessorValueTreeState& parameters)
 {
     if (!bankState.hasType(bankStateType)
-        || bankState.getNumProperties() != 1
         || !bankState.hasProperty(rangeCountKey)
         || !crossover_ui::hasExactIntegerValue(bankState.getProperty(rangeCountKey), 1,
                                                static_cast<int>(EqlProcessorBank::numRanges)))
@@ -144,10 +144,10 @@ std::optional<std::vector<juce::ValueTree>> eql_state::readBankState(
     for (int range = 0; range < rangeCount; ++range)
     {
         const auto wrapper = bankState.getChild(range);
-        if (!wrapper.hasType(rangeStateType) || wrapper.getNumProperties() != 1
+        if (!wrapper.hasType(rangeStateType)
             || wrapper.getProperty(rangeIndexKey).toString() != juce::String(range)
             || wrapper.getNumChildren() != 1
-            || !isCurrentState(wrapper.getChild(0), parameters))
+            || !isValidModuleState(wrapper.getChild(0), parameters))
             return std::nullopt;
         states.push_back(wrapper.getChild(0));
     }

@@ -188,17 +188,15 @@ bool AvaAudioProcessor::restoreStateInformation(const void* data,
         const auto id = child.getProperty("id").toString();
         auto* parameter = parameters.getParameter(id);
         if (parameter == nullptr) continue;
-        const auto value = ava::modules::state::parseExactFiniteNumber(child.getProperty("value"));
-        if (appliedParameters.contains(id) || child.getNumChildren() != 0
-            || !value.has_value() || *value < parameter->getNormalisableRange().start - 1.0e-5
-            || *value > parameter->getNormalisableRange().end + 1.0e-5)
+        const auto value = ava::modules::state::readSavedParameterValue(child, *parameter);
+        if (appliedParameters.contains(id) || !value)
         {
             juce::Logger::writeToLog("AVA: ignoring invalid parameter in snapshot: " + id);
             success = false;
             continue;
         }
         appliedParameters.add(id);
-        const auto normalised = parameter->convertTo0to1(static_cast<float>(*value));
+        const auto normalised = parameter->convertTo0to1(*value);
         if (!juce::approximatelyEqual(parameter->getValue(), normalised))
             parameter->setValue(normalised);
         auto liveParam = parameters.state.getChildWithProperty("id", id);
@@ -245,25 +243,19 @@ bool AvaAudioProcessor::restoreStateInformation(const void* data,
         eqlProcessorBank->setSelectedRange(nextRange);
     graphChanged |= previousRange != nextRange;
 
-    // Update cached band order and original EQL/DYN bypass metadata.
+    // Restore the original EQL/DYN per-band bypass flags.
     // MODULES activation is separately restored from each slot's `shown` state.
-    for (size_t band = 0; band < bandModuleOrders.size(); ++band)
+    for (size_t band = 0; band < originalModuleBypassMasks.size(); ++band)
     {
-        auto order = module_order::defaultOrder;
-        const auto key = module_order::bandStateKey(band);
-        if (restoredState.hasProperty(key))
-            module_order::parse(restoredState.getProperty(key).toString(), order);
-        const auto packed = module_order::pack(order);
-        graphChanged |= bandModuleOrders[band].exchange(packed, std::memory_order_acq_rel) != packed;
         unsigned mask = 0;
         for (int index = 0; index < 2; ++index)
         {
             const auto type = index == 0 ? module_order::eql : module_order::dyn;
-            const bool defaultHidden = (module_order::defaultHiddenMask & (1u << index)) != 0;
-            if (bool(restoredState.getProperty(module_order::bandHiddenKey(band, type), defaultHidden)))
+            const bool defaultBypassed = (module_order::defaultBypassMask & (1u << index)) != 0;
+            if (bool(restoredState.getProperty(module_order::bandBypassKey(band, type), defaultBypassed)))
                 mask |= 1u << index;
         }
-        graphChanged |= bandHiddenMasks[band].exchange(mask, std::memory_order_acq_rel) != mask;
+        graphChanged |= originalModuleBypassMasks[band].exchange(mask, std::memory_order_acq_rel) != mask;
     }
 
     const auto applyModule = [&] (const char* key, auto* module, const char* name)

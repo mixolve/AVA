@@ -26,8 +26,18 @@ void BlockChainProcessor::cacheParameterPointers()
             const auto slot = side == 0 ? ParameterSlot::leftDelay : ParameterSlot::rightDelay;
             link.parameters[side] = valueTreeState.getParameter(ava::crossover::parameters::makeRangeParameterId(
                 range, parameterSpecs[toIndex(slot)].suffix));
-            link.previous[side].store(rawRangeParameters[range][toIndex(slot)]->load());
         }
+    }
+    resetDelayLinkReference();
+}
+
+void BlockChainProcessor::resetDelayLinkReference() noexcept
+{
+    for (size_t range = 0; range < numRanges; ++range)
+    {
+        auto& previous = delayLinks[range].previous;
+        previous[0].store(rawRangeParameters[range][toIndex(ParameterSlot::leftDelay)]->load());
+        previous[1].store(rawRangeParameters[range][toIndex(ParameterSlot::rightDelay)]->load());
     }
 }
 

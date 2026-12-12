@@ -79,8 +79,7 @@ inline const State::Node* findStateNode(const std::vector<State::Node>& nodes, c
 
 bool isParallelHead(const State&, int id) noexcept;
 bool setGroupCompensated(juce::ValueTree&, int id, bool enabled);
-bool isCurrentState(const juce::ValueTree& tree);
-bool hasCurrentProcessorStates(const juce::ValueTree& tree);
+bool isValidTopology(const juce::ValueTree& tree);
 State readState(const juce::ValueTree& tree);
 juce::String getDisplayName(const State& state, int instanceId);
 bool insertSerialInstanceBefore(juce::ValueTree& tree, int targetInstanceId);

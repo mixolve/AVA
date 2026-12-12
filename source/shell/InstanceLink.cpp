@@ -317,9 +317,10 @@ Snapshot InstanceLinkAccess::capture(AvaAudioProcessor& p)
 
     for (const auto& [uid, copy] : p.moduleCopies)
     {
-        juce::ignoreUnused(uid);
         if (copy == nullptr) continue;
-        ModuleKey key {copy->range, copy->type, copy->serial};
+        const auto* slot = ava::module_stack::find(p.moduleStacks[size_t(copy->range)], uid);
+        if (slot == nullptr) continue;
+        ModuleKey key {copy->range, slot->type, slot->created};
         const auto prefix = "X|" + juce::String(key.band) + "|" + juce::String(key.type)
                           + "|" + juce::String(key.serial) + "|";
         if (copy->blocks)

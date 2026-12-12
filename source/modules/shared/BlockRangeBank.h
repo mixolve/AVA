@@ -19,7 +19,6 @@ class ProcessorRangeBank
 {
 public:
     static constexpr size_t numRanges = ava::crossover::Splitter::numRanges;
-    using RangeLatencies = std::array<int, numRanges>;
 
     template <typename Factory>
     explicit ProcessorRangeBank(Factory&& factory)
@@ -98,17 +97,6 @@ public:
     {
         if (rangeIndex < createdRangeCount && processors[rangeIndex] != nullptr)
             processors[rangeIndex]->processBlock(buffer);
-    }
-
-    RangeLatencies getRangeLatencies() const noexcept
-    {
-        RangeLatencies latencies {};
-
-        for (size_t rangeIndex = 0; rangeIndex < createdRangeCount; ++rangeIndex)
-            if (processors[rangeIndex] != nullptr)
-                latencies[rangeIndex] = processors[rangeIndex]->getLatencySamples();
-
-        return latencies;
     }
 
     void setSelectedRange(const size_t rangeIndex) noexcept

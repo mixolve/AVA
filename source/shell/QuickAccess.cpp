@@ -278,7 +278,7 @@ DockModuleStatus dockModuleStatus(AvaAudioProcessor& processor, const juce::var&
     if (enabled && uid < ava::module_stack::originalCount)
     {
         if (!module_order::isChain(slot->type))
-            enabled = !processor.isModuleHiddenForRange(size_t(band), slot->type);
+            enabled = !processor.isOriginalModuleBypassed(size_t(band), slot->type);
         else if (auto* chain = processor.getBlockChainProcessor())
         {
             const auto id = ava::crossover::parameters::makeRangeParameterId(size_t(band),

@@ -170,7 +170,7 @@ constexpr Hint parameters[] {
 };
 
 constexpr Hint controls[] {
-    {"COLORS", "COLORS. OPENS THE PALETTE FOR UNIT, INSTANCE, MODULES, MODULES ACTIVE AND MODULE CONTROLS. SET THE CYCLE LENGTH OR GIVE EACH MODULE TYPE ITS OWN COLOR. THE PALETTE IS SAVED IN HOST PRESETS."},
+    {"COLORS", "COLORS. OPENS THE PALETTE FOR UNIT, INSTANCE, MODULES, MODACT AND INDIVIDUAL MODULES. SET THE CYCLE LENGTH OR GIVE EACH MODULE TYPE ITS OWN COLOR. THE PALETTE IS SAVED IN HOST PRESETS."},
     {"ROUTING", "ROUTING. Opens the signal flow editor. Left to right is serial processing. Parallel branches are summed where they rejoin. Use BACK to return."},
     {"SLOTS", "SLOTS. Opens host automation and OSC assignments. Use SL on a parameter to assign it, then manage the assignments here. Use BACK to return."},
     {"ABOUT", "ABOUT. Opens information about AVA. Use BACK to return."},
@@ -188,7 +188,7 @@ constexpr Hint controls[] {
     {"IN PORT", "IN PORT. UDP port on which AVA listens for incoming OSC. Match the destination port configured in the sender."},
     {"OUT PORT", "OUT PORT. Destination UDP port for outgoing OSC. Match the listening port of the receiver."},
     {"HOST", "HOST. Destination hostname or IP address for outgoing OSC. Use 127.0.0.1 for a receiver on this computer."},
-    {"UNIT NUMBER", "UNIT NUMBER. Sets this unit's visible identifier. The number helps distinguish units in the link list."},
+    {"UNIT NUMBER", "UNIT NUMBER. Sets this unit's visible identifier. The number helps identify units in LINK TO."},
     {"SEND", "SEND. Sends subsequent changes from this unit to the selected LINK TO targets. Receiving is controlled separately."},
     {"RECEIVE", "RECEIVE. Allows this unit to apply incoming edits from linked units. Enable it on the destination."},
     {"LINKS", "LINKS. Sets how many LINK TO selectors are available. The same destination can only be selected once."},
@@ -351,8 +351,8 @@ juce::String scrollHint(const juce::String& id, const juce::String& title)
     else if (id == "quick-access-scroll") target = "Moves through the pinned dock controls along the dock orientation.";
     else if (id == "slots-vertical-scroll") target = "Moves through the automation slots vertically.";
     else if (id == "pinned-instance-vertical-scroll") target = "Moves the current page vertically. F1 and F2 limit how far the page can scroll.";
-    else if (title.contains("MODULES ACTIVE")) target = "Moves the active-module tiles horizontally. ACT shows added modules; DELETE removes them from the active chain.";
-    else if (title.contains("MODULES")) target = "Moves the module catalog horizontally. Click a module in CAT to append it to ACT.";
+    else if (title == "MODULES") target = "Moves through the module tiles horizontally. CAT shows available modules. ACT shows the active chain.";
+    else if (id == "nst-scroll") target = "Moves through the NST render settings. Hover here to show render status in SEARCH.";
     else if (title.contains("FILTERS")) target = "Moves through the current EQL filter tiles. ADD inserts a filter; DEL removes the selected one.";
     else if (title.contains("FILTER")) target = "Moves through the EQL filter parameters. CP and PST copy or paste the selected filter.";
     else if (title.contains("EQL")) target = "Moves through the EQL module controls. BP bypasses it; CP and PST copy or paste its full filter bank.";

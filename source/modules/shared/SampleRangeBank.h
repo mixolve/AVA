@@ -20,7 +20,6 @@ public:
 
     using Parameters = typename DspCore::Parameters;
     using RangeParameters = std::array<Parameters, numRanges>;
-    using RangeLatencies = std::array<int, numRanges>;
 
     SampleRangeBank()
     {
@@ -146,11 +145,9 @@ public:
         }
     }
 
-    RangeLatencies getRangeLatencies() const noexcept
+    int getRangeLatency(size_t range) const noexcept
     {
-        RangeLatencies result {};
-        for (size_t i = 0; i < result.size(); ++i) result[i] = rangeLatencies[i].load(std::memory_order_acquire);
-        return result;
+        return range < rangeLatencies.size() ? rangeLatencies[range].load(std::memory_order_acquire) : 0;
     }
 
 private:

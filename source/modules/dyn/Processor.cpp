@@ -68,18 +68,15 @@ const juce::AudioProcessorValueTreeState& DynModuleProcessor::getValueTreeState(
     return valueTreeState;
 }
 
-dyn::dsp::ProcessorBank::RangeLatencies DynModuleProcessor::getRangeLatencies() const noexcept
+int DynModuleProcessor::getRangeLatency(const size_t range) const noexcept
 {
-    auto latencies = processorBank.getRangeLatencies();
-    for (size_t range = 0; range < getCreatedRangeCount(); ++range)
-    {
-        if (isSpectralRange(range) && spectralProcessors[range] != nullptr)
-            latencies[range] = spectralProcessors[range]->getLatencySamples(juce::roundToInt(
-                spectralSampleRate * loadParameter(range, dyn::parameters::ParameterSlot::lookahead) * 0.001));
-        if (truePeakFactor(range) != 0)
-            latencies[range] += dyn::dsp::TruePeakLimiter::delaySamples;
-    }
-    return latencies;
+    if (range >= getCreatedRangeCount()) return 0;
+    int latency = processorBank.getRangeLatency(range);
+    if (isSpectralRange(range) && spectralProcessors[range] != nullptr)
+        latency = spectralProcessors[range]->getLatencySamples(juce::roundToInt(
+            spectralSampleRate * loadParameter(range, dyn::parameters::ParameterSlot::lookahead) * 0.001));
+    if (truePeakFactor(range) != 0) latency += dyn::dsp::TruePeakLimiter::delaySamples;
+    return latency;
 }
 
 size_t DynModuleProcessor::ensureRangeCount(const size_t rangeCount)

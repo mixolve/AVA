@@ -83,7 +83,7 @@ MarkdownLink parseMarkdownLinkLine(const juce::String& line)
 }
 
 void paintAboutText(juce::Graphics& graphics, juce::Component& owner,
-                    const juce::TextLayout& layout, const juce::String& key)
+                    const juce::TextLayout& layout)
 {
     const auto area = owner.getLocalBounds().toFloat();
     const auto zone = juce::Justification(juce::Justification::centred)
@@ -91,7 +91,6 @@ void paintAboutText(juce::Graphics& graphics, juce::Component& owner,
         .getSmallestIntegerContainer();
     graphics.setColour(uiGreyLight);
     graphics.fillRect(zone.expanded(getUiGap(owner), 0));
-    juce::ignoreUnused(key);
     layout.draw(graphics, zone.toFloat());
 }
 
@@ -146,7 +145,7 @@ public:
 
     void paint(juce::Graphics& graphics) override
     {
-        paintAboutText(graphics, *this, textLayout, linkButton.getButtonText());
+        paintAboutText(graphics, *this, textLayout);
     }
 
     void resized() override
@@ -193,7 +192,7 @@ public:
     void paint(juce::Graphics& graphics) override
     {
         updateLayout(getWidth());
-        paintAboutText(graphics, *this, layout, text);
+        paintAboutText(graphics, *this, layout);
     }
 
     void mouseUp(const juce::MouseEvent&) override
@@ -248,11 +247,6 @@ public:
                 continue;
 
             const auto link = parseMarkdownLinkLine(trimmed);
-
-            // The manual is not shipped as a binary resource. Hide its obsolete
-            // internal link instead of displaying a button with no document.
-            if (link.url.startsWithIgnoreCase("ava-manual://"))
-                continue;
 
             if (link.url.isNotEmpty())
             {

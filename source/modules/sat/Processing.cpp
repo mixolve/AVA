@@ -247,13 +247,13 @@ Processor::ShapedSample Processor::residual(double input, double inGain, double 
         // Keep the rational shape fixed and drive it with actual input gain.
         // The inverse gain returns the residual to the original signal scale.
         constexpr double a = 0.8;
-        constexpr double a2 = a * a;
+        constexpr double shapeSquared = a * a;
         const auto driven = input * inGain;
         const auto limited = std::clamp(driven, -1.0, 1.0);
         const auto squared = limited * limited;
-        const auto denominator = 1.0 - a2 * squared;
-        auto evenPart = -a * squared * (1.0 - a2) / denominator;
-        auto oddPart = -a2 * limited * (1.0 - squared) / denominator;
+        const auto denominator = 1.0 - shapeSquared * squared;
+        auto evenPart = -a * squared * (1.0 - shapeSquared) / denominator;
+        auto oddPart = -shapeSquared * limited * (1.0 - squared) / denominator;
         const auto excess = std::abs(driven) - 1.0;
         if (excess > 0.0)
         {

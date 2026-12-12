@@ -507,30 +507,24 @@ size_t AvaAudioProcessor::getSelectedCrossoverRange() const noexcept
     return selectedCrossoverRange.load(std::memory_order_relaxed);
 }
 
-module_order::Order AvaAudioProcessor::getModuleOrderForRange(size_t rangeIndex) const noexcept
+bool AvaAudioProcessor::isOriginalModuleBypassed(size_t rangeIndex, int moduleId) const noexcept
 {
-    if (rangeIndex >= bandModuleOrders.size()) return module_order::defaultOrder;
-    return module_order::unpack(bandModuleOrders[rangeIndex].load(std::memory_order_acquire));
-}
-
-bool AvaAudioProcessor::isModuleHiddenForRange(size_t rangeIndex, int moduleId) const noexcept
-{
-    if (rangeIndex >= bandHiddenMasks.size()) return false;
+    if (rangeIndex >= originalModuleBypassMasks.size()) return false;
     if (moduleId != module_order::eql && moduleId != module_order::dyn) return false;
-    return (bandHiddenMasks[rangeIndex].load(std::memory_order_acquire)
+    return (originalModuleBypassMasks[rangeIndex].load(std::memory_order_acquire)
             & (moduleId == module_order::eql ? 1u : 2u)) != 0;
 }
 
-void AvaAudioProcessor::setModuleHiddenForRange(size_t rangeIndex, int moduleId, bool hidden)
+void AvaAudioProcessor::setOriginalModuleBypassed(size_t rangeIndex, int moduleId, bool bypassed)
 {
-    if (rangeIndex >= bandHiddenMasks.size()) return;
+    if (rangeIndex >= originalModuleBypassMasks.size()) return;
     if (moduleId != module_order::eql && moduleId != module_order::dyn) return;
     const auto bit = moduleId == module_order::eql ? 1u : 2u;
-    const auto oldMask = bandHiddenMasks[rangeIndex].load(std::memory_order_acquire);
-    const auto newMask = hidden ? oldMask | bit : oldMask & ~bit;
+    const auto oldMask = originalModuleBypassMasks[rangeIndex].load(std::memory_order_acquire);
+    const auto newMask = bypassed ? oldMask | bit : oldMask & ~bit;
     if (newMask == oldMask) return;
-    bandHiddenMasks[rangeIndex].store(newMask, std::memory_order_release);
-    parameters.state.setProperty(module_order::bandHiddenKey(rangeIndex, moduleId), hidden, nullptr);
+    originalModuleBypassMasks[rangeIndex].store(newMask, std::memory_order_release);
+    parameters.state.setProperty(module_order::bandBypassKey(rangeIndex, moduleId), bypassed, nullptr);
     updateShellLatency();
     notifyHostOfStateChange();
 }

@@ -397,8 +397,6 @@ bool AccessoryButton::isActive() const
 
 void AccessoryButton::paintButton(juce::Graphics& graphics, bool hovered, bool pressed)
 {
-    const auto* field = findParentComponentOfClass<ParameterField>();
-    juce::ignoreUnused(field);
     const auto textBounds = getLocalBounds();
     graphics.setColour(!isEnabled() ? uiIndicatorDisabled : (isActive() || pressed) ? uiWhite : uiIndicatorInactive);
     graphics.fillRect(textBounds);
@@ -433,7 +431,6 @@ void AccessoryButton::paintButton(juce::Graphics& graphics, bool hovered, bool p
             ControlAppearance::pixelThickness(graphics, 1.0f), float(defaultUiCornerRadius));
     // The existing indicator hover outline is drawn by ParameterField after
     // children, so its expanded frame is never clipped at this button's edge.
-    juce::ignoreUnused(hovered, pressed);
 }
 
 void AccessoryButton::mouseMove(const juce::MouseEvent& event)

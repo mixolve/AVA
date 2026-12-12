@@ -46,7 +46,7 @@ void AvaAudioProcessor::resetModuleCopies()
 {
     moduleCopies.clear();
     for(size_t band=0;band<moduleStacks.size();++band) {
-        moduleStacks[band]=ava::module_stack::initial(getModuleOrderForRange(band));
+        moduleStacks[band]=ava::module_stack::initial();
         lastCreatedModuleNumbers[band].fill(1);
     }
     nextModuleCopyUid=ava::module_stack::originalCount;
@@ -54,11 +54,12 @@ void AvaAudioProcessor::resetModuleCopies()
 }
 
 std::shared_ptr<AvaAudioProcessor::ModuleCopy> AvaAudioProcessor::makeModuleCopy(
-    int type,int band,int uid,int serial)
+    int type, int band)
 {
     if(type<0||type>=ava::module_stack::typeCount||band<0||band>=int(moduleStacks.size()))return {};
     auto result=std::make_shared<ModuleCopy>();
-    result->type=type;result->range=band;result->uid=uid;result->serial=serial;
+    result->type = type;
+    result->range = band;
     const auto requiredCount=juce::jmax(size_t(band+1),size_t(getCrossoverSettings().activeSplitCount+1));
     if(module_order::isChain(type)) {
         result->blocks=std::make_shared<BlockChainProcessor>(*this);
@@ -101,7 +102,7 @@ bool AvaAudioProcessor::isModuleSlotBypassed(const size_t band, const int uid) c
                 return hidden->getValue() >= 0.5f;
         }
         else if (slot->type == module_order::eql || slot->type == module_order::dyn)
-            return isModuleHiddenForRange(band, slot->type);
+            return isOriginalModuleBypassed(band, slot->type);
     }
     return false;
 }
@@ -140,7 +141,7 @@ int AvaAudioProcessor::addModuleCopy(size_t band, int sourceType, std::optional<
     // can never be assigned the original module's serial (1).
     const auto serial=ava::module_stack::nextSerial(
         moduleStacks[band], sourceType, lastCreatedModuleNumbers[band][size_t(sourceType)]);
-    auto copy=makeModuleCopy(sourceType,int(band),id,serial);
+    auto copy=makeModuleCopy(sourceType, int(band));
     if(copy==nullptr||!ava::module_stack::insertCopy(moduleStacks[band],sourceType,id,serial))return -1;
     if (shownIndex) moveSlotToShownIndex(moduleStacks[band], id, *shownIndex);
     nextModuleCopyUid++;
@@ -178,7 +179,7 @@ bool AvaAudioProcessor::deleteModuleSlot(size_t band,int uid)
         const auto paramId=ava::crossover::parameters::makeRangeParameterId(band,description.hiddenSuffix);
         if(auto* parameter=state.getParameter(paramId))parameter->setValueNotifyingHost(1.0f);
     } else if(uid==module_order::eql || uid==module_order::dyn) {
-        setModuleHiddenForRange(band,uid,true);
+        setOriginalModuleBypassed(band,uid,true);
     }
     // A deleted tile also loses its host-slot BP binding.  Do this for both
     // originals and copies, without touching any other module or instance.
@@ -253,10 +254,10 @@ bool AvaAudioProcessor::setModuleSlotEnabled(size_t band,int uid,bool enabled)
         }
         else if (slot->type == module_order::eql || slot->type == module_order::dyn)
         {
-            if (isModuleHiddenForRange(band,slot->type) == enabled)
+            if (isOriginalModuleBypassed(band,slot->type) == enabled)
             {
                 changed=true;
-                setModuleHiddenForRange(band,slot->type,!enabled);
+                setOriginalModuleBypassed(band,slot->type,!enabled);
             }
         }
     }
@@ -305,6 +306,25 @@ EqlModuleProcessor* AvaAudioProcessor::getCopiedEqlProcessor(int uid, size_t ban
         ? it->second->eql->getProcessor(band) : nullptr;
 }
 
+juce::MemoryBlock AvaAudioProcessor::ModuleCopy::saveState() const
+{
+    juce::MemoryBlock state;
+    if (blocks) blocks->getStateInformation(state);
+    else if (dyn) dyn->getStateInformation(state);
+    else if (eql) eql->getStateInformation(state);
+    return state;
+}
+
+bool AvaAudioProcessor::ModuleCopy::restoreState(const juce::MemoryBlock& state)
+{
+    if (state.isEmpty()) return false;
+    const auto* bytes = state.getData();
+    const auto size = int(state.getSize());
+    if (blocks) return blocks->setStateInformation(bytes, size);
+    if (dyn) return dyn->setStateInformation(bytes, size);
+    return eql != nullptr && eql->setStateInformation(bytes, size);
+}
+
 void AvaAudioProcessor::saveModuleCopies(juce::ValueTree& state) const
 {
     juce::var root=asObject();
@@ -334,13 +354,9 @@ void AvaAudioProcessor::saveModuleCopies(juce::ValueTree& state) const
     put(root,"bands",juce::var(bands));
     juce::Array<juce::var> copies;
     for(const auto& [id,copy]:moduleCopies) {
-        juce::MemoryBlock bytes;
-        if(copy->blocks)copy->blocks->getStateInformation(bytes);
-        else if(copy->dyn)copy->dyn->getStateInformation(bytes);
-        else if(copy->eql)copy->eql->getStateInformation(bytes);
         juce::var value=asObject();
         put(value,"id",id);
-        put(value,"state",bytes.toBase64Encoding());
+        put(value,"state",copy->saveState().toBase64Encoding());
         copies.add(value);
     }
     put(root,"copies",juce::var(copies));
@@ -355,19 +371,13 @@ bool AvaAudioProcessor::restoreModuleCopies(const juce::ValueTree& state)
 {
     if (!state.hasProperty(moduleStackStateKey))
     {
-        if (!moduleCopies.empty())
-        {
-            invalidateHostSlotTargets();
-            clearLoadedModuleStateListeners();
-            moduleCopies.clear();
-        }
+        invalidateHostSlotTargets();
+        if (!moduleCopies.empty()) clearLoadedModuleStateListeners();
+        moduleSlotBypassTargets.clear();
+        resetModuleCopies();
         for (size_t band = 0; band < moduleStacks.size(); ++band)
-        {
-            moduleStacks[band] = ava::module_stack::initial(getModuleOrderForRange(band));
-            lastCreatedModuleNumbers[band].fill(1);
-        }
-        nextModuleCopyUid = ava::module_stack::originalCount;
-        selectedModuleCopy.store(-1);
+            for (const auto& slot : moduleStacks[band])
+                registerModuleSlotBypassTarget(band, slot.uid, slot.type);
         return true;
     }
 
@@ -382,44 +392,25 @@ bool AvaAudioProcessor::restoreModuleCopies(const juce::ValueTree& state)
     // Stage additions before touching live stacks. Reuse the old processor
     // whenever its UID, band and module type are unchanged.
     std::map<int, std::shared_ptr<ModuleCopy>> nextCopies;
-    // Verify every state blob before touching a reused processor. Otherwise
-    // a malformed later entry can leave earlier copies half-restored.
     for (const auto& [uid, saved] : decoded->copies)
     {
         const auto found = moduleCopies.find(uid);
         const bool reuse = found != moduleCopies.end()
             && found->second->type == saved.slot.type && found->second->range == saved.band;
         auto copy = reuse ? found->second
-            : makeModuleCopy(saved.slot.type, saved.band, uid, saved.slot.created);
+            : makeModuleCopy(saved.slot.type, saved.band);
         if (copy == nullptr) return false;
         nextCopies.emplace(uid, std::move(copy));
     }
     for (const auto& [uid, saved] : decoded->copies)
     {
-        auto& copy = nextCopies.at(uid);
-        juce::MemoryBlock current;
-        if (const auto found = moduleCopies.find(uid); found != moduleCopies.end()
-            && found->second == copy)
-        {
-            if (copy->blocks) copy->blocks->getStateInformation(current);
-            else if (copy->dyn) copy->dyn->getStateInformation(current);
-            else if (copy->eql) copy->eql->getStateInformation(current);
-        }
-        if (current.toBase64Encoding() != saved.encodedState)
-        {
-            juce::MemoryBlock binary;
-            binary.fromBase64Encoding(saved.encodedState);
-            bool restored = false;
-            if (copy->blocks) restored = copy->blocks->setStateInformation(binary.getData(), int(binary.getSize()));
-            else if (copy->dyn) restored = copy->dyn->setStateInformation(binary.getData(), int(binary.getSize()));
-            else if (copy->eql) restored = copy->eql->setStateInformation(binary.getData(), int(binary.getSize()));
-            if (!restored)
-            {
-                juce::Logger::writeToLog("AVA: cannot update module copy " + juce::String(uid));
-                return false;
-            }
-        }
-        copy->serial = saved.slot.created;
+        auto& copy = *nextCopies.at(uid);
+        if (const auto previous = moduleCopies.find(uid);
+            previous != moduleCopies.end() && previous->second.get() == &copy
+            && !saved.state.isEmpty() && saved.state == copy.saveState())
+            continue;
+        if (!copy.restoreState(saved.state))
+            juce::Logger::writeToLog("AVA: retaining settings for module copy " + juce::String(uid));
     }
 
     // Observers and slot targets must be detached before removed UIDs die.
@@ -432,6 +423,14 @@ bool AvaAudioProcessor::restoreModuleCopies(const juce::ValueTree& state)
                 return true;
         return false;
     }();
+    const auto removesBypassTarget = [&](const auto& entry)
+    {
+        const auto [band, uid] = entry.first;
+        const auto* previous = ava::module_stack::find(moduleStacks[band], uid);
+        const auto* next = ava::module_stack::find(nextStacks[band], uid);
+        return previous == nullptr || next == nullptr || previous->type != next->type;
+    };
+
     if (copySetChanged)
     {
         const auto selected = selectedModuleCopy.load();
@@ -445,9 +444,11 @@ bool AvaAudioProcessor::restoreModuleCopies(const juce::ValueTree& state)
                 if (auto* editor = getContentEditor())
                     editor->prepareForProcessorStateRestore();
         }
-        invalidateHostSlotTargets();
         clearLoadedModuleStateListeners();
     }
+    if (copySetChanged || std::any_of(moduleSlotBypassTargets.begin(), moduleSlotBypassTargets.end(), removesBypassTarget))
+        invalidateHostSlotTargets();
+    std::erase_if(moduleSlotBypassTargets, removesBypassTarget);
     for (size_t band = 0; band < nextStacks.size(); ++band)
         moduleStacks[band] = nextStacks[band];
     for (size_t band = 0; band < moduleStacks.size(); ++band)

@@ -1,9 +1,8 @@
 #pragma once
-#include "../modules/shared/StateValidation.h"
 #include "../modules/shared/BlockCatalog.h"
-#include "../modules/shared/OrderCodec.h"
 #include "../modules/eql/Descriptor.h"
 #include "../modules/dyn/Descriptor.h"
+#include <juce_core/juce_core.h>
 #include <array>
 
 namespace module_bypass
@@ -19,15 +18,10 @@ inline constexpr int chainIndex(int type) { return type >= sibil ? type - 2 : ty
 inline constexpr int fromChain(int index) { return index >= eql ? index + 2 : index; }
 // Per-band EQL/DYN hidden bits represent DSP bypass, not MODULES visibility.
 // New projects start unbypassed; saved project flags are still restored.
-inline constexpr unsigned defaultHiddenMask = 0u;
+inline constexpr unsigned defaultBypassMask = 0u;
 using Order = std::array<int, 14>;
 inline constexpr Order defaultOrder {eql,0,1,2,3,4,5,6,7,8,9,10,11,dyn};
-// Each BAND has its own independently saved module order.
-inline juce::String bandStateKey(size_t rangeIndex)
-{
-    return "ava.block_order.band-" + juce::String(int(rangeIndex + 1));
-}
-inline juce::String bandHiddenKey(size_t rangeIndex, int moduleId)
+inline juce::String bandBypassKey(size_t rangeIndex, int moduleId)
 {
     return "ava.block_hidden.band-" + juce::String(int(rangeIndex + 1))
         + (moduleId == eql ? ".eql" : ".dyn");
@@ -62,13 +56,4 @@ inline constexpr CatalogOrder defaultCatalogOrder {
     9, 7, 8, 5,          // CMB / RCT; ORT / SHR
     nst
 };
-
-using ava::modules::order::valid;
-using ava::modules::order::pack;
-using ava::modules::order::serialise;
-using ava::modules::order::parse;
-inline Order unpack(uint64_t packed) noexcept
-{
-    return ava::modules::order::unpackOrder(packed, defaultOrder);
-}
 }

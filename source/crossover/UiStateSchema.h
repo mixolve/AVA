@@ -6,9 +6,8 @@
 
 #include <JuceHeader.h>
 
-#include <array>
 #include <limits>
-#include <cmath>
+#include <optional>
 
 namespace crossover_ui
 {
@@ -20,32 +19,6 @@ inline juce::String makeStatePropertyName(const juce::String& moduleKey, const j
 inline juce::Identifier makeStatePropertyId(const juce::String& moduleKey, const juce::String& property)
 {
     return juce::Identifier { makeStatePropertyName(moduleKey, property) };
-}
-
-inline bool isCurrentStateProperty(const juce::Identifier& property, const juce::String& moduleKey)
-{
-    constexpr std::array<const char*, 5> fixedProperties {
-        "auto_solo_enabled",
-        "manual_solo_inclusive",
-        "visible_band_index",
-        "page_scroll_y",
-        "has_ui_state"
-    };
-
-    for (const auto* name : fixedProperties)
-        if (property == makeStatePropertyId(moduleKey, name))
-            return true;
-
-    for (size_t rangeIndex = 0; rangeIndex < ava::crossover::Splitter::numRanges; ++rangeIndex)
-        if (property == makeStatePropertyId(moduleKey,
-                                            "manual_solo." + juce::String(static_cast<int>(rangeIndex))))
-            return true;
-
-    if (moduleKey == "chain")
-        for(size_t range=0;range<ava::crossover::Splitter::numRanges;++range)
-            if(property==ava::modules::chain::gain::stateKey(range)) return true;
-
-    return false;
 }
 
 inline bool hasExactIntegerValue(const juce::var& value, const int minimum, const int maximum)
@@ -61,13 +34,11 @@ inline bool hasExactBooleanValue(const juce::var& value)
     return text == "0" || text == "1";
 }
 
-inline bool isCurrentStatePropertyValue(const juce::ValueTree& state,
-                                        const juce::Identifier& property,
-                                        const juce::String& moduleKey)
+inline std::optional<bool> validateStateProperty(const juce::ValueTree& state,
+                                                 const juce::Identifier& property,
+                                                 const juce::String& moduleKey)
 {
-    for (const auto* name : { "auto_solo_enabled",
-                              "manual_solo_inclusive",
-                                                    "has_ui_state" })
+    for (const auto* name : { "auto_solo_enabled", "manual_solo_inclusive", "has_ui_state" })
     {
         const auto id = makeStatePropertyId(moduleKey, name);
         if (property == id)
@@ -102,17 +73,16 @@ inline bool isCurrentStatePropertyValue(const juce::ValueTree& state,
         }
     }
 
-    return false;
+    return std::nullopt;
 }
 
-inline bool hasCurrentStateProperties(const juce::ValueTree& state, const juce::String& moduleKey)
+inline bool hasValidStateProperties(const juce::ValueTree& state, const juce::String& moduleKey)
 {
     for (int propertyIndex = 0; propertyIndex < state.getNumProperties(); ++propertyIndex)
     {
         const auto property = state.getPropertyName(propertyIndex);
 
-        if (isCurrentStateProperty(property, moduleKey)
-            && !isCurrentStatePropertyValue(state, property, moduleKey))
+        if (!validateStateProperty(state, property, moduleKey).value_or(true))
             return false;
     }
 

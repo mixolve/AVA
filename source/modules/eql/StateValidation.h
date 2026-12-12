@@ -6,7 +6,7 @@
 
 namespace eql_state
 {
-bool isCurrentState(const juce::ValueTree& state,
+bool isValidModuleState(const juce::ValueTree& state,
                     juce::AudioProcessorValueTreeState& parameters);
 std::optional<std::vector<juce::ValueTree>> readBankState(
     const juce::ValueTree& state, juce::AudioProcessorValueTreeState& parameters);
