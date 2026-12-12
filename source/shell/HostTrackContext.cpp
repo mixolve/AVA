@@ -2,6 +2,8 @@
 #include "../modules/shared/ChannelRouting.h"
 
 #include <array>
+#include <cstring>
+#include <functional>
 #include <limits>
 #include <algorithm>
 #include <utility>
@@ -17,6 +19,13 @@
   #pragma clang diagnostic pop
  #endif
 
+#endif
+
+#if defined(HAS_CLAP_JUCE_EXTENSIONS)
+ #include <clap/host.h>
+#endif
+
+#if JucePlugin_Build_VST3 || defined(HAS_CLAP_JUCE_EXTENSIONS)
 struct ReaProject;
 struct MediaTrack;
 struct MediaItem_Take;
@@ -24,6 +33,13 @@ struct MediaItem_Take;
 
 namespace ava::host
 {
+struct ReaperHostContext
+{
+    std::function<void*(const char*)> getReaperApi;
+    std::function<void*(int)> getReaperParent;
+    bool isClap = false;
+};
+
 #if JucePlugin_Build_VST3
 // Cockos VST3 host extension, queried from the host application for this FX.
 class ReaperHostApplication : public Steinberg::FUnknown
@@ -36,14 +52,16 @@ public:
 
 static constexpr Steinberg::TUID reaperHostId = INLINE_UID(
     0x79655E36, 0x77EE4267, 0xA573FEF7, 0x4912C27C);
+#endif
 
+#if JucePlugin_Build_VST3 || defined(HAS_CLAP_JUCE_EXTENSIONS)
 template <typename Function>
-static Function api(ReaperHostApplication& host, const char* name)
+static Function api(const ReaperHostContext& host, const char* name)
 {
     return reinterpret_cast<Function>(host.getReaperApi(name));
 }
 
-static juce::String trackName(ReaperHostApplication& host, MediaTrack* track)
+static juce::String trackName(const ReaperHostContext& host, MediaTrack* track)
 {
     if (track == nullptr) return {};
     if (const auto getName = api<bool (*)(MediaTrack*, char*, int)>(host, "GetTrackName"))
@@ -78,7 +96,7 @@ struct FxContext
     juce::String guid;
 };
 
-static FxContext findFx(ReaperHostApplication& host)
+static FxContext findFx(const ReaperHostContext& host)
 {
     FxContext context;
     context.project = static_cast<ReaProject*>(host.getReaperParent(3));
@@ -88,9 +106,10 @@ static FxContext findFx(ReaperHostApplication& host)
         if (const auto getTrack = api<MediaTrack* (*)(MediaItem_Take*)>(host, "GetMediaItemTake_Track"))
             context.track = getTrack(context.take);
 
-    const auto chainPosition = reinterpret_cast<uintptr_t>(host.getReaperParent(6));
-    const auto reportedIndex = chainPosition > 0 && chainPosition <= uintptr_t(std::numeric_limits<int>::max())
-        ? int(chainPosition - 1) : -1;
+    const auto chainPosition = reinterpret_cast<intptr_t>(host.getReaperParent(6));
+    const auto firstPosition = host.isClap ? 0 : 1;
+    const auto reportedIndex = chainPosition >= firstPosition && chainPosition <= std::numeric_limits<int>::max()
+        ? int(chainPosition) - firstPosition : -1;
     if (context.take == nullptr && reportedIndex >= 0 && (reportedIndex & recordFxOffset) != 0)
     {
         // REAPER addresses hardware-output FX through the master record-FX
@@ -117,12 +136,21 @@ static FxContext findFx(ReaperHostApplication& host)
         if (!readConfig(fx, "fx_name", buff.data(), int(buff.size()))) return false;
         buff.back() = '\0';
         const auto name = juce::String::fromUTF8(buff.data()).trim();
-        return name.equalsIgnoreCase("AVA") || name.equalsIgnoreCase("AVA (mixolve)")
-            || name.equalsIgnoreCase("VST3: AVA (mixolve)") || name.equalsIgnoreCase("VST3: AVA");
+        const auto baseName = name.startsWithIgnoreCase("VST3: ") || name.startsWithIgnoreCase("CLAP: ")
+            ? name.substring(6) : name;
+        return baseName.equalsIgnoreCase("AVA") || baseName.equalsIgnoreCase("AVA (mixolve)");
+    };
+    const auto matchesCurrentFormat = [&](int fx)
+    {
+        if (!isAva(fx)) return false;
+        std::array<char, 32> type {};
+        if (!readConfig(fx, "fx_type", type.data(), int(type.size()))) return true;
+        const auto name = juce::String::fromUTF8(type.data(), int(type.size()));
+        return name.startsWithIgnoreCase(host.isClap ? "CLAP" : "VST3");
     };
     const auto trackCount = api<int (*)(MediaTrack*)>(host, "TrackFX_GetCount");
     const auto recordCount = api<int (*)(MediaTrack*)>(host, "TrackFX_GetRecCount");
-    if (reportedIndex >= 0 && isAva(reportedIndex))
+    if (reportedIndex >= 0 && matchesCurrentFormat(reportedIndex))
     {
         context.index = reportedIndex;
     }
@@ -142,7 +170,7 @@ static FxContext findFx(ReaperHostApplication& host)
         for (size_t cursor = 0; cursor < pending.size() && cursor < 4096; ++cursor)
         {
             const auto fx = pending[cursor];
-            if (isAva(fx))
+            if (matchesCurrentFormat(fx))
             {
                 if (context.index >= 0) { context.index = -1; break; }
                 context.index = fx;
@@ -185,7 +213,7 @@ static juce::String numberTrackName(juce::String name, const FxContext& fx)
     return name;
 }
 
-static juce::String getReaperName(ReaperHostApplication& host)
+static juce::String getReaperName(const ReaperHostContext& host)
 {
     if (auto* take = static_cast<MediaItem_Take*>(host.getReaperParent(2)))
         if (const auto getName = api<const char* (*)(MediaItem_Take*)>(host, "GetTakeName"))
@@ -204,7 +232,7 @@ struct Receive
 
 struct RoutingApi
 {
-    explicit RoutingApi(ReaperHostApplication& host)
+    explicit RoutingApi(const ReaperHostContext& host)
         : sendCount(api<int (*)(MediaTrack*, int)>(host, "GetTrackNumSends")),
           getSend(api<void* (*)(MediaTrack*, int, int, const char*, void*)>(host, "GetSetTrackSendInfo")),
           getSendValue(api<double (*)(MediaTrack*, int, int, const char*)>(host, "GetTrackSendInfo_Value")),
@@ -261,11 +289,18 @@ static ChannelMask choiceMask(const RoutingApi& routing, const FxContext& fx, in
 void TrackContext::setIHostApplication(Steinberg::FUnknown* application)
 {
 #if JucePlugin_Build_VST3
-    std::shared_ptr<ReaperHostApplication> next;
+    std::shared_ptr<const ReaperHostContext> next;
     void* queried = nullptr;
     if (application != nullptr && application->queryInterface(reaperHostId, &queried) == Steinberg::kResultOk
         && queried != nullptr)
-        next = { static_cast<ReaperHostApplication*>(queried), [](auto* host) { host->release(); } };
+    {
+        const auto host = std::shared_ptr<ReaperHostApplication>(
+            static_cast<ReaperHostApplication*>(queried), [](auto* ref) { ref->release(); });
+        next = std::make_shared<ReaperHostContext>(ReaperHostContext{
+            [host](const char* name) { return host->getReaperApi(name); },
+            [host](int which) { return host->getReaperParent(Steinberg::uint32(which)); }
+        });
+    }
 
     const juce::ScopedLock guard(contextLock);
     reaperHost.swap(next);
@@ -274,13 +309,43 @@ void TrackContext::setIHostApplication(Steinberg::FUnknown* application)
 #endif
 }
 
+#if defined(HAS_CLAP_JUCE_EXTENSIONS)
+void TrackContext::setClapHost(const clap_host* host)
+{
+    // Public REAPER SDK layout for the cockos.reaper_extension payload.
+    struct ReaperPluginInfo
+    {
+        int callerVersion;
+        void* mainWindow;
+        int (*registerApi)(const char*, void*);
+        void* (*getFunc)(const char*);
+    };
+
+    std::shared_ptr<const ReaperHostContext> next;
+    if (host != nullptr && host->get_extension != nullptr)
+        if (const auto* extension = host->get_extension(host, "cockos.reaper_extension"))
+        {
+            ReaperPluginInfo info {};
+            std::memcpy(&info, extension, sizeof info);
+            if (info.getFunc != nullptr)
+                if (const auto getContext = reinterpret_cast<void* (*)(const clap_host*, int)>(
+                        info.getFunc("clap_get_reaper_context")))
+                    next = std::make_shared<ReaperHostContext>(ReaperHostContext{
+                        info.getFunc, [host, getContext](int which) { return getContext(host, which); }, true
+                    });
+        }
+    const juce::ScopedLock guard(contextLock);
+    reaperHost.swap(next);
+}
+#endif
+
 void TrackContext::setTrackName(juce::String name)
 {
     const juce::ScopedLock guard(contextLock);
     trackName = std::move(name);
 }
 
-std::shared_ptr<ReaperHostApplication> TrackContext::getReaperHost() const
+std::shared_ptr<const ReaperHostContext> TrackContext::getReaperHost() const
 {
     const auto* messageManager = juce::MessageManager::getInstanceWithoutCreating();
     if (messageManager == nullptr || !messageManager->isThisTheMessageThread()) return {};
@@ -290,7 +355,7 @@ std::shared_ptr<ReaperHostApplication> TrackContext::getReaperHost() const
 
 juce::String TrackContext::getDisplayName() const
 {
-#if JucePlugin_Build_VST3
+#if JucePlugin_Build_VST3 || defined(HAS_CLAP_JUCE_EXTENSIONS)
     if (const auto host = getReaperHost())
         if (auto name = getReaperName(*host); name.isNotEmpty()) return name;
 #endif
@@ -301,7 +366,7 @@ juce::String TrackContext::getDisplayName() const
 FxLocation TrackContext::getFxLocation() const
 {
     FxLocation result;
-#if JucePlugin_Build_VST3
+#if JucePlugin_Build_VST3 || defined(HAS_CLAP_JUCE_EXTENSIONS)
     if (const auto host = getReaperHost())
     {
         const auto fx = findFx(*host);
@@ -321,7 +386,7 @@ FxLocation TrackContext::getFxLocation() const
 juce::StringArray TrackContext::getSidechainLabels() const
 {
     auto labels = ava::channels::choices();
-#if JucePlugin_Build_VST3
+#if JucePlugin_Build_VST3 || defined(HAS_CLAP_JUCE_EXTENSIONS)
     const auto host = getReaperHost();
     if (!host) return labels;
     const auto fx = findFx(*host);

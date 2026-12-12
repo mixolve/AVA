@@ -1,6 +1,9 @@
 #pragma once
 
 #include "HostTrackContext.h"
+#if defined(HAS_CLAP_JUCE_EXTENSIONS)
+#include <clap-juce-extensions/clap-juce-extensions.h>
+#endif
 
 #include <JuceHeader.h>
 #include <array>
@@ -30,6 +33,9 @@ class InstanceLinkAccess;
 namespace ava::routing { class Runtime; }
 
 class AvaAudioProcessor final : public juce::AudioProcessor,
+                              #if defined(HAS_CLAP_JUCE_EXTENSIONS)
+                               public clap_juce_extensions::clap_juce_audio_processor_capabilities,
+                              #endif
                                private juce::AudioProcessorValueTreeState::Listener,
                                private juce::ValueTree::Listener,
                                private juce::AsyncUpdater
@@ -40,6 +46,9 @@ public:
         hostTrackContext.setTrackName(properties.name.value_or(juce::String {}));
     }
     juce::VST3ClientExtensions* getVST3ClientExtensions() override { return &hostTrackContext; }
+   #if defined(HAS_CLAP_JUCE_EXTENSIONS)
+    void clapHostInitialized(const clap_host* host) override { hostTrackContext.setClapHost(host); }
+   #endif
     const ava::host::TrackContext& getHostTrackContext() const { return getRoutingOwner().hostTrackContext; }
     juce::String getHostTrackName() const { return getHostTrackContext().getDisplayName(); }
 
