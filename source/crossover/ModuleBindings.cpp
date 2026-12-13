@@ -7,6 +7,7 @@
 #include "../shell/Editor.h"
 #include "../shell/Style.h"
 #include "../modules/shared/BlockChainProcessor.h"
+#include "../modules/dcl/RepairCountControl.h"
 #include "../modules/dyn/Processor.h"
 #include "../modules/shared/DspUtilities.h"
 
@@ -279,6 +280,12 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
         parameterControl("sat.h7", "H7", 2),
         parameterControl("sat.h8", "H8", 2),
     });
+    addBlock(Id::declick, {
+        parameterControl("dcl.sensitivity", "SENS", 1),
+        parameterControl("dcl.width", "MAX WIDTH", 2),
+        [] { CrossoverControlSpec spec; spec.kind = ControlKind::custom;
+             spec.suffix = "dcl.clicks"; spec.label = ""; return spec; }(),
+    });
     const auto nstControl = [](const char* suffix, const char* label)
     {
         CrossoverControlSpec spec;
@@ -314,6 +321,8 @@ CrossoverModuleComponent::Config makeBlockChainCrossoverConfig(BlockChainProcess
     CrossoverModuleComponent::Config config;
     config.processorIdentity = &processor;
     config.makeCustomControl=[&processor](size_t band,const juce::String& suffix)->std::unique_ptr<juce::Component>{
+        if (suffix == "dcl.clicks")
+            return ava::modules::declick::makeRepairCountControl(processor, band);
         if (suffix == "nst.file")
             return ava::modules::nst_drop::makePanel(processor.getNstSession(band), processor.getValueTreeState(), band);
         namespace nst = ava::modules::nst_drop;

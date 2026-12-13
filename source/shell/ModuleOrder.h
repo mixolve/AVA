@@ -12,8 +12,8 @@ inline constexpr std::array<Description, 3> descriptions {{{0,"CHAIN","ava.modul
 }
 namespace module_order
 {
-inline constexpr int eql = 12, dyn = 13, sibil = 14, sat = 15, nst = 16;
-inline constexpr bool isChain(int type) { return (type >= 0 && type < eql) || type == sibil || type == sat || type == nst; }
+inline constexpr int eql = 12, dyn = 13, sibil = 14, sat = 15, nst = 16, declick = 17;
+inline constexpr bool isChain(int type) { return (type >= 0 && type < eql) || type == sibil || type == sat || type == nst || type == declick; }
 inline constexpr int chainIndex(int type) { return type >= sibil ? type - 2 : type; }
 inline constexpr int fromChain(int index) { return index >= eql ? index + 2 : index; }
 // Per-band EQL/DYN hidden bits represent DSP bypass, not MODULES visibility.
@@ -27,7 +27,7 @@ inline juce::String bandBypassKey(size_t rangeIndex, int moduleId)
         + (moduleId == eql ? ".eql" : ".dyn");
 }
 struct Description { int id; const char* name; };
-inline constexpr std::array<Description, 17> descriptions {{
+inline constexpr std::array<Description, 18> descriptions {{
     {0, ava::modules::chain::blocks::descriptions[0].name},
     {1, ava::modules::chain::blocks::descriptions[1].name},
     {2, ava::modules::chain::blocks::descriptions[2].name},
@@ -44,7 +44,8 @@ inline constexpr std::array<Description, 17> descriptions {{
     {dyn, ava::modules::dyn::displayName},
     {sibil, ava::modules::sibil::description.name},
     {sat, ava::modules::sat::description.name},
-    {nst, ava::modules::nst_drop::description.name}
+    {nst, ava::modules::nst_drop::description.name},
+    {declick, ava::modules::declick::description.name}
 }};
 using CatalogOrder = std::array<int, descriptions.size()>;
 // Each column is a top/bottom pair in ModuleList::layoutCatalog():
@@ -54,6 +55,6 @@ inline constexpr CatalogOrder defaultCatalogOrder {
     sat, 4, sibil, 6,    // SAT / SBL; PAN / MSB
     2, 10, 3, 11,        // DL / PHS; SFT / VSD
     9, 7, 8, 5,          // CMB / RCT; ORT / SHR
-    nst
+    nst, declick
 };
 }

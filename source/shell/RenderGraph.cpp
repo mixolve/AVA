@@ -7,6 +7,8 @@
 thread_local AvaAudioProcessor* AvaAudioProcessor::renderingOwner = nullptr;
 thread_local AvaAudioProcessor::RenderGraph* AvaAudioProcessor::renderingGraph = nullptr;
 thread_local bool AvaAudioProcessor::renderingControlsFrozen = false;
+thread_local unsigned AvaAudioProcessor::parallelJobDepth = 0;
+thread_local ava::routing::ParallelWorkerPool* AvaAudioProcessor::currentParallelPool = nullptr;
 
 void AvaAudioProcessor::AudioBuffers::prepare(double rate, int size, int latency)
 {
@@ -20,7 +22,8 @@ void AvaAudioProcessor::AudioBuffers::prepare(double rate, int size, int latency
     unselectedDelay.clear();
 }
 
-AvaAudioProcessor::RenderingScope::RenderingScope(AvaAudioProcessor& p, RenderGraph* retained)
+AvaAudioProcessor::RenderingScope::RenderingScope(AvaAudioProcessor& p, RenderGraph* retained,
+                                                  const bool captureControls)
     : owner(p), previousOwner(renderingOwner), previousGraph(renderingGraph)
 {
     previousFrozen = renderingControlsFrozen;
@@ -61,7 +64,7 @@ AvaAudioProcessor::RenderingScope::RenderingScope(AvaAudioProcessor& p, RenderGr
         owner.candidateHazard.store(nullptr);
         renderingControlsFrozen = transition.phase == RenderTransition::Phase::fadeOut;
     }
-    if (graph != nullptr && graph->buffers != nullptr && !renderingControlsFrozen
+    if (captureControls && graph != nullptr && graph->buffers != nullptr && !renderingControlsFrozen
         && !owner.restoringModel.load(std::memory_order_acquire)) {
         auto& b = *graph->buffers;
         b.settings = owner.getCrossoverSettings();
@@ -159,7 +162,7 @@ int AvaAudioProcessor::getMaximumChainLatencySamples() const noexcept
     int maximum = 0;
     if (const auto* chain = getBlockChainProcessor())
         maximum = int(std::ceil(currentSampleRate * 0.25)) + 576 + chain->getShiftLatencySamples()
-            + chain->getMaximumVarispeedLatencySamples() + sibilMaximum + ava::modules::sat::latency.back();
+            + chain->getMaximumVarispeedLatencySamples() + sibilMaximum + ava::modules::sat::latency.back() + ava::modules::declick::Processor::latencySamples;
     const auto dynMaximum = 16383 + int(std::ceil(currentSampleRate * 0.03))
         + dyn::dsp::TruePeakLimiter::delaySamples;
     if (getDynModuleProcessor() != nullptr) maximum += dynMaximum;
@@ -188,6 +191,7 @@ int AvaAudioProcessor::getMaximumChainLatencySamples() const noexcept
                     case 11: path += copy.blocks->getMaximumVarispeedLatencySamples(); break;
                     case module_order::sat: path += ava::modules::sat::latency.back(); break;
                     case module_order::sibil: path += sibilMaximum; break;
+                    case module_order::declick: path += ava::modules::declick::Processor::latencySamples; break;
                     default: break;
                 }
             } else if (copy.dyn) {

@@ -4,6 +4,7 @@
 #include "ModuleColourSettings.h"
 #include <optional>
 #include <array>
+#include <algorithm>
 
 namespace shell_editor_ui
 {
@@ -19,7 +20,7 @@ static_assert(module_order::descriptions.size() <= CatalogLayout{}.size());
 
 inline bool parseCatalogLayout(juce::String text, CatalogLayout& layout)
 {
-    const juce::String symbols("0123456789ABCDEFG");
+    const juce::String symbols("0123456789ABCDEFGH");
     if (text.isEmpty() || text.length() > int(layout.size()))
         return false;
 
@@ -48,7 +49,7 @@ inline bool parseCatalogLayout(juce::String text, CatalogLayout& layout)
 inline juce::String serialiseCatalogLayout(const CatalogLayout& layout)
 {
     juce::String result;
-    const juce::String symbols("0123456789ABCDEFG");
+    const juce::String symbols("0123456789ABCDEFGH");
     for (const int type : layout)
         result += type == emptyCatalogCell ? juce::juce_wchar('.') : symbols[type];
     return result;
@@ -57,10 +58,27 @@ inline juce::String serialiseCatalogLayout(const CatalogLayout& layout)
 inline CatalogLayout inactiveModulesOrder(const juce::ValueTree& state)
 {
     CatalogLayout layout;
-    if (!parseCatalogLayout(state.getProperty(inactiveModulesOrderKey).toString(), layout))
+    const bool restored = parseCatalogLayout(state.getProperty(inactiveModulesOrderKey).toString(), layout);
+    if (!restored)
     {
         layout.fill(emptyCatalogCell);
-        std::copy(module_order::defaultCatalogOrder.begin(), module_order::defaultCatalogOrder.end(), layout.begin());
+        std::copy(module_order::defaultCatalogOrder.begin(), module_order::defaultCatalogOrder.end() - 1,
+                  layout.begin());
+        layout[18] = module_order::declick; // Second row, directly below NST (cell 16).
+    }
+    else
+    {
+        // Update an uncustomised catalog saved by the preceding DCL build.
+        // Preserve manually arranged module positions.
+        const bool oldDefault = std::equal(module_order::defaultCatalogOrder.begin(),
+                                           module_order::defaultCatalogOrder.end(), layout.begin())
+            && std::all_of(layout.begin() + 18, layout.end(),
+                           [](int type) { return type == emptyCatalogCell; });
+        if (oldDefault)
+        {
+            layout[17] = emptyCatalogCell;
+            layout[18] = module_order::declick;
+        }
     }
     return layout;
 }

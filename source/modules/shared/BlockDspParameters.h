@@ -15,6 +15,7 @@
 #include "../vsd/Parameters.h"
 #include "../sbl/Parameters.h"
 #include "../sat/Parameters.h"
+#include "../dcl/Parameters.h"
 
 namespace ava::modules::chain::dsp {
 struct BlockParameters final {
@@ -32,6 +33,7 @@ struct BlockParameters final {
     ava::modules::varispeed::Parameters varispeed;
     ava::modules::sibil::Parameters sibil;
     ava::modules::sat::Parameters sat;
+    ava::modules::declick::Parameters declick;
     gain::Order gainOrder = gain::defaultOrder;
 };
 }

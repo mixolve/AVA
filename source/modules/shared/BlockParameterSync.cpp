@@ -164,6 +164,13 @@ ava::modules::chain::dsp::DspCore::Parameters BlockChainProcessor::readCrossover
     parameters.sibil.gainS=loadFloat(ParameterSlot::sibilGainS);
     parameters.sibil.gainTonal=loadFloat(ParameterSlot::sibilGainTonal);
 
+    auto& declick = parameters.declick;
+    declick.hidden = loadBool(ParameterSlot::dclHidden);
+    declick.bypassed = loadBool(ParameterSlot::dclBypass);
+    declick.sensitivity = loadFloat(ParameterSlot::dclSensitivity);
+    declick.maxWidthMs = loadFloat(ParameterSlot::dclMaxWidth);
+    declick.delta = loadBool(ParameterSlot::dclDelta);
+
     auto& sat = parameters.sat;
     sat.hidden = loadBool(ParameterSlot::satHidden);
     sat.bypassed = loadBool(ParameterSlot::satBypass);

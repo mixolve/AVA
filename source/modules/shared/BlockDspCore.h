@@ -16,6 +16,7 @@
 #include "../vsd/Processor.h"
 #include "../sbl/Processor.h"
 #include "../sat/Processor.h"
+#include "../dcl/Processor.h"
 
 #include <optional>
 #include <cstdint>
@@ -32,6 +33,8 @@ public:
     void setParameters(const Parameters& next);
     StereoSample processBlockSample(blocks::Id block,double left,double right, bool stereo);
     int getLatencySamples() const noexcept;
+    std::uint64_t getDclRepairedClickCount() const noexcept { return declick.getRepairedClickCount(); }
+    void clearDclRepairedClickCount() noexcept { declick.clearRepairedClickCount(); }
     int getBlockLatencySamples(blocks::Id id) const noexcept;
     int getShiftLatencySamples() const noexcept { return shift.getShiftLatencySamples(); }
     int getMaximumVarispeedLatencySamples() const noexcept { return varispeed.getMaximumLatencySamples(); }
@@ -58,6 +61,7 @@ private:
     VarispeedProcessor varispeed;
     SibilProcessor sibil;
     sat::Processor saturation;
+    declick::Processor declick;
     Parameters parameters;
     bool hasProcessedSamples=false;
 };

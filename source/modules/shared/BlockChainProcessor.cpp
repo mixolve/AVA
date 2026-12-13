@@ -6,6 +6,8 @@
 #include "../../crossover/UiStateSchema.h"
 #include "DspUtilities.h"
 
+#include <algorithm>
+#include <cmath>
 #include <utility>
 
 BlockChainProcessor::BlockChainProcessor(juce::AudioProcessor& owner)
@@ -17,6 +19,7 @@ BlockChainProcessor::BlockChainProcessor(juce::AudioProcessor& owner)
         valueTreeState.state.setProperty(ava::modules::chain::gain::stateKey(range),
                                          ava::modules::chain::gain::serialise(ava::modules::chain::gain::defaultOrder), nullptr);
     }
+    valueTreeState.state.setProperty("ava.dcl.width-in-ms", true, nullptr);
     publishGainOrders();
     valueTreeState.state.addListener(this);
     cacheParameterPointers();
@@ -62,6 +65,37 @@ bool BlockChainProcessor::setStateInformation(const void* data, const int sizeIn
         return false;
 
     auto restoredState = juce::ValueTree::fromXml(*xmlState);
+
+    // Older DCL snapshots stored the width in samples. Convert them exactly
+    // once at restore time; the marker is written to every new snapshot.
+    constexpr const char* dclWidthUnitsKey = "ava.dcl.width-in-ms";
+    if (!restoredState.hasProperty(dclWidthUnitsKey))
+    {
+        const double rate = ownerProcessor.getSampleRate();
+        const double sampleRate = std::isfinite(rate) && rate > 0.0 ? rate : 48000.0;
+        for (auto child : restoredState)
+        {
+            if (!child.hasType("PARAM") ||
+                !child.getProperty("id").toString().endsWith("_dcl.width"))
+                continue;
+            const auto savedSamples = ava::modules::state::parseExactFiniteNumber(child.getProperty("value"));
+            if (!savedSamples.has_value() || *savedSamples < 1.0 || *savedSamples > 128.0)
+                continue;
+            const double milliseconds = std::clamp(*savedSamples * 1000.0 / sampleRate, 0.01, 5.0);
+            child.setProperty("value", std::round(milliseconds * 100.0) / 100.0, nullptr);
+        }
+        restoredState.setProperty(dclWidthUnitsKey, true, nullptr);
+    }
+
+    for (auto child : restoredState)
+    {
+        if (!child.hasType("PARAM") ||
+            !child.getProperty("id").toString().endsWith("_dcl.sensitivity"))
+            continue;
+        const auto saved = ava::modules::state::parseExactFiniteNumber(child.getProperty("value"));
+        if (saved.has_value() && *saved == 0.0)
+            child.setProperty("value", 0.01, nullptr);
+    }
 
     if (!ava::modules::state::hasValidParameterState(restoredState, valueTreeState)
         || !crossover_ui::hasValidStateProperties(restoredState, "chain"))
@@ -115,6 +149,18 @@ int BlockChainProcessor::getBlockRangeLatency(size_t rangeIndex, ava::modules::c
 {
     const auto* core = processorBank.getProcessor(rangeIndex);
     return core != nullptr ? core->getBlockLatencySamples(block) : 0;
+}
+
+std::uint64_t BlockChainProcessor::getDclRepairedClickCount(const size_t rangeIndex) const noexcept
+{
+    const auto* core = processorBank.getProcessor(rangeIndex);
+    return core != nullptr ? core->getDclRepairedClickCount() : 0;
+}
+
+void BlockChainProcessor::clearDclRepairedClickCount(const size_t rangeIndex) noexcept
+{
+    if (auto* core = processorBank.getProcessor(rangeIndex))
+        core->clearDclRepairedClickCount();
 }
 
 void BlockChainProcessor::processBlockRange(size_t rangeIndex, ava::modules::chain::blocks::Id block, juce::AudioBuffer<float>& buffer)

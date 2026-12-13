@@ -149,6 +149,9 @@ enum class ParameterSlot : size_t
     nstSeedLeft,
     nstSeedRight,
     nstChunks,
+    // DCL slots are appended: all pre-existing host parameter IDs stay stable.
+    dclSensitivity, dclMaxWidth,
+    dclDelta, dclBypass, dclHidden,
     count
 };
 

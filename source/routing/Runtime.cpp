@@ -1,14 +1,18 @@
 #include "Runtime.h"
+#include "ParallelWorkerPool.h"
 #include "../shell/Processor.h"
 #include "../modules/dyn/Processor.h"
 
 #include <algorithm>
 #include <set>
+#include <thread>
 
 namespace ava::routing
 {
 Runtime::Runtime(AvaAudioProcessor& ownerIn, const Runtime* previous) : owner(ownerIn)
 {
+    if (previous != nullptr)
+        workerPool = previous->workerPool;
     if (previous != nullptr)
         for (const auto& [id, instance] : previous->instances) {
             Instance next;
@@ -27,9 +31,7 @@ void Runtime::prepareBuffers(Instance& instance)
 {
     if (preparedChannels <= 0 || preparedBlockSize <= 0)
         return;
-    instance.input.setSize(2 * preparedChannels, preparedBlockSize);
     instance.work.setSize(2 * preparedChannels, preparedBlockSize);
-    instance.input.clear();
     instance.work.clear();
 }
 
@@ -83,7 +85,13 @@ void Runtime::synchronize(const juce::ValueTree& state)
         instances.emplace(id, std::move(instance));
     }
 
+    if (topology.nodes != nextTopology.nodes)
+    {
+        branchHistory = {};
+        groupPlans = {};
+    }
     topology = nextTopology;
+    latencySnapshotReady = false;
     rootBypassed.store(topology.rootBypassed);
     refreshDelayCapacity();
 }
@@ -91,11 +99,12 @@ void Runtime::synchronize(const juce::ValueTree& state)
 void Runtime::prepare(const double sampleRate, const int samplesPerBlock, const int channels)
 {
     preparedSampleRate = sampleRate;
+    latencySnapshotReady = false;
+    maximumHostWorkers = juce::jlimit(2u, maximumScheduledWorkers,
+                                        std::thread::hardware_concurrency());
     preparedBlockSize = juce::jmax(1, samplesPerBlock);
     preparedChannels = juce::jlimit(1, AvaAudioProcessor::routingChannelCount, channels);
-    rootInput.setSize(2 * preparedChannels, preparedBlockSize);
     rootWork.setSize(2 * preparedChannels, preparedBlockSize);
-    rootInput.clear();
     rootWork.clear();
     for (auto& [id, instance] : instances)
     {
@@ -112,6 +121,30 @@ void Runtime::prepare(const double sampleRate, const int samplesPerBlock, const 
         prepareBuffers(instance);
     }
     refreshDelayCapacity();
+
+    // A graph rebuild retains the pool. New workers are only created by
+    // prepare(), never on the real-time audio callback.
+    const auto hasParallelRoutes = std::any_of(topology.nodes.begin(), topology.nodes.end(),
+        [] (const auto& node) { return node.parallelNext != 0; });
+    bool hasClapHostPool = false;
+#if defined(HAS_CLAP_JUCE_EXTENSIONS)
+    hasClapHostPool = owner.clapHostThreadPool != nullptr
+        && owner.clapHostThreadPool->request_exec != nullptr;
+#endif
+    // When CLAP already manages worker threads, avoid spawning a redundant
+    // competing pool and honour a request_exec rejection by running serially.
+    const auto hasCrossoverRanges = owner.getCrossoverSettings().activeSplitCount > 0
+        || std::any_of(instances.begin(), instances.end(), [] (const auto& entry)
+        {
+            return entry.second.processor != nullptr
+                && entry.second.processor->getCrossoverSettings().activeSplitCount > 0;
+        });
+    if ((hasParallelRoutes || hasCrossoverRanges) && !hasClapHostPool && workerPool == nullptr)
+    {
+        const auto cores = std::thread::hardware_concurrency();
+        if (cores > 1)
+            workerPool = std::make_shared<ParallelWorkerPool>(juce::jmin(3u, cores - 1));
+    }
 }
 
 void Runtime::release()
@@ -122,11 +155,11 @@ void Runtime::release()
         if (instance.processor != nullptr) instance.processor->releaseResources();
     }
     preparedSampleRate = 0.0;
+    latencySnapshotReady = false;
 }
 
 void Runtime::reset()
 {
-    rootInput.clear();
     rootWork.clear();
     for (auto& [id, delay] : delays)
     {
@@ -138,7 +171,6 @@ void Runtime::reset()
     {
         juce::ignoreUnused(id);
         if (instance.processor != nullptr) instance.processor->reset();
-        instance.input.clear();
         instance.work.clear();
     }
 }
@@ -190,6 +222,15 @@ unsigned Runtime::process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& mi
             AvaAudioProcessor::RenderingScope scope(*instance.processor, instance.render.get());
             if (scope) { instance.processor->syncAudioModuleParameters(); instance.processor->updateShellLatency(); }
         }
+    }
+    latencySnapshotReady = false;
+    if (topology.nodes.size() <= latencyCapacity)
+    {
+        cachedGroupLatencies.fill(-1);
+        cachedParallelLatencies.fill(-1);
+        cachedBranchLatencies.fill(-1);
+        computeGroupLatencySnapshot(topology.entryInstanceId);
+        latencySnapshotReady = true;
     }
     planGroupDelays(topology.entryInstanceId);
     auto* solo = getSoloProcessor(false);
@@ -252,6 +293,100 @@ unsigned Runtime::groupChannels(int firstId) const noexcept
     return mask;
 }
 
+// The processing of a branch and its serial successors is independent of
+// every sibling branch. All shared writes (the final mix) happen AFTER the
+// thread-pool call completes. In particular, do not share the JUCE output
+// buffer between concurrent workers.
+unsigned Runtime::processBranch(const State::Node& node,
+                                juce::AudioBuffer<float>& groupInput,
+                                const int channels, const int samples,
+                                const float inputGain, const int maximumLatency,
+                                juce::MidiBuffer& midi, SoloListen* soloListen)
+{
+    // A CLAP/VST worker has no parent JUCE RenderingScope in its TLS. Pin
+    // the already-retained root graph for ALL branch operations, including
+    // channel selection and latency queries, not just the DSP call itself.
+    AvaAudioProcessor::RenderingScope ownerScope(owner, parallelRootGraph, false);
+    if (!ownerScope) return 0;
+    const auto found = instances.find(node.id);
+    auto& workStorage = node.id == topology.rootInstanceId ? rootWork : found->second.work;
+    juce::AudioBuffer<float> work(workStorage.getArrayOfWritePointers(), channels, samples);
+    for (int channel = 0; channel < channels; ++channel)
+        work.copyFrom(channel, 0, groupInput, channel, 0, samples);
+
+    if (inputGain != 1.0f)
+    {
+        const auto mask = branchChannels(node.id);
+        for (int channel = 0; channel < preparedChannels; ++channel)
+            if ((mask & (1u << channel)) != 0)
+                work.applyGain(channel, 0, samples, inputGain);
+    }
+    // First half: unmodified signal for input/sidechain routing; second half:
+    // only the contribution this branch makes to the final output.
+    juce::AudioBuffer<float> routing(work.getArrayOfWritePointers(), preparedChannels, samples);
+    unsigned branchMask = 0;
+    if (node.id == topology.rootInstanceId)
+    {
+        branchMask = owner.processOwnChannels(routing);
+        owner.writeOutputChannels(work, branchMask, owner.audioBuffers().outputMuted);
+    }
+    else if (!node.container)
+    {
+        auto& processor = *found->second.processor;
+        processor.setPlayHead(owner.getPlayHead());
+        processor.setNonRealtime(owner.isNonRealtime());
+        AvaAudioProcessor::RenderingScope scope(processor, found->second.render.get());
+        if (scope)
+        {
+            branchMask = processor.processChannelBlock(routing, midi);
+            owner.writeOutputChannels(work, branchMask, processor.audioBuffers().outputMuted);
+        }
+    }
+    if (soloListen != nullptr && node.id == soloListen->instanceId)
+    {
+        for (int channel = 0; channel < channels; ++channel)
+            soloListen->output.copyFrom(channel, 0, work, channel, 0, samples);
+        soloListen->captured = true;
+        return branchMask;
+    }
+    if (node.serialNext != 0)
+    {
+        const auto nextMask = processGroup(node.serialNext, work, work, midi, soloListen);
+        if (soloListen != nullptr && soloListen->captured)
+            return nextMask;
+        branchMask |= nextMask;
+    }
+    const auto branchLatency = blockBranchLatency(node);
+    if (maximumLatency > branchLatency)
+        applyDelay(node.id, work);
+    return branchMask;
+}
+
+void Runtime::processParallelJob(const uint32_t workerIndex) noexcept
+{
+    if (workerIndex >= activeWorkerCount)
+        return;
+    // The callback index identifies a worker slot, not an individual branch.
+    // Each worker claims the next heaviest outstanding branch atomically.
+    const auto started = schedulerNowNs();
+    const auto previousFrozen = AvaAudioProcessor::renderingControlsFrozen;
+    ++AvaAudioProcessor::parallelJobDepth;
+    AvaAudioProcessor::renderingControlsFrozen = parallelControlsFrozen;
+    for (;;)
+    {
+        const auto rank = nextQueuedJob.fetch_add(1, std::memory_order_relaxed);
+        if (rank >= activeJobCount) break;
+        auto& job = parallelJobs[jobOrder[rank]];
+        const auto begin = schedulerNowNs();
+        job.result = processBranch(*job.node, *job.input, job.channels, job.samples,
+                                   job.inputGain, job.maximumLatency, *job.midi, nullptr);
+        job.elapsedNs = schedulerNowNs() - begin;
+    }
+    AvaAudioProcessor::renderingControlsFrozen = previousFrozen;
+    --AvaAudioProcessor::parallelJobDepth;
+    workerWallNs[workerIndex] = schedulerNowNs() - started;
+}
+
 unsigned Runtime::processGroup(const int firstId,
                                juce::AudioBuffer<float>& input,
                                juce::AudioBuffer<float>& output,
@@ -259,74 +394,111 @@ unsigned Runtime::processGroup(const int firstId,
                                SoloListen* soloListen)
 {
     const auto* first = findNode(firstId);
-    const auto scratch = instances.find(firstId);
     if (first == nullptr) return 0;
-
-    auto& groupInputStorage = firstId == topology.rootInstanceId ? rootInput : scratch->second.input;
     const auto channels = input.getNumChannels();
     const auto samples = input.getNumSamples();
-    juce::AudioBuffer<float> groupInput(groupInputStorage.getArrayOfWritePointers(), channels, samples);
-    for (int channel = 0; channel < channels; ++channel)
-        groupInput.copyFrom(channel, 0, input, channel, 0, samples);
-
+    // Each branch first renders into its dedicated work buffer. Delay the
+    // mix until *every* branch finishes, so the original input stays intact
+    // even when input and output alias. No group-wide snapshot is necessary.
     unsigned processedMask = 0;
-    const auto maximumLatency = parallelLatency(firstId);
+    const auto maximumLatency = blockParallelLatency(firstId);
     int branchCount = 0;
     for (auto* node = first; node != nullptr; node = findNode(node->parallelNext)) ++branchCount;
     const auto inputGain = first->compensated ? 1.0f / float(juce::jmax(1, branchCount)) : 1.0f;
-    for (auto* node = first; node != nullptr; node = findNode(node->parallelNext))
+    const auto firstKey = static_cast<uint32_t>(first - topology.nodes.data());
+    constexpr auto capacity = 2 * maximumInstanceCount;
+
+    // Do not recursively invoke the host's thread pool. Nested groups retain
+    // their independent cost histories, which also inform the outer branch's
+    // measured workload (including its nested Crossover/Routing cost).
+    bool eligible = branchCount > 1 && soloListen == nullptr && samples >= 64
+                    && activeJobCount == 0 && AvaAudioProcessor::parallelJobDepth == 0
+                    && branchCount <= static_cast<int>(parallelJobs.size());
+    uint32_t selectedWorkers = 0;
+    bool hostPool = false;
+#if defined(HAS_CLAP_JUCE_EXTENSIONS)
+    hostPool = owner.clapHost != nullptr && owner.clapHostThreadPool != nullptr
+        && owner.clapHostThreadPool->request_exec != nullptr;
+#endif
+    auto localAvailable = workerPool != nullptr && workerPool->workerCount() > 0;
+    if (eligible && (hostPool || localAvailable))
+    {
+        std::array<uint32_t, capacity> keys {};
+        auto index = 0u;
+        for (auto* node = first; node != nullptr; node = findNode(node->parallelNext))
+            keys[index++] = static_cast<uint32_t>(node - topology.nodes.data());
+        const auto maxWorkers = hostPool ? maximumHostWorkers : workerPool->workerCount() + 1;
+        selectedWorkers = groupPlans[firstKey].plan(branchHistory, keys, jobOrder,
+                            static_cast<uint32_t>(branchCount), samples, maxWorkers, hostPool);
+    }
+
+    bool parallel = false;
+    if (selectedWorkers >= 2)
+    {
+        activeJobCount = static_cast<uint32_t>(branchCount);
+        activeWorkerCount = selectedWorkers;
+        nextQueuedJob.store(0, std::memory_order_relaxed);
+        parallelRootGraph = AvaAudioProcessor::renderingOwner == &owner
+            ? AvaAudioProcessor::renderingGraph : nullptr;
+        parallelControlsFrozen = AvaAudioProcessor::renderingControlsFrozen;
+        auto index = 0u;
+        for (auto* node = first; node != nullptr; node = findNode(node->parallelNext))
+            parallelJobs[index++] = { node, &input, &midi, channels, samples, maximumLatency, inputGain, 0u, 0u };
+
+        const auto batchStarted = schedulerNowNs();
+        if (hostPool)
+            parallel = owner.requestRoutingParallelJobs(*this, selectedWorkers);
+        else
+            parallel = workerPool->dispatch(selectedWorkers, this,
+                [] (void* context, const uint32_t worker) noexcept {
+                    static_cast<Runtime*>(context)->processParallelJob(worker);
+                });
+        const auto wallNs = schedulerNowNs() - batchStarted;
+        if (parallel)
+        {
+            uint64_t totalWorkNs = 0, longestWorkerNs = 0;
+            for (uint32_t i = 0; i < activeJobCount; ++i)
+            {
+                const auto& job = parallelJobs[i];
+                branchHistory[job.node - topology.nodes.data()].observe(job.elapsedNs, samples);
+                totalWorkNs += job.elapsedNs;
+            }
+            for (uint32_t i = 0; i < selectedWorkers; ++i)
+                longestWorkerNs = std::max(longestWorkerNs, workerWallNs[i]);
+            groupPlans[firstKey].completedBatch(hostPool, wallNs, totalWorkNs, longestWorkerNs);
+        }
+        activeJobCount = 0;
+        activeWorkerCount = 0;
+    }
+
+    // Phase one: render every branch without touching the shared input.
+    // This also preserves the input for the solo/listen traversal.
+    std::array<unsigned, 2 * maximumInstanceCount> branchMasks;
+    auto index = 0u;
+    for (auto* node = first; node != nullptr; node = findNode(node->parallelNext), ++index)
+    {
+        unsigned branchMask = 0;
+        if (parallel)
+            branchMask = parallelJobs[index].result;
+        else
+        {
+            const auto started = schedulerNowNs();
+            branchMask = processBranch(*node, input, channels, samples, inputGain,
+                                       maximumLatency, midi, soloListen);
+            branchHistory[node - topology.nodes.data()].observe(schedulerNowNs() - started, samples);
+        }
+        if (soloListen != nullptr && soloListen->captured) return branchMask;
+        branchMasks[index] = branchMask;
+    }
+
+    // Phase two: mix in exactly the same branch and channel order as before.
+    index = 0;
+    for (auto* node = first; node != nullptr; node = findNode(node->parallelNext), ++index)
     {
         const auto found = instances.find(node->id);
         auto& workStorage = node->id == topology.rootInstanceId ? rootWork : found->second.work;
         juce::AudioBuffer<float> work(workStorage.getArrayOfWritePointers(), channels, samples);
-        for (int channel = 0; channel < channels; ++channel)
-            work.copyFrom(channel, 0, groupInput, channel, 0, samples);
-
-        if (inputGain != 1.0f) {
-            const auto mask = branchChannels(node->id);
-            for (int channel = 0; channel < preparedChannels; ++channel)
-                if ((mask & (1u << channel)) != 0) work.applyGain(channel, 0, samples, inputGain);
-        }
-        // The first half carries the full signal for DSP and sidechain readers.
-        // The second half tracks only what each branch contributes to the output.
-        juce::AudioBuffer<float> routing(work.getArrayOfWritePointers(), preparedChannels, samples);
-        unsigned branchMask = 0;
-        if (node->id == topology.rootInstanceId)
-        {
-            branchMask = owner.processOwnChannels(routing);
-            owner.writeOutputChannels(work, branchMask, owner.audioBuffers().outputMuted);
-        }
-        else if (!node->container)
-        {
-            auto& processor = *found->second.processor;
-            processor.setPlayHead(owner.getPlayHead());
-            processor.setNonRealtime(owner.isNonRealtime());
-            AvaAudioProcessor::RenderingScope scope(processor, found->second.render.get());
-            if (scope)
-            {
-                branchMask = processor.processChannelBlock(routing, midi);
-                owner.writeOutputChannels(work, branchMask, processor.audioBuffers().outputMuted);
-            }
-        }
-        if (soloListen != nullptr && node->id == soloListen->instanceId)
-        {
-            for (int channel = 0; channel < channels; ++channel)
-                soloListen->output.copyFrom(channel, 0, work, channel, 0, samples);
-            soloListen->captured = true;
-            return branchMask;
-        }
-        if (node->serialNext != 0)
-        {
-            const auto nextMask = processGroup(node->serialNext, work, work, midi, soloListen);
-            if (soloListen != nullptr && soloListen->captured) return nextMask;
-            branchMask |= nextMask;
-        }
-
-        const auto branchLatency = nodeLatency(node->id) + groupLatency(node->serialNext);
-        if (maximumLatency > branchLatency) applyDelay(node->id, work);
-
-        // Only branches processing a channel contribute to its parallel sum.
-        // Untouched channels pass once, rather than being duplicated per branch.
+        const auto branchMask = branchMasks[index];
         for (int channel = 0; channel < channels; ++channel)
         {
             const auto bit = 1u << (channel % preparedChannels);
@@ -373,12 +545,55 @@ int Runtime::nodeLatency(const int id) const noexcept
         : found->second.processor->requestedLatencySamples.load(std::memory_order_acquire);
 }
 
+int Runtime::computeGroupLatencySnapshot(const int firstId) noexcept
+{
+    const auto* first = findNode(firstId);
+    if (first == nullptr) return 0;
+    const auto firstIndex = static_cast<size_t>(first - topology.nodes.data());
+    if (firstIndex >= latencyCapacity) return groupLatency(firstId);
+    if (cachedGroupLatencies[firstIndex] >= 0)
+        return cachedGroupLatencies[firstIndex];
+
+    int maximum = 0;
+    for (auto* node = first; node != nullptr; node = findNode(node->parallelNext))
+    {
+        const auto branchLatency = nodeLatency(node->id)
+                                 + computeGroupLatencySnapshot(node->serialNext);
+        const auto index = static_cast<size_t>(node - topology.nodes.data());
+        cachedBranchLatencies[index] = branchLatency;
+        maximum = juce::jmax(maximum, branchLatency);
+    }
+    cachedParallelLatencies[firstIndex] = maximum;
+    const auto result = maximum + computeGroupLatencySnapshot(first->groupNext);
+    cachedGroupLatencies[firstIndex] = result;
+    return result;
+}
+
+int Runtime::blockParallelLatency(const int firstId) const noexcept
+{
+    if (firstId == 0) return 0;
+    const auto* first = findNode(firstId);
+    if (first == nullptr) return 0;
+    const auto index = static_cast<size_t>(first - topology.nodes.data());
+    if (latencySnapshotReady && index < latencyCapacity && cachedParallelLatencies[index] >= 0)
+        return cachedParallelLatencies[index];
+    return parallelLatency(firstId);
+}
+
+int Runtime::blockBranchLatency(const State::Node& node) const noexcept
+{
+    const auto index = static_cast<size_t>(&node - topology.nodes.data());
+    if (latencySnapshotReady && index < latencyCapacity && cachedBranchLatencies[index] >= 0)
+        return cachedBranchLatencies[index];
+    return nodeLatency(node.id) + groupLatency(node.serialNext);
+}
+
 void Runtime::planGroupDelays(const int firstId)
 {
-    const auto maximumLatency = parallelLatency(firstId);
+    const auto maximumLatency = blockParallelLatency(firstId);
     for (auto* node = findNode(firstId); node != nullptr; node = findNode(node->parallelNext))
     {
-        const auto branchLatency = nodeLatency(node->id) + groupLatency(node->serialNext);
+        const auto branchLatency = blockBranchLatency(*node);
         const auto needed = juce::jmax(0, maximumLatency - branchLatency);
         auto& delay = delays[node->id];
         jassert(needed < delay.samples.getNumSamples());

@@ -104,6 +104,16 @@ inline std::optional<Decoded> decode(const juce::String& serialized, size_t expe
                 return std::nullopt;
         }
 
+        // Older saved projects predate the DCL catalog entry. Make its original
+        // tile available without altering any existing UID, order or copy.
+        // A current project's explicit removal remains respected.
+        const auto dclType = typeCount - 1;
+        const auto dclKey = juce::Identifier(juce::String(dclType));
+        if ((addedSerials == nullptr || !addedSerials->hasProperty(dclKey))
+            && order.size() < maximumSlotsPerBand
+            && find(order, originalUid(dclType)) == nullptr)
+            order.push_back({originalUid(dclType), dclType, 1, true, false});
+
         std::array<int, typeCount> counters;
         counters.fill(1);
         for (const auto& slot : order)

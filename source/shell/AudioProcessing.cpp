@@ -3,8 +3,89 @@
 #include "../modules/shared/BlockChainProcessor.h"
 #include "../modules/dyn/Processor.h"
 #include "../routing/Runtime.h"
+#include "../routing/ParallelWorkerPool.h"
 
 #include <cmath>
+#include <thread>
+
+// Native CLAP thread-pool bridge; keep in this translation unit because AVA
+// lists shell source files explicitly in some build configurations.
+bool AvaAudioProcessor::requestRoutingParallelJobs(ava::routing::Runtime& runtime,
+                                                    const uint32_t taskCount) noexcept
+{
+#if defined(HAS_CLAP_JUCE_EXTENSIONS)
+    if (taskCount < 2 || clapHost == nullptr || clapHostThreadPool == nullptr
+        || clapHostThreadPool->request_exec == nullptr)
+        return false;
+    // A CLAP host must invoke the plugin's worker callbacks and finish them
+    // before request_exec returns. No nested calls are made on workers.
+    activeClapRouting.store(&runtime, std::memory_order_release);
+    const auto accepted = clapHostThreadPool->request_exec(clapHost, taskCount);
+    activeClapRouting.store(nullptr, std::memory_order_release);
+    return accepted;
+#else
+    juce::ignoreUnused(runtime, taskCount);
+    return false; // VST3/AU and unsupported CLAP hosts: exact serial fallback.
+#endif
+}
+
+#if defined(HAS_CLAP_JUCE_EXTENSIONS)
+void AvaAudioProcessor::clapThreadPoolExec(const uint32_t taskIndex) noexcept
+{
+    if (auto* runtime = activeClapRouting.load(std::memory_order_acquire))
+        runtime->processParallelJob(taskIndex);
+    else if (auto* batch = activeClapCrossover.load(std::memory_order_acquire))
+        executeCrossoverJob(batch, taskIndex);
+}
+#endif
+
+// The scheduler never launches tasks recursively. This is particularly
+// important for a crossover running inside a concurrently rendered route.
+void AvaAudioProcessor::executeCrossoverJob(void* opaque, const uint32_t taskIndex) noexcept
+{
+    auto& batch = *static_cast<CrossoverJobBatch*>(opaque);
+    const auto wasFrozen = renderingControlsFrozen;
+    renderingControlsFrozen = batch.controlsFrozen;
+    ++parallelJobDepth;
+    {
+        // The parent audio callback has already retained the exact graph.
+        // Do not re-read controls or modify AudioBuffers on worker threads.
+        RenderingScope scope(*batch.owner, batch.graph, false);
+        if (scope)
+            batch.callback(batch.context, taskIndex);
+    }
+    --parallelJobDepth;
+    renderingControlsFrozen = wasFrozen;
+}
+
+bool AvaAudioProcessor::dispatchCrossoverJobs(const uint32_t count, void* context,
+                                              void (*callback)(void*, uint32_t) noexcept,
+                                              const int sampleCount) noexcept
+{
+    if (count < 2 || sampleCount < 64 || parallelJobDepth != 0
+        || renderingOwner != this || renderingGraph == nullptr)
+        return false;
+
+    CrossoverJobBatch batch { this, renderingGraph, renderingControlsFrozen, context, callback };
+    auto& host = getRoutingOwner();
+#if defined(HAS_CLAP_JUCE_EXTENSIONS)
+    if (host.clapHost != nullptr && host.clapHostThreadPool != nullptr
+        && host.clapHostThreadPool->request_exec != nullptr
+        && host.activeClapRouting.load(std::memory_order_acquire) == nullptr)
+    {
+        host.activeClapCrossover.store(&batch, std::memory_order_release);
+        const bool accepted = host.clapHostThreadPool->request_exec(host.clapHost, count);
+        host.activeClapCrossover.store(nullptr, std::memory_order_release);
+        // No local pool competes with a CLAP host that provides one.
+        return accepted;
+    }
+#endif
+    // The pointer belongs to the graph retained by the root audio callback.
+    // No thread is created and no memory is allocated during processBlock.
+    if (sampleCount >= 256 && currentParallelPool != nullptr)
+        return currentParallelPool->dispatch(count, &batch, &executeCrossoverJob);
+    return false;
+}
 
 void AvaAudioProcessor::prepareToPlay(const double sampleRate, const int samplesPerBlock)
 {
@@ -13,6 +94,8 @@ void AvaAudioProcessor::prepareToPlay(const double sampleRate, const int samples
     const auto wasRestoring = restoringModel.exchange(true);
     const juce::ScopeGuard preparedModel {[this, wasRestoring] { restoringModel.store(wasRestoring); }};
 
+    maximumHostWorkerTasks = juce::jlimit(2u, ava::routing::maximumScheduledWorkers,
+                                          std::thread::hardware_concurrency());
     currentSampleRate = sampleRate;
     resetRenderTransition();
     preparedBlockSize = juce::jmax(1, samplesPerBlock);
@@ -253,6 +336,10 @@ void AvaAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     for (int offset = 0; offset < buffer.getNumSamples(); offset += preparedBlockSize) {
         const RenderingScope scope(*this);
         if (!scope) return;
+        auto* const previousPool = currentParallelPool;
+        auto* runtimeForPool = getRenderRouting();
+        currentParallelPool = runtimeForPool != nullptr ? runtimeForPool->getWorkerPool() : nullptr;
+        const juce::ScopeGuard restorePool {[previousPool] { currentParallelPool = previousPool; }};
         const auto samples = juce::jmin(audioBuffers().blockSize, buffer.getNumSamples() - offset);
         auto& channels = audioBuffers().routingChannels;
         channels.setSize(2 * routingChannelCount, samples, false, false, true);
@@ -494,6 +581,29 @@ void AvaAudioProcessor::processOwnBlock(juce::AudioBuffer<float>& buffer,
     audioBuffers().crossoverRouter.setRangeLatencies(getModuleChainRangeLatencies(bypassMask));
     updateShellLatency();
 
+    bool crossoverParallelSafe = true;
+    if (crossoverSettings.activeSplitCount > 0)
+        for (size_t range = 0; range <= crossoverSettings.activeSplitCount; ++range)
+            for (const auto& slot : renderingGraph->moduleStacks[range])
+                if (shouldProcessModuleSlot(range, slot, bypassMask)
+                    && (slot.type == module_order::sibil || slot.type == 11)) // 11 = VARISPEED
+                    crossoverParallelSafe = false;
+
+    // The host worker pool is only used from the owning audio callback.
+    // Nested Routing/Crossover work is included in its parent's measured cost
+    // and remains serial to avoid recursive host requests.
+    const auto& hostForPool = getRoutingOwner();
+    bool hasHostPool = false;
+#if defined(HAS_CLAP_JUCE_EXTENSIONS)
+    hasHostPool = hostForPool.clapHost != nullptr && hostForPool.clapHostThreadPool != nullptr
+        && hostForPool.clapHostThreadPool->request_exec != nullptr;
+#endif
+    uint32_t availableWorkers = 0;
+    if (crossoverParallelSafe && parallelJobDepth == 0)
+        availableWorkers = hasHostPool ? hostForPool.maximumHostWorkerTasks
+            : currentParallelPool != nullptr ? currentParallelPool->workerCount() + 1 : 0;
+    audioBuffers().crossoverRouter.setParallelScheduling(availableWorkers, hasHostPool);
+
     audioBuffers().crossoverRouter.process(buffer, [this, routingInputs, bypassMask] (const size_t rangeIndex,
                                                    juce::AudioBuffer<float>& rangeBuffer, const int blockStart)
     {
@@ -525,6 +635,12 @@ void AvaAudioProcessor::processOwnBlock(juce::AudioBuffer<float>& buffer,
                     eql->processRange(rangeIndex, rangeBuffer);
             }
         }
+    }, [this, crossoverParallelSafe] (const uint32_t count, void* context,
+                                      void (*run)(void*, uint32_t) noexcept,
+                                      const int sampleCount) noexcept
+    {
+        return crossoverParallelSafe
+            && dispatchCrossoverJobs(count, context, run, sampleCount);
     });
 
     recordClippedBlock(buffer);

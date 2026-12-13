@@ -35,6 +35,8 @@ public:
     size_t getCreatedRangeCount() const noexcept;
     void processBlockRange(size_t rangeIndex, ava::modules::chain::blocks::Id block, juce::AudioBuffer<float>& buffer);
     int getBlockRangeLatency(size_t rangeIndex, ava::modules::chain::blocks::Id block) const noexcept;
+    std::uint64_t getDclRepairedClickCount(size_t rangeIndex) const noexcept;
+    void clearDclRepairedClickCount(size_t rangeIndex) noexcept;
     bool syncParameters(bool force = false);
     void markParametersDirty() noexcept;
     ava::modules::chain::gain::Order getGainOrder(size_t range) const noexcept;

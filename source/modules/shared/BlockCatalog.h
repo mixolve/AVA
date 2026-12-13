@@ -16,6 +16,7 @@
 #include "../sbl/Descriptor.h"
 #include "../sat/Descriptor.h"
 #include "../nst/Descriptor.h"
+#include "../dcl/Descriptor.h"
 #include <array>
 
 namespace ava::modules::chain::blocks
@@ -35,6 +36,7 @@ inline constexpr std::array<Description, count> descriptions {{
     ava::modules::varispeed::description,
     ava::modules::sibil::description,
     ava::modules::sat::description,
-    ava::modules::nst_drop::description
+    ava::modules::nst_drop::description,
+    ava::modules::declick::description
 }};
 }

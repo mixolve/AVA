@@ -8,6 +8,7 @@ void DspCore::prepare(double sampleRate,int,int) {
     msb.prepare(sampleRate);ortho.prepare(sampleRate);rect.prepare(sampleRate);
     comb.prepare(sampleRate);shift.prepare(sampleRate);varispeed.prepare(sampleRate);sibil.prepare(sampleRate);
     saturation.prepare(sampleRate);
+    declick.prepare(sampleRate);
     hasProcessedSamples=false;
     setParameters(parameters);
     reset();
@@ -16,6 +17,7 @@ void DspCore::reset() {
     listen.reset();gainStage.reset();delay.reset();phase.reset();panorama.reset();
     shear.reset();msb.reset();ortho.reset();rect.reset();comb.reset();shift.reset();varispeed.reset();sibil.reset();
     saturation.reset();
+    declick.reset();
     gainStage.setOrder(parameters.gainOrder);
     hasProcessedSamples=false;
 }
@@ -37,6 +39,7 @@ void DspCore::setParameters(const Parameters& next) {
     varispeed.setParameters(parameters.varispeed,hasProcessedSamples);
     sibil.setParameters(parameters.sibil,hasProcessedSamples);
     saturation.setParameters(parameters.sat);
+    declick.setParameters(parameters.declick);
 }
 void DspCore::processStage(const blocks::Id id,double& left,double& right, bool stereo) noexcept {
     switch(id) {
@@ -54,6 +57,7 @@ void DspCore::processStage(const blocks::Id id,double& left,double& right, bool 
     case blocks::Id::varispeed: varispeed.process(left,right);break;
     case blocks::Id::nst: break;
     case blocks::Id::sat: saturation.process(left, right, stereo); break;
+    case blocks::Id::declick: declick.process(left, right, stereo); break;
     case blocks::Id::sibil: sibil.process(left,right);break;
     }
 }
@@ -73,6 +77,7 @@ bool DspCore::stageActive(const blocks::Id id) const noexcept {
     case blocks::Id::varispeed: return varispeed.isActive();
     case blocks::Id::sibil: return sibil.isActive();
     case blocks::Id::sat: return saturation.isActive();
+    case blocks::Id::declick: return declick.isActive();
     case blocks::Id::nst: return false;
     }
     return false;
@@ -84,7 +89,7 @@ DspCore::StereoSample DspCore::processBlockSample(blocks::Id block,double left,d
 }
 int DspCore::getLatencySamples() const noexcept {
     return delay.getLatencySamples()+phase.getLatencySamples()+comb.getLatencySamples()
-        +shift.getLatencySamples()+varispeed.getLatencySamples()+sibil.getLatencySamples()+saturation.getLatencySamples();
+        +shift.getLatencySamples()+varispeed.getLatencySamples()+sibil.getLatencySamples()+saturation.getLatencySamples()+declick.getLatencySamples();
 }
 int DspCore::getBlockLatencySamples(const blocks::Id id) const noexcept {
     if(!stageActive(id))return 0;
@@ -96,6 +101,7 @@ int DspCore::getBlockLatencySamples(const blocks::Id id) const noexcept {
     case blocks::Id::varispeed: return varispeed.getLatencySamples();
     case blocks::Id::sibil: return sibil.getLatencySamples();
     case blocks::Id::sat: return saturation.getLatencySamples();
+    case blocks::Id::declick: return declick.getLatencySamples();
     case blocks::Id::nst: return 0;
     case blocks::Id::listen:
     case blocks::Id::gain:

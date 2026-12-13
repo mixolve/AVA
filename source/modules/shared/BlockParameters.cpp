@@ -169,6 +169,9 @@ inline constexpr std::array<ParameterSlot, numParameterSlots> parameterOrder {{
     ParameterSlot::nstSeedLeft,
     ParameterSlot::nstSeedRight,
     ParameterSlot::nstChunks,
+    ParameterSlot::dclSensitivity, ParameterSlot::dclMaxWidth,
+    ParameterSlot::dclDelta,
+    ParameterSlot::dclBypass, ParameterSlot::dclHidden,
 }};
 
 static_assert(parameterOrder.size() == numParameterSlots);
