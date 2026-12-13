@@ -12,7 +12,7 @@
 
 void AvaAudioProcessorEditor::paint(juce::Graphics& g)
 {
-    paintPluginBackground(g);
+    ava::ui_svg::fill(g, ava::ui_svg::Element::pluginBackground, getLocalBounds().toFloat(), uiPanelBackground());
 }
 
 void AvaAudioProcessorEditor::paintOverChildren(juce::Graphics& g)
@@ -22,11 +22,9 @@ void AvaAudioProcessorEditor::paintOverChildren(juce::Graphics& g)
         const auto bounds = getLocalBounds();
         constexpr int thickness = 2;
         if (bounds.getWidth() < thickness * 2 || bounds.getHeight() < thickness * 2) return;
-        g.setColour(juce::Colour(0xff222222));
-        g.fillRect(bounds.withHeight(thickness));
-        g.fillRect(bounds.withTop(bounds.getBottom() - thickness));
-        g.fillRect(bounds.withWidth(thickness));
-        g.fillRect(bounds.withLeft(bounds.getRight() - thickness));
+        ava::ui_svg::stroke(g, ava::ui_svg::Element::pluginFrame,
+                            bounds.toFloat().reduced(float(thickness) * 0.5f),
+                            juce::Colour(0xff222222), float(thickness));
     };
     if (activeInstanceEditor != nullptr)
     {
@@ -377,7 +375,6 @@ void HeaderControlRow::attach(const juce::String& name)
 {
     viewport.setName(name + "-row");
     viewport.setViewedComponent(&content, false);
-    viewport.setScrollBarsShown(false, false, false, false);
     viewport.setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::never);
     viewport.setWantsKeyboardFocus(false);
     block.addAndMakeVisible(viewport);

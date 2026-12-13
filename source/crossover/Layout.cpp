@@ -1,3 +1,4 @@
+#include "../shell/ViewportScrollControl.h"
 #include "../shell/EditorSetup.h"
 #include "Editor.h"
 #include "Page.h"
@@ -105,16 +106,16 @@ int CrossoverModuleComponent::getCurrentPagePreferredHeight() const noexcept
 
 void CrossoverModuleComponent::updatePageViewport()
 {
-    if (bool(getProperties().getWithDefault("flatBlocks", false)) || bool(getProperties().getWithDefault("sharedMainControls", false))) return;
+    const bool flat = bool(getProperties().getWithDefault("flatBlocks", false))
+        || bool(getProperties().getWithDefault("sharedMainControls", false))
+        || bool(getProperties().getWithDefault("headerOnly", false));
     auto* currentPage = getCurrentPageComponent();
-
-    if (currentPage == nullptr)
+    auto viewportBounds = getLocalBounds();
+    if (flat || currentPage == nullptr || viewportBounds.isEmpty())
+    {
+        pageScroll->setVisible(false);
         return;
-
-    const auto viewportBounds = pageViewport.getLocalBounds();
-
-    if (viewportBounds.isEmpty())
-        return;
+    }
 
     const auto preserveScroll = pageViewport.getViewedComponent() == currentPage;
     const auto previousScrollY = preserveScroll ? pageViewport.getViewPositionY() : restoredPageScrollY;
@@ -128,15 +129,20 @@ void CrossoverModuleComponent::updatePageViewport()
     }
 
     currentPage->getProperties().set("contentRightInset", getProperties().getWithDefault("contentRightInset", 0));
-    auto pageWidth = viewportBounds.getWidth();
-    currentPage->setSize(pageWidth, currentPage->getHeight());
-    if (getCurrentPagePreferredHeight() > viewportBounds.getHeight())
+    currentPage->setSize(viewportBounds.getWidth(), currentPage->getHeight());
+    const bool overflow = getCurrentPagePreferredHeight() > viewportBounds.getHeight();
+    pageScroll->setVisible(overflow);
+    if (overflow)
     {
-        pageWidth = juce::jmax(0, pageWidth - pageViewport.getScrollBarThickness());
-        currentPage->setSize(pageWidth, currentPage->getHeight());
+        const auto side = juce::jmin(getSquareControlSize(*this), viewportBounds.getWidth(), viewportBounds.getHeight());
+        pageScroll->setBounds(viewportBounds.removeFromRight(side).withHeight(side));
+        viewportBounds.removeFromRight(getUiGap(*this));
+        currentPage->setSize(viewportBounds.getWidth(), currentPage->getHeight());
     }
+    pageViewport.setBounds(viewportBounds);
     const auto pageHeight = juce::jmax(viewportBounds.getHeight(), getCurrentPagePreferredHeight());
-    currentPage->setSize(pageWidth, pageHeight);
-    pageViewport.setViewPosition(0, juce::jlimit(0, juce::jmax(0, pageHeight - viewportBounds.getHeight()), previousScrollY));
+    currentPage->setSize(viewportBounds.getWidth(), pageHeight);
+    pageViewport.setViewPosition(0, juce::jlimit(0, pageHeight - viewportBounds.getHeight(), previousScrollY));
+    viewport_scroll::sync(*pageScroll, pageViewport, viewport_scroll::Axis::vertical);
     pageScrollRestored = true;
 }

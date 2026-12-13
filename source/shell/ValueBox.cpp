@@ -379,10 +379,11 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
         || bool(getProperties().getWithDefault("keepScrollCaptionActive", false)));
     // An idle scroll tile keeps readable text, but has no hover/press
     // feedback unless its viewport can actually be scrolled.
+    const auto clickedBody = pointerDown && canAdjustValue() && !directIndicator->isDragging();
     paintControlTextButton(g, textBounds,
         interactionEnabled && captionActive && (valueVisible || dragTargetHighlighted),
         textInputActive || (interactionEnabled && isEnabled() && compactOn),
-        arrangementDragging || (interactionEnabled && isEnabled() && pressPreviewPosition >= 0.0),
+        arrangementDragging || clickedBody || (interactionEnabled && isEnabled() && pressPreviewPosition >= 0.0),
         captionActive ? juce::Colour(juce::uint32(juce::int64(base))) : uiIndicatorDisabled);
     if (textInputActive && choiceCount() == 0) return;
     // INVERT SHOW only changes value-bearing controls. Labels, momentary
@@ -479,10 +480,8 @@ void ValueBoxComponent::paintRangeIndicators(juce::Graphics& g, juce::Component&
         if (insideBorder)
             RangeIndicator::paintResetHoverInterior(g, marker, held);
         else
-        {
-            g.setColour(held ? uiWhite : juce::Colour(0xff666666));
-            g.fillRect(marker);
-        }
+            paintInternalControlShape(g, marker.toFloat(), held ? uiWhite : juce::Colour(0xff666666),
+                                      false, held ? ava::ui_svg::ColourSource::pressed : ava::ui_svg::ColourSource::hover);
         return true;
     };
     std::vector<juce::Rectangle<int>> popupPanels;
@@ -549,6 +548,10 @@ void ValueBoxComponent::paintRangeIndicators(juce::Graphics& g, juce::Component&
             const auto* field = value->findParentComponentOfClass<ParameterField>();
             const auto dockNumber = field != nullptr
                 ? field->getProperties()["dockInstanceNumber"].toString() : juce::String();
+            const std::array<bool, 2> passive {
+                dockNumber.isNotEmpty() || value->bottomIndicators[0].write == nullptr,
+                value->bottomIndicators[1].write == nullptr
+            };
             std::array<int, 2> bottomStates;
             for (int index = 0; index < 2; ++index)
                 bottomStates[static_cast<size_t>(index)] = value->isBottomIndicatorVisible(index)
@@ -572,6 +575,7 @@ void ValueBoxComponent::paintRangeIndicators(juce::Graphics& g, juce::Component&
                 + ":" + juce::String(markerPixel)
                 + ":" + juce::String(rangeAccent.getARGB())
                 + ":" + juce::String(bottomStates[0]) + ":" + juce::String(bottomStates[1])
+                + ":" + juce::String(int(passive[0]) + 2 * int(passive[1]))
                 + ":" + dockNumber
                 + ":" + juce::String(rangeVisible ? 1 : 0)
                 + ":" + juce::String(value->canResetUsingHandle() ? 1 : 0)
@@ -597,7 +601,10 @@ void ValueBoxComponent::paintRangeIndicators(juce::Graphics& g, juce::Component&
                         const auto colour = !indicatorEnabled || state < 0 ? disabledColour
                                           : state == 1 ? uiWhite : inactiveColour;
                         const auto marker = value->getBottomIndicatorBounds(localBounds, index);
-                        paintIndicator(ink, marker.toFloat(), colour, float(defaultUiCornerRadius));
+                        const auto source = indicatorEnabled && state == 0
+                            ? ava::ui_svg::ColourSource::artwork : ava::ui_svg::ColourSource::state;
+                        paintInternalControlShape(ink, marker.toFloat(), colour,
+                                                  passive[static_cast<size_t>(index)], source);
                         drawEmbeddedButtonText(ink,
                             index == 0 && dockNumber.isNotEmpty() ? dockNumber
                                 : juce::String(index == 0 ? "SL" : "BP"), marker);
@@ -628,7 +635,13 @@ void ValueBoxComponent::paintRangeIndicators(juce::Graphics& g, juce::Component&
                     value->canUseBottomIndicator(index)
                         && (value == hoveredControl || value->pressedBottomIndicator == index),
                     value->pressedBottomIndicator == index))
-                    drawEmbeddedButtonText(g, index == 0 ? "SL" : "BP", marker, value->pressedBottomIndicator == index ? juce::Colour(0xff222222) : uiWhite);
+                {
+                    const bool held = value->pressedBottomIndicator == index;
+                    const auto source = held ? ava::ui_svg::ColourSource::pressed : ava::ui_svg::ColourSource::hover;
+                    const auto colour = ava::ui_svg::textColourFor(ava::ui_svg::Element::controlButton,
+                        source, held ? juce::Colour(0xff222222) : uiWhite);
+                    drawEmbeddedButtonText(g, index == 0 ? "SL" : "BP", marker, colour);
+                }
             }
             // The badge hover occupies the *existing* bottom indicator row.
             // Cover both labels (number + BP), without a tooltip or popup.

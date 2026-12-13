@@ -1,3 +1,4 @@
+#include "../shell/ViewportScrollControl.h"
 #include "Editor.h"
 #include "Page.h"
 #include "RangePage.h"
@@ -94,11 +95,22 @@ CrossoverModuleComponent::CrossoverModuleComponent(Config configIn)
     updateSoloState();
 
     pageViewport.setInterceptsMouseClicks(false, true);
-    pageViewport.setScrollBarsShown(true, false, false, false);
     pageViewport.setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::never);
     pageViewport.setWantsKeyboardFocus(false);
     pageViewport.setName("viewport");
     addAndMakeVisible(pageViewport);
+    pageScroll = std::make_unique<LocalContinuousControl>("VERTICAL\nSCROLL");
+    pageScroll->setComponentID("crossover-page-scroll");
+    pageScroll->getProperties().set("disableDockSelection", true);
+    pageScroll->onValueChanged = [this]
+    {
+        viewport_scroll::scroll(pageViewport, *pageScroll, viewport_scroll::Axis::vertical);
+    };
+    pageViewport.onViewChanged = [this]
+    {
+        viewport_scroll::sync(*pageScroll, pageViewport, viewport_scroll::Axis::vertical);
+    };
+    addChildComponent(*pageScroll);
 
     updateRangeNavigation();
     updatePageVisibility();

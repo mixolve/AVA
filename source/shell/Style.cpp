@@ -1,5 +1,6 @@
 #include <list>
 #include "Style.h"
+#include "UiSvg.h"
 #include <BinaryData.h>
 #include "Editor.h"
 #include "EditorStateSchema.h"
@@ -25,15 +26,25 @@ void paintUiFrame(juce::Graphics& graphics, const juce::Rectangle<float> bounds,
 {
     if (bounds.isEmpty()) return;
     const auto stroke = juce::jmax(0.01f, thickness);
+    const auto outline = bounds.reduced(stroke * 0.5f);
+    if (radius <= 0.0f)
+    {
+        ava::ui_svg::stroke(graphics, ava::ui_svg::Element::controlFrame, outline, colour, stroke);
+        return;
+    }
     graphics.setColour(colour);
-    graphics.strokePath(makeUiCornerPath(bounds.reduced(stroke * 0.5f),
-        juce::jmax(0.0f, radius - stroke * 0.5f)),
+    graphics.strokePath(makeUiCornerPath(outline, juce::jmax(0.0f, radius - stroke * 0.5f)),
                         juce::PathStrokeType(stroke));
+}
+
+juce::Colour uiPanelBackground()
+{
+    return ava::ui_svg::colourFor(ava::ui_svg::Element::pluginBackground, juce::Colour(0xff666666));
 }
 
 void paintPluginBackground(juce::Graphics& graphics)
 {
-    graphics.fillAll(uiPanelBackground);
+    graphics.fillAll(uiPanelBackground());
 }
 
 int getEditorContentInset(const juce::Component&) noexcept
@@ -43,8 +54,7 @@ int getEditorContentInset(const juce::Component&) noexcept
 
 int getDockLength(const bool vertical, const int controls) noexcept
 {
-    // The compact dock reserves one extra, always-visible SCROLL tile before
-    // the configured pinned controls. No window scrollbar area is needed.
+    // The compact dock reserves a SCROLL tile before the pinned controls.
     const auto stripLength = 2 * uiGap + (controls + 1) * squareControlSize + controls * uiGap;
     return vertical ? stripLength + uiGap + 2 * (controlBlockPadding + controlBlockFrameThickness)
                     : stripLength;
@@ -77,9 +87,7 @@ int getEditorHeight(const juce::Component& component) noexcept
 void paintControlFill(juce::Graphics& graphics, juce::Rectangle<int> bounds,
                       juce::Colour colour)
 {
-    if (bounds.isEmpty()) return;
-    graphics.setColour(colour);
-    graphics.fillRect(bounds);
+    ava::ui_svg::fill(graphics, ava::ui_svg::Element::controlBackground, bounds.toFloat(), colour);
 }
 
 juce::Colour ControlAppearance::inheritedRangeAccent(const juce::Component& component)
@@ -97,10 +105,11 @@ void ControlAppearance::setGroupRangeAccent(juce::Component& component, juce::Co
     component.repaint();
 }
 
-void paintIndicator(juce::Graphics& graphics, juce::Rectangle<float> bounds, juce::Colour colour, float radius)
+void paintInternalControlShape(juce::Graphics& graphics, juce::Rectangle<float> bounds,
+                               juce::Colour colour, bool indicator, ava::ui_svg::ColourSource source)
 {
-    graphics.setColour(colour);
-    graphics.fillPath(makeUiCornerPath(bounds, radius));
+    const auto element = indicator ? ava::ui_svg::Element::controlIndicator : ava::ui_svg::Element::controlButton;
+    ava::ui_svg::fill(graphics, element, bounds, colour, source);
 }
 
 std::vector<juce::Component*> getForegroundOccluders(juce::Component& root)

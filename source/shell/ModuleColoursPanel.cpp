@@ -18,7 +18,6 @@ public:
         getProperties().set("disableDockSelection", true);
         getProperties().set("emptyEditorBackground", true);
         getProperties().set("paintRangeLocally", true);
-        viewport.setScrollBarsShown(false, false, false, false);
         viewport.setViewedComponent(&content, false);
         addAndMakeVisible(viewport);
         back.setComponentID("colors-back");

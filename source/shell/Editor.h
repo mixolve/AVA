@@ -1,5 +1,7 @@
 #pragma once
 
+#include "UiSvg.h"
+
 #include "Processor.h"
 #include "../modules/shared/BlockCatalog.h"
 #include "../modules/gn/Order.h"
@@ -111,47 +113,10 @@ class QuickAccessStrip final : public juce::Component
 public:
     void paint(juce::Graphics& g) override
     {
-        g.setColour(uiPanelBackground);
+        g.setColour(uiPanelBackground());
         g.fillAll();
     }
     void paintOverChildren(juce::Graphics&) override;
-};
-
-class SquareToggleButton final : public juce::Button
-{
-public:
-    explicit SquareToggleButton(const juce::String& name) : juce::Button(name)
-    {
-        setClickingTogglesState(true);
-        setWantsKeyboardFocus(false);
-    }
-    void paintButton(juce::Graphics& g, bool hovered, bool held) override
-    {
-        const auto hover = isHoverInversionReady(*this, hovered && isEnabled(), "indicator");
-        const bool enabled = isEnabled();
-        paintControlTextButton(g, getLocalBounds(), hover, enabled && getToggleState(),
-                               enabled && held, enabled ? uiGreyLight : uiIndicatorDisabled);
-        // A disabled dock action must also look disabled, not merely ignore
-        // clicks. Other buttons keep their normal colours and state.
-        if (getButtonText().isNotEmpty())
-            drawEmbeddedButtonText(g, getButtonText(), getLocalBounds(),
-                                   !enabled ? uiGreyLight
-                                            : hover && !held ? uiWhite : juce::Colour(0xff222222));
-    }
-};
-
-class StatusIndicator final : public juce::Component
-{
-public:
-    StatusIndicator() { setName("status-indicator"); setInterceptsMouseClicks(false, false); }
-    void setActive(bool activeIn) { if (active != activeIn) { active = activeIn; repaint(); } }
-    void paint(juce::Graphics& g) override
-    {
-        g.setColour(active ? uiWhite : uiGreyLight);
-        g.fillRect(getLocalBounds());
-    }
-private:
-    bool active = false;
 };
 
 class DockSortOverlay final : public juce::Component
@@ -189,7 +154,7 @@ class HorizontalControlViewport final : public UiScrollViewport
 public:
     void paint(juce::Graphics& graphics) override
     {
-        graphics.fillAll(uiPanelBackground);
+        graphics.fillAll(uiPanelBackground());
     }
 };
 
@@ -480,10 +445,10 @@ private:
     {
         DockControls();
         void resized() override;
-        StatusIndicator clip;
-        SquareToggleButton sort {"dock-sort"};
-        SquareToggleButton collapse {"dock-collapse"};
-        SquareToggleButton vertical {"dock-vertical"};
+        InternalControlButton clip {"dock-clip", InternalControlButton::Mode::indicator};
+        InternalControlButton sort {"dock-sort", InternalControlButton::Mode::toggle};
+        InternalControlButton collapse {"dock-collapse", InternalControlButton::Mode::toggle};
+        InternalControlButton vertical {"dock-vertical", InternalControlButton::Mode::toggle};
     } dockControls;
     struct UnitConnectPad final : juce::Component
     {
@@ -502,9 +467,10 @@ private:
     {
         UnitSyncControls();
         void resized() override;
-        StatusIndicator receive, send;
+        InternalControlButton receive {"unit-receive", InternalControlButton::Mode::indicator};
+        InternalControlButton send {"unit-send", InternalControlButton::Mode::indicator};
         UnitConnectPad connect;
-        SquareToggleButton pause {"unit-sync-pause"};
+        InternalControlButton pause {"unit-sync-pause", InternalControlButton::Mode::toggle};
     } unitSyncControls;
     DockSortOverlay dockSortOverlay;
     int dockDragSource = -1;

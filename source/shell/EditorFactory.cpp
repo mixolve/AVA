@@ -42,7 +42,7 @@ public:
         cancelPendingUpdate();
     }
 
-    void paint(juce::Graphics& graphics) override { graphics.fillAll(uiPanelBackground); }
+    void paint(juce::Graphics& graphics) override { graphics.fillAll(uiPanelBackground()); }
 
     void resizeDockContent(int width, int height) override
     {

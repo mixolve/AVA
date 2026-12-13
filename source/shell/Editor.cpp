@@ -212,7 +212,6 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     slotsContent.setCollapsible(false);
     slotsViewport.setName("unit-slots");
     slotsViewport.setViewedComponent(&slotsContent, false);
-    slotsViewport.setScrollBarsShown(false, false, false, false);
     slotsViewport.setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::never);
     slotsViewport.setWantsKeyboardFocus(false);
     addChildComponent(slotsViewport);
@@ -285,7 +284,6 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     };
     pinnedRoutingViewport.setOpaque(false);
     pinnedRoutingViewport.setViewedComponent(&pinnedRoutingContent, false);
-    pinnedRoutingViewport.setScrollBarsShown(false, false, false, false);
     pinnedRoutingViewport.setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::never);
     pinnedRoutingViewport.setWantsKeyboardFocus(false);
     pinnedRoutingViewport.getProperties().set("foregroundOccluder", true);
@@ -410,7 +408,6 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     addAndMakeVisible(quickAccessStrip);
     quickAccessStrip.addAndMakeVisible(quickAccessViewport);
     quickAccessViewport.setViewedComponent(&quickAccessContent, false);
-    quickAccessViewport.setScrollBarsShown(false, false, false, false);
     quickAccessViewport.setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::never);
     quickAccessViewport.setWantsKeyboardFocus(false);
     quickAccessScrollControl = std::make_unique<LocalContinuousControl>("DOCK");
@@ -503,9 +500,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
         if (routingInstanceId == 0) syncVerticalScrollControl();
         else if (auto* root = audioProcessor.getRoutingOwner().getContentEditor())
             if (root != this) root->syncVerticalScrollControl();
-        // Keep the persisted scroll coordinate current for viewport wheel,
-        // scrollbar thumb and trackpad gestures. Never persist a transient
-        // clamp-to-zero while the page is being rebuilt on DAW Undo.
+        // Skip the temporary scroll reset while DAW Undo rebuilds the page.
         if (canStoreEditorUiState() && !layingOutEditor)
         {
             const auto key = shell_editor_ui::key("scroll.eql");
@@ -518,7 +513,6 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     filterViewport.setName("filter-viewport");
     filterContent.setName("filter-content");
     if (auto* holder = eqlContent.getParentComponent()) holder->setName("filter-scroll");
-    filterViewport.setScrollBarsShown(false, false, false, false);
     filterViewport.setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::never);
     filterViewport.setWantsKeyboardFocus(false);
     addAndMakeVisible(filterViewport);

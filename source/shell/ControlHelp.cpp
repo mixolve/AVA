@@ -496,9 +496,6 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
         if (id.endsWith(".above")) return "PARALLEL ABOVE. Click to add a parallel branch above this point, or drop an existing instance here.";
         return "PARALLEL BELOW. Click to add a parallel branch below this point, or drop an existing instance here.";
     }
-    if (auto* bar = dynamic_cast<juce::ScrollBar*>(&component))
-        return bar->isVertical() ? "VERTICAL SCROLLBAR. Drag to move the view up or down."
-                                 : "HORIZONTAL SCROLLBAR. Drag to move the view left or right.";
     if (auto* tile = dynamic_cast<BoxTextButton*>(&component))
     {
         const auto title = caption(tile->getButtonText());

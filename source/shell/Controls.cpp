@@ -6,6 +6,39 @@
 
 #include <utility>
 
+InternalControlButton::InternalControlButton(const juce::String& name, Mode mode)
+    : juce::Button(name), passive(mode == Mode::indicator)
+{
+    setInterceptsMouseClicks(!passive, !passive);
+    if (passive) setButtonText({});
+    setClickingTogglesState(mode == Mode::toggle);
+    setWantsKeyboardFocus(false);
+    if (mode == Mode::action)
+    {
+        getProperties().set("embeddedControlButton", true);
+        setMouseClickGrabsKeyboardFocus(false);
+        onStateChange = [this] { repaintValueOverlay(*this); };
+    }
+}
+
+void InternalControlButton::mouseMove(const juce::MouseEvent& event)
+{
+    juce::Button::mouseMove(event);
+    if (auto* field = findParentComponentOfClass<ParameterField>())
+        field->repaintBottomHover(*this);
+}
+
+void InternalControlButton::paintButton(juce::Graphics& graphics, bool hovered, bool pressed)
+{
+    const auto active = readActive ? readActive() : getToggleState();
+    const auto hover = isHoverInversionReady(*this, hovered && isEnabled() && !pressed, "indicator");
+    const auto textColour = paintInternalControl(graphics, getLocalBounds(), isEnabled(), active, pressed, hover, passive);
+    const auto& label = getButtonText();
+    if (label.isNotEmpty() && drawEmbeddedButtonText(graphics, label, getLocalBounds(), textColour,
+                                                     marqueeClock.elapsedSeconds(label)))
+        scheduleMarqueeRepaint(*this, marqueePending);
+}
+
 bool ControlBlockComponent::isBlockCollapsed(const juce::String& title) const
 {
     return collapsible && collapsedBlockTitles.contains(title);
@@ -166,6 +199,7 @@ bool ControlSelectionGesture::finish(const juce::MouseEvent& event)
 
 CopyPasteTextEditor::CopyPasteTextEditor()
 {
+    setScrollbarsShown(false);
     setInputFilter(new KeyboardLayoutEditorInputFilter(), true);
     setMouseCursor(juce::MouseCursor::NormalCursor);
     // TextEditor reserves two pixels on the right for the caret.

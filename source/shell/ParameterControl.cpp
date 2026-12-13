@@ -398,11 +398,8 @@ bool AccessoryButton::isActive() const
 void AccessoryButton::paintButton(juce::Graphics& graphics, bool hovered, bool pressed)
 {
     const auto textBounds = getLocalBounds();
-    graphics.setColour(!isEnabled() ? uiIndicatorDisabled : (isActive() || pressed) ? uiWhite : uiIndicatorInactive);
-    graphics.fillRect(textBounds);
-    const auto inverted = isEnabled() && !pressed && isHoverInversionReady(*this, hovered && isEnabled(), "indicator");
-    if (inverted) { graphics.setColour(juce::Colour(0xff666666)); graphics.fillRect(textBounds); }
-    const auto textColour = inverted ? uiWhite : juce::Colour(0xff222222);
+    const auto hover = isEnabled() && !pressed && isHoverInversionReady(*this, hovered, "indicator");
+    const auto textColour = paintInternalControl(graphics, textBounds, isEnabled(), isActive(), pressed, hover);
     const auto text = getButtonText();
     if (text == "PHASE")
     {

@@ -18,13 +18,6 @@ public:
         setWantsKeyboardFocus(false);
         setMouseClickGrabsKeyboardFocus(false);
 
-        viewport.setOpaque(false);
-        viewport.setViewedComponent(&content, false);
-        viewport.setScrollBarsShown(false, true, false, false);
-        viewport.setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::never);
-        viewport.setWantsKeyboardFocus(false);
-        viewport.setMouseClickGrabsKeyboardFocus(false);
-        panel.addAndMakeVisible(viewport);
         panel.setInterceptsMouseClicks(false, true);
         addAndMakeVisible(panel);
 
@@ -43,7 +36,7 @@ public:
                 pendingPaste = paste;
                 close();
             };
-            content.addAndMakeVisible(button);
+            panel.addAndMakeVisible(button);
         };
         configure(copyButton, "CP", canCopy, false);
         configure(pasteButton, "PST", canPaste, true);
@@ -58,15 +51,12 @@ public:
     void resized() override
     {
         const auto visible = getLocalBounds().reduced(getUiGap(*this));
-        const auto size = getCompactControlSize(*this);
         const auto gap = getUiGap(*this);
-        const auto contentWidth = 2 * size + gap;
-        const auto barHeight = contentWidth > visible.getWidth() ? viewport.getScrollBarThickness() : 0;
-        auto bounds = juce::Rectangle<int>(juce::jmin(visible.getWidth(), contentWidth), size + barHeight);
+        const auto size = juce::jmax(0, juce::jmin(getCompactControlSize(*this),
+                                                   (visible.getWidth() - gap) / 2, visible.getHeight()));
+        auto bounds = juce::Rectangle<int>(2 * size + gap, size);
         bounds.setCentre(anchorBounds.getCentre());
         panel.setBounds(bounds.constrainedWithin(visible));
-        viewport.setBounds(panel.getLocalBounds());
-        content.setSize(contentWidth, size);
         copyButton.setBounds(0, 0, size, size);
         pasteButton.setBounds(size + gap, 0, size, size);
         if (!animationStarted && !visible.isEmpty())
@@ -107,8 +97,7 @@ private:
     std::function<void(bool)> onSelect;
     std::function<void()> onClose;
     std::optional<bool> pendingPaste;
-    juce::Component panel, content;
-    UiScrollViewport viewport;
+    juce::Component panel;
     BoxTextButton copyButton, pasteButton;
     DisclosureAnimation reveal;
     bool animationStarted = false, closing = false, closePending = false;

@@ -1,5 +1,6 @@
 #include "Prompt.h"
 #include "ChoiceControl.h"
+#include "ViewportScrollControl.h"
 #include "Style.h"
 #include <BinaryData.h>
 
@@ -349,10 +350,20 @@ public:
     {
         viewport.setName("about-viewport");
         viewport.setViewedComponent(&document, false);
-        viewport.setScrollBarsShown(true, false, false, false);
         viewport.setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::never);
         viewport.setWantsKeyboardFocus(false);
         addAndMakeVisible(viewport);
+        scroll.setComponentID("about-vertical-scroll");
+        scroll.getProperties().set("disableDockSelection", true);
+        scroll.onValueChanged = [this]
+        {
+            viewport_scroll::scroll(viewport, scroll, viewport_scroll::Axis::vertical);
+        };
+        viewport.onViewChanged = [this]
+        {
+            viewport_scroll::sync(scroll, viewport, viewport_scroll::Axis::vertical);
+        };
+        addChildComponent(scroll);
         back.setComponentID("about-back");
         back.setBottomIndicatorsVisible(false, false);
         back.getProperties().set("disableDockSelection", true);
@@ -374,16 +385,22 @@ public:
         auto viewportBounds = bounds;
         viewportBounds.removeFromLeft(gap);
         viewportBounds.removeFromRight(gap);
-        viewport.setBounds(viewportBounds);
-        for (int pass = 0; pass < 2; ++pass)
+        const bool overflow = document.getPreferredHeight(juce::jmax(1, viewportBounds.getWidth())) > viewportBounds.getHeight();
+        scroll.setVisible(overflow);
+        if (overflow)
         {
-            const auto width = juce::jmax(1, viewport.getMaximumVisibleWidth());
-            document.setSize(width, juce::jmax(viewport.getHeight(), document.getPreferredHeight(width)));
+            scroll.setBounds(viewportBounds.removeFromRight(side).withHeight(juce::jmin(side, bounds.getHeight())));
+            viewportBounds.removeFromRight(gap);
         }
+        viewport.setBounds(viewportBounds);
+        const auto width = juce::jmax(1, viewportBounds.getWidth());
+        document.setSize(width, juce::jmax(viewportBounds.getHeight(), document.getPreferredHeight(width)));
+        viewport_scroll::sync(scroll, viewport, viewport_scroll::Axis::vertical);
     }
 private:
     AboutDocument document;
     UiScrollViewport viewport;
+    LocalContinuousControl scroll { "VERTICAL\nSCROLL" };
     PushControl back { "BACK" };
 };
 }

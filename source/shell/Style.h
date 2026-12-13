@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Metrics.h"
+#include "UiSvg.h"
 #include "../modules/shared/ParameterFormatting.h"
 
 #include <JuceHeader.h>
@@ -23,7 +24,25 @@ void paintUiFrame(juce::Graphics& graphics, juce::Rectangle<float> bounds,
 
 bool isManualControlSelected(const juce::Component& component);
 
-void paintIndicator(juce::Graphics& graphics, juce::Rectangle<float> bounds, juce::Colour colour, float radius = defaultUiCornerRadius);
+void paintInternalControlShape(juce::Graphics&, juce::Rectangle<float>, juce::Colour, bool indicator,
+                               ava::ui_svg::ColourSource = ava::ui_svg::ColourSource::artwork);
+
+
+inline juce::Colour paintInternalControl(juce::Graphics& g, juce::Rectangle<int> bounds,
+                                         bool enabled, bool active = false, bool pressed = false,
+                                         bool hovered = false, bool indicator = false)
+{
+    const auto inverted = enabled && hovered && !pressed;
+    const auto colour = !enabled ? juce::Colour(0xff888888)
+        : inverted ? juce::Colour(0xff666666)
+        : active || pressed ? juce::Colour(0xffffffff) : juce::Colour(0xffbbbbbb);
+    using ava::ui_svg::ColourSource;
+    const auto source = !enabled ? ColourSource::state : pressed ? ColourSource::pressed
+        : inverted ? ColourSource::hover : active ? ColourSource::state : ColourSource::artwork;
+    paintInternalControlShape(g, bounds.toFloat(), colour, indicator, source);
+    const auto element = indicator ? ava::ui_svg::Element::controlIndicator : ava::ui_svg::Element::controlButton;
+    return ava::ui_svg::textColourFor(element, source, inverted ? juce::Colour(0xffffffff) : juce::Colour(0xff222222));
+}
 
 std::vector<juce::Component*> getForegroundOccluders(juce::Component& root);
 juce::Rectangle<int> getVisibleControlBounds(const juce::Component& component, const juce::Component& root);
@@ -39,7 +58,7 @@ inline constexpr int maximumStoredEditorDimension = 4096;
 inline constexpr int rowHeight = 30;
 inline constexpr float uiFontSize = 22.0f;
 
-inline const auto uiPanelBackground = juce::Colour(0xff666666);
+juce::Colour uiPanelBackground();
 inline const auto uiWhite = juce::Colour(0xffffffff);
 inline const auto uiIndicatorActive = juce::Colour(0xffbbbbbb);
 inline const auto uiIndicatorInactive = juce::Colour(0xffbbbbbb);
@@ -98,6 +117,14 @@ bool isMouseHovering(const juce::Component& component,juce::Rectangle<int> regio
 bool isHoverInversionReady(juce::Component& component, bool hovering, const char* region = "main");
 bool isEmptyEditorBackground(const juce::Component* component);
 
+inline juce::Rectangle<int> getInternalControlStrip(const juce::Component& component, juce::Rectangle<int> bounds)
+{
+    auto strip = bounds.reduced(controlEdgeInset);
+    const auto top = getControlTextBounds(component, bounds).getBottom() + controlInnerGap;
+    strip.setTop(juce::jlimit(strip.getY(), strip.getBottom(), top));
+    return strip;
+}
+
 inline juce::Rectangle<int> controlStripCell(juce::Rectangle<int> strip, int slot, int columns)
 {
     columns = juce::jmax(1, columns);
@@ -115,7 +142,10 @@ inline void paintControlTextButton(juce::Graphics& g, juce::Rectangle<int> bound
 {
     const auto base = active || pressed ? juce::Colour(0xffffffff) : normal;
     const auto inverted = hovered && !pressed;
-    g.setColour(inverted ? juce::Colour(0xff666666) : base);
-    g.fillRect(bounds);
-    g.setColour(inverted ? juce::Colour(0xffffffff) : juce::Colour(0xff222222));
+    using ava::ui_svg::ColourSource;
+    const auto source = pressed ? ColourSource::pressed : inverted ? ColourSource::hover
+        : active || normal == uiIndicatorDisabled ? ColourSource::state : ColourSource::artwork;
+    constexpr auto element = ava::ui_svg::Element::controlBody;
+    ava::ui_svg::fill(g, element, bounds.toFloat(), inverted ? juce::Colour(0xff666666) : base, source);
+    g.setColour(ava::ui_svg::textColourFor(element, source, inverted ? uiWhite : juce::Colour(0xff222222)));
 }

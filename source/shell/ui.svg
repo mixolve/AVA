@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg id="Layer_1" xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="0 0 536 348">
+  <!-- Generator: Adobe Illustrator 31.0.0, SVG Export Plug-In . SVG Version: 2.1.5 Build 84)  -->
+  <defs>
+    <style>
+      .st0 {
+        fill: #444;
+      }
+
+      .st1, .st2, .st3 {
+        isolation: isolate;
+      }
+
+      .st1, .st3 {
+        font-family: CourierNewPSMT, 'Courier New';
+        font-size: 11px;
+      }
+
+      .st1, .st4 {
+        fill: #222;
+      }
+
+      .st5 {
+        stroke: #bbb;
+      }
+
+      .st5, .st6, .st7, .st8, .st9 {
+        fill: none;
+      }
+
+      .st10, .st3 {
+        fill: #fff;
+      }
+
+      .st6 {
+        stroke: #444;
+      }
+
+      .st6, .st8 {
+        stroke-dasharray: 2 3;
+      }
+
+      .st11 {
+        fill: #666;
+      }
+
+      .st12 {
+        fill: #ee2466;
+      }
+
+      .st13 {
+        fill: #bbb;
+      }
+
+      .st7, .st8 {
+        stroke: #fff;
+      }
+
+      .st7, .st9 {
+        stroke-width: 2px;
+      }
+
+      .st14 {
+        fill: #47409a;
+      }
+
+      .st9 {
+        stroke: #222;
+      }
+    </style>
+  </defs>
+  <g id="plugin-background">
+    <path class="st11" d="M0,0h536v348H0V0Z"/>
+  </g>
+  <g id="plugin-frame">
+    <path class="st9" d="M1,1h534v346H1V1Z"/>
+  </g>
+  <g id="search">
+    <g id="search-panel">
+      <path class="st11" d="M8,62h520v38H8V62Z"/>
+    </g>
+    <g id="search-results-frame">
+      <path class="st7" d="M9,62v37h518v-37"/>
+    </g>
+    <g id="search-field">
+      <path class="st10" d="M8,40h520v22H8V40Z"/>
+    </g>
+    <g id="search-result">
+      <path class="st10" d="M18,70h500v22H18V70Z"/>
+    </g>
+    <g id="search-guides">
+      <rect id="search-origin" class="st6" x="8.5" y="40.5" width="519" height="21"/>
+      <text class="st1" transform="translate(258.1 55)"><tspan x="0" y="0">NST</tspan></text>
+      <text class="st1" transform="translate(208.59 85)"><tspan x="0" y="0">INS 1 / NST / MODE</tspan></text>
+    </g>
+  </g>
+  <g id="control">
+    <g id="maximum-content">
+      <g id="control-background">
+        <path id="tile-background-path" class="st0" d="M8,112h80v80H8V112Z"/>
+      </g>
+      <g id="control-frame">
+        <path id="tile-frame-path" class="st5" d="M8.5,112.5h79v79H8.5V112.5Z" vector-effect="non-scaling-stroke"/>
+      </g>
+      <g id="control-body">
+        <path id="tile-body-path" class="st14" d="M11,130h74v44H11V130Z"/>
+      </g>
+      <g id="range-track">
+        <path class="st13" d="M11,121h74v1H11V121Z"/>
+      </g>
+      <g id="range-thumb">
+        <path class="st13" d="M11,115h13v13h-13V115Z"/>
+      </g>
+      <g id="control-button">
+        <path class="st13" d="M11,176h36v13H11V176Z"/>
+      </g>
+      <g id="control-indicator">
+        <path class="st13" d="M49,176h36v13h-36V176Z"/>
+      </g>
+      <g id="control-guides">
+        <rect id="control-origin" class="st8" x="11.5" y="130.5" width="73" height="43"/>
+        <g>
+          <g class="st2">
+            <text class="st1" transform="translate(21.6 149)"><tspan x="0" y="0">VERTICAL</tspan></text>
+          </g>
+          <g class="st2">
+            <text class="st1" transform="translate(28.2 164)"><tspan x="0" y="0">SCROLL</tspan></text>
+          </g>
+          <text class="st1" transform="translate(22.4 186)"><tspan x="0" y="0">F1</tspan></text>
+        </g>
+      </g>
+    </g>
+  </g>
+  <g id="interaction-colours">
+    <g class="st2">
+      <text class="st3" transform="translate(112 245)"><tspan x="0" y="0">HOVER</tspan></text>
+      <text class="st3" transform="translate(222 245)"><tspan x="0" y="0">PRESSED</tspan></text>
+      <text class="st3" transform="translate(8 266)"><tspan x="0" y="0">Control</tspan></text>
+      <text class="st3" transform="translate(8 295)"><tspan x="0" y="0">Button</tspan></text>
+      <text class="st3" transform="translate(8 324)"><tspan x="0" y="0">Search result</tspan></text>
+    </g>
+    <rect id="control-body-hover-fill" class="st11" x="112" y="253" width="80" height="20"/>
+    <rect id="control-body-hover-text" class="st10" x="192" y="253" width="18" height="20"/>
+    <rect id="control-body-pressed-fill" class="st10" x="222" y="253" width="80" height="20"/>
+    <rect id="control-body-pressed-text" class="st4" x="302" y="253" width="18" height="20"/>
+    <rect id="control-button-hover-fill" class="st11" x="112" y="282" width="80" height="20"/>
+    <rect id="control-button-hover-text" class="st10" x="192" y="282" width="18" height="20"/>
+    <rect id="control-button-pressed-fill" class="st10" x="222" y="282" width="80" height="20"/>
+    <rect id="control-button-pressed-text" class="st4" x="302" y="282" width="18" height="20"/>
+    <rect id="search-result-hover-fill" class="st4" x="112" y="311" width="80" height="20"/>
+    <rect id="search-result-hover-text" class="st12" x="192" y="311" width="18" height="20"/>
+    <rect id="search-result-pressed-fill" class="st13" x="222" y="311" width="80" height="20"/>
+    <rect id="search-result-pressed-text" class="st4" x="302" y="311" width="18" height="20"/>
+    <g class="st2">
+      <text class="st3" transform="translate(332 266)"><tspan x="0" y="0">Wide swatch: fill</tspan></text>
+      <text class="st3" transform="translate(332 295)"><tspan x="0" y="0">Small swatch: text</tspan></text>
+    </g>
+  </g>
+  <g id="guides">
+    <g class="st2">
+      <text class="st3" transform="translate(8 22)"><tspan x="0" y="0">AVA · 100% · 536 px / 6 columns</tspan></text>
+    </g>
+    <text class="st3" transform="translate(8 210)"><tspan x="0" y="0">Internal button and indicator · 36 × 13 each</tspan></text>
+  </g>
+</svg>

@@ -3,12 +3,10 @@
 #include "Controls.h"
 #include "Editor.h"
 
-class AvaAudioProcessorEditor::AvaLookAndFeel final : public juce::LookAndFeel_V4, private juce::Timer
+class AvaAudioProcessorEditor::AvaLookAndFeel final : public juce::LookAndFeel_V4
 {
 public:
     AvaLookAndFeel();
-    bool areScrollbarButtonsVisible() override { return false; }
-    void drawScrollbar(juce::Graphics&, juce::ScrollBar&, int, int, int, int, bool, int, int, bool, bool) override;
     juce::Typeface::Ptr getTypefaceForFont(const juce::Font&) override;
     juce::Font getPopupMenuFont() override;
     void drawTextEditorOutline(juce::Graphics&, int width, int height, juce::TextEditor&) override;
@@ -23,9 +21,4 @@ public:
                            const juce::String& shortcutKeyText, const juce::Drawable*, const juce::Colour*) override;
     void drawPopupMenuItemWithOptions(juce::Graphics&, const juce::Rectangle<int>&, bool isHighlighted,
                                       const juce::PopupMenu::Item&, const juce::PopupMenu::Options&) override;
-private:
-    void trackScrollbarAnimation(juce::ScrollBar& bar);
-    void timerCallback() override;
-    std::vector<juce::Component::SafePointer<juce::ScrollBar>> animatedScrollbars;
-
 };

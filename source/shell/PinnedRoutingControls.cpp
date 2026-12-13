@@ -46,9 +46,8 @@ AvaAudioProcessorEditor::UnitConnectPad::UnitConnectPad()
 void AvaAudioProcessorEditor::UnitConnectPad::paint(juce::Graphics& g)
 {
     const auto hover = isHoverInversionReady(*this, isMouseHovering(*this), "indicator");
-    paintControlTextButton(g, getLocalBounds(), hover, false, dragging);
-    drawEmbeddedButtonText(g, "DR", getLocalBounds(),
-                           hover && !dragging ? uiWhite : juce::Colour(0xff222222));
+    const auto colour = paintInternalControl(g, getLocalBounds(), isEnabled(), false, dragging, hover);
+    drawEmbeddedButtonText(g, "DR", getLocalBounds(), colour);
 }
 
 void AvaAudioProcessorEditor::UnitConnectPad::mouseDown(const juce::MouseEvent&)

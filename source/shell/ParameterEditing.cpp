@@ -199,10 +199,7 @@ int ParameterField::getBottomComponentCount() const noexcept
 
 juce::Rectangle<int> ParameterField::getBottomTextZone(juce::Rectangle<int> bounds, int index, int count) const
 {
-    constexpr int edgeInset = RangeIndicator::edgeInset;
-    auto strip = bounds.reduced(edgeInset);
-    const auto textBottom = getControlTextBounds(*this, bounds).getBottom();
-    strip.setTop(juce::jlimit(strip.getY(), strip.getBottom(), textBottom + controlInnerGap));
+    const auto strip = getInternalControlStrip(*this, bounds);
 
     // The actual indicator can be hidden by a choice control even when its
     // field-level visibility flag remains set. Reserve spacing only for
@@ -230,8 +227,7 @@ juce::Rectangle<int> ParameterField::getBottomSideZone(juce::Rectangle<int> boun
         if (const auto* box = dynamic_cast<const ValueBoxComponent*>(child))
         { left = box->isBottomIndicatorVisible(0); right = box->isBottomIndicatorVisible(1); break; }
     const auto columns = juce::jmax(1, count + int(left) + int(right));
-    auto strip = bounds.reduced(RangeIndicator::edgeInset);
-    strip.setTop(getControlTextBounds(*this, bounds).getBottom() + controlInnerGap);
+    const auto strip = getInternalControlStrip(*this, bounds);
     const auto slot = side == 0 ? 0 : columns - 1;
     return controlStripCell(strip, slot, columns);
 }
@@ -256,47 +252,6 @@ void ParameterField::layoutBottomAccessory(juce::Rectangle<int> bounds)
     }
 }
 
-namespace
-{
-class TextIndicatorButton final : public juce::Button
-{
-public:
-    explicit TextIndicatorButton(const juce::String& text) : juce::Button(text)
-    {
-        setButtonText(text);
-        getProperties().set("embeddedControlButton", true);
-        onStateChange = [this] { repaintValueOverlay(*this); };
-        setWantsKeyboardFocus(false);
-        setMouseClickGrabsKeyboardFocus(false);
-    }
-    std::function<bool()> isActive;
-    MarqueeClock marqueeClock;
-    bool marqueePending = false;
-    void mouseMove(const juce::MouseEvent& event) override
-    {
-        juce::Button::mouseMove(event);
-        if (auto* field = findParentComponentOfClass<ParameterField>())
-            field->repaintBottomHover(*this);
-    }
-    void paintButton(juce::Graphics& graphics, bool hover, bool pressed) override
-    {
-        const auto zone = getLocalBounds();
-        const bool active = isEnabled() && isActive && isActive();
-        graphics.setColour(!isEnabled() ? uiIndicatorDisabled : (active || pressed) ? uiWhite : uiIndicatorInactive);
-        graphics.fillRect(zone);
-        const auto inverted = isEnabled() && !pressed && isHoverInversionReady(*this, hover && isEnabled(), "indicator");
-        if (inverted) { graphics.setColour(juce::Colour(0xff666666)); graphics.fillRect(zone); }
-        const auto text = getButtonText();
-        if (drawEmbeddedButtonText(graphics, text, zone, inverted ? uiWhite : juce::Colour(0xff222222),
-                                   marqueeClock.elapsedSeconds(text)))
-            scheduleMarqueeRepaint(*this, marqueePending);
-        // The parent field paints the same RangeIndicator hover outline
-        // after children, avoiding clipping by this taller click target.
-        juce::ignoreUnused(hover, pressed);
-    }
-};
-}
-
 void ParameterField::setBottomActions(std::initializer_list<BottomAction> actions)
 {
     if (bottomActions.size() == actions.size()
@@ -306,11 +261,11 @@ void ParameterField::setBottomActions(std::initializer_list<BottomAction> action
         size_t index = 0;
         for (const auto& action : actions)
         {
-            auto& button = static_cast<TextIndicatorButton&>(*bottomActions[index]);
+            auto& button = static_cast<InternalControlButton&>(*bottomActions[index]);
             button.getProperties().set("actionSlot", action.slot >= 0 ? action.slot : int(index));
             ++index;
             button.onClick = action.action;
-            button.isActive = action.isActive;
+            button.readActive = action.isActive;
             button.repaint();
         }
         resized();
@@ -319,11 +274,12 @@ void ParameterField::setBottomActions(std::initializer_list<BottomAction> action
     bottomActions.clear();
     for (const auto& action : actions)
     {
-        auto button = std::make_unique<TextIndicatorButton>(action.label);
+        auto button = std::make_unique<InternalControlButton>(action.label);
+        button->setButtonText(action.label);
         button->setComponentID("sort-" + action.label);
         button->getProperties().set("actionSlot", action.slot >= 0 ? action.slot : int(bottomActions.size()));
         button->onClick = action.action;
-        button->isActive = action.isActive;
+        button->readActive = action.isActive;
         addAndMakeVisible(*button);
         bottomActions.push_back(std::move(button));
     }
@@ -344,13 +300,14 @@ void ParameterField::setTemporaryBottomActions(std::initializer_list<BottomActio
         for (auto& button : bottomActions) button->setVisible(false);
         for (const auto& action : actions)
         {
-            auto button = std::make_unique<TextIndicatorButton>(action.label);
+            auto button = std::make_unique<InternalControlButton>(action.label);
+            button->setButtonText(action.label);
             button->setComponentID("search-clipboard-" + action.label);
             button->getProperties().set("controlHelp", action.label == "CP"
                 ? "CP. Copies the selected SEARCH text."
                 : "PST. Pastes clipboard text into SEARCH.");
             button->onClick = action.action;
-            button->isActive = action.isActive;
+            button->readActive = action.isActive;
             addAndMakeVisible(*button);
             temporaryBottomActions.push_back(std::move(button));
         }

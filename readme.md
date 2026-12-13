@@ -3,5 +3,7 @@ ULTIMATE MIXING PLUGIN: UP TO 6 BAND PROCESSING; MODULAR SYSTEM; SERIAL/PARALLEL
 OPEN SOURCE; FREE;
 LOTS OF RARE/UNIQUE FEATURES;
 NO MAGIC, JUST PREDICTABLE RESULTS.
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/J3J81WXJW3)
+
 
 ![AVA](resources/screenshot_01.png)

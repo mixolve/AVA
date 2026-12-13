@@ -47,7 +47,7 @@ private:
     class SearchTextEditor final : public juce::TextEditor
     {
     public:
-        void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override {}
+        void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
         explicit SearchTextEditor(ControlSearchPanel& ownerIn) : owner(ownerIn)
         {
             setMouseCursor(juce::MouseCursor::NormalCursor);
@@ -103,6 +103,7 @@ private:
         void paint(juce::Graphics&) override;
         void mouseMove(const juce::MouseEvent&) override;
         void mouseExit(const juce::MouseEvent&) override;
+        void mouseDown(const juce::MouseEvent&) override;
         void mouseUp(const juce::MouseEvent&) override;
         juce::MouseCursor getMouseCursor() override;
         int getContentHeight() const noexcept;
@@ -110,6 +111,7 @@ private:
         {
             hoveredRow = -1;
             shownHoveredRow = -1;
+            pressedRow = -1;
             ++hoverGeneration;
             repaint();
         }
@@ -118,6 +120,7 @@ private:
         ControlSearchPanel& owner;
         int hoveredRow = -1;
         int shownHoveredRow = -1;
+        int pressedRow = -1;
         int hoverGeneration = 0;
     };
 
@@ -131,7 +134,18 @@ private:
     bool clipboardActionsOpen = false;
     bool clipboardTogglePending = false;
     uint64_t searchEditGeneration = 0;
-    UiScrollViewport listViewport;
+    class SearchResultsViewport final : public UiScrollViewport
+    {
+    public:
+        SearchResultsViewport() { setScrollBarsShown(false, false, true, false); }
+
+        void mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel) override
+        {
+            useMouseWheelMoveIfNeeded(event, wheel);
+        }
+    };
+
+    SearchResultsViewport listViewport;
     ResultCanvas resultsCanvas;
     std::vector<ControlSearchEntry> results;
     juce::String helpText, hoverStatus;

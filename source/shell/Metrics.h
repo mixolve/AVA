@@ -2,7 +2,6 @@
 
 inline constexpr int uiGap = 8;
 inline constexpr int uiGapDouble = uiGap * 2;
-inline constexpr int editorScrollBarWidth = 12;
 inline constexpr int viewportControlColumns = 6;
 inline constexpr int maximumEditorHeight = 2000;
 

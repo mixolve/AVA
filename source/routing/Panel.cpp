@@ -1545,7 +1545,6 @@ RoutingPanel::RoutingPanel(AvaAudioProcessor& processor)
         parameters.state.setProperty(shell_editor_ui::key("scroll.routing.y"), position.y, nullptr);
     };
     viewport.setViewedComponent(content.get(), false);
-    viewport.setScrollBarsShown(false, false, false, false);
     viewport.setWantsKeyboardFocus(false);
     addAndMakeVisible(viewport);
     back.setComponentID("routing-back");

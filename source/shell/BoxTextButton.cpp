@@ -63,9 +63,7 @@ juce::Rectangle<int> BoxTextButton::getBottomIndicatorBounds(int index) const
 {
     const auto columns = juce::jmax(1, int(std::count(bottomIndicatorVisible.begin(), bottomIndicatorVisible.end(), true)));
     const auto slot = int(std::count(bottomIndicatorVisible.begin(), bottomIndicatorVisible.begin() + index, true));
-    const auto area = RangeIndicator::boundsInside(*this, getLocalBounds());
-    const auto height = RangeIndicator::bottomControlSize(*this, getLocalBounds());
-    return controlStripCell(area.withTop(area.getBottom() - height), slot, columns);
+    return controlStripCell(getInternalControlStrip(*this, getLocalBounds()), slot, columns);
 }
 
 int BoxTextButton::bottomIndicatorAt(juce::Point<int> point) const
@@ -140,7 +138,7 @@ void BoxTextButton::paintBottomIndicators(juce::Graphics& graphics)
             {
                 const auto& indicator = bottomIndicators[static_cast<size_t>(index)];
                 const auto bounds = getBottomIndicatorBounds(index);
-                indicator.paint(graphics, bounds, isEnabled(), float(defaultUiCornerRadius));
+                indicator.paint(graphics, bounds, isEnabled());
                 const auto* region = index == 0 ? "box.bottom0" : index == 1 ? "box.bottom1" : "box.bottom2";
                 RangeIndicator::paintHover(graphics, *this, *this, bounds,
                     isEnabled() && indicator.write != nullptr && indicator.state() >= 0,
@@ -148,8 +146,12 @@ void BoxTextButton::paintBottomIndicators(juce::Graphics& graphics)
                 const auto canHover = isEnabled() && indicator.write != nullptr && indicator.state() >= 0;
                 const auto inverted = pressedBottomIndicator != index
                     && isHoverInversionReady(*this, canHover && isMouseHovering(*this, bounds), region);
+                const auto source = pressedBottomIndicator == index ? ava::ui_svg::ColourSource::pressed
+                    : inverted ? ava::ui_svg::ColourSource::hover : ava::ui_svg::ColourSource::state;
+                const auto colour = ava::ui_svg::textColourFor(ava::ui_svg::Element::controlButton,
+                    source, inverted ? uiWhite : juce::Colour(0xff222222));
                 const auto& text = bottomIndicatorLabels[size_t(index)];
-                if (drawEmbeddedButtonText(graphics, text, bounds, inverted ? uiWhite : juce::Colour(0xff222222),
+                if (drawEmbeddedButtonText(graphics, text, bounds, colour,
                                            bottomMarqueeClocks[size_t(index)].elapsedSeconds(text)))
                     scheduleMarqueeRepaint(*this, marqueeRepaintPending);
             }

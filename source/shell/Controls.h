@@ -21,153 +21,12 @@ private:
     juce::Component::SafePointer<juce::Component> target;
 };
 
-class CursorDragScrollBar : public juce::ScrollBar
-{
-public:
-    enum class TrackClick { ignore, drag };
-
-    explicit CursorDragScrollBar(bool vertical, TrackClick trackClick = TrackClick::ignore)
-        : juce::ScrollBar(vertical), trackClickMode(trackClick) {}
-
-    struct HeaderRegions
-    {
-        juce::Rectangle<int> title, bypass;
-        bool hideThumb = false;
-    };
-    std::function<HeaderRegions()> headerRegions;
-
-    bool hitTest(int x, int y) override
-    {
-        if (headerRegions)
-        {
-            const auto regions = headerRegions();
-            if (regions.title.contains(x, y) || regions.bypass.contains(x, y)) return false;
-        }
-        return juce::ScrollBar::hitTest(x, y);
-    }
-
-    void mouseDown(const juce::MouseEvent& event) override
-    {
-        stopDrag();
-        const auto track = getTrackBounds();
-        const auto thumb = getThumb(track);
-        const auto axis = isVertical() ? event.position.y : event.position.x;
-        const auto thumbStart = float(thumb.getStart());
-        anchorOffset = axis - thumbStart;
-        dragging = event.mods.isLeftButtonDown()
-            && getCurrentRangeSize() < getRangeLimit().getLength() && thumb.getLength() > 0
-            && (trackClickMode == TrackClick::drag || (axis >= thumbStart && axis < float(thumb.getEnd())));
-        if (!dragging) return;
-
-        anchorOffset = juce::jlimit(0.0f, float(thumb.getLength() - 1), anchorOffset);
-        dragPosition = getCurrentRangeStart();
-        lastPointer = event.position;
-        dragAxisChosen = trackClickMode != TrackClick::drag;
-        dragVertically = isVertical();
-        dragCursor.hold(event, true, true);
-        dragCursor.setReturnPosition(event.getMouseDownScreenPosition().toFloat());
-        repaint();
-    }
-
-    void mouseDrag(const juce::MouseEvent& event) override
-    {
-        if (!dragging) return;
-
-        const auto delta = event.position - lastPointer;
-        if (!dragAxisChosen)
-        {
-            if (delta.isOrigin()) return;
-            dragVertically = std::abs(delta.y) > std::abs(delta.x);
-            dragAxisChosen = true;
-        }
-        lastPointer = event.position;
-        const auto track = getTrackBounds();
-        const auto thumb = getThumb(track);
-        const auto travel = (isVertical() ? track.getHeight() : track.getWidth()) - thumb.getLength();
-        const auto min = getMinimumRangeLimit();
-        const auto max = getMaximumRangeLimit() - getCurrentRangeSize();
-        if (travel <= 0 || max <= min) return;
-
-        const auto movement = dragVertically ? delta.y : delta.x;
-        // Discard motion past either limit so reversing always moves the thumb straight away.
-        dragPosition = juce::jlimit(min, max, dragPosition + movement * (max - min) / travel);
-        setCurrentRangeStart(dragPosition, juce::sendNotificationSync);
-        repaint();
-
-        if (dragging && dragCursor.isHeld())
-        {
-            dragCursor.hold(event, true, true);
-            const auto newThumb = getThumb(track);
-            const auto along = float(newThumb.getStart())
-                + juce::jmin(anchorOffset, float(juce::jmax(0, newThumb.getLength() - 1)));
-            dragCursor.setReturnPosition(localPointToGlobal(isVertical() ? juce::Point<float>(float(track.getCentreX()), along)
-                                                                         : juce::Point<float>(along, float(track.getCentreY()))));
-        }
-    }
-
-    void mouseUp(const juce::MouseEvent& event) override
-    {
-        stopDrag();
-        juce::ScrollBar::mouseUp(event);
-    }
-
-    void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override {}
-    bool keyPressed(const juce::KeyPress&) override { return false; }
-
-    void visibilityChanged() override
-    {
-        if (!isVisible()) stopDrag();
-    }
-
-private:
-    void stopDrag()
-    {
-        dragging = false;
-        dragCursor.end();
-    }
-
-    juce::Rectangle<int> getTrackBounds() const
-    {
-        const auto bounds = getLocalBounds();
-        if (trackClickMode != TrackClick::drag) return bounds;
-        constexpr auto inset = controlBlockPadding + controlBlockFrameThickness;
-        return bounds.withSizeKeepingCentre(bounds.getWidth() - 2 * inset, editorScrollBarWidth);
-    }
-
-    juce::Range<int> getThumb(juce::Rectangle<int> track)
-    {
-        const auto total = getRangeLimit().getLength();
-        const auto visible = getCurrentRangeSize();
-        const auto length = isVertical() ? getHeight() : getWidth();
-        const auto minimum = getLookAndFeel().getMinimumScrollbarThumbSize(*this);
-        if (visible >= total || length <= minimum) return {};
-        const auto thumbLength = juce::jmax(minimum, juce::roundToInt(length * visible / total));
-        if (thumbLength >= length) return {};
-        const auto start = juce::roundToInt((length - thumbLength)
-            * (getCurrentRangeStart() - getMinimumRangeLimit()) / (total - visible));
-        const auto trackStart = isVertical() ? track.getY() : track.getX();
-        const auto scale = double(isVertical() ? track.getHeight() : track.getWidth()) / length;
-        return {trackStart + juce::roundToInt(start * scale),
-                trackStart + juce::roundToInt((start + thumbLength) * scale)};
-    }
-
-    const TrackClick trackClickMode;
-    DragCursor dragCursor;
-    juce::Point<float> lastPointer;
-    double dragPosition = 0.0;
-    float anchorOffset = 0.0f;
-    bool dragging = false;
-    bool dragAxisChosen = false;
-    bool dragVertically = false;
-};
-
 class UiScrollViewport : public juce::Viewport
 {
 public:
     UiScrollViewport()
     {
-        recreateScrollbars();
-        setScrollBarThickness(editorScrollBarWidth);
+        setScrollBarsShown(false, false, false, false);
         setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::never);
     }
 
@@ -184,8 +43,24 @@ public:
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override {}
     bool keyPressed(const juce::KeyPress&) override { return false; }
 
+};
+
+class InternalControlButton final : public juce::Button
+{
+public:
+    enum class Mode { action, toggle, indicator };
+    explicit InternalControlButton(const juce::String& name, Mode mode = Mode::action);
+
+    void setActive(bool active) { setToggleState(active, juce::dontSendNotification); }
+    void mouseMove(const juce::MouseEvent&) override;
+    void paintButton(juce::Graphics&, bool hovered, bool pressed) override;
+
+    std::function<bool()> readActive;
+
 private:
-    juce::ScrollBar* createScrollBarComponent(bool vertical) override { return new CursorDragScrollBar(vertical); }
+    MarqueeClock marqueeClock;
+    bool marqueePending = false;
+    const bool passive;
 };
 
 struct ControlBlockFrame
@@ -329,12 +204,14 @@ public:
         std::function<int()> read;
         std::function<void(bool)> write;
         int state() const { return read ? read() : -1; }
-        void paint(juce::Graphics& graphics, juce::Rectangle<int> bounds, bool enabled, float radius = defaultUiCornerRadius) const
+        void paint(juce::Graphics& graphics, juce::Rectangle<int> bounds, bool enabled) const
         {
             const auto currentState = state();
             const auto colour = !enabled || currentState < 0 ? uiIndicatorDisabled
                               : currentState == 1 ? uiWhite : uiIndicatorInactive;
-            paintIndicator(graphics, bounds.toFloat(), colour, radius);
+            const auto source = enabled && currentState == 0
+                ? ava::ui_svg::ColourSource::artwork : ava::ui_svg::ColourSource::state;
+            paintInternalControlShape(graphics, bounds.toFloat(), colour, write == nullptr, source);
         }
         void toggle() const
         {

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Controls.h"
+#include "UiSvg.h"
 #include <algorithm>
 #include <cmath>
 #include <iterator>
@@ -96,10 +97,8 @@ public:
         if (insideBorder)
             paintResetHoverInterior(g, bounds.toFloat().getSmallestIntegerContainer(), held);
         else
-        {
-            g.setColour(held ? uiWhite : juce::Colour(0xff666666));
-            g.fillRect(bounds);
-        }
+            paintInternalControlShape(g, bounds.toFloat(), held ? uiWhite : juce::Colour(0xff666666),
+                                      false, held ? ava::ui_svg::ColourSource::pressed : ava::ui_svg::ColourSource::hover);
         return true;
     }
 
@@ -109,29 +108,24 @@ public:
     {
         if (bounds.getWidth() < bounds.getHeight() || slider.getMaximum() <= slider.getMinimum()) return;
         const auto thickness = ControlAppearance::pixelThickness(g, 1.0f);
-        const auto radius = float(defaultUiCornerRadius);
         const juce::Rectangle<float> rail(static_cast<float>(bounds.getX()),
             static_cast<float>(bounds.getY()) + float(bounds.getHeight()) * 0.5f - thickness * 0.5f,
             static_cast<float>(bounds.getWidth()), thickness);
         const auto marker = continuousMarker(bounds, visualPosition >= 0.0 ? visualPosition : rangePosition(slider));
         const bool manuallySelected = source != nullptr && isManualControlSelected(*source);
-        if (manuallySelected)
-        {
-            g.setColour(uiWhite);
-            g.fillRect(bounds.getX(), bounds.getY() + bounds.getHeight() / 2 - 1,
-                       bounds.getWidth(), 2);
-        }
-        else
-        {
-            g.setColour(accent.isTransparent() ? uiGreyLight : accent);
-            g.fillPath(makeUiCornerPath(rail, radius));
-        }
+        const auto track = manuallySelected
+            ? juce::Rectangle<int>(bounds.getX(), bounds.getY() + bounds.getHeight() / 2 - 1,
+                                  bounds.getWidth(), 2).toFloat() : rail;
+        const auto trackColour = manuallySelected ? uiWhite : accent.isTransparent() ? uiGreyLight : accent;
+        ava::ui_svg::fill(g, ava::ui_svg::Element::rangeTrack, track, trackColour,
+                          manuallySelected ? ava::ui_svg::ColourSource::state : ava::ui_svg::ColourSource::artwork);
         const auto markerColour = accent.isTransparent() ? uiIndicatorActive : accent;
         const auto scrollHandleDisabled = source != nullptr
             && bool(source->getProperties().getWithDefault("scrollHandleDisabled", false));
-        g.setColour(scrollHandleDisabled ? uiIndicatorDisabled
-                                        : manuallySelected ? uiWhite : markerColour);
-        g.fillPath(makeUiCornerPath(marker, radius));
+        ava::ui_svg::fill(g, ava::ui_svg::Element::rangeThumb, marker,
+                          scrollHandleDisabled ? uiIndicatorDisabled : manuallySelected ? uiWhite : markerColour,
+                          scrollHandleDisabled || manuallySelected
+                              ? ava::ui_svg::ColourSource::state : ava::ui_svg::ColourSource::artwork);
         // This shared painter is used for locally painted sliders and the
         // editor's cached overlay. The reset glyph must be present in both.
         if (const auto* value = dynamic_cast<const ValueBoxComponent*>(source);

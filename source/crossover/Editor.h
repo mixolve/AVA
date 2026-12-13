@@ -18,6 +18,7 @@
 class BoxTextButton;
 class ChoiceControl;
 class LocalChoiceControl;
+class LocalContinuousControl;
 class PushControl;
 class ParameterControl;
 class AccessoryButton;
@@ -163,6 +164,7 @@ private:
     std::array<std::unique_ptr<CrossoverModulePage>, numRanges> rangePages;
     std::unique_ptr<CrossoverSettingsControls> crossoverSettingsControls;
     UiScrollViewport pageViewport;
+    std::unique_ptr<LocalContinuousControl> pageScroll;
     bool uiStateLoaded = false;
     bool pageScrollRestored = false;
     size_t visibleRangeIndex = 0;

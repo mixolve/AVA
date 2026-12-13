@@ -40,7 +40,8 @@ ControlSearchPanel::ControlSearchPanel() : input(*this), resultsCanvas(*this)
     input.setIndents(0, 0);
     input.setJustification(juce::Justification::centred);
     input.setInputFilter(new UppercaseEditorInputFilter(), true);
-    input.setColour(juce::TextEditor::backgroundColourId, uiWhite);
+    input.setColour(juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack);
+    input.setOpaque(false);
     // Native text is transparent, but the native highlight and caret remain
     // untouched. Only our overlay draws the visible ink, at the correct Y.
     input.setColour(juce::TextEditor::textColourId, juce::Colours::transparentBlack);
@@ -58,9 +59,14 @@ ControlSearchPanel::ControlSearchPanel() : input(*this), resultsCanvas(*this)
     input.addMouseListener(&searchPopupMouseListener, true);
 
     listViewport.setViewedComponent(&resultsCanvas, false);
-    listViewport.setScrollBarsShown(true, false, false, false);
-    listViewport.setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::never);
     addAndMakeVisible(listViewport);
+}
+
+void ControlSearchPanel::SearchTextEditor::mouseWheelMove(const juce::MouseEvent& event,
+                                                         const juce::MouseWheelDetails& wheel)
+{
+    if (owner.listViewport.isShowing())
+        owner.listViewport.mouseWheelMove(event.getEventRelativeTo(&owner.listViewport), wheel);
 }
 
 bool ControlSearchPanel::SearchTextEditor::keyPressed(const juce::KeyPress& key)
@@ -130,7 +136,7 @@ void ControlSearchPanel::SearchTextEditor::paintOverChildren(juce::Graphics& g)
     };
     if (owner.hoverStatus.isNotEmpty())
     {
-        g.fillAll(uiWhite);
+        ava::ui_svg::fill(g, ava::ui_svg::Element::searchField, getLocalBounds().toFloat(), uiWhite);
         const auto& text = owner.hoverStatus;
         const auto key = text.retainCharacters("ABCDEFGHIJKLMNOPQRSTUVWXYZ |");
         drawCentredLabel(text, statusMarquee.elapsedSeconds(key), statusMarqueePending);
@@ -159,9 +165,11 @@ void ControlSearchPanel::SearchTextEditor::paintOverChildren(juce::Graphics& g)
     const auto bandTop = (getHeight() - originalBandHeight) / 2;
     const auto textBand = juce::Rectangle<int>(0, bandTop, getWidth(),
         juce::jmin(getHeight() - bandTop, originalBandHeight + 1));
-    g.setColour(uiWhite);
-    g.fillRect(getLocalBounds().withBottom(textBand.getY()));
-    g.fillRect(getLocalBounds().withTop(textBand.getBottom()));
+    {
+        const juce::Graphics::ScopedSaveState clip(g);
+        g.excludeClipRegion(textBand);
+        ava::ui_svg::fill(g, ava::ui_svg::Element::searchField, getLocalBounds().toFloat(), uiWhite);
+    }
 
     const auto selection = getHighlightedRegion();
     if (hasKeyboardFocus(true) && !selection.isEmpty())
@@ -169,7 +177,7 @@ void ControlSearchPanel::SearchTextEditor::paintOverChildren(juce::Graphics& g)
         {
             const auto band = juce::Rectangle<int>(area.getX(), textBand.getY(),
                                                     area.getWidth(), textBand.getHeight());
-            g.setColour(uiPanelBackground);
+            g.setColour(uiPanelBackground());
             g.fillRect(band.getIntersection(getLocalBounds()));
         }
 
@@ -533,18 +541,15 @@ void ControlSearchPanel::resized()
             juce::jmax(0, getHeight() - controlBlockHeaderHeight - 2 * resultPadding)}
         : juce::Rectangle<int> {};
     listViewport.setBounds(area);
-    listViewport.setVisible(getHeight() > controlBlockHeaderHeight);
-    const auto resultsHeight = resultsCanvas.getContentHeight();
-    const auto barWidth = resultsHeight > area.getHeight() ? listViewport.getScrollBarThickness() : 0;
-    resultsCanvas.setSize(juce::jmax(0, area.getWidth() - barWidth), resultsHeight);
+    listViewport.setVisible(!area.isEmpty());
+    resultsCanvas.setSize(area.getWidth(), resultsCanvas.getContentHeight());
 }
 
 void ControlSearchPanel::paint(juce::Graphics& g)
 {
-    g.setColour(uiPanelBackground);
-    g.fillRect(frame.withTrimmedTop(controlBlockHeaderHeight));
-    g.setColour(uiWhite);
-    g.fillRect(input.getBounds());
+    ava::ui_svg::fill(g, ava::ui_svg::Element::searchPanel,
+                      frame.withTrimmedTop(controlBlockHeaderHeight).toFloat(), uiPanelBackground());
+    ava::ui_svg::fill(g, ava::ui_svg::Element::searchField, input.getBounds().toFloat(), uiWhite);
 }
 
 void ControlSearchPanel::paintOverChildren(juce::Graphics& g)
@@ -555,10 +560,9 @@ void ControlSearchPanel::paintOverChildren(juce::Graphics& g)
         const auto resultsFrame = frame.withTrimmedTop(controlBlockHeaderHeight);
         const auto thickness = juce::jmin(controlBlockFrameThickness,
             juce::jmin(resultsFrame.getWidth(), resultsFrame.getHeight()));
-        g.setColour(uiWhite);
-        g.fillRect(resultsFrame.withWidth(thickness));
-        g.fillRect(resultsFrame.withLeft(resultsFrame.getRight() - thickness));
-        g.fillRect(resultsFrame.withTop(resultsFrame.getBottom() - thickness));
+        const auto inset = float(thickness) * 0.5f;
+        const auto outline = resultsFrame.toFloat().reduced(inset, 0.0f).withTrimmedBottom(inset);
+        ava::ui_svg::stroke(g, ava::ui_svg::Element::searchResultsFrame, outline, uiWhite, float(thickness));
     }
 }
 
@@ -612,8 +616,16 @@ juce::MouseCursor ControlSearchPanel::ResultCanvas::getMouseCursor()
                            : juce::MouseCursor::NormalCursor;
 }
 
+void ControlSearchPanel::ResultCanvas::mouseDown(const juce::MouseEvent& e)
+{
+    if (e.mods.isPopupMenu() || !e.mods.isLeftButtonDown()) return;
+    pressedRow = rowAt(e.getPosition());
+    repaint();
+}
+
 void ControlSearchPanel::ResultCanvas::mouseUp(const juce::MouseEvent& e)
 {
+    if (std::exchange(pressedRow, -1) >= 0) repaint();
     if (e.mods.isPopupMenu() || e.mouseWasDraggedSinceMouseDown()) return;
     const auto selected = rowAt(e.getPosition());
     if (juce::isPositiveAndBelow(selected, static_cast<int>(owner.results.size())))
@@ -631,10 +643,16 @@ void ControlSearchPanel::ResultCanvas::paint(juce::Graphics& g)
         const auto bounds = juce::Rectangle<int>(0, i * (controlBlockHeaderHeight + rowGap),
                                                   getWidth(), controlBlockHeaderHeight);
         if (!g.getClipBounds().intersects(bounds)) continue;
-        const auto selected = i < count && (shownHoveredRow == i || owner.selectedRow == i);
-        g.setColour(selected ? juce::Colour(dark) : uiWhite);
-        g.fillRect(bounds);
-        g.setColour(selected ? uiWhite : juce::Colour(dark));
+        const bool selected = owner.selectedRow == i;
+        const bool hovered = shownHoveredRow == i;
+        const bool pressed = pressedRow == i;
+        using ava::ui_svg::ColourSource;
+        const auto source = pressed ? ColourSource::pressed : hovered || selected ? ColourSource::hover : ColourSource::artwork;
+        constexpr auto element = ava::ui_svg::Element::searchResult;
+        ava::ui_svg::fill(g, element, bounds.toFloat(),
+                          pressed ? uiGreyLight : hovered || selected ? juce::Colour(dark) : uiWhite, source);
+        g.setColour(ava::ui_svg::textColourFor(element, source,
+            !pressed && (hovered || selected) ? uiWhite : juce::Colour(dark)));
         const auto caption = owner.results[static_cast<size_t>(i)].location;
         g.setFont(makeUiFont());
         g.drawFittedText(caption, bounds.reduced(uiGap, 0), juce::Justification::centred,

@@ -76,6 +76,7 @@ void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
         // A two-option list is committed only on mouseUp. Do not preview the
         // next value or move its handle when the button is first pressed.
         pointerDown = true;
+        repaint();
         return;
     }
 
@@ -87,6 +88,7 @@ void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
         directIndicator->beginFromValue(event.getEventRelativeTo(this),
             RangeIndicator::potentiometerBounds(*this, getValueBounds()),
             slider, choiceCount(), liveDiscreteDrag, hideCursorOnDrag, isDiscreteChoiceEnabled, isScroll);
+        repaint();
     }
 }
 
