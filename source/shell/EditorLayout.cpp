@@ -57,10 +57,12 @@ void AvaAudioProcessorEditor::paintOverChildren(juce::Graphics& g)
             {
                 const juce::Graphics::ScopedSaveState searchFlashClip(g);
                 g.reduceClipRegion(clip);
-                g.setColour(uiWhite.withAlpha(0.2f));
-                g.fillRect(region);
-                g.setColour(uiWhite);
-                g.drawRect(region, 2);
+                const auto colour = ava::ui_svg::paletteColour(ava::ui_svg::Palette::searchFlash);
+                const auto bounds = region.toFloat();
+                ava::ui_svg::fill(g, ava::ui_svg::Element::controlBackground, bounds, colour.withMultipliedAlpha(0.2f),
+                                  ava::ui_svg::ColourSource::state);
+                ava::ui_svg::stroke(g, ava::ui_svg::Element::controlFrame, bounds.reduced(1.0f), colour, 2.0f,
+                                    ava::ui_svg::ColourSource::state);
             }
         }
     }

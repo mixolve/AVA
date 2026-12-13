@@ -1,40 +1,54 @@
 #pragma once
 
 #include "ModuleOrder.h"
+#include "UiSvg.h"
 #include <optional>
 
 namespace module_colours
 {
 inline const juce::Identifier stateKey { "ava.editor.ui.module_colours" };
-inline constexpr std::array<juce::uint32, 6> defaultCycle {
-    0xffffcc99, 0xffffff99, 0xffccff99, 0xff99ffcc, 0xff9999ff, 0xffff99cc
-};
+inline constexpr size_t cycleSize = 6;
 
 enum class Group { unit, instance, modules, modact, count };
-struct GroupDescription
-{
-    const char* label;
-    juce::uint32 defaultColour;
+inline constexpr std::array<const char*, size_t(Group::count)> groupLabels {
+    "UNIT", "INSTANCE", "MODULES", "MODULES ACTIVE"
 };
-inline constexpr std::array<GroupDescription, size_t(Group::count)> groupDescriptions {{
-    { "UNIT", 0xffff9999 }, { "INSTANCE", 0xff99ccff },
-    { "MODULES", 0xffcc99ff }, { "MODULES ACTIVE", 0xffcc99ff }
-}};
+
+inline juce::uint32 defaultGroupColour(size_t index)
+{
+    using ava::ui_svg::Palette;
+    constexpr std::array roles {Palette::unit, Palette::instance, Palette::modules, Palette::modact};
+    return ava::ui_svg::paletteColour(roles[index]).getARGB();
+}
+
+inline juce::uint32 defaultCycleColour(size_t index)
+{
+    using ava::ui_svg::Palette;
+    constexpr std::array roles {
+        Palette::cycle1, Palette::cycle2, Palette::cycle3, Palette::cycle4, Palette::cycle5, Palette::cycle6
+    };
+    return ava::ui_svg::paletteColour(roles[index]).getARGB();
+}
 
 struct Settings
 {
-    std::array<juce::uint32, groupDescriptions.size()> groups = []
+    std::array<juce::uint32, groupLabels.size()> groups = []
     {
-        std::array<juce::uint32, groupDescriptions.size()> colours {};
-        for (size_t i = 0; i < colours.size(); ++i) colours[i] = groupDescriptions[i].defaultColour;
+        std::array<juce::uint32, groupLabels.size()> colours {};
+        for (size_t i = 0; i < colours.size(); ++i) colours[i] = defaultGroupColour(i);
         return colours;
     }();
 
     juce::Colour groupAccent(Group group) const { return juce::Colour(groups[size_t(group)]); }
 
     bool cycleEnabled = true;
-    int cycleLength = int(defaultCycle.size());
-    std::array<juce::uint32, defaultCycle.size()> cycle = defaultCycle;
+    int cycleLength = int(cycleSize);
+    std::array<juce::uint32, cycleSize> cycle = []
+    {
+        std::array<juce::uint32, cycleSize> colours {};
+        for (size_t i = 0; i < colours.size(); ++i) colours[i] = defaultCycleColour(i);
+        return colours;
+    }();
     std::array<juce::uint32, module_order::descriptions.size()> overrides {};
 
     juce::Colour accent(int type, size_t chainPosition) const
@@ -74,8 +88,8 @@ inline juce::String encode(const Settings& settings)
 inline std::optional<Settings> decode(const juce::var& value)
 {
     Settings settings;
-    constexpr auto baseTokenCount = 2 + defaultCycle.size() + module_order::descriptions.size();
-    constexpr auto tokenCount = baseTokenCount + groupDescriptions.size();
+    constexpr auto baseTokenCount = 2 + cycleSize + module_order::descriptions.size();
+    constexpr auto tokenCount = baseTokenCount + groupLabels.size();
     if (!value.isString()) return std::nullopt;
     auto encoded = value.toString();
     if (encoded.length() > int(tokenCount * 7)) return std::nullopt;
@@ -90,7 +104,7 @@ inline std::optional<Settings> decode(const juce::var& value)
     else if (tokens.size() >= totalSize - 2 && tokens.size() < totalSize)
     {
         while (tokens.size() < totalSize)
-            tokens.insert(tokens.size() - int(groupDescriptions.size()), "AUTO");
+            tokens.insert(tokens.size() - int(groupLabels.size()), "AUTO");
         encoded = tokens.joinIntoString("|");
     }
     const auto hasGroupColours = tokens.size() == int(tokenCount);

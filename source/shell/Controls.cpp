@@ -206,11 +206,11 @@ CopyPasteTextEditor::CopyPasteTextEditor()
     // Match that on the left so centred text stays centred when editing.
     setIndents(2, 0);
     setBorder(juce::BorderSize<int>(1));
-    setColour(juce::CaretComponent::caretColourId, juce::Colour(0xff222222));
+    setColour(juce::CaretComponent::caretColourId, ava::ui_svg::textColourFor(ava::ui_svg::ColourSource::artwork));
     // Paint the opaque selection below the glyphs ourselves: JUCE halves
     // the native selection opacity whenever the editor loses keyboard focus.
     setColour(juce::TextEditor::highlightColourId, juce::Colours::transparentBlack);
-    setColour(juce::TextEditor::highlightedTextColourId, uiWhite);
+    setColour(juce::TextEditor::highlightedTextColourId, ava::ui_svg::textColourFor(ava::ui_svg::ColourSource::hover));
 }
 
 CopyPasteTextEditor::~CopyPasteTextEditor() = default;
@@ -227,7 +227,7 @@ void CopyPasteTextEditor::paint(juce::Graphics& g)
     if (bool(getProperties().getWithDefault("controlTextButtonEditor", false)))
     {
         paintControlFill(g, getLocalBounds(), uiGreyDark);
-        paintControlTextButton(g, getControlTextBounds(*this, getLocalBounds()), false, true);
+        paintControlTextButton(g, getControlTextBounds(*this, getLocalBounds()), false, false, true);
     }
     else
         paintControlFill(g, getLocalBounds(), background);
@@ -236,7 +236,7 @@ void CopyPasteTextEditor::paint(juce::Graphics& g)
     if (!selection.isEmpty())
     {
         const juce::Graphics::ScopedSaveState saved(g);
-        g.setColour(juce::Colour(0xff222222));
+        g.setColour(ava::ui_svg::textColourFor(ava::ui_svg::ColourSource::artwork));
         auto clip = getLocalBounds();
         for (auto* child : getChildren())
             if (auto* viewport = dynamic_cast<juce::Viewport*>(child))

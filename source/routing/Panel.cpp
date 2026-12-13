@@ -26,6 +26,13 @@ constexpr int minimumSignalLeg = 8;
 constexpr int serialGap = minimumSignalLeg + 2 * signalClearance;
 constexpr int busInset = minimumSignalLeg + signalClearance + 1;
 constexpr int groupPadding = busInset + minimumSignalLeg + signalClearance;
+void paintContainerFrame(juce::Graphics& graphics, juce::Rectangle<int> bounds, juce::Colour colour)
+{
+    const auto thickness = ControlAppearance::pixelThickness(graphics, 1.0f);
+    ava::ui_svg::stroke(graphics, ava::ui_svg::Element::routingContainerFrame,
+                        bounds.toFloat().reduced(thickness * 0.5f), colour, thickness);
+}
+
 void configureContainerButton(BoxTextButton& button)
 {
     button.setTextJustification(juce::Justification::centred);
@@ -48,41 +55,37 @@ public:
     void paintButton(juce::Graphics& g, bool hover, bool down) override
     {
         const auto path = getOutline();
+        using ava::ui_svg::ColourSource;
+        const bool pressed = isEnabled() && down;
+        const bool hovered = dragSource || (isEnabled() && isHoverInversionReady(*this, hover, "routing.petal"));
+        const auto source = pressed ? ColourSource::pressed : hovered ? ColourSource::hover : ColourSource::artwork;
+        g.setColour(ava::ui_svg::colourFor(ava::ui_svg::Element::routingPetal,
+            pressed ? uiWhite : hovered ? juce::Colour(0xff666666) : uiGreyDark, source));
+        g.fillPath(path);
         ControlAppearance style;
-        style.fillColour = juce::Colour(isEnabled() && down ? 0xffffffff
-            : dragSource || (isEnabled() && isHoverInversionReady(*this, hover, "routing.petal"))
-                ? 0xff666666 : 0xff444444);
-        style.paintBackground(g, path);
-        style.frameColour = isEnabled() ? uiGreyLight : uiIndicatorDisabled;
+        style.frameColour = isEnabled()
+            ? ava::ui_svg::strokeColourFor(ava::ui_svg::Element::routingPetal, uiGreyLight)
+            : uiDisabledColour();
         style.paintFrame(g, path);
     }
+
 private:
     juce::Path outline() const
     {
         const auto w = static_cast<float>(getWidth());
         const auto h = static_cast<float>(getHeight());
-        constexpr float bevel = 4.0f;
-        juce::Path path;
-        if (side == Side::top || side == Side::bottom)
-        {
-            path.startNewSubPath(0.0f, h);
-            path.lineTo(bevel, 0.0f); path.lineTo(w - bevel, 0.0f);
-            path.lineTo(w, h);
-            path.closeSubPath();
-            if (side == Side::bottom)
-                path.applyTransform(juce::AffineTransform::scale(-1.0f, -1.0f).translated(w, h));
-        }
-        else
-        {
-            path.startNewSubPath(w, 0.0f);
-            path.lineTo(0.0f, bevel); path.lineTo(0.0f, h - bevel);
-            path.lineTo(w, h);
-            path.closeSubPath();
-            if (side == Side::right)
-                path.applyTransform(juce::AffineTransform::scale(-1.0f, -1.0f).translated(w, h));
-        }
+        const auto horizontal = side == Side::top || side == Side::bottom;
+        auto path = ava::ui_svg::outline(ava::ui_svg::Element::routingPetal,
+                                         {0.0f, 0.0f, horizontal ? w : h, horizontal ? h : w}, 4.0f);
+        if (side == Side::bottom)
+            path.applyTransform(juce::AffineTransform::scale(-1.0f, -1.0f).translated(w, h));
+        else if (side == Side::right)
+            path.applyTransform(juce::AffineTransform(0.0f, -1.0f, w, 1.0f, 0.0f, 0.0f));
+        else if (side == Side::left)
+            path.applyTransform(juce::AffineTransform(0.0f, 1.0f, 0.0f, -1.0f, 0.0f, h));
         return path;
     }
+
     Side side = Side::top;
     bool dragSource = false;
 };
@@ -172,8 +175,7 @@ public:
                 frameColour = uiGreyLight.withMultipliedAlpha(
                     static_cast<float>(group->second.appearance->value()));
             }
-            paintUiFrame(graphics, animatedFrame.toFloat(), frameColour,
-                         ControlAppearance::pixelThickness(graphics, 1.0f), float(defaultUiCornerRadius));
+            paintContainerFrame(graphics, animatedFrame, frameColour);
         }
 
         for (const auto& [id, group] : retiringGroups)
@@ -182,9 +184,8 @@ public:
             juce::ignoreUnused(id);
             juce::Graphics::ScopedSaveState saved(graphics);
             graphics.reduceClipRegion(group.revealClip->getBounds());
-            paintUiFrame(graphics, group.fullBounds.reduced(petalExtent).toFloat(),
-                         uiGreyLight.withMultipliedAlpha(static_cast<float>(group.appearance->value())),
-                         ControlAppearance::pixelThickness(graphics, 1.0f), float(defaultUiCornerRadius));
+            paintContainerFrame(graphics, group.fullBounds.reduced(petalExtent),
+                                uiGreyLight.withMultipliedAlpha(static_cast<float>(group.appearance->value())));
         }
 
         const juce::Graphics::ScopedSaveState signalClip(graphics);
@@ -992,7 +993,7 @@ private:
                 shape.addRectangle(float(start.x-1), float(juce::jmin(start.y, tip.y)-1), 2.0f, float(std::abs(tip.y-start.y)+2));
             remaining -= length;
         }
-        g.setColour(uiWhite.withMultipliedAlpha(float(alpha)));
+        g.setColour(ava::ui_svg::paletteColour(ava::ui_svg::Palette::routingSignal).withMultipliedAlpha(float(alpha)));
         g.fillPath(shape);
     }
 

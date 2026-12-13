@@ -90,7 +90,7 @@ void paintAboutText(juce::Graphics& graphics, juce::Component& owner,
     const auto zone = juce::Justification(juce::Justification::centred)
         .appliedToRectangle(juce::Rectangle<float>(layout.getWidth(), layout.getHeight()), area)
         .getSmallestIntegerContainer();
-    graphics.setColour(uiGreyLight);
+    graphics.setColour(ava::ui_svg::strokeColourFor(ava::ui_svg::Element::controlFrame, uiGreyLight));
     graphics.fillRect(zone.expanded(getUiGap(owner), 0));
     layout.draw(graphics, zone.toFloat());
 }
@@ -117,7 +117,7 @@ public:
         linkButton.setColour(juce::HyperlinkButton::textColourId, juce::Colours::transparentBlack);
         juce::AttributedString attributed(linkButton.getButtonText());
         attributed.setFont(linkFont);
-        attributed.setColour(juce::Colour(0xff222222));
+        attributed.setColour(ava::ui_svg::textColourFor(ava::ui_svg::ColourSource::artwork));
         attributed.setJustification(juce::Justification::centred);
         textLayout.createLayout(attributed, 10000.0f);
         linkButton.setMouseClickGrabsKeyboardFocus(false);
@@ -217,7 +217,7 @@ private:
 
         juce::AttributedString attributed(text);
         attributed.setFont(makeUiFont());
-        attributed.setColour(juce::Colour(0xff222222));
+        attributed.setColour(ava::ui_svg::textColourFor(ava::ui_svg::ColourSource::artwork));
         attributed.setJustification(juce::Justification::centred);
         attributed.setWordWrap(juce::AttributedString::byWord);
 

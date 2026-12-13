@@ -12,7 +12,7 @@ public:
     ModuleColoursPanel(std::function<juce::ValueTree&()> getState, std::function<void()> onClose)
         : windowState(std::move(getState)),
           cycleEnabled("CYCLE", { "OFF", "ON" }, 1),
-          cycleLength("CYCLE\nSIZE", cycleLengths(), int(module_colours::defaultCycle.size()) - 1)
+          cycleLength("CYCLE\nSIZE", cycleLengths(), int(module_colours::cycleSize) - 1)
     {
         setName("colors-panel");
         getProperties().set("disableDockSelection", true);
@@ -50,7 +50,8 @@ public:
 
         for (size_t index = 0; index < groupTiles.size(); ++index)
         {
-            const auto [label, defaultColour] = module_colours::groupDescriptions[index];
+            const auto* label = module_colours::groupLabels[index];
+            const auto defaultColour = module_colours::defaultGroupColour(index);
             auto& tile = groupTiles[index];
             tile = addColourTile(label, module_colours::toHex(defaultColour),
                 "ENTER SIX HEX DIGITS FOR THIS ROW COLOR. ENTER DEFAULT TO RESET IT.");
@@ -70,12 +71,12 @@ public:
         {
             const auto label = "CYCLE\n" + juce::String(int(index + 1)).paddedLeft('0', 2);
             auto& tile = cycleTiles[index];
-            tile = addColourTile(label, module_colours::toHex(module_colours::defaultCycle[index]),
+            tile = addColourTile(label, module_colours::toHex(module_colours::defaultCycleColour(index)),
                 "ENTER SIX HEX DIGITS FOR THIS CYCLE COLOR. ENTER DEFAULT TO RESET IT.");
             tile->onValueChanged = [this, index](const juce::String& text)
             {
                 const auto colour = text.trim().equalsIgnoreCase("DEFAULT")
-                    ? std::optional { module_colours::defaultCycle[index] } : module_colours::parseHex(text);
+                    ? std::optional { module_colours::defaultCycleColour(index) } : module_colours::parseHex(text);
                 if (!colour) return false;
                 auto settings = module_colours::read(windowState());
                 settings.cycle[index] = *colour;
@@ -173,7 +174,7 @@ private:
     static juce::StringArray cycleLengths()
     {
         juce::StringArray choices;
-        for (size_t i = 0; i < module_colours::defaultCycle.size(); ++i)
+        for (size_t i = 0; i < module_colours::cycleSize; ++i)
             choices.add(juce::String(int(i + 1)));
         return choices;
     }
@@ -216,8 +217,8 @@ private:
     PushControl back { "BACK" };
     LocalContinuousControl verticalScroll { "VERTICAL\nSCROLL" };
     LocalChoiceControl cycleEnabled, cycleLength;
-    std::array<std::unique_ptr<TextControl>, module_colours::groupDescriptions.size()> groupTiles;
-    std::array<std::unique_ptr<TextControl>, module_colours::defaultCycle.size()> cycleTiles;
+    std::array<std::unique_ptr<TextControl>, module_colours::groupLabels.size()> groupTiles;
+    std::array<std::unique_ptr<TextControl>, module_colours::cycleSize> cycleTiles;
     std::array<std::unique_ptr<TextControl>, module_order::descriptions.size()> moduleTiles;
 };
 }

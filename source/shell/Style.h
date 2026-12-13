@@ -28,20 +28,24 @@ void paintInternalControlShape(juce::Graphics&, juce::Rectangle<float>, juce::Co
                                ava::ui_svg::ColourSource = ava::ui_svg::ColourSource::artwork);
 
 
+inline juce::Colour uiDisabledColour()
+{
+    return ava::ui_svg::paletteColour(ava::ui_svg::Palette::disabled);
+}
+
 inline juce::Colour paintInternalControl(juce::Graphics& g, juce::Rectangle<int> bounds,
                                          bool enabled, bool active = false, bool pressed = false,
                                          bool hovered = false, bool indicator = false)
 {
     const auto inverted = enabled && hovered && !pressed;
-    const auto colour = !enabled ? juce::Colour(0xff888888)
+    const auto colour = !enabled ? uiDisabledColour()
         : inverted ? juce::Colour(0xff666666)
         : active || pressed ? juce::Colour(0xffffffff) : juce::Colour(0xffbbbbbb);
     using ava::ui_svg::ColourSource;
     const auto source = !enabled ? ColourSource::state : pressed ? ColourSource::pressed
         : inverted ? ColourSource::hover : active ? ColourSource::state : ColourSource::artwork;
     paintInternalControlShape(g, bounds.toFloat(), colour, indicator, source);
-    const auto element = indicator ? ava::ui_svg::Element::controlIndicator : ava::ui_svg::Element::controlButton;
-    return ava::ui_svg::textColourFor(element, source, inverted ? juce::Colour(0xffffffff) : juce::Colour(0xff222222));
+    return ava::ui_svg::textColourFor(source);
 }
 
 std::vector<juce::Component*> getForegroundOccluders(juce::Component& root);
@@ -140,12 +144,13 @@ bool drawEmbeddedButtonText(juce::Graphics&, const juce::String&, juce::Rectangl
 
 inline void paintControlTextButton(juce::Graphics& g, juce::Rectangle<int> bounds, bool hovered = false, bool active = false, bool pressed = false, juce::Colour normal = juce::Colour(0xffbbbbbb))
 {
-    const auto base = active || pressed ? juce::Colour(0xffffffff) : normal;
+    const auto base = active || pressed ? uiWhite : normal == uiIndicatorDisabled ? uiDisabledColour() : normal;
     const auto inverted = hovered && !pressed;
     using ava::ui_svg::ColourSource;
     const auto source = pressed ? ColourSource::pressed : inverted ? ColourSource::hover
-        : active || normal == uiIndicatorDisabled ? ColourSource::state : ColourSource::artwork;
+        : active || normal == uiWhite ? ColourSource::selected
+        : normal == uiIndicatorDisabled ? ColourSource::state : ColourSource::artwork;
     constexpr auto element = ava::ui_svg::Element::controlBody;
     ava::ui_svg::fill(g, element, bounds.toFloat(), inverted ? juce::Colour(0xff666666) : base, source);
-    g.setColour(ava::ui_svg::textColourFor(element, source, inverted ? uiWhite : juce::Colour(0xff222222)));
+    g.setColour(ava::ui_svg::textColourFor(source));
 }

@@ -51,7 +51,7 @@ ControlSearchPanel::ControlSearchPanel() : input(*this), resultsCanvas(*this)
     // instead of JUCE's taller native line-height selection.
     input.setColour(juce::TextEditor::highlightColourId, juce::Colours::transparentBlack);
     input.setColour(juce::TextEditor::highlightedTextColourId, juce::Colours::transparentBlack);
-    input.setColour(juce::CaretComponent::caretColourId, juce::Colour(dark));
+    input.setColour(juce::CaretComponent::caretColourId, ava::ui_svg::textColourFor(ava::ui_svg::ColourSource::artwork));
     input.onTextChange = [this] { updateQuery(); };
     addAndMakeVisible(input);
     // Handle popup clicks on the TextEditor itself and its nested text holder.
@@ -128,7 +128,7 @@ void ControlSearchPanel::SearchTextEditor::paintOverChildren(juce::Graphics& g)
     const auto font = getFont();
     const auto drawCentredLabel = [&](const juce::String& label, double elapsedSeconds, bool& pending)
     {
-        g.setColour(juce::Colour(dark));
+        g.setColour(ava::ui_svg::textColourFor(ava::ui_svg::ColourSource::artwork));
         g.setFont(font);
         if (drawLoopingText(g, label, getLocalBounds().reduced(uiGap, 0), font,
                             juce::Justification::centred, elapsedSeconds))
@@ -204,7 +204,7 @@ void ControlSearchPanel::SearchTextEditor::paintOverChildren(juce::Graphics& g)
     const auto shift = juce::AffineTransform::translation(x, y);
     const juce::Graphics::ScopedSaveState saved(g);
     g.reduceClipRegion(getLocalBounds());
-    g.setColour(juce::Colour(dark));
+    g.setColour(ava::ui_svg::textColourFor(ava::ui_svg::ColourSource::artwork));
     g.fillPath(ink, shift);
 
     if (hasKeyboardFocus(true) && !selection.isEmpty())
@@ -213,7 +213,7 @@ void ControlSearchPanel::SearchTextEditor::paintOverChildren(juce::Graphics& g)
             const juce::Graphics::ScopedSaveState selectionClip(g);
             g.reduceClipRegion(juce::Rectangle<int>(area.getX(), textBand.getY(),
                                                     area.getWidth(), textBand.getHeight()));
-            g.setColour(uiWhite);
+            g.setColour(ava::ui_svg::textColourFor(ava::ui_svg::ColourSource::hover));
             g.fillPath(ink, shift);
         }
 }
@@ -547,7 +547,7 @@ void ControlSearchPanel::resized()
 
 void ControlSearchPanel::paint(juce::Graphics& g)
 {
-    ava::ui_svg::fill(g, ava::ui_svg::Element::searchPanel,
+    ava::ui_svg::fill(g, ava::ui_svg::Element::pluginBackground,
                       frame.withTrimmedTop(controlBlockHeaderHeight).toFloat(), uiPanelBackground());
     ava::ui_svg::fill(g, ava::ui_svg::Element::searchField, input.getBounds().toFloat(), uiWhite);
 }
@@ -647,12 +647,12 @@ void ControlSearchPanel::ResultCanvas::paint(juce::Graphics& g)
         const bool hovered = shownHoveredRow == i;
         const bool pressed = pressedRow == i;
         using ava::ui_svg::ColourSource;
-        const auto source = pressed ? ColourSource::pressed : hovered || selected ? ColourSource::hover : ColourSource::artwork;
+        const auto source = pressed ? ColourSource::pressed : hovered ? ColourSource::hover
+            : selected ? ColourSource::selected : ColourSource::artwork;
         constexpr auto element = ava::ui_svg::Element::searchResult;
         ava::ui_svg::fill(g, element, bounds.toFloat(),
                           pressed ? uiGreyLight : hovered || selected ? juce::Colour(dark) : uiWhite, source);
-        g.setColour(ava::ui_svg::textColourFor(element, source,
-            !pressed && (hovered || selected) ? uiWhite : juce::Colour(dark)));
+        g.setColour(ava::ui_svg::textColourFor(source));
         const auto caption = owner.results[static_cast<size_t>(i)].location;
         g.setFont(makeUiFont());
         g.drawFittedText(caption, bounds.reduced(uiGap, 0), juce::Justification::centred,

@@ -213,11 +213,12 @@ void paintControlBlockFrame(juce::Graphics& graphics, juce::Rectangle<int> bound
 {
     if (bounds.isEmpty()) return;
     const auto header = bounds.withHeight(controlBlockHeaderHeight);
-    const auto effectiveColour = hovered ? uiGreyLight
+    const auto effectiveColour = hovered ? ava::ui_svg::paletteColour(ava::ui_svg::Palette::hoverFill)
         : (colour == uiWhite ? uiWhite : uiGreyDark);
     graphics.setColour(effectiveColour);
     graphics.fillRect(header);
-    graphics.setColour(effectiveColour == uiGreyDark ? uiWhite : juce::Colour(0xff222222));
+    graphics.setColour(hovered ? ava::ui_svg::textColourFor(ava::ui_svg::ColourSource::hover)
+        : effectiveColour == uiGreyDark ? uiWhite : ava::ui_svg::textColourFor(ava::ui_svg::ColourSource::artwork));
     graphics.fillPath(makeControlBlockTitlePath(header, title, centreInkVertically));
     if (collapsed) return;
     const auto thickness = juce::jmin(controlBlockFrameThickness, juce::jmin(bounds.getWidth(), bounds.getHeight()));

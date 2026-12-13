@@ -362,7 +362,7 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
         if (RangeIndicator::paintHover(g, *this, *this, resetMarker,
                                        !resetMarker.isEmpty(), resetHandlePressed, "value.reset", true))
             RangeIndicator::paintResetGlyph(g, resetMarker,
-                                            resetHandlePressed ? juce::Colour(0xff222222) : uiWhite);
+                                            ava::ui_svg::textColourFor(resetHandlePressed ? ava::ui_svg::ColourSource::pressed : ava::ui_svg::ColourSource::hover));
     }
     const auto fittedText = bool(getProperties().getWithDefault("fittedText", false));
     const auto textBounds = getControlTextBounds(*this, getValueBounds());
@@ -382,8 +382,9 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
     const auto clickedBody = pointerDown && canAdjustValue() && !directIndicator->isDragging();
     paintControlTextButton(g, textBounds,
         interactionEnabled && captionActive && (valueVisible || dragTargetHighlighted),
-        textInputActive || (interactionEnabled && isEnabled() && compactOn),
-        arrangementDragging || clickedBody || (interactionEnabled && isEnabled() && pressPreviewPosition >= 0.0),
+        interactionEnabled && isEnabled() && compactOn,
+        textInputActive || arrangementDragging || clickedBody
+            || (interactionEnabled && isEnabled() && pressPreviewPosition >= 0.0),
         captionActive ? juce::Colour(juce::uint32(juce::int64(base))) : uiIndicatorDisabled);
     if (textInputActive && choiceCount() == 0) return;
     // INVERT SHOW only changes value-bearing controls. Labels, momentary
@@ -533,7 +534,7 @@ void ValueBoxComponent::paintRangeIndicators(juce::Graphics& g, juce::Component&
             const auto indicatorBounds = RangeIndicator::boundsInside(*value, bounds);
             const auto inactiveColour = uiIndicatorInactive;
             const auto enabled = value->interactionEnabled && value->isEnabled();
-            const auto disabledColour = uiIndicatorDisabled;
+            const auto disabledColour = uiDisabledColour();
             const auto rangeVisible = value->hasTopInternalControls()
                 && (!value->textInputActive || value->passiveRangeIndicator);
             const auto rangeAccent = ControlAppearance::inheritedRangeAccent(*value);
@@ -625,7 +626,8 @@ void ValueBoxComponent::paintRangeIndicators(juce::Graphics& g, juce::Component&
                 if (paintHover(*value, "value.reset", resetMarker,
                                rangeVisible && value->canResetUsingHandle(), value->resetHandlePressed, true))
                     RangeIndicator::paintResetGlyph(g, resetMarker,
-                                                    value->resetHandlePressed ? juce::Colour(0xff222222) : uiWhite);
+                                                    ava::ui_svg::textColourFor(value->resetHandlePressed
+                                                        ? ava::ui_svg::ColourSource::pressed : ava::ui_svg::ColourSource::hover));
             }
             for (int index = 0; index < 2; ++index)
             {
@@ -638,8 +640,7 @@ void ValueBoxComponent::paintRangeIndicators(juce::Graphics& g, juce::Component&
                 {
                     const bool held = value->pressedBottomIndicator == index;
                     const auto source = held ? ava::ui_svg::ColourSource::pressed : ava::ui_svg::ColourSource::hover;
-                    const auto colour = ava::ui_svg::textColourFor(ava::ui_svg::Element::controlButton,
-                        source, held ? juce::Colour(0xff222222) : uiWhite);
+                    const auto colour = ava::ui_svg::textColourFor(source);
                     drawEmbeddedButtonText(g, index == 0 ? "SL" : "BP", marker, colour);
                 }
             }

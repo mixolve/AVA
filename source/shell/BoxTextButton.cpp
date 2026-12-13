@@ -148,8 +148,7 @@ void BoxTextButton::paintBottomIndicators(juce::Graphics& graphics)
                     && isHoverInversionReady(*this, canHover && isMouseHovering(*this, bounds), region);
                 const auto source = pressedBottomIndicator == index ? ava::ui_svg::ColourSource::pressed
                     : inverted ? ava::ui_svg::ColourSource::hover : ava::ui_svg::ColourSource::state;
-                const auto colour = ava::ui_svg::textColourFor(ava::ui_svg::Element::controlButton,
-                    source, inverted ? uiWhite : juce::Colour(0xff222222));
+                const auto colour = ava::ui_svg::textColourFor(source);
                 const auto& text = bottomIndicatorLabels[size_t(index)];
                 if (drawEmbeddedButtonText(graphics, text, bounds, colour,
                                            bottomMarqueeClocks[size_t(index)].elapsedSeconds(text)))

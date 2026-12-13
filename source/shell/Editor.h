@@ -96,12 +96,11 @@ public:
     }
     void paint(juce::Graphics& graphics) override
     {
+        const auto thickness = ControlAppearance::pixelThickness(graphics, 1.0f);
         for (const auto bounds : emptySlots)
-            paintUiFrame(graphics, bounds.toFloat(), uiGreyLight,
-                ControlAppearance::pixelThickness(graphics, 1.0f), 0.0f);
-        graphics.setColour(uiWhite);
+            paintUiFrame(graphics, bounds.toFloat(), uiGreyLight, thickness);
         for (const auto bounds : groupSeparators)
-            graphics.fillRect(bounds);
+            ava::ui_svg::fill(graphics, ava::ui_svg::Element::rowSeparator, bounds.toFloat(), uiWhite);
     }
 private:
     std::vector<juce::Rectangle<int>> emptySlots;

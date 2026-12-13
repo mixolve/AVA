@@ -45,14 +45,12 @@ public:
     {
         // Explicitly erase every original internal control in the strip,
         // including any intermediate actions between its two edge markers.
-        g.fillAll(uiGreyDark);
+        paintControlFill(g, getLocalBounds(), uiGreyDark);
         for (int index = 0; index < 2; ++index)
         {
             const auto zone = cell(index);
             const auto enabled = index == 0 ? canCopy : canPaste;
-            const auto highlighted = enabled && (hovered == index || pressed == index);
-            g.setColour(!enabled ? uiIndicatorDisabled : highlighted ? uiWhite : uiGreyLight);
-            g.fillRect(zone);
+            const auto colour = paintInternalControl(g, zone, enabled, false, pressed == index, hovered == index);
 
             const juce::String caption = index == 0 ? "CP" : "PST";
             juce::GlyphArrangement letters;
@@ -66,7 +64,7 @@ public:
                                          interior.getHeight() / ink.getHeight());
             const auto x = interior.getCentreX() - ink.getCentreX() * scale;
             const auto y = interior.getCentreY() - ink.getCentreY() * scale;
-            g.setColour(juce::Colour(0xff222222));
+            g.setColour(colour);
             g.fillPath(outline, juce::AffineTransform::scale(scale).translated(x, y));
         }
     }
@@ -159,8 +157,8 @@ public:
         textEditor.setMouseClickGrabsKeyboardFocus(true);
         textEditor.setPopupMenuEnabled(true);
         textEditor.setJustification(juce::Justification::centred);
-        textEditor.setColour(juce::TextEditor::textColourId, juce::Colour(0xff222222));
-        textEditor.setColour(juce::CaretComponent::caretColourId, juce::Colour(0xff222222));
+        textEditor.setColour(juce::TextEditor::textColourId, ava::ui_svg::textColourFor(ava::ui_svg::ColourSource::artwork));
+        textEditor.setColour(juce::CaretComponent::caretColourId, ava::ui_svg::textColourFor(ava::ui_svg::ColourSource::artwork));
         textEditor.setColour(juce::TextEditor::backgroundColourId, uiWhite);
         textEditor.setColour(juce::TextEditor::outlineColourId, uiGreyLight);
         if (uppercaseInput)

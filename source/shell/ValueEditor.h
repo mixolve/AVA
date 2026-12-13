@@ -80,7 +80,7 @@ public:
         const auto inset = ControlAppearance::pixelThickness(g, 1.0f);
         const auto interior = marker.toFloat().reduced(inset);
         if (interior.isEmpty()) return;
-        g.setColour(held ? uiWhite : juce::Colour(0xff666666));
+        g.setColour(ava::ui_svg::paletteColour(held ? ava::ui_svg::Palette::pressedFill : ava::ui_svg::Palette::hoverFill));
         g.fillRect(interior);
     }
 
@@ -123,7 +123,7 @@ public:
         const auto scrollHandleDisabled = source != nullptr
             && bool(source->getProperties().getWithDefault("scrollHandleDisabled", false));
         ava::ui_svg::fill(g, ava::ui_svg::Element::rangeThumb, marker,
-                          scrollHandleDisabled ? uiIndicatorDisabled : manuallySelected ? uiWhite : markerColour,
+                          scrollHandleDisabled ? uiDisabledColour() : manuallySelected ? uiWhite : markerColour,
                           scrollHandleDisabled || manuallySelected
                               ? ava::ui_svg::ColourSource::state : ava::ui_svg::ColourSource::artwork);
         // This shared painter is used for locally painted sliders and the
@@ -131,7 +131,7 @@ public:
         if (const auto* value = dynamic_cast<const ValueBoxComponent*>(source);
             value != nullptr && value->canResetUsingHandle())
             paintResetGlyph(g, marker.getSmallestIntegerContainer(),
-                            juce::Colour(0xff222222));
+                            ava::ui_svg::textColourFor(ava::ui_svg::ColourSource::artwork));
     }
 
     static double discreteValueAt(juce::Slider& slider, double position, int count)
@@ -380,7 +380,7 @@ public:
                 // paintIndicator draws in the parent's translated coordinates.
                 RangeIndicator::paintResetHoverInterior(g, painted, resetHandlePressed);
                 RangeIndicator::paintResetGlyph(g, painted,
-                                                resetHandlePressed ? juce::Colour(0xff222222) : uiWhite);
+                                                ava::ui_svg::textColourFor(resetHandlePressed ? ava::ui_svg::ColourSource::pressed : ava::ui_svg::ColourSource::hover));
             }
         }
     }

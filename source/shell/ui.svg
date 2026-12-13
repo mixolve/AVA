@@ -1,165 +1,162 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg id="Layer_1" xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="0 0 536 348">
-  <!-- Generator: Adobe Illustrator 31.0.0, SVG Export Plug-In . SVG Version: 2.1.5 Build 84)  -->
+<svg id="ava-ui-assets" xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="0 0 536 168">
+  <!-- Generator: Adobe Illustrator 30.8.2, SVG Export Plug-In . SVG Version: 2.1.4 Build 7)  -->
   <defs>
     <style>
-      .st0 {
+      .st0, .st1 {
         fill: #444;
       }
 
-      .st1, .st2, .st3 {
+      .st2 {
+        font-size: 16px;
+      }
+
+      .st2, .st3, .st4, .st5 {
         isolation: isolate;
       }
 
-      .st1, .st3 {
-        font-family: CourierNewPSMT, 'Courier New';
-        font-size: 11px;
+      .st2, .st4, .st5 {
+        font-family: IosevkaCharonMono-Bold, 'Iosevka Charon Mono';
+        font-weight: 700;
       }
 
-      .st1, .st4 {
+      .st2, .st4, .st5, .st6 {
         fill: #222;
       }
 
-      .st5 {
-        stroke: #bbb;
+      .st7 {
+        fill: #ff9;
       }
 
-      .st5, .st6, .st7, .st8, .st9 {
+      .st8, .st9, .st10 {
         fill: none;
       }
 
-      .st10, .st3 {
-        fill: #fff;
+      .st8, .st9, .st1 {
+        stroke: #bbb;
       }
 
-      .st6 {
-        stroke: #444;
-      }
-
-      .st6, .st8 {
-        stroke-dasharray: 2 3;
-      }
-
-      .st11 {
-        fill: #666;
-      }
-
-      .st12 {
-        fill: #ee2466;
-      }
-
-      .st13 {
-        fill: #bbb;
-      }
-
-      .st7, .st8 {
-        stroke: #fff;
-      }
-
-      .st7, .st9 {
+      .st8, .st10 {
         stroke-width: 2px;
       }
 
-      .st14 {
-        fill: #47409a;
+      .st11 {
+        fill: #9cf;
       }
 
-      .st9 {
+      .st12 {
+        fill: #fff;
+      }
+
+      .st13 {
+        fill: #666;
+      }
+
+      .st14 {
+        fill: #99f;
+      }
+
+      .st15 {
+        fill: #bbb;
+      }
+
+      .st16 {
+        fill: #cf9;
+      }
+
+      .st17 {
+        fill: #f99;
+      }
+
+      .st4 {
+        font-size: 17px;
+      }
+
+      .st5 {
+        font-size: 12px;
+      }
+
+      .st18 {
+        fill: #fc9;
+      }
+
+      .st19 {
+        fill: #f9c;
+      }
+
+      .st20 {
+        fill: #888;
+      }
+
+      .st10 {
         stroke: #222;
+      }
+
+      .st21 {
+        fill: #9fc;
+      }
+
+      .st22 {
+        fill: #c9f;
       }
     </style>
   </defs>
-  <g id="plugin-background">
-    <path class="st11" d="M0,0h536v348H0V0Z"/>
-  </g>
-  <g id="plugin-frame">
-    <path class="st9" d="M1,1h534v346H1V1Z"/>
-  </g>
-  <g id="search">
-    <g id="search-panel">
-      <path class="st11" d="M8,62h520v38H8V62Z"/>
-    </g>
-    <g id="search-results-frame">
-      <path class="st7" d="M9,62v37h518v-37"/>
-    </g>
-    <g id="search-field">
-      <path class="st10" d="M8,40h520v22H8V40Z"/>
-    </g>
-    <g id="search-result">
-      <path class="st10" d="M18,70h500v22H18V70Z"/>
-    </g>
-    <g id="search-guides">
-      <rect id="search-origin" class="st6" x="8.5" y="40.5" width="519" height="21"/>
-      <text class="st1" transform="translate(258.1 55)"><tspan x="0" y="0">NST</tspan></text>
-      <text class="st1" transform="translate(208.59 85)"><tspan x="0" y="0">INS 1 / NST / MODE</tspan></text>
+  <path id="plugin-background" class="st0" d="M0,0h536v168H0V0Z"/>
+  <path id="plugin-frame" class="st10" d="M1 1H535V167H1Z"/>
+  <path id="search-results-frame" class="st8" d="M9,30v37h518v-37"/>
+  <path id="search-field-fill" class="st15" d="M8,8h520v22H8v-22Z"/>
+  <path id="search-result-fill" class="st15" d="M18,38h500v22H18v-22Z"/>
+  <path id="control-tile-fill" class="st0" d="M8,80h80v80H8v-80Z"/>
+  <path id="control-frame" class="st9" d="M8.5,80.5h79v79H8.5v-79Z" vector-effect="non-scaling-stroke"/>
+  <path id="control-caption-fill" class="st15" d="M11,98h74v44H11v-44Z"/>
+  <path id="potentiometer-track" class="st15" d="M11,89h74v1H11v-1Z"/>
+  <path id="potentiometer-thumb" class="st15" d="M11,83h13v13h-13v-13Z"/>
+  <path id="inner-button-fill" class="st15" d="M11,144h36v13H11v-13Z"/>
+  <path id="inner-indicator-fill" class="st15" d="M49,144h36v13h-36v-13Z"/>
+  <rect id="palette-hover-fill" class="st13" x="112" y="80" width="20" height="20"/>
+  <rect id="palette-pressed-fill" class="st12" x="140" y="80" width="20" height="20"/>
+  <rect id="palette-selected-fill" class="st12" x="168" y="80" width="20" height="20"/>
+  <rect id="palette-normal-text" class="st6" x="196" y="80" width="20" height="20"/>
+  <rect id="palette-hover-text" class="st12" x="224" y="80" width="20" height="20"/>
+  <rect id="palette-search-target-flash" class="st12" x="252" y="80" width="20" height="20"/>
+  <g id="example-control-label-line-1" class="st3">
+    <g class="st3">
+      <text class="st2" transform="translate(36 114)"><tspan x="0" y="0">MAX</tspan></text>
     </g>
   </g>
-  <g id="control">
-    <g id="maximum-content">
-      <g id="control-background">
-        <path id="tile-background-path" class="st0" d="M8,112h80v80H8V112Z"/>
-      </g>
-      <g id="control-frame">
-        <path id="tile-frame-path" class="st5" d="M8.5,112.5h79v79H8.5V112.5Z" vector-effect="non-scaling-stroke"/>
-      </g>
-      <g id="control-body">
-        <path id="tile-body-path" class="st14" d="M11,130h74v44H11V130Z"/>
-      </g>
-      <g id="range-track">
-        <path class="st13" d="M11,121h74v1H11V121Z"/>
-      </g>
-      <g id="range-thumb">
-        <path class="st13" d="M11,115h13v13h-13V115Z"/>
-      </g>
-      <g id="control-button">
-        <path class="st13" d="M11,176h36v13H11V176Z"/>
-      </g>
-      <g id="control-indicator">
-        <path class="st13" d="M49,176h36v13h-36V176Z"/>
-      </g>
-      <g id="control-guides">
-        <rect id="control-origin" class="st8" x="11.5" y="130.5" width="73" height="43"/>
-        <g>
-          <g class="st2">
-            <text class="st1" transform="translate(21.6 149)"><tspan x="0" y="0">VERTICAL</tspan></text>
-          </g>
-          <g class="st2">
-            <text class="st1" transform="translate(28.2 164)"><tspan x="0" y="0">SCROLL</tspan></text>
-          </g>
-          <text class="st1" transform="translate(22.4 186)"><tspan x="0" y="0">F1</tspan></text>
-        </g>
-      </g>
+  <g id="example-control-label-line-2" class="st3">
+    <g class="st3">
+      <text class="st2" transform="translate(28 136)"><tspan x="0" y="0">WIDTH</tspan></text>
     </g>
   </g>
-  <g id="interaction-colours">
-    <g class="st2">
-      <text class="st3" transform="translate(112 245)"><tspan x="0" y="0">HOVER</tspan></text>
-      <text class="st3" transform="translate(222 245)"><tspan x="0" y="0">PRESSED</tspan></text>
-      <text class="st3" transform="translate(8 266)"><tspan x="0" y="0">Control</tspan></text>
-      <text class="st3" transform="translate(8 295)"><tspan x="0" y="0">Button</tspan></text>
-      <text class="st3" transform="translate(8 324)"><tspan x="0" y="0">Search result</tspan></text>
-    </g>
-    <rect id="control-body-hover-fill" class="st11" x="112" y="253" width="80" height="20"/>
-    <rect id="control-body-hover-text" class="st10" x="192" y="253" width="18" height="20"/>
-    <rect id="control-body-pressed-fill" class="st10" x="222" y="253" width="80" height="20"/>
-    <rect id="control-body-pressed-text" class="st4" x="302" y="253" width="18" height="20"/>
-    <rect id="control-button-hover-fill" class="st11" x="112" y="282" width="80" height="20"/>
-    <rect id="control-button-hover-text" class="st10" x="192" y="282" width="18" height="20"/>
-    <rect id="control-button-pressed-fill" class="st10" x="222" y="282" width="80" height="20"/>
-    <rect id="control-button-pressed-text" class="st4" x="302" y="282" width="18" height="20"/>
-    <rect id="search-result-hover-fill" class="st4" x="112" y="311" width="80" height="20"/>
-    <rect id="search-result-hover-text" class="st12" x="192" y="311" width="18" height="20"/>
-    <rect id="search-result-pressed-fill" class="st13" x="222" y="311" width="80" height="20"/>
-    <rect id="search-result-pressed-text" class="st4" x="302" y="311" width="18" height="20"/>
-    <g class="st2">
-      <text class="st3" transform="translate(332 266)"><tspan x="0" y="0">Wide swatch: fill</tspan></text>
-      <text class="st3" transform="translate(332 295)"><tspan x="0" y="0">Small swatch: text</tspan></text>
+  <g id="example-inner-button-label" class="st3">
+    <g class="st3">
+      <text class="st5" transform="translate(23 155)"><tspan x="0" y="0">DT</tspan></text>
     </g>
   </g>
-  <g id="guides">
-    <g class="st2">
-      <text class="st3" transform="translate(8 22)"><tspan x="0" y="0">AVA · 100% · 536 px / 6 columns</tspan></text>
+  <g id="example-search-query" class="st3">
+    <g class="st3">
+      <text class="st4" transform="translate(251 25)"><tspan x="0" y="0">SENS</tspan></text>
     </g>
-    <text class="st3" transform="translate(8 210)"><tspan x="0" y="0">Internal button and indicator · 36 × 13 each</tspan></text>
   </g>
+  <g id="example-search-result" class="st3">
+    <g class="st3">
+      <text class="st4" transform="translate(225.5 55)"><tspan x="0" y="0">DCL / SENS</tspan></text>
+    </g>
+  </g>
+  <rect id="palette-unit-accent" class="st17" x="112" y="108" width="20" height="20"/>
+  <rect id="palette-instance-accent" class="st11" x="140" y="108" width="20" height="20"/>
+  <rect id="palette-catalog-accent" class="st22" x="168" y="108" width="20" height="20"/>
+  <rect id="palette-active-modules-accent" class="st22" x="196" y="108" width="20" height="20"/>
+  <rect id="palette-disabled-control" class="st20" x="224" y="108" width="20" height="20"/>
+  <rect id="palette-routing-signal-line" class="st12" x="252" y="108" width="20" height="20"/>
+  <rect id="palette-module-cycle-1" class="st18" x="112" y="136" width="20" height="20"/>
+  <rect id="palette-module-cycle-2" class="st7" x="140" y="136" width="20" height="20"/>
+  <rect id="palette-module-cycle-3" class="st16" x="168" y="136" width="20" height="20"/>
+  <rect id="palette-module-cycle-4" class="st21" x="196" y="136" width="20" height="20"/>
+  <rect id="palette-module-cycle-5" class="st14" x="224" y="136" width="20" height="20"/>
+  <rect id="palette-module-cycle-6" class="st19" x="252" y="136" width="20" height="20"/>
+  <path id="routing-petal" class="st1" d="M288,88l4-8h72l4,8H288Z"/>
+  <path id="routing-container-frame" class="st9" d="M384.5,80.5h79v55h-79v-55Z"/>
+  <path id="row-separator" class="st12" d="M480,80h2v80h-2v-80Z"/>
 </svg>

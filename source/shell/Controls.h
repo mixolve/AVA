@@ -207,7 +207,7 @@ public:
         void paint(juce::Graphics& graphics, juce::Rectangle<int> bounds, bool enabled) const
         {
             const auto currentState = state();
-            const auto colour = !enabled || currentState < 0 ? uiIndicatorDisabled
+            const auto colour = !enabled || currentState < 0 ? uiDisabledColour()
                               : currentState == 1 ? uiWhite : uiIndicatorInactive;
             const auto source = enabled && currentState == 0
                 ? ava::ui_svg::ColourSource::artwork : ava::ui_svg::ColourSource::state;
