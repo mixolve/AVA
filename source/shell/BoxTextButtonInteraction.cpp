@@ -8,7 +8,6 @@ void BoxTextButton::enablementChanged()
     {
         pointerDown = false;
         dragActive = false;
-        pressHighlight = false;
         pressedBottomIndicator = -1;
     }
 
@@ -20,7 +19,7 @@ void BoxTextButton::mouseDown(const juce::MouseEvent& event)
     if(bool(getProperties().getWithDefault("passiveIndicator",false)))return;
     if (!bool(getProperties().getWithDefault("preserveCtrlClick", false)) && selectionGesture.begin(*this, event))
     {
-        pointerDown = pressHighlight = false;
+        pointerDown = false;
         return;
     }
     if (!isEnabled()) return;
@@ -43,7 +42,6 @@ void BoxTextButton::mouseDown(const juce::MouseEvent& event)
     controlDragActive = false;
     pointerDown = true;
     dragActive = false;
-    pressHighlight = true;
     repaint();
 }
 
@@ -69,7 +67,6 @@ void BoxTextButton::mouseDrag(const juce::MouseEvent& event)
         const auto starting = ! controlDragActive;
         controlDragActive = true;
         dragActive = true;
-        pressHighlight = false;
         repaint();
         if (starting && onControlDragStarted != nullptr)
             onControlDragStarted();
@@ -81,15 +78,6 @@ void BoxTextButton::mouseDrag(const juce::MouseEvent& event)
 
     if (! dragActive && event.getDistanceFromDragStart() >= 4)
         dragActive = true;
-
-    const auto shouldHighlight = ! dragActive && contains(event.getPosition());
-
-    if (pressHighlight != shouldHighlight)
-    {
-        pressHighlight = shouldHighlight;
-        repaint();
-    }
-
 }
 
 void BoxTextButton::mouseUp(const juce::MouseEvent& event)
@@ -118,7 +106,6 @@ void BoxTextButton::mouseUp(const juce::MouseEvent& event)
         controlDragActive = false;
         pointerDown = false;
         dragActive = false;
-        pressHighlight = false;
         repaint();
         const auto action = onControlDrag;
         if (action != nullptr)
@@ -131,7 +118,6 @@ void BoxTextButton::mouseUp(const juce::MouseEvent& event)
         && ! event.mouseWasDraggedSinceMouseDown() && contains(event.getPosition());
     pointerDown = false;
     dragActive = false;
-    pressHighlight = false;
     repaint();
 
     if (! shouldClick)
@@ -157,18 +143,7 @@ void BoxTextButton::mouseUp(const juce::MouseEvent& event)
 
 void BoxTextButton::mouseExit(const juce::MouseEvent&)
 {
-    if (! isEnabled())
-        return;
-
-    if (! pointerDown || ! pressHighlight)
-    {
-        repaint();
-        return;
-    }
-
-
-    pressHighlight = false;
-    repaint();
+    if (isEnabled()) repaint();
 }
 
 void BoxTextButton::mouseEnter(const juce::MouseEvent&)

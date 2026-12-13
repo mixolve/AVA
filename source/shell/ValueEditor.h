@@ -65,23 +65,23 @@ public:
                  float(bounds.getHeight()), float(bounds.getHeight()) };
     }
 
-    // Shrink only the R glyph by 2 px vertically. Keep its original hit target,
-    // marker border and hover fill unchanged, and preserve optical centring.
+    // Keep the glyph clear of the bevel and centred on the reset face.
     static void paintResetGlyph(juce::Graphics& g, juce::Rectangle<int> marker, juce::Colour colour)
     {
         if (marker.getHeight() < 5) return;
-        drawEmbeddedButtonText(g, "R", marker.reduced(0, 1), colour);
+        const juce::Graphics::ScopedSaveState clip(g);
+        g.reduceClipRegion(marker.reduced(ava::ui_svg::controlBevelDepth));
+        drawEmbeddedButtonText(g, "R", marker, colour);
     }
 
-    // R uses the existing marker fill as its border. Hover/press affect only
-    // the interior, so the module's accent colour remains visible around it.
-    static void paintResetHoverInterior(juce::Graphics& g, juce::Rectangle<int> marker, bool held)
+    static void paintResetState(juce::Graphics& g, juce::Rectangle<int> marker, bool held)
     {
-        const auto inset = ControlAppearance::pixelThickness(g, 1.0f);
-        const auto interior = marker.toFloat().reduced(inset);
-        if (interior.isEmpty()) return;
-        g.setColour(ava::ui_svg::paletteColour(held ? ava::ui_svg::Palette::pressedFill : ava::ui_svg::Palette::hoverFill));
-        g.fillRect(interior);
+        const auto face = marker.reduced(ava::ui_svg::controlBevelDepth);
+        if (face.isEmpty()) return;
+        const auto source = held ? ava::ui_svg::ColourSource::pressed : ava::ui_svg::ColourSource::hover;
+        g.setColour(ava::ui_svg::colourFor(ava::ui_svg::Element::rangeThumb, uiGreyLight, source));
+        g.fillRect(face);
+        paintResetGlyph(g, marker, ava::ui_svg::textColourFor(source));
     }
 
     template <typename Coordinate>
@@ -95,7 +95,7 @@ public:
         const auto ready = isHoverInversionReady(const_cast<juce::Component&>(source), hovering, region);
         if (!enabled || (!held && !ready)) return false;
         if (insideBorder)
-            paintResetHoverInterior(g, bounds.toFloat().getSmallestIntegerContainer(), held);
+            paintResetState(g, bounds.toFloat().getSmallestIntegerContainer(), held);
         else
             paintInternalControlShape(g, bounds.toFloat(), held ? uiWhite : juce::Colour(0xff666666),
                                       false, held ? ava::ui_svg::ColourSource::pressed : ava::ui_svg::ColourSource::hover);
@@ -117,6 +117,8 @@ public:
             ? juce::Rectangle<int>(bounds.getX(), bounds.getY() + bounds.getHeight() / 2 - 1,
                                   bounds.getWidth(), 2).toFloat() : rail;
         const auto trackColour = manuallySelected ? uiWhite : accent.isTransparent() ? uiGreyLight : accent;
+        ava::ui_svg::fill(g, ava::ui_svg::Element::rangeTrackRecess,
+                          track.expanded(0.0f, 1.0f), uiGreyDark);
         ava::ui_svg::fill(g, ava::ui_svg::Element::rangeTrack, track, trackColour,
                           manuallySelected ? ava::ui_svg::ColourSource::state : ava::ui_svg::ColourSource::artwork);
         const auto markerColour = accent.isTransparent() ? uiIndicatorActive : accent;
@@ -126,6 +128,7 @@ public:
                           scrollHandleDisabled ? uiDisabledColour() : manuallySelected ? uiWhite : markerColour,
                           scrollHandleDisabled || manuallySelected
                               ? ava::ui_svg::ColourSource::state : ava::ui_svg::ColourSource::artwork);
+        ava::ui_svg::paintControlRelief(g, marker.getSmallestIntegerContainer(), false);
         // This shared painter is used for locally painted sliders and the
         // editor's cached overlay. The reset glyph must be present in both.
         if (const auto* value = dynamic_cast<const ValueBoxComponent*>(source);
@@ -350,11 +353,6 @@ class ValueEditor final : public CopyPasteTextEditor, private juce::Slider::List
 {
 public:
     std::function<void()> onResetRequested;
-    void setFrameVisible(bool visible) { frameVisible = visible; repaint(); }
-    void paintOverChildren(juce::Graphics& g) override
-    {
-        if (frameVisible) CopyPasteTextEditor::paintOverChildren(g);
-    }
     ~ValueEditor() override
     {
         if (target != nullptr) target->removeListener(this);
@@ -371,17 +369,12 @@ public:
         if (!marker.isEmpty())
         {
             const auto painted = marker.translated(bounds.getX(), bounds.getY());
-            RangeIndicator::paintResetGlyph(g, painted, juce::Colour(0xff222222));
             const auto hovered = isMouseHovering(*this, marker);
             const auto ready = isHoverInversionReady(*this, hovered, "value.reset");
             if (resetHandlePressed || ready)
-            {
-                // Preserve the marker's accent-coloured border on hover/press.
-                // paintIndicator draws in the parent's translated coordinates.
-                RangeIndicator::paintResetHoverInterior(g, painted, resetHandlePressed);
-                RangeIndicator::paintResetGlyph(g, painted,
-                                                ava::ui_svg::textColourFor(resetHandlePressed ? ava::ui_svg::ColourSource::pressed : ava::ui_svg::ColourSource::hover));
-            }
+                RangeIndicator::paintResetState(g, painted, resetHandlePressed);
+            else
+                RangeIndicator::paintResetGlyph(g, painted, ava::ui_svg::textColourFor(ava::ui_svg::ColourSource::artwork));
         }
     }
 
@@ -457,15 +450,7 @@ public:
 
     void mouseDrag(const juce::MouseEvent& event) override
     {
-        if (resetHandlePressed)
-        {
-            if (event.getDistanceFromDragStart() >= 4 || event.mouseWasDraggedSinceMouseDown())
-            {
-                resetHandlePressed = false;
-                repaintValueOverlay(*this);
-            }
-            return;
-        }
+        if (resetHandlePressed) return;
         if (!resetDoubleClickConsumed) CopyPasteTextEditor::mouseDrag(event);
     }
 
@@ -476,7 +461,7 @@ public:
         {
             repaintValueOverlay(*this);
             if (onResetRequested != nullptr && getResetHandleBounds().contains(event.getPosition())
-                && !event.mouseWasDraggedSinceMouseDown() && !event.mods.isPopupMenu()
+                && event.getDistanceFromDragStart() < 4 && !event.mouseWasDraggedSinceMouseDown() && !event.mods.isPopupMenu()
                 && !event.mods.isAnyModifierKeyDown())
             {
                 juce::Component::SafePointer<ValueEditor> safeThis(this);
@@ -531,5 +516,4 @@ private:
     juce::Component::SafePointer<juce::Slider> target;
     std::function<double(const juce::String&)> parseText;
     std::function<juce::String()> formatText;
-    bool frameVisible = true;
 };

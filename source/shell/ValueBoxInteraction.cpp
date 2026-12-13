@@ -135,15 +135,7 @@ void ValueBoxComponent::cancelMomentaryPress()
 void ValueBoxComponent::mouseDrag(const juce::MouseEvent& event)
 {
     if (selectionGesture.isActive() || resetDoubleClickConsumed) return;
-    if (resetHandlePressed)
-    {
-        if (event.getDistanceFromDragStart() >= 4 || event.mouseWasDraggedSinceMouseDown())
-        {
-            resetHandlePressed = false;
-            repaintValueOverlay(*this);
-        }
-        return;
-    }
+    if (resetHandlePressed) return;
     if (onMomentaryDrag && momentaryPressed && (momentaryDragging || event.getDistanceFromDragStart() >= 4)) {
         if (!momentaryDragging) {
             momentaryDragging = true;
@@ -176,7 +168,7 @@ void ValueBoxComponent::mouseUp(const juce::MouseEvent& event)
     {
         repaintValueOverlay(*this);
         const auto point = event.getEventRelativeTo(this).getPosition();
-        if (getResetHandleBounds().contains(point)
+        if (getResetHandleBounds().contains(point) && event.getDistanceFromDragStart() < 4
             && !event.mouseWasDraggedSinceMouseDown() && !event.mods.isPopupMenu()
             && !event.mods.isAnyModifierKeyDown())
         {
@@ -217,13 +209,14 @@ void ValueBoxComponent::mouseUp(const juce::MouseEvent& event)
         return;
     }
 
+    const auto bodyWasHeld = std::exchange(pointerDown, false);
+    if (bodyWasHeld) repaintValueOverlay(*this);
     if (directIndicator->isActive())
     {
         const auto dragged = directIndicator->wasDragged();
         finishIndicatorDrag();
-        if (dragged || !pointerDown)
+        if (dragged || !bodyWasHeld)
         {
-            pointerDown = false;
             // In the fixed dock the rail covers much of the small tile.
             // A click without dragging must still open the native numeric
             // editor; dragging keeps the ordinary potentiometer behaviour.
@@ -237,14 +230,13 @@ void ValueBoxComponent::mouseUp(const juce::MouseEvent& event)
             return;
         }
     }
-    if (! pointerDown)
+    if (!bodyWasHeld)
         return;
 
     const auto clicked = getValueBounds().contains(event.getEventRelativeTo(this).getPosition())
         && ! event.mouseWasDraggedSinceMouseDown()
         && ! event.mods.isPopupMenu();
 
-    pointerDown = false;
     setPressPreviewPosition(-1.0);
 
     // A genuine two-item choice list commits on release even if the pointer

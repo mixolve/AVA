@@ -28,8 +28,16 @@ void InternalControlButton::mouseMove(const juce::MouseEvent& event)
         field->repaintBottomHover(*this);
 }
 
+void InternalControlButton::mouseUp(const juce::MouseEvent& event)
+{
+    repaintValueOverlay(*this);
+    juce::Button::mouseUp(event);
+}
+
 void InternalControlButton::paintButton(juce::Graphics& graphics, bool hovered, bool pressed)
 {
+    pressed = pressed || (!passive && isMouseButtonDown()
+        && juce::ModifierKeys::getCurrentModifiers().isLeftButtonDown());
     const auto active = readActive ? readActive() : getToggleState();
     const auto hover = isHoverInversionReady(*this, hovered && isEnabled() && !pressed, "indicator");
     const auto textColour = paintInternalControl(graphics, getLocalBounds(), isEnabled(), active, pressed, hover, passive);
@@ -197,20 +205,165 @@ bool ControlSelectionGesture::finish(const juce::MouseEvent& event)
     return true;
 }
 
+ReliefTextEditor::ReliefTextEditor()
+{
+    setFont(makeUiFont());
+    setJustification(juce::Justification::centred);
+    setScrollbarsShown(false);
+    setBorder(juce::BorderSize<int>(0));
+    setIndents(ava::ui_svg::controlBevelDepth, 0);
+    setMouseCursor(juce::MouseCursor::NormalCursor);
+    setOpaque(false);
+    setColour(textColourId, juce::Colours::transparentBlack);
+    setColour(highlightColourId, juce::Colours::transparentBlack);
+    setColour(highlightedTextColourId, juce::Colours::transparentBlack);
+    setColour(outlineColourId, uiGreyLight);
+}
+
+juce::Rectangle<int> ReliefTextEditor::getEditingFace() const
+{
+    const auto bounds = getLocalBounds();
+    return bool(getProperties().getWithDefault("controlTextButtonEditor", false))
+        ? getControlTextBounds(*this, bounds) : bounds;
+}
+
+juce::Rectangle<int> ReliefTextEditor::getEditingBand(juce::Rectangle<int> nativeLine) const
+{
+    juce::GlyphArrangement reference;
+    reference.addLineOfText(getFont(), "H", 0.0f, 0.0f);
+    juce::Path ink;
+    reference.createPath(ink);
+    const auto inkHeight = juce::jmax(1, juce::roundToInt(ink.getBounds().getHeight()));
+    const auto face = getEditingFace();
+    const auto centre = isMultiLine() ? nativeLine.getCentreY() : face.getCentreY();
+    const auto height = juce::jmin(face.getHeight(), inkHeight + 3);
+    return nativeLine.withY(centre - (height - 1) / 2).withHeight(height);
+}
+
+juce::RectangleList<int> ReliefTextEditor::getEditingBands(juce::Range<int> range) const
+{
+    juce::RectangleList<int> bands;
+    if (range.isEmpty()) return bands;
+    const auto face = getEditingFace().reduced(ava::ui_svg::controlBevelDepth);
+    const auto lineHeight = juce::jmax(1, juce::roundToInt(getFont().getHeight()));
+    // JUCE can merge vertically adjacent selection rectangles with the same width.
+    const auto nativeBounds = getTextBounds(range);
+    for (auto native : nativeBounds)
+    {
+        while (isMultiLine() && native.getHeight() > lineHeight + 1)
+            bands.add(getEditingBand(native.removeFromTop(lineHeight)).getIntersection(face));
+        bands.add(getEditingBand(native).getIntersection(face));
+    }
+    return bands;
+}
+
+void ReliefTextEditor::paint(juce::Graphics& graphics)
+{
+    const auto face = getEditingFace();
+    if (face != getLocalBounds()) paintControlFill(graphics, getLocalBounds(), uiGreyDark);
+    paintSearchField(graphics, face);
+
+    const auto selection = getEditingBands(getHighlightedRegion());
+    for (const auto band : selection)
+    {
+        graphics.setColour(uiPanelBackground());
+        graphics.fillRect(band);
+        ava::ui_svg::paintControlRelief(graphics, band, true);
+    }
+}
+
+void ReliefTextEditor::paintEditingLine(juce::Graphics& graphics, const juce::String& text,
+                                        juce::Rectangle<int> nativeLine,
+                                        const juce::RectangleList<int>& selection) const
+{
+    if (text.isEmpty() || nativeLine.isEmpty()) return;
+
+    juce::GlyphArrangement glyphs;
+    glyphs.addLineOfText(getFont(), text, 0.0f, 0.0f);
+    juce::Path ink;
+    glyphs.createPath(ink);
+    const auto bounds = ink.getBounds();
+    if (bounds.isEmpty()) return;
+
+    const auto advance = glyphs.getBoundingBox(0, -1, true);
+    const auto transform = juce::AffineTransform::translation(
+        nativeLine.toFloat().getCentreX() - advance.getCentreX(),
+        float(getEditingBand(nativeLine).getCentreY()) - bounds.getCentreY() - 0.5f);
+    {
+        const juce::Graphics::ScopedSaveState clip(graphics);
+        for (const auto band : selection) graphics.excludeClipRegion(band);
+        graphics.setColour(ava::ui_svg::textColourFor(ava::ui_svg::ColourSource::artwork));
+        paintControlTextInk(graphics, ink, transform);
+    }
+
+    const auto inkArea = bounds.transformedBy(transform).getSmallestIntegerContainer().expanded(1);
+    for (const auto band : selection)
+    {
+        if (!band.intersects(inkArea)) continue;
+        const juce::Graphics::ScopedSaveState clip(graphics);
+        graphics.reduceClipRegion(band);
+        graphics.setColour(ava::ui_svg::textColourFor(ava::ui_svg::ColourSource::hover));
+        paintControlTextInk(graphics, ink, transform);
+    }
+}
+
+void ReliefTextEditor::paintOverChildren(juce::Graphics& graphics)
+{
+    if (frameVisible) juce::TextEditor::paintOverChildren(graphics);
+    const auto face = getEditingFace().reduced(ava::ui_svg::controlBevelDepth);
+    const juce::Graphics::ScopedSaveState clip(graphics);
+    if (!graphics.reduceClipRegion(face)) return;
+
+    const auto value = getText();
+    const auto length = value.length();
+    if (length == 0) return;
+    const auto selection = getEditingBands(getHighlightedRegion());
+    if (!isMultiLine())
+        paintEditingLine(graphics, value, getTextBounds({0, length}).getBounds(), selection);
+    else
+    {
+        const auto halfLine = juce::jmax(1, juce::roundToInt(getFont().getHeight() * 0.5f));
+        for (int start = 0; start < length;)
+        {
+            if (value[start] == '\r' || value[start] == '\n')
+            {
+                ++start;
+                continue;
+            }
+            auto first = getTextBounds({start, start + 1}).getBounds();
+            if (first.isEmpty()) first = getCaretRectangleForCharIndex(start);
+            if (first.getY() >= face.getBottom()) break;
+            auto end = start + 1;
+            while (end < length && value[end] != '\r' && value[end] != '\n')
+            {
+                const auto next = getTextBounds({end, end + 1}).getBounds();
+                if (!next.isEmpty() && next.getCentreY() - first.getCentreY() >= halfLine) break;
+                ++end;
+            }
+            const auto line = getTextBounds({start, end}).getBounds();
+            if (line.getBottom() > face.getY())
+                paintEditingLine(graphics, value.substring(start, end), line, selection);
+            start = end;
+        }
+    }
+
+    graphics.setColour(ava::ui_svg::textColourFor(ava::ui_svg::ColourSource::artwork));
+    for (const auto range : composition)
+    {
+        const auto bands = getEditingBands(range);
+        for (auto band : bands) graphics.fillRect(band.removeFromBottom(1));
+    }
+}
+
+void ReliefTextEditor::setTemporaryUnderlining(const juce::Array<juce::Range<int>>& ranges)
+{
+    composition = ranges;
+    juce::TextEditor::setTemporaryUnderlining(ranges);
+}
+
 CopyPasteTextEditor::CopyPasteTextEditor()
 {
-    setScrollbarsShown(false);
     setInputFilter(new KeyboardLayoutEditorInputFilter(), true);
-    setMouseCursor(juce::MouseCursor::NormalCursor);
-    // TextEditor reserves two pixels on the right for the caret.
-    // Match that on the left so centred text stays centred when editing.
-    setIndents(2, 0);
-    setBorder(juce::BorderSize<int>(1));
-    setColour(juce::CaretComponent::caretColourId, ava::ui_svg::textColourFor(ava::ui_svg::ColourSource::artwork));
-    // Paint the opaque selection below the glyphs ourselves: JUCE halves
-    // the native selection opacity whenever the editor loses keyboard focus.
-    setColour(juce::TextEditor::highlightColourId, juce::Colours::transparentBlack);
-    setColour(juce::TextEditor::highlightedTextColourId, ava::ui_svg::textColourFor(ava::ui_svg::ColourSource::hover));
 }
 
 CopyPasteTextEditor::~CopyPasteTextEditor() = default;
@@ -219,31 +372,6 @@ bool CopyPasteTextEditor::keyPressed(const juce::KeyPress& key)
 {
     if (key.isKeyCode(juce::KeyPress::escapeKey)) return true;
     return juce::TextEditor::keyPressed(key);
-}
-
-void CopyPasteTextEditor::paint(juce::Graphics& g)
-{
-    const auto background = findColour(juce::TextEditor::backgroundColourId);
-    if (bool(getProperties().getWithDefault("controlTextButtonEditor", false)))
-    {
-        paintControlFill(g, getLocalBounds(), uiGreyDark);
-        paintControlTextButton(g, getControlTextBounds(*this, getLocalBounds()), false, false, true);
-    }
-    else
-        paintControlFill(g, getLocalBounds(), background);
-
-    const auto selection = getHighlightedRegion();
-    if (!selection.isEmpty())
-    {
-        const juce::Graphics::ScopedSaveState saved(g);
-        g.setColour(ava::ui_svg::textColourFor(ava::ui_svg::ColourSource::artwork));
-        auto clip = getLocalBounds();
-        for (auto* child : getChildren())
-            if (auto* viewport = dynamic_cast<juce::Viewport*>(child))
-                clip = getLocalArea(viewport, viewport->getLocalBounds());
-        g.reduceClipRegion(clip);
-        for (const auto& area : getTextBounds(selection)) g.fillRect(area);
-    }
 }
 
 void CopyPasteTextEditor::mouseDown(const juce::MouseEvent& event)

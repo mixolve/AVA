@@ -58,14 +58,14 @@ public:
             juce::Path outline;
             letters.createPath(outline);
             const auto ink = outline.getBounds();
-            const auto interior = zone.reduced(1).toFloat();
+            const auto interior = zone.toFloat().reduced(2.5f);
             if (ink.isEmpty() || interior.isEmpty()) continue;
             const auto scale = juce::jmin(interior.getWidth() / ink.getWidth(),
                                          interior.getHeight() / ink.getHeight());
             const auto x = interior.getCentreX() - ink.getCentreX() * scale;
             const auto y = interior.getCentreY() - ink.getCentreY() * scale;
             g.setColour(colour);
-            g.fillPath(outline, juce::AffineTransform::scale(scale).translated(x, y));
+            paintControlTextInk(g, outline, juce::AffineTransform::scale(scale).translated(x, y));
         }
     }
 
@@ -152,15 +152,9 @@ public:
         useValueFieldFrame = numericControl != nullptr;
         textEditor.getProperties().set("controlTextButtonEditor", !anchorBounds.isEmpty());
         textEditor.setFrameVisible(!useValueFieldFrame);
-        textEditor.setFont(makeUiFont());
         textEditor.setWantsKeyboardFocus(true);
         textEditor.setMouseClickGrabsKeyboardFocus(true);
         textEditor.setPopupMenuEnabled(true);
-        textEditor.setJustification(juce::Justification::centred);
-        textEditor.setColour(juce::TextEditor::textColourId, ava::ui_svg::textColourFor(ava::ui_svg::ColourSource::artwork));
-        textEditor.setColour(juce::CaretComponent::caretColourId, ava::ui_svg::textColourFor(ava::ui_svg::ColourSource::artwork));
-        textEditor.setColour(juce::TextEditor::backgroundColourId, uiWhite);
-        textEditor.setColour(juce::TextEditor::outlineColourId, uiGreyLight);
         if (uppercaseInput)
         {
             textEditor.setInputFilter(new KeyboardLayoutEditorInputFilter(), true);
@@ -222,25 +216,9 @@ public:
         textEditor.getProperties().set("textTopInset", text.getY() - area.getY());
         textEditor.getProperties().set("textBottomInset", area.getBottom() - text.getBottom());
         textEditor.getProperties().set("textSideInset", text.getX() - area.getX());
-        if (dynamic_cast<BoxTextButton*>(&component) != nullptr)
-        {
-            // Route labels have MT/BP controls beneath the name. The editable
-            // text/caret must be vertically centred in the name strip, not in
-            // the full height of the component (including those indicators).
-            textEditor.setBorder(juce::BorderSize<int>(
-                text.getY() - area.getY(), 1, area.getBottom() - text.getBottom(), 1));
-        }
-        else if (dynamic_cast<ValueBoxComponent*>(&component) != nullptr
-                 || component.findParentComponentOfClass<LocalContinuousControl>() != nullptr)
-        {
-            // All value boxes (not just scroll controls) must edit inside the
-            // same text zone used to paint the idle value. Otherwise the
-            // selection/caret is centred over the upper potentiometer strip
-            // as well, appearing too high in the white value area.
-            textEditor.setBorder(juce::BorderSize<int>(
-                text.getY() - area.getY(), text.getX() - area.getX(),
-                area.getBottom() - text.getBottom(), area.getRight() - text.getRight()));
-        }
+        textEditor.setBorder(juce::BorderSize<int>(
+            text.getY() - area.getY(), text.getX() - area.getX(),
+            area.getBottom() - text.getBottom(), area.getRight() - text.getRight()));
         for (auto& previous : anchorAncestors)
             if (previous) previous->removeComponentListener(this);
         anchorAncestors.clear();

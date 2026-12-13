@@ -172,10 +172,10 @@ void BoxTextButton::paintButton(juce::Graphics& graphics, const bool shouldDrawB
         const auto hover = isHoverInversionReady(*this,
             isEnabled() && isMouseHovering(*this, caption), "routing.pinned.caption");
         const bool moving = bool(getProperties().getWithDefault("routing.instance.dragging", false));
-        paintControlTextButton(graphics, caption, hover, isEnabled() && active,
-                               isEnabled() && (moving || pressHighlight || shouldDrawButtonAsDown),
+        const auto face = paintControlTextButton(graphics, caption, hover, isEnabled() && active,
+                               isEnabled() && (moving || pointerDown || shouldDrawButtonAsDown),
                                isEnabled() ? uiGreyLight : uiIndicatorDisabled);
-        if (drawSquareControlText(graphics, text, caption, textJustification, elapsed, true))
+        if (drawSquareControlText(graphics, text, face, textJustification, elapsed, true))
             scheduleMarqueeRepaint(*this, marqueeRepaintPending);
         paintBottomIndicators(graphics);
         return;
@@ -197,11 +197,12 @@ void BoxTextButton::paintButton(juce::Graphics& graphics, const bool shouldDrawB
     const auto textBounds = getControlTextBounds(*this,getLocalBounds());
     const auto delayedHover = isHoverInversionReady(*this,
         isEnabled() && interactionOutlineEnabled && isMouseHovering(*this, textBounds), "box.body");
-    paintControlTextButton(graphics, textBounds, delayedHover
+    const auto face = paintControlTextButton(graphics, textBounds, delayedHover
         || (isEnabled() && bool(getProperties().getWithDefault("osc.move.highlighted", false))), isEnabled() && active,
-        isEnabled() && (bool(getProperties().getWithDefault("routing.instance.dragging", false))
-            || (!dragActive && (pressHighlight || shouldDrawButtonAsDown || confirmationFlashActive))), isEnabled() ? uiGreyLight : uiIndicatorDisabled);
-    const auto textInkBounds = textBounds.reduced(int(getProperties().getWithDefault("textContentInset", 0)), 0);
+        isEnabled() && (pointerDown || shouldDrawButtonAsDown || confirmationFlashActive
+            || bool(getProperties().getWithDefault("routing.instance.dragging", false))),
+        isEnabled() ? uiGreyLight : uiIndicatorDisabled);
+    const auto textInkBounds = face.reduced(int(getProperties().getWithDefault("textContentInset", 0)), 0);
     graphics.setFont(font);
     bool scrolling = false;
     if (bool(getProperties().getWithDefault("threeLineStatusText", false)))
@@ -210,13 +211,13 @@ void BoxTextButton::paintButton(juce::Graphics& graphics, const bool shouldDrawB
         && getWidth() <= getCompactControlSize(*this) + 2)
         scrolling = drawCompactControlText(graphics, text, textInkBounds, textJustification);
     else if (bool(getProperties().getWithDefault("singleLineText", false)))
-        scrolling = drawLoopingText(graphics, text, textInkBounds, font, textJustification, elapsed);
+        scrolling = drawLoopingText(graphics, text, textInkBounds, font, textJustification, elapsed, 0.0f, false, true);
     else if (bool(getProperties().getWithDefault("twoLineText", false))
              || std::abs(getHeight() - getSquareControlSize(*this)) <= 1)
         scrolling = drawSquareControlText(graphics, text, textInkBounds, textJustification, elapsed, true);
     else
     {
-        scrolling = drawLoopingText(graphics, text, textInkBounds, font, textJustification, elapsed);
+        scrolling = drawLoopingText(graphics, text, textInkBounds, font, textJustification, elapsed, 0.0f, false, true);
     }
     if (scrolling) scheduleMarqueeRepaint(*this, marqueeRepaintPending);
 }

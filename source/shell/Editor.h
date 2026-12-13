@@ -96,9 +96,9 @@ public:
     }
     void paint(juce::Graphics& graphics) override
     {
-        const auto thickness = ControlAppearance::pixelThickness(graphics, 1.0f);
+        const ControlAppearance style;
         for (const auto bounds : emptySlots)
-            paintUiFrame(graphics, bounds.toFloat(), uiGreyLight, thickness);
+            style.paintFrame(graphics, bounds);
         for (const auto bounds : groupSeparators)
             ava::ui_svg::fill(graphics, ava::ui_svg::Element::rowSeparator, bounds.toFloat(), uiWhite);
     }

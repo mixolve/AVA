@@ -26,32 +26,10 @@ ControlSearchPanel::ControlSearchPanel() : input(*this), resultsCanvas(*this)
     setName("all-control-search");
     input.setName("SEARCH");
     resultsCanvas.setName("control-search-results");
-    input.setMultiLine(false);
     input.setReturnKeyStartsNewLine(false);
-    input.setScrollbarsShown(false);
-    // The standard macOS/JUCE popup contains Cut/Delete/Undo/etc. SEARCH
-    // uses CP/PST in VERTICAL SCROLL's internal buttons instead.
     input.setPopupMenuEnabled(false);
-    // Search query, track label and control help all use the same UI font.
-    // Keep the native single-line caret and selection positions unchanged;
-    // the glyph overlay below only adjusts optical vertical alignment.
-    input.setFont(makeUiFont());
-    input.setBorder(juce::BorderSize<int>(0));
-    input.setIndents(0, 0);
-    input.setJustification(juce::Justification::centred);
+    input.setFrameVisible(false);
     input.setInputFilter(new UppercaseEditorInputFilter(), true);
-    input.setColour(juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack);
-    input.setOpaque(false);
-    // Native text is transparent, but the native highlight and caret remain
-    // untouched. Only our overlay draws the visible ink, at the correct Y.
-    input.setColour(juce::TextEditor::textColourId, juce::Colours::transparentBlack);
-    input.setColour(juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
-    input.setColour(juce::TextEditor::focusedOutlineColourId, juce::Colours::transparentBlack);
-    // Draw the selected range at the height of the visible glyphs below,
-    // instead of JUCE's taller native line-height selection.
-    input.setColour(juce::TextEditor::highlightColourId, juce::Colours::transparentBlack);
-    input.setColour(juce::TextEditor::highlightedTextColourId, juce::Colours::transparentBlack);
-    input.setColour(juce::CaretComponent::caretColourId, ava::ui_svg::textColourFor(ava::ui_svg::ColourSource::artwork));
     input.onTextChange = [this] { updateQuery(); };
     addAndMakeVisible(input);
     // Handle popup clicks on the TextEditor itself and its nested text holder.
@@ -131,12 +109,12 @@ void ControlSearchPanel::SearchTextEditor::paintOverChildren(juce::Graphics& g)
         g.setColour(ava::ui_svg::textColourFor(ava::ui_svg::ColourSource::artwork));
         g.setFont(font);
         if (drawLoopingText(g, label, getLocalBounds().reduced(uiGap, 0), font,
-                            juce::Justification::centred, elapsedSeconds))
+                            juce::Justification::centred, elapsedSeconds, 0.0f, false, true))
             scheduleMarqueeRepaint(*this, pending);
     };
     if (owner.hoverStatus.isNotEmpty())
     {
-        ava::ui_svg::fill(g, ava::ui_svg::Element::searchField, getLocalBounds().toFloat(), uiWhite);
+        paintSearchField(g, getLocalBounds());
         const auto& text = owner.hoverStatus;
         const auto key = text.retainCharacters("ABCDEFGHIJKLMNOPQRSTUVWXYZ |");
         drawCentredLabel(text, statusMarquee.elapsedSeconds(key), statusMarqueePending);
@@ -148,74 +126,12 @@ void ControlSearchPanel::SearchTextEditor::paintOverChildren(juce::Graphics& g)
             scheduleMarqueeRepaint(*this, helpMarqueePending);
         return;
     }
-    juce::TextEditor::paintOverChildren(g);
-
-    const auto value = getText();
-    juce::GlyphArrangement glyphs;
-    glyphs.addLineOfText(font, value.isNotEmpty() ? value : juce::String("H"), 0.0f, 0.0f);
-    juce::Path ink;
-    glyphs.createPath(ink);
-    const auto inkBounds = ink.getBounds();
-    if (inkBounds.isEmpty()) return;
-
-    // Preserve the previous top edge and add exactly one pixel at the bottom
-    // of the caret/selection band. The visible glyphs remain centred.
-    const auto inkHeight = juce::jmax(1, juce::roundToInt(inkBounds.getHeight()));
-    const auto originalBandHeight = juce::jmin(getHeight(), inkHeight + 2);
-    const auto bandTop = (getHeight() - originalBandHeight) / 2;
-    const auto textBand = juce::Rectangle<int>(0, bandTop, getWidth(),
-        juce::jmin(getHeight() - bandTop, originalBandHeight + 1));
+    ReliefTextEditor::paintOverChildren(g);
+    if (isEmpty() && !hasKeyboardFocus(true))
     {
-        const juce::Graphics::ScopedSaveState clip(g);
-        g.excludeClipRegion(textBand);
-        ava::ui_svg::fill(g, ava::ui_svg::Element::searchField, getLocalBounds().toFloat(), uiWhite);
+        const auto& label = owner.emptyFieldLabel;
+        drawCentredLabel(label, emptyLabelMarquee.elapsedSeconds(label), emptyLabelMarqueePending);
     }
-
-    const auto selection = getHighlightedRegion();
-    if (hasKeyboardFocus(true) && !selection.isEmpty())
-        for (const auto& area : getTextBounds(selection))
-        {
-            const auto band = juce::Rectangle<int>(area.getX(), textBand.getY(),
-                                                    area.getWidth(), textBand.getHeight());
-            g.setColour(uiPanelBackground());
-            g.fillRect(band.getIntersection(getLocalBounds()));
-        }
-
-    if (value.isEmpty())
-    {
-        if (!hasKeyboardFocus(true))
-        {
-            const auto& label = owner.emptyFieldLabel;
-            drawCentredLabel(label, emptyLabelMarquee.elapsedSeconds(label), emptyLabelMarqueePending);
-        }
-        return;
-    }
-
-    const auto bounds = getTextBounds({0, value.length()});
-    if (bounds.isEmpty()) return;
-    juce::Rectangle<float> nativeTextArea;
-    for (const auto& area : bounds)
-        nativeTextArea = nativeTextArea.getUnion(area.toFloat());
-
-    // Preserve the native horizontal coordinates for editing and scrolling;
-    // centre the visible outline vertically with the same band as the caret.
-    const auto x = nativeTextArea.getCentreX() - inkBounds.getCentreX();
-    const auto y = getLocalBounds().toFloat().getCentreY() - inkBounds.getCentreY();
-    const auto shift = juce::AffineTransform::translation(x, y);
-    const juce::Graphics::ScopedSaveState saved(g);
-    g.reduceClipRegion(getLocalBounds());
-    g.setColour(ava::ui_svg::textColourFor(ava::ui_svg::ColourSource::artwork));
-    g.fillPath(ink, shift);
-
-    if (hasKeyboardFocus(true) && !selection.isEmpty())
-        for (const auto& area : getTextBounds(selection))
-        {
-            const juce::Graphics::ScopedSaveState selectionClip(g);
-            g.reduceClipRegion(juce::Rectangle<int>(area.getX(), textBand.getY(),
-                                                    area.getWidth(), textBand.getHeight()));
-            g.setColour(ava::ui_svg::textColourFor(ava::ui_svg::ColourSource::hover));
-            g.fillPath(ink, shift);
-        }
 }
 
 bool ControlSearchPanel::handleSearchKey(const juce::KeyPress& key)
@@ -549,7 +465,6 @@ void ControlSearchPanel::paint(juce::Graphics& g)
 {
     ava::ui_svg::fill(g, ava::ui_svg::Element::pluginBackground,
                       frame.withTrimmedTop(controlBlockHeaderHeight).toFloat(), uiPanelBackground());
-    ava::ui_svg::fill(g, ava::ui_svg::Element::searchField, input.getBounds().toFloat(), uiWhite);
 }
 
 void ControlSearchPanel::paintOverChildren(juce::Graphics& g)
@@ -652,10 +567,19 @@ void ControlSearchPanel::ResultCanvas::paint(juce::Graphics& g)
         constexpr auto element = ava::ui_svg::Element::searchResult;
         ava::ui_svg::fill(g, element, bounds.toFloat(),
                           pressed ? uiGreyLight : hovered || selected ? juce::Colour(dark) : uiWhite, source);
+        ava::ui_svg::paintControlRelief(g, bounds, pressed);
+        const auto label = bounds.reduced(uiGap, 0);
+        if (label.isEmpty()) continue;
+        const auto& caption = owner.results[static_cast<size_t>(i)].location;
+        juce::GlyphArrangement glyphs;
+        glyphs.addFittedText(makeUiFont(), caption, float(label.getX()), float(label.getY()),
+                             float(label.getWidth()), float(label.getHeight()), juce::Justification::centred,
+                             1, 0.55f);
+        juce::Path ink;
+        glyphs.createPath(ink);
+        const juce::Graphics::ScopedSaveState clip(g);
+        g.reduceClipRegion(bounds.reduced(ava::ui_svg::controlBevelDepth));
         g.setColour(ava::ui_svg::textColourFor(source));
-        const auto caption = owner.results[static_cast<size_t>(i)].location;
-        g.setFont(makeUiFont());
-        g.drawFittedText(caption, bounds.reduced(uiGap, 0), juce::Justification::centred,
-                         1, 0.55f);
+        paintControlTextInk(g, ink, {});
     }
 }

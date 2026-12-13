@@ -73,7 +73,7 @@
       }
 
       .st5 {
-        font-size: 12px;
+        font-size: 9px;
       }
 
       .st18 {
@@ -102,9 +102,9 @@
     </style>
   </defs>
   <path id="plugin-background" class="st0" d="M0,0h536v168H0V0Z"/>
-  <path id="plugin-frame" class="st10" d="M1 1H535V167H1Z"/>
-  <path id="search-results-frame" class="st8" d="M9,30v37h518v-37"/>
-  <path id="search-field-fill" class="st15" d="M8,8h520v22H8v-22Z"/>
+  <path id="plugin-frame" class="st10" d="M1,1h534v166H1V1Z"/>
+  <path id="search-results-frame" class="st8" d="M9,30v37h518V30"/>
+  <path id="search-field-fill" class="st15" d="M8,8h520v22H8V8Z"/>
   <path id="search-result-fill" class="st15" d="M18,38h500v22H18v-22Z"/>
   <path id="control-tile-fill" class="st0" d="M8,80h80v80H8v-80Z"/>
   <path id="control-frame" class="st9" d="M8.5,80.5h79v79H8.5v-79Z" vector-effect="non-scaling-stroke"/>
@@ -121,27 +121,67 @@
   <rect id="palette-search-target-flash" class="st12" x="252" y="80" width="20" height="20"/>
   <g id="example-control-label-line-1" class="st3">
     <g class="st3">
-      <text class="st2" transform="translate(36 114)"><tspan x="0" y="0">MAX</tspan></text>
+      <g class="st3">
+        <g class="st3">
+          <g class="st3">
+            <g class="st3">
+              <text class="st2" transform="translate(36 114)"><tspan x="0" y="0">MAX</tspan></text>
+            </g>
+          </g>
+        </g>
+      </g>
     </g>
   </g>
   <g id="example-control-label-line-2" class="st3">
     <g class="st3">
-      <text class="st2" transform="translate(28 136)"><tspan x="0" y="0">WIDTH</tspan></text>
+      <g class="st3">
+        <g class="st3">
+          <g class="st3">
+            <g class="st3">
+              <text class="st2" transform="translate(28 136)"><tspan x="0" y="0">WIDTH</tspan></text>
+            </g>
+          </g>
+        </g>
+      </g>
     </g>
   </g>
   <g id="example-inner-button-label" class="st3">
     <g class="st3">
-      <text class="st5" transform="translate(23 155)"><tspan x="0" y="0">DT</tspan></text>
+      <g class="st3">
+        <g class="st3">
+          <g class="st3">
+            <g class="st3">
+              <text class="st5" transform="translate(23 155)"><tspan x="0" y="0">DT</tspan></text>
+            </g>
+          </g>
+        </g>
+      </g>
     </g>
   </g>
   <g id="example-search-query" class="st3">
     <g class="st3">
-      <text class="st4" transform="translate(251 25)"><tspan x="0" y="0">SENS</tspan></text>
+      <g class="st3">
+        <g class="st3">
+          <g class="st3">
+            <g class="st3">
+              <text class="st4" transform="translate(251 25)"><tspan x="0" y="0">SENS</tspan></text>
+            </g>
+          </g>
+        </g>
+      </g>
     </g>
   </g>
   <g id="example-search-result" class="st3">
     <g class="st3">
-      <text class="st4" transform="translate(225.5 55)"><tspan x="0" y="0">DCL / SENS</tspan></text>
+      <g class="st3">
+        <g class="st3">
+          <g class="st3">
+            <g class="st3">
+              <text class="st4" transform="translate(225.5 55)"><tspan x="0" y="0">DCL / SENS</tspan></text>
+            </g>
+          </g>
+        </g>
+      </g>
     </g>
   </g>
   <rect id="palette-unit-accent" class="st17" x="112" y="108" width="20" height="20"/>
@@ -156,7 +196,24 @@
   <rect id="palette-module-cycle-4" class="st21" x="196" y="136" width="20" height="20"/>
   <rect id="palette-module-cycle-5" class="st14" x="224" y="136" width="20" height="20"/>
   <rect id="palette-module-cycle-6" class="st19" x="252" y="136" width="20" height="20"/>
-  <path id="routing-petal" class="st1" d="M288,88l4-8h72l4,8H288Z"/>
+  <path id="routing-petal" class="st1" d="M288,88l4-8h72l4,8h-80Z"/>
+  <g id="potentiometer-track-recess">
+    <rect class="st6" x="288" y="89" width="64" height="1"/>
+    <rect class="st13" x="288" y="90" width="64" height="1"/>
+  </g>
+  <g id="control-raised-profile" transform="translate(288 94)">
+    <path d="M0 0H64L62 2H2Z" fill="#fff" opacity=".27"/>
+    <path d="M0 0L2 2V30L0 32Z" fill="#fff" opacity=".15"/>
+    <path d="M64 0V32L62 30V2Z" fill="#222" opacity=".34"/>
+    <path d="M0 32L2 30H62L64 32Z" fill="#222" opacity=".47"/>
+    <path d="M0 0H64V32H0Z M.5 .5V31.5H63.5V.5Z" fill="#222" fill-rule="evenodd" opacity=".44"/>
+  </g>
+  <g id="control-depressed-profile" transform="translate(288 130)">
+    <path d="M0 0H64L62 2H2Z" fill="#222" opacity=".61"/>
+    <path d="M0 0L2 2V30L0 32Z" fill="#222" opacity=".45"/>
+    <path d="M64 0V32L62 30V2Z" fill="#222" opacity=".24"/>
+    <path d="M0 32L2 30H62L64 32Z" fill="#fff" opacity=".28"/>
+  </g>
   <path id="routing-container-frame" class="st9" d="M384.5,80.5h79v55h-79v-55Z"/>
   <path id="row-separator" class="st12" d="M480,80h2v80h-2v-80Z"/>
 </svg>

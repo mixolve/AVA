@@ -5,6 +5,35 @@ namespace
 {
 constexpr int popupItemHeight = 30;
 
+class ReliefTextCaret final : public juce::CaretComponent
+{
+public:
+    explicit ReliefTextCaret(ReliefTextEditor& editorIn)
+        : juce::CaretComponent(&editorIn), editor(editorIn) {}
+
+    void setCaretPosition(const juce::Rectangle<int>& characterArea) override
+    {
+        if (auto* parent = getParentComponent())
+        {
+            const auto line = editor.getLocalArea(parent, characterArea);
+            juce::CaretComponent::setCaretPosition(parent->getLocalArea(&editor, editor.getEditingBand(line)));
+        }
+    }
+
+    void paint(juce::Graphics& graphics) override
+    {
+        auto bounds = getLocalBounds();
+        const auto colour = ava::ui_svg::textColourFor(ava::ui_svg::ColourSource::artwork);
+        graphics.setColour(colour);
+        graphics.fillRect(bounds);
+        graphics.setColour(colour.interpolatedWith(uiWhite, 0.35f));
+        graphics.fillRect(bounds.removeFromLeft(1).withTrimmedBottom(1));
+    }
+
+private:
+    ReliefTextEditor& editor;
+};
+
 }
 
 AvaAudioProcessorEditor::AvaLookAndFeel::AvaLookAndFeel()
@@ -30,6 +59,13 @@ juce::Typeface::Ptr AvaAudioProcessorEditor::AvaLookAndFeel::getTypefaceForFont(
 juce::Font AvaAudioProcessorEditor::AvaLookAndFeel::getPopupMenuFont()
 {
     return makeUiFont();
+}
+
+juce::CaretComponent* AvaAudioProcessorEditor::AvaLookAndFeel::createCaretComponent(juce::Component* owner)
+{
+    if (auto* editor = dynamic_cast<ReliefTextEditor*>(owner))
+        return new ReliefTextCaret(*editor);
+    return LookAndFeel_V4::createCaretComponent(owner);
 }
 
 void AvaAudioProcessorEditor::AvaLookAndFeel::drawPopupMenuBackgroundWithOptions(juce::Graphics& graphics,
@@ -97,10 +133,10 @@ void AvaAudioProcessorEditor::AvaLookAndFeel::drawPopupMenuItem(juce::Graphics& 
                                                        juce::jmin(popupItemHeight, area.getHeight()));
     ControlAppearance style;
     style.paint(g,itemBounds);
-    paintControlTextButton(g, itemBounds, isActive && isHighlighted, isActive && isTicked, false,
+    const auto face = paintControlTextButton(g, itemBounds, isActive && isHighlighted, isActive && isTicked, false,
         isActive ? uiGreyLight : uiIndicatorDisabled);
-    g.setFont(makeUiFont());
-    g.drawText(text, itemBounds.reduced(uiGap, 0), juce::Justification::centred, false);
+    drawLoopingText(g, text, face.reduced(uiGap, 0), makeUiFont(),
+                    juce::Justification::centred, 0.0, 0.0f, true, true);
 }
 
 void AvaAudioProcessorEditor::AvaLookAndFeel::drawPopupMenuItemWithOptions(juce::Graphics& g,

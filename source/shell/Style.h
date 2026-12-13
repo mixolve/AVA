@@ -8,6 +8,7 @@
 #include <vector>
 
 void paintPluginBackground(juce::Graphics& graphics);
+void paintSearchField(juce::Graphics&, juce::Rectangle<int> bounds);
 void paintControlBlockFrame(juce::Graphics&, juce::Rectangle<int>, const juce::String& title,
                             juce::Colour colour = juce::Colour(0xffffffff), bool hovered = false,
                             bool collapsed = false, bool centreInkVertically = false);
@@ -81,6 +82,7 @@ juce::Rectangle<int> getControlTextBounds(const juce::Component& component, juce
 bool drawCompactControlText(juce::Graphics& graphics, const juce::String& text,
                             juce::Rectangle<int> bounds,
                             juce::Justification justification = juce::Justification::centred);
+void paintControlTextInk(juce::Graphics&, const juce::Path&, const juce::AffineTransform&);
 juce::String visibleControlCaption(const juce::String& text);
 class MarqueeClock
 {
@@ -107,7 +109,8 @@ bool drawLoopingText(juce::Graphics& graphics,
                      juce::Justification justification,
                      double elapsedSeconds,
                      float verticalOffset = 0.0f,
-                     bool startAtBeginning = false);
+                     bool startAtBeginning = false,
+                     bool withRelief = false);
 // pending must belong to component, so both share the same lifetime.
 void scheduleMarqueeRepaint(juce::Component& component, bool& pending);
 using ava::modules::parameters::formatFixedDecimalValue;
@@ -123,15 +126,18 @@ bool isEmptyEditorBackground(const juce::Component* component);
 
 inline juce::Rectangle<int> getInternalControlStrip(const juce::Component& component, juce::Rectangle<int> bounds)
 {
-    auto strip = bounds.reduced(controlEdgeInset);
-    const auto top = getControlTextBounds(component, bounds).getBottom() + controlInnerGap;
+    const auto caption = getControlTextBounds(component, bounds);
+    auto strip = bounds.reduced(controlEdgeInset).withX(caption.getX()).withWidth(caption.getWidth());
+    const auto top = caption.getBottom() + controlInnerGap;
     strip.setTop(juce::jlimit(strip.getY(), strip.getBottom(), top));
     return strip;
 }
 
 inline juce::Rectangle<int> controlStripCell(juce::Rectangle<int> strip, int slot, int columns)
 {
-    columns = juce::jmax(1, columns);
+    if (columns <= 1)
+        return strip;
+
     slot = juce::jlimit(0, columns - 1, slot);
     const auto usable = juce::jmax(0, strip.getWidth() - controlInnerGap * (columns - 1));
     const auto left = strip.getX() + usable * slot / columns + controlInnerGap * slot;
@@ -142,15 +148,15 @@ inline juce::Rectangle<int> controlStripCell(juce::Rectangle<int> strip, int slo
 bool drawEmbeddedButtonText(juce::Graphics&, const juce::String&, juce::Rectangle<int>,
                             juce::Colour colour = juce::Colour(0xff222222), double elapsedSeconds = 0.0);
 
-inline void paintControlTextButton(juce::Graphics& g, juce::Rectangle<int> bounds, bool hovered = false, bool active = false, bool pressed = false, juce::Colour normal = juce::Colour(0xffbbbbbb))
+inline juce::Rectangle<int> paintControlTextButton(juce::Graphics& g, juce::Rectangle<int> bounds, bool hovered = false, bool active = false, bool pressed = false, juce::Colour normal = juce::Colour(0xffbbbbbb))
 {
     const auto base = active || pressed ? uiWhite : normal == uiIndicatorDisabled ? uiDisabledColour() : normal;
-    const auto inverted = hovered && !pressed;
     using ava::ui_svg::ColourSource;
-    const auto source = pressed ? ColourSource::pressed : inverted ? ColourSource::hover
+    const auto source = pressed ? ColourSource::pressed : hovered ? ColourSource::hover
         : active || normal == uiWhite ? ColourSource::selected
         : normal == uiIndicatorDisabled ? ColourSource::state : ColourSource::artwork;
-    constexpr auto element = ava::ui_svg::Element::controlBody;
-    ava::ui_svg::fill(g, element, bounds.toFloat(), inverted ? juce::Colour(0xff666666) : base, source);
+    ava::ui_svg::fill(g, ava::ui_svg::Element::controlBody, bounds.toFloat(), base, source);
+    ava::ui_svg::paintControlRelief(g, bounds, pressed);
     g.setColour(ava::ui_svg::textColourFor(source));
+    return pressed ? bounds.withTrimmedTop(2) : bounds;
 }

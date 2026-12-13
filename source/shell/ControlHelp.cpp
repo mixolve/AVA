@@ -576,7 +576,7 @@ bool control_help::paint(juce::Graphics& graphics, const juce::String& text,
 {
     const juce::Graphics::ScopedSaveState state(graphics);
     graphics.reduceClipRegion(bounds);
-    ava::ui_svg::fill(graphics, ava::ui_svg::Element::searchField, bounds.toFloat(), uiWhite);
+    paintSearchField(graphics, bounds);
     graphics.setColour(ava::ui_svg::textColourFor(ava::ui_svg::ColourSource::artwork));
     const auto font = makeUiFont();
     graphics.setFont(font);
@@ -585,5 +585,5 @@ bool control_help::paint(juce::Graphics& graphics, const juce::String& text,
     const auto elapsedMs = juce::Time::getMillisecondCounterHiRes() - startedAtMs;
     const auto marqueeTime = juce::jmax(0.0, elapsedMs - 800.0) * 0.002;
     return drawLoopingText(graphics, text, bounds.reduced(uiGap, 0), font,
-                           juce::Justification::centred, marqueeTime, 0.0f, true);
+                           juce::Justification::centred, marqueeTime, 0.0f, true, true);
 }

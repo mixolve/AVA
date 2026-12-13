@@ -11,6 +11,21 @@
 #include <cmath>
 #include <limits>
 
+void paintControlTextInk(juce::Graphics& graphics, const juce::Path& ink,
+                         const juce::AffineTransform& transform)
+{
+    const auto height = ink.getBoundsTransformed(transform).getHeight();
+    const auto offset = juce::jmin(0.75f, height * 0.08f);
+    {
+        const juce::Graphics::ScopedSaveState colours(graphics);
+        graphics.setColour(juce::Colours::black.withAlpha(0.24f));
+        graphics.fillPath(ink, transform.translated(-offset, -offset));
+        graphics.setColour(juce::Colours::white.withAlpha(0.36f));
+        graphics.fillPath(ink, transform.translated(offset, offset));
+    }
+    graphics.fillPath(ink, transform);
+}
+
 bool drawCompactControlText(juce::Graphics& graphics, const juce::String& text,
                             juce::Rectangle<int> bounds, juce::Justification justification)
 {
@@ -43,7 +58,7 @@ bool drawCompactControlText(juce::Graphics& graphics, const juce::String& text,
 
     const juce::Graphics::ScopedSaveState saved(graphics);
     graphics.reduceClipRegion(bounds);
-    graphics.fillPath(ink, juce::AffineTransform::scale(scale)
+    paintControlTextInk(graphics, ink, juce::AffineTransform::scale(scale)
         .translated(x - shape.getX() * scale, y - shape.getY() * scale));
     return false;
 }
@@ -76,7 +91,7 @@ void drawMultilineStatusText(juce::Graphics& graphics, const juce::String& sourc
         const auto x = float(bounds.getCentreX()) - shape.getWidth() * scale * 0.5f;
         const auto y = float(bounds.getY()) + (float(index) + 0.5f) * textLineHeight
             - shape.getHeight() * scale * 0.5f;
-        graphics.fillPath(ink, juce::AffineTransform::scale(scale)
+        paintControlTextInk(graphics, ink, juce::AffineTransform::scale(scale)
             .translated(x - shape.getX() * scale, y - shape.getY() * scale));
     }
 }
@@ -119,8 +134,6 @@ bool drawSquareControlText(juce::Graphics& graphics, const juce::String& source,
     const juce::Graphics::ScopedSaveState saved(graphics);
     if (!graphics.reduceClipRegion(bounds)) return false;
     const auto font = makeUiFont();
-    const auto lineHeight = juce::jmax(1, juce::roundToInt(font.getHeight()));
-    const auto maxLines = juce::jlimit(1, 2, bounds.getHeight() / lineHeight);
     const auto explicitLines = source.containsChar('\n');
     // Explicit line breaks usually separate whole words (IN / GAIN,
     // MAKE / SIDE LR). Only these intentionally split a single word.
@@ -130,23 +143,31 @@ bool drawSquareControlText(juce::Graphics& graphics, const juce::String& source,
         || source.equalsIgnoreCase("OVER\nSAMPLE")
         || source.equalsIgnoreCase("HARM\nONICS");
     auto text = visibleControlCaption(source);
-    const auto compound = source.containsChar('-') && source.indexOfChar('-') > 0;
-    const auto words = juce::StringArray::fromTokens(text, " ", "");
-    if (!explicitLines && maxLines > 1 && words.size() > 1 && (compound || getTextPixelWidth(font, text) > bounds.getWidth()))
+    if (!explicitLines)
     {
-        auto bestWidth = std::numeric_limits<int>::max();
-        auto bestSplit = 1;
-        for (int split = 1; split < words.size(); ++split)
+        const auto words = juce::StringArray::fromTokens(text, " \t", "");
+        if (words.size() > 1)
         {
-            const auto width = juce::jmax(getTextPixelWidth(font, words.joinIntoString(" ", 0, split)),
-                getTextPixelWidth(font, words.joinIntoString(" ", split, words.size() - split)));
-            if (width < bestWidth) { bestWidth = width; bestSplit = split; }
+            auto bestWidth = std::numeric_limits<int>::max();
+            auto bestSplit = 1;
+            for (int split = 1; split < words.size(); ++split)
+            {
+                const auto width = juce::jmax(getTextPixelWidth(font, words.joinIntoString(" ", 0, split)),
+                    getTextPixelWidth(font, words.joinIntoString(" ", split, words.size() - split)));
+                if (width < bestWidth)
+                {
+                    bestWidth = width;
+                    bestSplit = split;
+                }
+            }
+            text = words.joinIntoString(" ", 0, bestSplit) + "\n"
+                + words.joinIntoString(" ", bestSplit, words.size() - bestSplit);
         }
-        text = words.joinIntoString(" ", 0, bestSplit) + "\n"
-            + words.joinIntoString(" ", bestSplit, words.size() - bestSplit);
     }
     const auto lines = juce::StringArray::fromLines(text);
-    const auto count = juce::jmin(maxLines, lines.size());
+    if (lines.isEmpty()) return false;
+    const auto count = juce::jmin(2, lines.size(), bounds.getHeight());
+    const auto lineHeight = juce::jlimit(1, bounds.getHeight() / count, juce::roundToInt(font.getHeight()));
     graphics.setFont(font);
     auto y = bounds.getCentreY() - count * lineHeight / 2;
     bool scrolling = false;
@@ -163,7 +184,7 @@ bool drawSquareControlText(juce::Graphics& graphics, const juce::String& source,
                 line += "-";
         }
         scrolling = drawLoopingText(graphics, line, bounds.withY(y).withHeight(lineHeight),
-                                    font, justification, elapsedSeconds) || scrolling;
+                                    font, justification, elapsedSeconds, 0.0f, false, true) || scrolling;
         y += lineHeight;
     }
     return scrolling;
@@ -240,7 +261,8 @@ bool drawLoopingText(juce::Graphics& graphics,
                      const juce::Justification justification,
                      const double elapsedSeconds,
                      const float verticalOffset,
-                     const bool startAtBeginning)
+                     const bool startAtBeginning,
+                     const bool withRelief)
 {
     if (text.isEmpty() || bounds.isEmpty())
         return false;
@@ -248,7 +270,7 @@ bool drawLoopingText(juce::Graphics& graphics,
     const auto drawText = [&](const juce::String& value, juce::Rectangle<float> area,
                               juce::Justification alignment)
     {
-        if (verticalOffset == 0.0f)
+        if (verticalOffset == 0.0f && !withRelief)
         {
             graphics.drawText(value, area, alignment, false);
             return;
@@ -262,7 +284,15 @@ bool drawLoopingText(juce::Graphics& graphics,
                             area.getWidth(), area.getHeight(), alignment);
         juce::Path outlines;
         glyphs.createPath(outlines);
-        graphics.fillPath(outlines, juce::AffineTransform::translation(0.0f, verticalOffset));
+        const auto transform = juce::AffineTransform::translation(0.0f, verticalOffset);
+        if (withRelief)
+        {
+            const juce::Graphics::ScopedSaveState clip(graphics);
+            graphics.reduceClipRegion(bounds);
+            paintControlTextInk(graphics, outlines, transform);
+        }
+        else
+            graphics.fillPath(outlines, transform);
     };
     const auto textWidth = static_cast<float>(getTextPixelWidth(font, text));
 
@@ -351,7 +381,7 @@ bool drawEmbeddedButtonText(juce::Graphics& g, const juce::String& text, juce::R
         juce::Path capInk;
         reference.createPath(capInk);
         const auto cap = capInk.getBounds();
-        const auto scale = zone.getHeight() / cap.getHeight();
+        const auto scale = juce::jmax(0.0f, zone.getHeight() - 3.0f) / cap.getHeight();
         const auto width = shape.getWidth() * scale;
         const auto overflow = width > zone.getWidth();
         const auto period = width + 8.0f;
@@ -360,10 +390,10 @@ bool drawEmbeddedButtonText(juce::Graphics& g, const juce::String& text, juce::R
         const auto y = zone.getCentreY() - cap.getCentreY() * scale;
         const juce::Graphics::ScopedSaveState saved(g);
         g.reduceClipRegion(bounds.reduced(1));
-        g.fillPath(ink, juce::AffineTransform::scale(scale).translated(x - shape.getX() * scale, y));
+        paintControlTextInk(g, ink, juce::AffineTransform::scale(scale).translated(x - shape.getX() * scale, y));
         if (overflow)
         {
-            g.fillPath(ink, juce::AffineTransform::scale(scale).translated(x + period - shape.getX() * scale, y));
+            paintControlTextInk(g, ink, juce::AffineTransform::scale(scale).translated(x + period - shape.getX() * scale, y));
             return true;
         }
     }

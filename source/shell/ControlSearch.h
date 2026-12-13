@@ -44,14 +44,11 @@ public:
     void visibilityChanged() override;
 
 private:
-    class SearchTextEditor final : public juce::TextEditor
+    class SearchTextEditor final : public ReliefTextEditor
     {
     public:
         void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
-        explicit SearchTextEditor(ControlSearchPanel& ownerIn) : owner(ownerIn)
-        {
-            setMouseCursor(juce::MouseCursor::NormalCursor);
-        }
+        explicit SearchTextEditor(ControlSearchPanel& ownerIn) : owner(ownerIn) {}
         bool keyPressed(const juce::KeyPress& key) override;
         void focusGained(FocusChangeType cause) override;
         void focusLost(FocusChangeType cause) override;

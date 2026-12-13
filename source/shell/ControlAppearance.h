@@ -32,8 +32,9 @@ struct ControlAppearance
     }
     void paintFrame(juce::Graphics& g,juce::Rectangle<int> bounds) const
     {
-        if (frameVisible)
-            paintUiFrame(g, bounds.toFloat(), frameColour, pixelThickness(g, 1.0f));
+        if (!frameVisible || frameColour.isTransparent()) return;
+        paintUiFrame(g, bounds.toFloat(), frameColour, float(ava::ui_svg::controlBevelDepth));
+        ava::ui_svg::paintControlRelief(g, bounds, false);
     }
     void paintFrame(juce::Graphics& g,const juce::Path& contour) const
     {

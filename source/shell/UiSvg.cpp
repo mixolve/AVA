@@ -35,12 +35,50 @@ const std::array specs {
     ElementSpec { "routing-petal", {288, 80, 80, 8} },
     ElementSpec { "routing-container-frame", {384.5f, 80.5f, 79, 55}, true },
     ElementSpec { "row-separator", {480, 80, 2, 80} },
+    ElementSpec { "control-raised-profile", {288, 94, 64, 32} },
+    ElementSpec { "control-depressed-profile", {288, 130, 64, 32} },
+    ElementSpec { "potentiometer-track-recess", {288, 89, 64, 2} },
 };
 constexpr auto elementCount = static_cast<size_t>(Element::count);
 static_assert(std::tuple_size_v<decltype(specs)> == elementCount);
 
+struct LayerArtwork
+{
+    std::unique_ptr<juce::DrawableComposite> drawable;
+    juce::Rectangle<float> artboardBounds;
+    mutable std::array<juce::Image, 8> cache;
+    mutable size_t next = 0;
+
+    const juce::Image& imageFor(const juce::Graphics& graphics, juce::Rectangle<float> bounds) const
+    {
+        const auto scale = juce::jmax(0.01f, graphics.getInternalContext().getPhysicalPixelScaleFactor());
+        const auto pixels = [scale](float size)
+        {
+            return juce::jmax(1, juce::roundToInt(juce::jmin(size * scale, 640.0f)));
+        };
+        return imageFor(pixels(bounds.getWidth()), pixels(bounds.getHeight()));
+    }
+
+    const juce::Image& imageFor(int width, int height) const
+    {
+        for (const auto& image : cache)
+            if (image.getWidth() == width && image.getHeight() == height)
+                return image;
+
+        auto& image = cache[next];
+        next = (next + 1) % cache.size();
+        image = juce::Image(juce::Image::ARGB, width, height, true);
+        juce::Graphics graphics(image);
+        const auto transform = juce::AffineTransform::translation(-artboardBounds.getX(), -artboardBounds.getY())
+            .scaled(float(width) / artboardBounds.getWidth(), float(height) / artboardBounds.getHeight());
+        drawable->draw(graphics, 1.0f, transform);
+        return image;
+    }
+};
+
 struct Shape
 {
+    std::unique_ptr<LayerArtwork> layer;
     juce::Path path;
     std::optional<juce::Colour> colour, strokeColour;
     bool rectangle = true;
@@ -56,8 +94,9 @@ std::unique_ptr<juce::XmlElement> isolate(const juce::XmlElement& parent, const 
     for (auto* child : parent.getChildIterator())
         if (auto artwork = isolate(*child, id))
         {
-            auto branch = std::make_unique<juce::XmlElement>(parent);
-            branch->deleteAllChildElements();
+            auto branch = std::make_unique<juce::XmlElement>(parent.getTagName());
+            for (int index = 0; index < parent.getNumAttributes(); ++index)
+                branch->setAttribute(parent.getAttributeName(index), parent.getAttributeValue(index));
             branch->addChildElement(artwork.release());
             return branch;
         }
@@ -77,20 +116,38 @@ Shape readArtwork(const juce::XmlElement& sheet, const ElementSpec& spec)
         if (child->hasTagName("defs") || child->hasTagName("style"))
             document->prependChildElement(new juce::XmlElement(*child));
 
-    if (const auto drawable = juce::Drawable::createFromSVGString(document->toString()))
-        for (int index = 0; index < drawable->getNumChildren(); ++index)
-            if (const auto* path = dynamic_cast<const juce::DrawablePath*>(&drawable->getChild(index)))
-            {
-                result.path.addPath(path->getPath(), path->getDrawableTransform());
-                const auto& stroke = path->getStrokeFill();
-                if (!result.strokeColour && path->getStrokeType().getStrokeThickness() > 0.0f
-                    && stroke.isColour() && !stroke.colour.isTransparent())
-                    result.strokeColour = stroke.colour;
-                const auto& fill = spec.stroke ? stroke : path->getFill();
-                if (!result.colour && fill.isColour() && !fill.colour.isTransparent()
-                    && fill.colour.getARGB() != spec.paletteSwatch)
-                    result.colour = fill.colour;
-            }
+    auto drawable = juce::Drawable::createFromSVGString(document->toString());
+    if (drawable == nullptr || drawable->getNumChildren() == 0) return result;
+
+    for (int index = 0; index < drawable->getNumChildren(); ++index)
+        if (const auto* path = dynamic_cast<const juce::DrawablePath*>(&drawable->getChild(index)))
+        {
+            result.path.addPath(path->getPath(), path->getDrawableTransform());
+            const auto& stroke = path->getStrokeFill();
+            if (!result.strokeColour && path->getStrokeType().getStrokeThickness() > 0.0f
+                && stroke.isColour() && !stroke.colour.isTransparent())
+                result.strokeColour = stroke.colour;
+            const auto& fill = spec.stroke ? stroke : path->getFill();
+            if (!result.colour && fill.isColour() && !fill.colour.isTransparent()
+                && fill.colour.getARGB() != spec.paletteSwatch)
+                result.colour = fill.colour;
+        }
+
+    // Preserve paint order and colours when the master cannot be drawn as one solid path.
+    const auto* singlePath = drawable->getNumChildren() == 1
+        ? dynamic_cast<const juce::DrawablePath*>(&drawable->getChild(0)) : nullptr;
+    const auto hasVisibleStroke = singlePath != nullptr
+        && singlePath->getStrokeType().getStrokeThickness() > 0.0f
+        && !singlePath->getStrokeFill().isInvisible();
+    const auto needsArtwork = singlePath == nullptr
+        || (spec.stroke ? !singlePath->getStrokeFill().isColour() || !singlePath->getFill().isInvisible()
+                        : !singlePath->getFill().isColour() || hasVisibleStroke);
+    if (!spec.artboardBounds.isEmpty() && needsArtwork)
+    {
+        result.layer = std::make_unique<LayerArtwork>();
+        result.layer->drawable = std::move(drawable);
+        result.layer->artboardBounds = spec.artboardBounds;
+    }
     return result;
 }
 
@@ -236,8 +293,49 @@ void fill(juce::Graphics& graphics, Element element, juce::Rectangle<float> boun
     if (bounds.isEmpty()) return;
     const auto& shape = getShape(element);
     graphics.setColour(colourFor(element, colour, source));
+    if (shape.layer != nullptr)
+    {
+        const auto recolour = source != ColourSource::artwork;
+        if (!recolour) graphics.setOpacity(1.0f);
+        graphics.drawImage(shape.layer->imageFor(graphics, bounds), bounds,
+                           juce::RectanglePlacement::stretchToFit, recolour);
+        return;
+    }
+
     if (shape.rectangle) graphics.fillRect(bounds);
     else graphics.fillPath(shape.path, toBounds(bounds));
+}
+
+void paintControlRelief(juce::Graphics& graphics, juce::Rectangle<int> bounds, bool depressed)
+{
+    const auto shortestSide = juce::jmin(bounds.getWidth(), bounds.getHeight());
+    if (shortestSide <= controlBevelDepth * 2) return;
+
+    const auto element = depressed ? Element::depressedProfile : Element::raisedProfile;
+    const auto& shape = getShape(element);
+    if (shape.layer == nullptr) return;
+    constexpr int texelsPerPixel = 2;
+    const auto& master = specs[static_cast<size_t>(element)].artboardBounds;
+    const auto& image = shape.layer->imageFor(juce::roundToInt(master.getWidth()) * texelsPerPixel,
+                                              juce::roundToInt(master.getHeight()) * texelsPerPixel);
+
+    // Scale the straight sections independently of the 2 px corners and bevels.
+    constexpr int edge = controlBevelDepth;
+    constexpr int edgeTexels = edge * texelsPerPixel;
+    const std::array x { bounds.getX(), bounds.getX() + edge, bounds.getRight() - edge, bounds.getRight() };
+    const std::array y { bounds.getY(), bounds.getY() + edge, bounds.getBottom() - edge, bounds.getBottom() };
+    const std::array sourceX { 0, edgeTexels, image.getWidth() - edgeTexels, image.getWidth() };
+    const std::array sourceY { 0, edgeTexels, image.getHeight() - edgeTexels, image.getHeight() };
+    const juce::Graphics::ScopedSaveState state(graphics);
+    graphics.setOpacity(1.0f);
+    for (size_t row = 0; row < 3; ++row)
+        for (size_t column = 0; column < 3; ++column)
+        {
+            if (row == 1 && column == 1) continue;
+            graphics.drawImage(image, x[column], y[row], x[column + 1] - x[column], y[row + 1] - y[row],
+                               sourceX[column], sourceY[row], sourceX[column + 1] - sourceX[column],
+                               sourceY[row + 1] - sourceY[row]);
+        }
 }
 
 void stroke(juce::Graphics& graphics, Element element, juce::Rectangle<float> bounds,
@@ -245,6 +343,17 @@ void stroke(juce::Graphics& graphics, Element element, juce::Rectangle<float> bo
 {
     if (bounds.isEmpty()) return;
     const auto& shape = getShape(element);
+    if (shape.layer != nullptr)
+    {
+        const auto recolour = source != ColourSource::artwork;
+        if (recolour) graphics.setColour(colourFor(element, colour, source));
+        else graphics.setOpacity(colour.getFloatAlpha());
+        const auto area = bounds.expanded(thickness * 0.5f);
+        graphics.drawImage(shape.layer->imageFor(graphics, area), area,
+                           juce::RectanglePlacement::stretchToFit, recolour);
+        return;
+    }
+
     graphics.setColour(source == ColourSource::artwork && shape.colour
         ? shape.colour->withMultipliedAlpha(colour.getFloatAlpha()) : colour);
     graphics.strokePath(shape.path, juce::PathStrokeType(thickness), toBounds(bounds));

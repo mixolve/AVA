@@ -47,6 +47,12 @@ void paintPluginBackground(juce::Graphics& graphics)
     graphics.fillAll(uiPanelBackground());
 }
 
+void paintSearchField(juce::Graphics& graphics, juce::Rectangle<int> bounds)
+{
+    ava::ui_svg::fill(graphics, ava::ui_svg::Element::searchField, bounds.toFloat(), uiWhite);
+    ava::ui_svg::paintControlRelief(graphics, bounds, true);
+}
+
 int getEditorContentInset(const juce::Component&) noexcept
 {
     return uiGapDouble;
@@ -110,6 +116,8 @@ void paintInternalControlShape(juce::Graphics& graphics, juce::Rectangle<float> 
 {
     const auto element = indicator ? ava::ui_svg::Element::controlIndicator : ava::ui_svg::Element::controlButton;
     ava::ui_svg::fill(graphics, element, bounds, colour, source);
+    ava::ui_svg::paintControlRelief(graphics, bounds.getSmallestIntegerContainer(),
+                                   indicator || source == ava::ui_svg::ColourSource::pressed);
 }
 
 std::vector<juce::Component*> getForegroundOccluders(juce::Component& root)
@@ -188,7 +196,7 @@ juce::Path makeControlBlockTitlePath(juce::Rectangle<int> header, const juce::St
     if (!inkBounds.isEmpty() && !capBounds.isEmpty() && !textArea.isEmpty())
     {
         // Account for descenders/parentheses on both sides of the cap-height
-        // centre so no glyph reaches beyond the header's 2px vertical inset.
+        // centre so no glyph reaches beyond the header's vertical inset.
         constexpr float verticalInset = 2.0f;
         const auto capCentreY = capBounds.getCentreY();
         const auto halfInkExtent = juce::jmax(

@@ -53,6 +53,7 @@ public:
 
     void setActive(bool active) { setToggleState(active, juce::dontSendNotification); }
     void mouseMove(const juce::MouseEvent&) override;
+    void mouseUp(const juce::MouseEvent&) override;
     void paintButton(juce::Graphics&, bool hovered, bool pressed) override;
 
     std::function<bool()> readActive;
@@ -120,13 +121,32 @@ private:
     bool collapsible = true;
 };
 
-class CopyPasteTextEditor : public juce::TextEditor
+class ReliefTextEditor : public juce::TextEditor
+{
+public:
+    ReliefTextEditor();
+    void paint(juce::Graphics&) override;
+    void paintOverChildren(juce::Graphics&) override;
+    void setTemporaryUnderlining(const juce::Array<juce::Range<int>>&) override;
+    void setFrameVisible(bool visible) { frameVisible = visible; repaint(); }
+    juce::Rectangle<int> getEditingBand(juce::Rectangle<int> nativeLine) const;
+
+private:
+    juce::Rectangle<int> getEditingFace() const;
+    juce::RectangleList<int> getEditingBands(juce::Range<int>) const;
+    void paintEditingLine(juce::Graphics&, const juce::String&, juce::Rectangle<int>,
+                          const juce::RectangleList<int>& selection) const;
+
+    juce::Array<juce::Range<int>> composition;
+    bool frameVisible = true;
+};
+
+class CopyPasteTextEditor : public ReliefTextEditor
 {
 public:
     CopyPasteTextEditor();
     bool keyPressed(const juce::KeyPress& key) override;
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override {}
-    void paint(juce::Graphics& g) override;
     void setText(const juce::String& text, bool sendChangeMessage = true)
     { juce::TextEditor::setText(uppercaseText(text), sendChangeMessage); }
     ~CopyPasteTextEditor() override;
@@ -151,11 +171,12 @@ public:
     void paint(juce::Graphics& g) override
     {
         const auto background = findColour(backgroundColourId);
-        paintControlFill(g, getLocalBounds(), background.isTransparent() ? uiGreyDark : background);
-        paintUiFrame(g, getLocalBounds().toFloat(), isManualControlSelected(*this) ? uiWhite : findColour(outlineColourId),
-                     ControlAppearance::pixelThickness(g, 1.0f), float(defaultUiCornerRadius));
-        const auto textBounds = getControlTextBounds(*this, getLocalBounds());
-        paintControlTextButton(g, textBounds, false, false, false, isEnabled() ? uiGreyLight : uiIndicatorDisabled);
+        ControlAppearance style;
+        style.fillColour = background.isTransparent() ? uiGreyDark : background;
+        style.frameColour = isManualControlSelected(*this) ? uiWhite : findColour(outlineColourId);
+        style.paint(g, getLocalBounds());
+        const auto textBounds = paintControlTextButton(g, getControlTextBounds(*this, getLocalBounds()),
+                                                       false, false, false, isEnabled() ? uiGreyLight : uiIndicatorDisabled);
         const auto compact = getWidth() <= getCompactControlSize(*this) + 2
             && getHeight() <= getCompactControlSize(*this) + 2;
         if (bool(getProperties().getWithDefault("multilineStatusText", false)))
@@ -377,7 +398,6 @@ private:
     juce::Colour fillColour = uiGreyDark;
     bool pointerDown = false;
     bool dragActive = false;
-    bool pressHighlight = false;
     juce::Justification textJustification = juce::Justification::centred;
     bool confirmationFlashActive = false;
     bool dragTargetHighlighted = false;

@@ -98,11 +98,12 @@ bool ValueBoxComponent::areRangeIndicatorsVisible() const
 
 juce::Rectangle<int> ValueBoxComponent::getBottomIndicatorBounds(juce::Rectangle<int> bounds, int index) const
 {
-    const auto* field = findParentComponentOfClass<ParameterField>();
-    if (field != nullptr) return field->getBottomSideZone(bounds.expanded(RangeIndicator::edgeInset), index);
-    const auto size = RangeIndicator::bottomControlSize(*this, getValueBounds(),
-        field != nullptr ? field->getBottomIndicatorSize() : RangeIndicator::compactMarkerSize);
-    return RangeIndicator::bottomMarker(bounds, index, size);
+    const auto controlBounds = bounds.expanded(RangeIndicator::edgeInset);
+    if (const auto* field = findParentComponentOfClass<ParameterField>())
+        return field->getBottomSideZone(controlBounds, index);
+    const auto strip = getInternalControlStrip(*this, controlBounds);
+    const auto size = RangeIndicator::bottomControlSize(*this, getValueBounds());
+    return RangeIndicator::bottomMarker(strip, index, size);
 }
 
 void ValueBoxComponent::enablementChanged()
@@ -359,13 +360,11 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
         RangeIndicator::paint(g, rail, slider, ControlAppearance::inheritedRangeAccent(*this),
                               getIndicatorPosition(), this);
         const auto resetMarker = getResetHandleBounds();
-        if (RangeIndicator::paintHover(g, *this, *this, resetMarker,
-                                       !resetMarker.isEmpty(), resetHandlePressed, "value.reset", true))
-            RangeIndicator::paintResetGlyph(g, resetMarker,
-                                            ava::ui_svg::textColourFor(resetHandlePressed ? ava::ui_svg::ColourSource::pressed : ava::ui_svg::ColourSource::hover));
+        RangeIndicator::paintHover(g, *this, *this, resetMarker,
+                                  !resetMarker.isEmpty(), resetHandlePressed, "value.reset", true);
     }
     const auto fittedText = bool(getProperties().getWithDefault("fittedText", false));
-    const auto textBounds = getControlTextBounds(*this, getValueBounds());
+    const auto captionBounds = getControlTextBounds(*this, getValueBounds());
     const auto base = getParentComponent() != nullptr
         ? getParentComponent()->getProperties().getWithDefault("textButtonBaseColour", juce::int64(0xffbbbbbb))
         : juce::var(juce::int64(0xffbbbbbb));
@@ -379,11 +378,11 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
         || bool(getProperties().getWithDefault("keepScrollCaptionActive", false)));
     // An idle scroll tile keeps readable text, but has no hover/press
     // feedback unless its viewport can actually be scrolled.
-    const auto clickedBody = pointerDown && canAdjustValue() && !directIndicator->isDragging();
-    paintControlTextButton(g, textBounds,
+    const auto bodyHeld = pointerDown && canAdjustValue();
+    const auto textBounds = paintControlTextButton(g, captionBounds,
         interactionEnabled && captionActive && (valueVisible || dragTargetHighlighted),
         interactionEnabled && isEnabled() && compactOn,
-        textInputActive || arrangementDragging || clickedBody
+        textInputActive || arrangementDragging || bodyHeld
             || (interactionEnabled && isEnabled() && pressPreviewPosition >= 0.0),
         captionActive ? juce::Colour(juce::uint32(juce::int64(base))) : uiIndicatorDisabled);
     if (textInputActive && choiceCount() == 0) return;
@@ -425,7 +424,7 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
         const juce::Graphics::ScopedSaveState saved(g);
         g.reduceClipRegion(getValueBounds());
         g.setFont(makeUiFont());
-        scrolling = drawLoopingText(g, text, textBounds, makeUiFont(), juce::Justification::centred, elapsed);
+        scrolling = drawLoopingText(g, text, textBounds, makeUiFont(), juce::Justification::centred, elapsed, 0.0f, false, true);
     }
     if (scrolling) scheduleMarqueeRepaint(*this, marqueeRepaintPending);
 }
@@ -479,7 +478,7 @@ void ValueBoxComponent::paintRangeIndicators(juce::Graphics& g, juce::Component&
         if (!held && !isHoverInversionReady(value, hovered, region)) return false;
         if (!enabled) return false;
         if (insideBorder)
-            RangeIndicator::paintResetHoverInterior(g, marker, held);
+            RangeIndicator::paintResetState(g, marker, held);
         else
             paintInternalControlShape(g, marker.toFloat(), held ? uiWhite : juce::Colour(0xff666666),
                                       false, held ? ava::ui_svg::ColourSource::pressed : ava::ui_svg::ColourSource::hover);
@@ -623,11 +622,8 @@ void ValueBoxComponent::paintRangeIndicators(juce::Graphics& g, juce::Component&
             if (!paintsRangeLocally(*value))
             {
                 const auto resetMarker = root.getLocalArea(value, value->getResetHandleBounds());
-                if (paintHover(*value, "value.reset", resetMarker,
-                               rangeVisible && value->canResetUsingHandle(), value->resetHandlePressed, true))
-                    RangeIndicator::paintResetGlyph(g, resetMarker,
-                                                    ava::ui_svg::textColourFor(value->resetHandlePressed
-                                                        ? ava::ui_svg::ColourSource::pressed : ava::ui_svg::ColourSource::hover));
+                paintHover(*value, "value.reset", resetMarker,
+                           rangeVisible && value->canResetUsingHandle(), value->resetHandlePressed, true);
             }
             for (int index = 0; index < 2; ++index)
             {

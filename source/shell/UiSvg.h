@@ -6,7 +6,10 @@ namespace ava::ui_svg
 {
 enum class Element { pluginBackground, pluginFrame, searchField, searchResultsFrame, searchResult,
                      controlBackground, controlBody, controlFrame, rangeTrack, rangeThumb,
-                     controlButton, controlIndicator, routingPetal, routingContainerFrame, rowSeparator, count };
+                     controlButton, controlIndicator, routingPetal, routingContainerFrame, rowSeparator,
+                     raisedProfile, depressedProfile, rangeTrackRecess, count };
+
+inline constexpr int controlBevelDepth = 2;
 
 enum class ColourSource { artwork, state, hover, pressed, selected };
 enum class Palette { unit, instance, modules, modact, cycle1, cycle2, cycle3, cycle4, cycle5, cycle6,
@@ -19,6 +22,7 @@ juce::Path outline(Element, juce::Rectangle<float>, float fixedHorizontalEnds = 
 juce::Colour textColourFor(ColourSource);
 void fill(juce::Graphics&, Element, juce::Rectangle<float>, juce::Colour,
           ColourSource = ColourSource::artwork);
+void paintControlRelief(juce::Graphics&, juce::Rectangle<int>, bool depressed);
 void stroke(juce::Graphics&, Element, juce::Rectangle<float>, juce::Colour, float thickness,
             ColourSource = ColourSource::artwork);
 }

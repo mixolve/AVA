@@ -397,6 +397,8 @@ bool AccessoryButton::isActive() const
 
 void AccessoryButton::paintButton(juce::Graphics& graphics, bool hovered, bool pressed)
 {
+    pressed = pressed || (!selectionGesture.isActive() && isMouseButtonDown()
+        && juce::ModifierKeys::getCurrentModifiers().isLeftButtonDown());
     const auto textBounds = getLocalBounds();
     const auto hover = isEnabled() && !pressed && isHoverInversionReady(*this, hovered, "indicator");
     const auto textColour = paintInternalControl(graphics, textBounds, isEnabled(), isActive(), pressed, hover);
@@ -410,13 +412,13 @@ void AccessoryButton::paintButton(juce::Graphics& graphics, bool hovered, bool p
         juce::Path ink;
         glyphs.createPath(ink);
         const auto shape = ink.getBounds();
-        const auto zone = textBounds.reduced(1).toFloat();
+        const auto zone = textBounds.toFloat().reduced(2.5f);
         if (!shape.isEmpty() && !zone.isEmpty())
         {
             const auto scale = juce::jmin(zone.getWidth() / shape.getWidth(),
                                           zone.getHeight() / shape.getHeight());
             graphics.setColour(textColour);
-            graphics.fillPath(ink, juce::AffineTransform::scale(scale).translated(
+            paintControlTextInk(graphics, ink, juce::AffineTransform::scale(scale).translated(
                 zone.getCentreX() - scale * shape.getCentreX(),
                 zone.getCentreY() - scale * shape.getCentreY()));
         }
@@ -449,6 +451,7 @@ void AccessoryButton::mouseDrag(const juce::MouseEvent& event)
 
 void AccessoryButton::mouseUp(const juce::MouseEvent& event)
 {
+    repaintValueOverlay(*this);
     if (!selectionGesture.finish(event))
     {
         const juce::ScopedValueSetter<bool> reverseClick(reverseCycleOnClick,

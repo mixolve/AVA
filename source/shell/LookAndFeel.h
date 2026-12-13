@@ -9,6 +9,7 @@ public:
     AvaLookAndFeel();
     juce::Typeface::Ptr getTypefaceForFont(const juce::Font&) override;
     juce::Font getPopupMenuFont() override;
+    juce::CaretComponent* createCaretComponent(juce::Component*) override;
     void drawTextEditorOutline(juce::Graphics&, int width, int height, juce::TextEditor&) override;
     void drawPopupMenuBackgroundWithOptions(juce::Graphics&, int width, int height,
                                             const juce::PopupMenu::Options&) override;
