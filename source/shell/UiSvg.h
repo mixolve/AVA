@@ -6,8 +6,12 @@ namespace ava::ui_svg
 {
 enum class Element { pluginBackground, pluginFrame, searchField, searchResultsFrame, searchResult,
                      controlBackground, controlBody, controlFrame, rangeTrack, rangeThumb,
-                     controlButton, controlIndicator, routingPetal, routingContainerFrame, rowSeparator,
-                     raisedProfile, depressedProfile, rangeTrackRecess, count };
+                     controlButton, controlIndicator, routingPetal, rowSeparator,
+                     raisedProfile, depressedProfile, rangeTrackRecess,
+                     routingPetalRaisedProfile, routingPetalDepressedProfile,
+                     routingPetalRaisedRightProfile, routingPetalRaisedBottomProfile, routingPetalRaisedLeftProfile,
+                     routingPetalDepressedRightProfile, routingPetalDepressedBottomProfile, routingPetalDepressedLeftProfile,
+                     count };
 
 inline constexpr int controlBevelDepth = 2;
 
@@ -23,6 +27,10 @@ juce::Colour textColourFor(ColourSource);
 void fill(juce::Graphics&, Element, juce::Rectangle<float>, juce::Colour,
           ColourSource = ColourSource::artwork);
 void paintControlRelief(juce::Graphics&, juce::Rectangle<int>, bool depressed);
+enum class RoutingPetalSide { top, right, bottom, left };
+// The contour rotates with the petal, but its side-specific SVG bevel keeps
+// highlights at the screen's top/left and shadows at the bottom/right.
+void paintRoutingPetalRelief(juce::Graphics&, juce::Rectangle<int>, RoutingPetalSide, bool depressed);
 void stroke(juce::Graphics&, Element, juce::Rectangle<float>, juce::Colour, float thickness,
             ColourSource = ColourSource::artwork);
 }

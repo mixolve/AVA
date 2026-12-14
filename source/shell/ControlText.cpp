@@ -11,6 +11,30 @@
 #include <cmath>
 #include <limits>
 
+UiTextVerticalMetrics getUiTextVerticalMetrics()
+{
+    // One fixed cap-height reference, measured with the exact UI font.
+    // Per-caption bounds never participate in the vertical position or fit.
+    static const auto metrics = []
+    {
+        const auto font = makeUiFont();
+        const auto outlineFor = [&font](const juce::String& text)
+        {
+            juce::GlyphArrangement glyphs;
+            glyphs.addLineOfText(font, text, 0.0f, 0.0f);
+            juce::Path outline;
+            glyphs.createPath(outline);
+            return outline.getBounds();
+        };
+        const auto cap = outlineFor("H");
+        UiTextVerticalMetrics result;
+        result.capCentreY = cap.getCentreY();
+        result.capHeight = juce::jmax(1.0f, cap.getHeight());
+        return result;
+    }();
+    return metrics;
+}
+
 void paintControlTextInk(juce::Graphics& graphics, const juce::Path& ink,
                          const juce::AffineTransform& transform)
 {
@@ -47,19 +71,21 @@ bool drawCompactControlText(juce::Graphics& graphics, const juce::String& text,
 
     const auto zone = bounds.toFloat().reduced(1.0f);
     if (zone.isEmpty()) return false;
+    const auto metrics = getUiTextVerticalMetrics();
     const auto scale = juce::jmin(1.0f,
-        juce::jmin(zone.getWidth() / shape.getWidth(), zone.getHeight() / shape.getHeight()));
+        juce::jmin(zone.getWidth() / shape.getWidth(),
+                   zone.getHeight() / metrics.capHeight));
     const auto width = shape.getWidth() * scale;
-    const auto height = shape.getHeight() * scale;
     float x = zone.getCentreX() - width * 0.5f;
     if (justification.testFlags(juce::Justification::left)) x = zone.getX();
     if (justification.testFlags(juce::Justification::right)) x = zone.getRight() - width;
-    const auto y = zone.getCentreY() - height * 0.5f;
+    // Baseline is tied to H, not to this string's bounding box.
+    const auto y = zone.getCentreY() - metrics.capCentreY * scale;
 
     const juce::Graphics::ScopedSaveState saved(graphics);
     graphics.reduceClipRegion(bounds);
     paintControlTextInk(graphics, ink, juce::AffineTransform::scale(scale)
-        .translated(x - shape.getX() * scale, y - shape.getY() * scale));
+        .translated(x - shape.getX() * scale, y));
     return false;
 }
 
@@ -74,6 +100,7 @@ void drawMultilineStatusText(juce::Graphics& graphics, const juce::String& sourc
     if (lines.isEmpty()) return;
 
     const auto font = makeUiFont();
+    const auto metrics = getUiTextVerticalMetrics();
     const auto textLineHeight = float(bounds.getHeight()) / float(lines.size());
     for (int index = 0; index < lines.size(); ++index)
     {
@@ -87,12 +114,13 @@ void drawMultilineStatusText(juce::Graphics& graphics, const juce::String& sourc
         const auto maxWidth = juce::jmax(1.0f, float(bounds.getWidth()) - 4.0f);
         const auto maxHeight = juce::jmax(1.0f, textLineHeight - 2.0f);
         const auto scale = juce::jmin(1.0f,
-            juce::jmin(maxWidth / shape.getWidth(), maxHeight / shape.getHeight()));
+            juce::jmin(maxWidth / shape.getWidth(),
+                       maxHeight / metrics.capHeight));
         const auto x = float(bounds.getCentreX()) - shape.getWidth() * scale * 0.5f;
         const auto y = float(bounds.getY()) + (float(index) + 0.5f) * textLineHeight
-            - shape.getHeight() * scale * 0.5f;
+            - metrics.capCentreY * scale;
         paintControlTextInk(graphics, ink, juce::AffineTransform::scale(scale)
-            .translated(x - shape.getX() * scale, y - shape.getY() * scale));
+            .translated(x - shape.getX() * scale, y));
     }
 }
 
@@ -270,21 +298,22 @@ bool drawLoopingText(juce::Graphics& graphics,
     const auto drawText = [&](const juce::String& value, juce::Rectangle<float> area,
                               juce::Justification alignment)
     {
-        if (verticalOffset == 0.0f && !withRelief)
-        {
-            graphics.drawText(value, area, alignment, false);
-            return;
-        }
-        // Cached raster glyphs snap their baseline to whole pixels. Use the
-        // same font outlines for optically centred readouts, so a fractional
-        // vertical correction survives rasterisation.
+        // JUCE's justifyGlyphs centres by the ink of the current string.
+        // Щ, Й, digits and lowercase descenders then move the whole caption.
+        // Align horizontally by advance width, and vertically to one fixed H
+        // cap baseline for every rendered string, including marquee copies.
         juce::GlyphArrangement glyphs;
         glyphs.addCurtailedLineOfText(font, value, 0.0f, 0.0f, area.getWidth(), false);
-        glyphs.justifyGlyphs(0, glyphs.getNumGlyphs(), area.getX(), area.getY(),
-                            area.getWidth(), area.getHeight(), alignment);
+        if (glyphs.getNumGlyphs() == 0) return;
+        const auto advance = glyphs.getBoundingBox(0, -1, true);
         juce::Path outlines;
         glyphs.createPath(outlines);
-        const auto transform = juce::AffineTransform::translation(0.0f, verticalOffset);
+        const auto metrics = getUiTextVerticalMetrics();
+        float x = area.getCentreX() - advance.getCentreX();
+        if (alignment.testFlags(juce::Justification::left)) x = area.getX() - advance.getX();
+        if (alignment.testFlags(juce::Justification::right)) x = area.getRight() - advance.getRight();
+        const auto y = area.getCentreY() - metrics.capCentreY + verticalOffset;
+        const auto transform = juce::AffineTransform::translation(x, y);
         if (withRelief)
         {
             const juce::Graphics::ScopedSaveState clip(graphics);
@@ -376,18 +405,14 @@ bool drawEmbeddedButtonText(juce::Graphics& g, const juce::String& text, juce::R
     if (!shape.isEmpty())
     {
         const auto zone = bounds.reduced(1).toFloat();
-        juce::GlyphArrangement reference;
-        reference.addLineOfText(makeUiFont(), "H", 0.0f, 0.0f);
-        juce::Path capInk;
-        reference.createPath(capInk);
-        const auto cap = capInk.getBounds();
-        const auto scale = juce::jmax(0.0f, zone.getHeight() - 3.0f) / cap.getHeight();
+        const auto metrics = getUiTextVerticalMetrics();
+        const auto scale = juce::jmax(0.0f, zone.getHeight() - 3.0f) / metrics.capHeight;
         const auto width = shape.getWidth() * scale;
         const auto overflow = width > zone.getWidth();
         const auto period = width + 8.0f;
         const auto offset = overflow ? marqueeOffset(elapsedSeconds, 24.0, zone.getWidth(), period) : 0.0f;
         const auto x = overflow ? zone.getX() - offset : zone.getCentreX() - width * 0.5f;
-        const auto y = zone.getCentreY() - cap.getCentreY() * scale;
+        const auto y = zone.getCentreY() - metrics.capCentreY * scale;
         const juce::Graphics::ScopedSaveState saved(g);
         g.reduceClipRegion(bounds.reduced(1));
         paintControlTextInk(g, ink, juce::AffineTransform::scale(scale).translated(x - shape.getX() * scale, y));

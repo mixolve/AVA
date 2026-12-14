@@ -577,9 +577,26 @@ void ControlSearchPanel::ResultCanvas::paint(juce::Graphics& g)
                              1, 0.55f);
         juce::Path ink;
         glyphs.createPath(ink);
+        // Preserve JUCE's fitted/ellipsised horizontal layout but correct its
+        // per-string vertical ink centring to the shared H-cap baseline.
+        juce::GlyphArrangement unscaled;
+        unscaled.addLineOfText(makeUiFont(), caption, 0.0f, 0.0f);
+        juce::Path originalInk;
+        unscaled.createPath(originalInk);
+        const auto fittedBounds = ink.getBounds();
+        const auto originalBounds = originalInk.getBounds();
+        float yCorrection = 0.0f;
+        if (!fittedBounds.isEmpty() && !originalBounds.isEmpty())
+        {
+            const auto scale = fittedBounds.getHeight() / originalBounds.getHeight();
+            const auto cap = getUiTextVerticalMetrics().capCentreY;
+            const auto desiredCentreY = label.toFloat().getCentreY()
+                + (originalBounds.getCentreY() - cap) * scale;
+            yCorrection = desiredCentreY - fittedBounds.getCentreY();
+        }
         const juce::Graphics::ScopedSaveState clip(g);
         g.reduceClipRegion(bounds.reduced(ava::ui_svg::controlBevelDepth));
         g.setColour(ava::ui_svg::textColourFor(source));
-        paintControlTextInk(g, ink, {});
+        paintControlTextInk(g, ink, juce::AffineTransform::translation(0.0f, yCorrection));
     }
 }

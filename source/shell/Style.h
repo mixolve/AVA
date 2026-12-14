@@ -78,6 +78,14 @@ inline const auto uiGreyDark = juce::Colour(0xff444444);
 juce::Typeface::Ptr getUiTypeface();
 juce::FontOptions makeUiFontOptions();
 juce::Font makeUiFont();
+// Fixed vertical reference for the whole UI font. Never centre a caption using
+// its own ink bounds: e.g. the lower stroke of Cyrillic Щ moves the entire line.
+struct UiTextVerticalMetrics
+{
+    float capCentreY = 0.0f;
+    float capHeight = 1.0f;
+};
+UiTextVerticalMetrics getUiTextVerticalMetrics();
 juce::Rectangle<int> getControlTextBounds(const juce::Component& component, juce::Rectangle<int> bounds) noexcept;
 bool drawCompactControlText(juce::Graphics& graphics, const juce::String& text,
                             juce::Rectangle<int> bounds,

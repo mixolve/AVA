@@ -173,42 +173,27 @@ namespace
 juce::Path makeControlBlockTitlePath(juce::Rectangle<int> header, const juce::String& title,
                                      bool centreInkVertically)
 {
-    // Every section header (UNIT, INSTANCE, nested blocks, module blocks)
-    // must share one optical baseline. Centring each caption by its own ink
-    // bounds shifts uppercase letters when a title contains digits, brackets,
-    // or a descender. Anchor the vertical centre to the uppercase cap height
-    // instead, while continuing to centre the actual caption horizontally.
+    // All section headers share the same cap baseline, including when the
+    // legacy centreInkVertically flag is set. Letter outlines never move it.
+    juce::ignoreUnused(centreInkVertically);
     const auto font = makeUiFont();
     juce::GlyphArrangement glyphs;
     glyphs.addLineOfText(font, title.toUpperCase(), 0.0f, 0.0f);
     juce::Path ink;
     glyphs.createPath(ink);
     const auto inkBounds = ink.getBounds();
-    static const auto capBounds = []
-    {
-        juce::GlyphArrangement reference;
-        reference.addLineOfText(makeUiFont(), "H", 0.0f, 0.0f);
-        juce::Path capInk;
-        reference.createPath(capInk);
-        return capInk.getBounds();
-    }();
+    const auto metrics = getUiTextVerticalMetrics();
     const auto textArea = header.reduced(uiGap, 0).toFloat();
-    if (!inkBounds.isEmpty() && !capBounds.isEmpty() && !textArea.isEmpty())
+    if (!inkBounds.isEmpty() && !textArea.isEmpty())
     {
-        // Account for descenders/parentheses on both sides of the cap-height
-        // centre so no glyph reaches beyond the header's vertical inset.
         constexpr float verticalInset = 2.0f;
-        const auto capCentreY = capBounds.getCentreY();
-        const auto halfInkExtent = juce::jmax(
-            std::abs(inkBounds.getY() - capCentreY),
-            std::abs(inkBounds.getBottom() - capCentreY));
         const auto maxHalfHeight = juce::jmax(1.0f, textArea.getHeight() * 0.5f - verticalInset);
+        // Fit against fixed cap height, not a letter-dependent ink extent.
         const auto scale = juce::jmin(1.0f,
             juce::jmin(textArea.getWidth() / inkBounds.getWidth(),
-                       maxHalfHeight / juce::jmax(0.001f, halfInkExtent)));
+                       maxHalfHeight / (metrics.capHeight * 0.5f)));
         const auto x = textArea.getCentreX() - inkBounds.getCentreX() * scale;
-        const auto verticalCentre = centreInkVertically ? inkBounds.getCentreY() : capCentreY;
-        const auto y = textArea.getCentreY() - verticalCentre * scale;
+        const auto y = textArea.getCentreY() - metrics.capCentreY * scale;
         ink.applyTransform(juce::AffineTransform::scale(scale).translated(x, y));
         return ink;
     }
@@ -225,9 +210,10 @@ void paintControlBlockFrame(juce::Graphics& graphics, juce::Rectangle<int> bound
         : (colour == uiWhite ? uiWhite : uiGreyDark);
     graphics.setColour(effectiveColour);
     graphics.fillRect(header);
+    ava::ui_svg::paintControlRelief(graphics, header, false);
     graphics.setColour(hovered ? ava::ui_svg::textColourFor(ava::ui_svg::ColourSource::hover)
         : effectiveColour == uiGreyDark ? uiWhite : ava::ui_svg::textColourFor(ava::ui_svg::ColourSource::artwork));
-    graphics.fillPath(makeControlBlockTitlePath(header, title, centreInkVertically));
+    paintControlTextInk(graphics, makeControlBlockTitlePath(header, title, centreInkVertically), {});
     if (collapsed) return;
     const auto thickness = juce::jmin(controlBlockFrameThickness, juce::jmin(bounds.getWidth(), bounds.getHeight()));
     graphics.setColour(effectiveColour);

@@ -415,12 +415,13 @@ void AccessoryButton::paintButton(juce::Graphics& graphics, bool hovered, bool p
         const auto zone = textBounds.toFloat().reduced(2.5f);
         if (!shape.isEmpty() && !zone.isEmpty())
         {
+            const auto metrics = getUiTextVerticalMetrics();
             const auto scale = juce::jmin(zone.getWidth() / shape.getWidth(),
-                                          zone.getHeight() / shape.getHeight());
+                                          zone.getHeight() / metrics.capHeight);
             graphics.setColour(textColour);
             paintControlTextInk(graphics, ink, juce::AffineTransform::scale(scale).translated(
                 zone.getCentreX() - scale * shape.getCentreX(),
-                zone.getCentreY() - scale * shape.getCentreY()));
+                zone.getCentreY() - scale * metrics.capCentreY));
         }
     }
     else if (drawEmbeddedButtonText(graphics, text, textBounds, textColour, marqueeClock.elapsedSeconds(text)))

@@ -288,7 +288,8 @@ void ReliefTextEditor::paintEditingLine(juce::Graphics& graphics, const juce::St
     const auto advance = glyphs.getBoundingBox(0, -1, true);
     const auto transform = juce::AffineTransform::translation(
         nativeLine.toFloat().getCentreX() - advance.getCentreX(),
-        float(getEditingBand(nativeLine).getCentreY()) - bounds.getCentreY() - 0.5f);
+        float(getEditingBand(nativeLine).getCentreY())
+            - getUiTextVerticalMetrics().capCentreY - 0.5f);
     {
         const juce::Graphics::ScopedSaveState clip(graphics);
         for (const auto band : selection) graphics.excludeClipRegion(band);

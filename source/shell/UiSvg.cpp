@@ -33,11 +33,19 @@ const std::array specs {
     ElementSpec { "inner-button-fill",     {11, 144, 36, 13}, false, 0xffbbbbbbu },
     ElementSpec { "inner-indicator-fill",  {49, 144, 36, 13}, false, 0xffbbbbbbu },
     ElementSpec { "routing-petal", {288, 80, 80, 8} },
-    ElementSpec { "routing-container-frame", {384.5f, 80.5f, 79, 55}, true },
     ElementSpec { "row-separator", {480, 80, 2, 80} },
     ElementSpec { "control-raised-profile", {288, 94, 64, 32} },
     ElementSpec { "control-depressed-profile", {288, 130, 64, 32} },
     ElementSpec { "potentiometer-track-recess", {288, 89, 64, 2} },
+    ElementSpec { "routing-petal-raised-profile", {288, 80, 80, 8} },
+    ElementSpec { "routing-petal-depressed-profile", {384, 140, 80, 8} },
+    // Each direction has its own illumination. Only the geometry rotates in RoutingPetal.
+    ElementSpec { "routing-petal-raised-profile-right", {8, 70, 80, 8} },
+    ElementSpec { "routing-petal-raised-profile-bottom", {96, 70, 80, 8} },
+    ElementSpec { "routing-petal-raised-profile-left", {184, 70, 80, 8} },
+    ElementSpec { "routing-petal-depressed-profile-right", {272, 70, 80, 8} },
+    ElementSpec { "routing-petal-depressed-profile-bottom", {360, 70, 80, 8} },
+    ElementSpec { "routing-petal-depressed-profile-left", {448, 70, 80, 8} },
 };
 constexpr auto elementCount = static_cast<size_t>(Element::count);
 static_assert(std::tuple_size_v<decltype(specs)> == elementCount);
@@ -306,36 +314,69 @@ void fill(juce::Graphics& graphics, Element element, juce::Rectangle<float> boun
     else graphics.fillPath(shape.path, toBounds(bounds));
 }
 
-void paintControlRelief(juce::Graphics& graphics, juce::Rectangle<int> bounds, bool depressed)
+namespace
 {
-    const auto shortestSide = juce::jmin(bounds.getWidth(), bounds.getHeight());
-    if (shortestSide <= controlBevelDepth * 2) return;
-
-    const auto element = depressed ? Element::depressedProfile : Element::raisedProfile;
+void paintNineSliceRelief(juce::Graphics& graphics, juce::Rectangle<int> bounds,
+                          Element element, int edgeX, int edgeY)
+{
+    if (bounds.getWidth() <= 2 * edgeX || bounds.getHeight() <= 2 * edgeY) return;
     const auto& shape = getShape(element);
     if (shape.layer == nullptr) return;
+
+    // Keep the bevel thickness and routing-petal end slopes constant when
+    // controls, long petals and nested routing containers change dimensions.
     constexpr int texelsPerPixel = 2;
     const auto& master = specs[static_cast<size_t>(element)].artboardBounds;
     const auto& image = shape.layer->imageFor(juce::roundToInt(master.getWidth()) * texelsPerPixel,
                                               juce::roundToInt(master.getHeight()) * texelsPerPixel);
-
-    // Scale the straight sections independently of the 2 px corners and bevels.
-    constexpr int edge = controlBevelDepth;
-    constexpr int edgeTexels = edge * texelsPerPixel;
-    const std::array x { bounds.getX(), bounds.getX() + edge, bounds.getRight() - edge, bounds.getRight() };
-    const std::array y { bounds.getY(), bounds.getY() + edge, bounds.getBottom() - edge, bounds.getBottom() };
-    const std::array sourceX { 0, edgeTexels, image.getWidth() - edgeTexels, image.getWidth() };
-    const std::array sourceY { 0, edgeTexels, image.getHeight() - edgeTexels, image.getHeight() };
+    const auto sourceEdgeX = edgeX * texelsPerPixel;
+    const auto sourceEdgeY = edgeY * texelsPerPixel;
+    const std::array x { bounds.getX(), bounds.getX() + edgeX, bounds.getRight() - edgeX, bounds.getRight() };
+    const std::array y { bounds.getY(), bounds.getY() + edgeY, bounds.getBottom() - edgeY, bounds.getBottom() };
+    const std::array sourceX { 0, sourceEdgeX, image.getWidth() - sourceEdgeX, image.getWidth() };
+    const std::array sourceY { 0, sourceEdgeY, image.getHeight() - sourceEdgeY, image.getHeight() };
     const juce::Graphics::ScopedSaveState state(graphics);
     graphics.setOpacity(1.0f);
     for (size_t row = 0; row < 3; ++row)
         for (size_t column = 0; column < 3; ++column)
         {
-            if (row == 1 && column == 1) continue;
+            if (row == 1 && column == 1) continue; // Keep the state-coloured centre untouched.
             graphics.drawImage(image, x[column], y[row], x[column + 1] - x[column], y[row + 1] - y[row],
                                sourceX[column], sourceY[row], sourceX[column + 1] - sourceX[column],
                                sourceY[row + 1] - sourceY[row]);
         }
+}
+}
+
+void paintControlRelief(juce::Graphics& graphics, juce::Rectangle<int> bounds, bool depressed)
+{
+    paintNineSliceRelief(graphics, bounds, depressed ? Element::depressedProfile : Element::raisedProfile,
+                         controlBevelDepth, controlBevelDepth);
+}
+
+void paintRoutingPetalRelief(juce::Graphics& graphics, juce::Rectangle<int> horizontalBounds,
+                             RoutingPetalSide side, bool depressed)
+{
+    // The caller still rotates the petal geometry. Choose a different SVG lighting
+    // profile for each direction so the light source remains fixed at upper left.
+    Element artwork = Element::routingPetalRaisedProfile;
+    switch (side)
+    {
+    case RoutingPetalSide::top:
+        artwork = depressed ? Element::routingPetalDepressedProfile : Element::routingPetalRaisedProfile;
+        break;
+    case RoutingPetalSide::right:
+        artwork = depressed ? Element::routingPetalDepressedRightProfile : Element::routingPetalRaisedRightProfile;
+        break;
+    case RoutingPetalSide::bottom:
+        artwork = depressed ? Element::routingPetalDepressedBottomProfile : Element::routingPetalRaisedBottomProfile;
+        break;
+    case RoutingPetalSide::left:
+        artwork = depressed ? Element::routingPetalDepressedLeftProfile : Element::routingPetalRaisedLeftProfile;
+        break;
+    }
+    // Routing petals are now rectangular, so preserve only the two-pixel bevel depth.
+    paintNineSliceRelief(graphics, horizontalBounds, artwork, controlBevelDepth, controlBevelDepth);
 }
 
 void stroke(juce::Graphics& graphics, Element element, juce::Rectangle<float> bounds,

@@ -26,20 +26,15 @@ constexpr int minimumSignalLeg = 8;
 constexpr int serialGap = minimumSignalLeg + 2 * signalClearance;
 constexpr int busInset = minimumSignalLeg + signalClearance + 1;
 constexpr int groupPadding = busInset + minimumSignalLeg + signalClearance;
-void paintContainerFrame(juce::Graphics& graphics, juce::Rectangle<int> bounds, juce::Colour colour)
-{
-    const auto thickness = ControlAppearance::pixelThickness(graphics, 1.0f);
-    ava::ui_svg::stroke(graphics, ava::ui_svg::Element::routingContainerFrame,
-                        bounds.toFloat().reduced(thickness * 0.5f), colour, thickness);
-}
-
+// Matches the 13px height of inner-button-fill in shell/ui.svg.
+constexpr int compensationButtonSide = 13;
 void configureContainerButton(BoxTextButton& button)
 {
     button.setTextJustification(juce::Justification::centred);
     button.setClickingTogglesState(false);
-    button.getProperties().set("textSideInset", 2);
-    button.getProperties().set("textTopInset", 2);
-    button.getProperties().set("textBottomInset", 2);
+    // Route the C switch through the same frameless 2.5D face and glyph
+    // renderer as the other internal-control buttons.
+    button.getProperties().set("routingCompensationButton", true);
 }
 
 class RoutingPetal final : public juce::Button
@@ -47,7 +42,7 @@ class RoutingPetal final : public juce::Button
 public:
     enum class Side { top, right, bottom, left };
     RoutingPetal() : juce::Button({}) { setWantsKeyboardFocus(false); setMouseClickGrabsKeyboardFocus(false); }
-    juce::Path getOutline() const { return outline().createPathWithRoundedCorners(float(defaultUiCornerRadius)); }
+    juce::Path getOutline() const { return outline(); }
     void setSide(Side value) { side = value; repaint(); }
     Side getSide() const noexcept { return side; }
     void setDragSource(bool value) { if (dragSource != value) { dragSource = value; repaint(); } }
@@ -62,11 +57,36 @@ public:
         g.setColour(ava::ui_svg::colourFor(ava::ui_svg::Element::routingPetal,
             pressed ? uiWhite : hovered ? juce::Colour(0xff666666) : uiGreyDark, source));
         g.fillPath(path);
-        ControlAppearance style;
-        style.frameColour = isEnabled()
-            ? ava::ui_svg::strokeColourFor(ava::ui_svg::Element::routingPetal, uiGreyLight)
-            : uiDisabledColour();
-        style.paintFrame(g, path);
+        // No #bbbbbb stroke or ControlAppearance outline: the SVG relief alone
+        // defines the raised edge of both instance and container petals.
+
+        // The geometry rotates for each of the four sides, but each side uses
+        // a different SVG bevel so the physical light direction never rotates.
+        const juce::Graphics::ScopedSaveState bevelState(g);
+        g.reduceClipRegion(path);
+        const auto w = float(getWidth());
+        const auto h = float(getHeight());
+        const auto horizontal = side == Side::top || side == Side::bottom;
+        if (side == Side::bottom)
+            g.addTransform(juce::AffineTransform::scale(-1.0f, -1.0f).translated(w, h));
+        else if (side == Side::right)
+            g.addTransform(juce::AffineTransform(0.0f, -1.0f, w, 1.0f, 0.0f, 0.0f));
+        else if (side == Side::left)
+            g.addTransform(juce::AffineTransform(0.0f, 1.0f, 0.0f, -1.0f, 0.0f, h));
+        const auto artworkSide = [this]
+        {
+            switch (side)
+            {
+            case Side::top:    return ava::ui_svg::RoutingPetalSide::top;
+            case Side::right:  return ava::ui_svg::RoutingPetalSide::right;
+            case Side::bottom: return ava::ui_svg::RoutingPetalSide::bottom;
+            case Side::left:   return ava::ui_svg::RoutingPetalSide::left;
+            }
+            return ava::ui_svg::RoutingPetalSide::top;
+        }();
+        ava::ui_svg::paintRoutingPetalRelief(g,
+            {0, 0, horizontal ? getWidth() : getHeight(), horizontal ? getHeight() : getWidth()},
+            artworkSide, pressed);
     }
 
 private:
@@ -163,31 +183,8 @@ public:
 
     void paint(juce::Graphics& graphics) override
     {
-        for (const auto& [id, frame] : frames)
-        {
-            if (! containersVisible()) continue;
-            juce::Graphics::ScopedSaveState saved(graphics);
-            auto animatedFrame = frame;
-            auto frameColour = uiGreyLight;
-            if (const auto group = groupControls.find(id); group != groupControls.end())
-            {
-                graphics.reduceClipRegion(group->second.revealClip->getBounds());
-                frameColour = uiGreyLight.withMultipliedAlpha(
-                    static_cast<float>(group->second.appearance->value()));
-            }
-            paintContainerFrame(graphics, animatedFrame, frameColour);
-        }
-
-        for (const auto& [id, group] : retiringGroups)
-        {
-            if (! containersVisible()) continue;
-            juce::ignoreUnused(id);
-            juce::Graphics::ScopedSaveState saved(graphics);
-            graphics.reduceClipRegion(group.revealClip->getBounds());
-            paintContainerFrame(graphics, group.fullBounds.reduced(petalExtent),
-                                uiGreyLight.withMultipliedAlpha(static_cast<float>(group.appearance->value())));
-        }
-
+        // Group interiors inherit the flat routing background. There is no
+        // container border/raised frame; only its interactive petals have relief.
         const juce::Graphics::ScopedSaveState signalClip(graphics);
         const auto excludePetal = [this, &graphics](const RoutingPetal& petal)
         {
@@ -1032,7 +1029,11 @@ private:
         const auto found = locations.find(id);
         if (found == locations.end()) return std::nullopt;
         const auto bounds = found->second;
-        SignalPorts ports { { bounds.getX(), bounds.getCentreY() }, { bounds.getRight(), bounds.getCentreY() } };
+        // Anchor the signal outside the instance petals instead of at the
+        // control face. The 2 px control-to-petal gap contains no signal line;
+        // routing begins after the 8 px petal, for both input and output.
+        SignalPorts ports { { bounds.getX() - petalExtent, bounds.getCentreY() },
+                            { bounds.getRight() + petalExtent, bounds.getCentreY() } };
         ports.inputVisual = ports.outputVisual = {id, false};
         if (const auto next = paintSignalGroup(g, node->serialNext))
         {
@@ -1243,9 +1244,14 @@ private:
                     petal->setBounds(bounds[static_cast<size_t>(physicalSide)].translated(
                         -buttons->second.fullBounds.getX(), -buttons->second.fullBounds.getY()));
                 }
-                const auto cSize = getCompactControlSize(*this) / 2;
-                buttons->second.compensation->setBounds(currentX + currentWidth - cSize - controlBlockHeaderButtonInset - buttons->second.fullBounds.getX(),
-                    currentY + controlBlockHeaderButtonInset - buttons->second.fullBounds.getY(), cSize, cSize);
+                // 13x13 frameless C button in the upper-right inner corner.
+                // Keep the frameless C button 2 px away from the inner corner;
+                // the header's height and the click area stay unchanged.
+                constexpr int cSize = compensationButtonSide;
+                constexpr int cornerInset = ava::ui_svg::controlBevelDepth;
+                buttons->second.compensation->setBounds(
+                    currentX + currentWidth - cSize - cornerInset - buttons->second.fullBounds.getX(),
+                    currentY + cornerInset - buttons->second.fullBounds.getY(), cSize, cSize);
                 updateGroupAppearance(firstId);
             }
         }

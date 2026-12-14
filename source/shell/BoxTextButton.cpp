@@ -180,6 +180,20 @@ void BoxTextButton::paintButton(juce::Graphics& graphics, const bool shouldDrawB
         paintBottomIndicators(graphics);
         return;
     }
+    if (bool(getProperties().getWithDefault("routingCompensationButton", false)))
+    {
+        // C is a genuine internal-control face (13x13 in routing), not a
+        // reduced BoxTextButton tile. No background or outer frame is painted.
+        const bool pressed = isEnabled() && (pointerDown || shouldDrawButtonAsDown
+            || confirmationFlashActive);
+        const bool hovered = isHoverInversionReady(*this,
+            isEnabled() && isMouseHovering(*this) && !pressed, "routing.compensation");
+        const auto textColour = paintInternalControl(graphics, getLocalBounds(),
+            isEnabled(), active, pressed, hovered);
+        if (drawEmbeddedButtonText(graphics, text, getLocalBounds(), textColour, elapsed))
+            scheduleMarqueeRepaint(*this, marqueeRepaintPending);
+        return;
+    }
     ControlAppearance style;
     juce::ignoreUnused(shouldDrawButtonAsHighlighted);
     style.fillColour=fillColour;
@@ -197,11 +211,13 @@ void BoxTextButton::paintButton(juce::Graphics& graphics, const bool shouldDrawB
     const auto textBounds = getControlTextBounds(*this,getLocalBounds());
     const auto delayedHover = isHoverInversionReady(*this,
         isEnabled() && interactionOutlineEnabled && isMouseHovering(*this, textBounds), "box.body");
-    const auto face = paintControlTextButton(graphics, textBounds, delayedHover
-        || (isEnabled() && bool(getProperties().getWithDefault("osc.move.highlighted", false))), isEnabled() && active,
-        isEnabled() && (pointerDown || shouldDrawButtonAsDown || confirmationFlashActive
-            || bool(getProperties().getWithDefault("routing.instance.dragging", false))),
-        isEnabled() ? uiGreyLight : uiIndicatorDisabled);
+
+    const bool bodyHover = delayedHover
+        || (isEnabled() && bool(getProperties().getWithDefault("osc.move.highlighted", false)));
+    const bool bodyPressed = isEnabled() && (pointerDown || shouldDrawButtonAsDown || confirmationFlashActive
+        || bool(getProperties().getWithDefault("routing.instance.dragging", false)));
+    const auto face = paintControlTextButton(graphics, textBounds, bodyHover, isEnabled() && active,
+                                              bodyPressed, isEnabled() ? uiGreyLight : uiIndicatorDisabled);
     const auto textInkBounds = face.reduced(int(getProperties().getWithDefault("textContentInset", 0)), 0);
     graphics.setFont(font);
     bool scrolling = false;

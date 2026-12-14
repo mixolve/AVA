@@ -60,10 +60,11 @@ public:
             const auto ink = outline.getBounds();
             const auto interior = zone.toFloat().reduced(2.5f);
             if (ink.isEmpty() || interior.isEmpty()) continue;
+            const auto metrics = getUiTextVerticalMetrics();
             const auto scale = juce::jmin(interior.getWidth() / ink.getWidth(),
-                                         interior.getHeight() / ink.getHeight());
+                                         interior.getHeight() / metrics.capHeight);
             const auto x = interior.getCentreX() - ink.getCentreX() * scale;
-            const auto y = interior.getCentreY() - ink.getCentreY() * scale;
+            const auto y = interior.getCentreY() - metrics.capCentreY * scale;
             g.setColour(colour);
             paintControlTextInk(g, outline, juce::AffineTransform::scale(scale).translated(x, y));
         }
