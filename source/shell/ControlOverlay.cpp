@@ -34,3 +34,12 @@ void repaintValueOverlay(juce::Component& component)
     }
 }
 
+
+void repaintViewportShadowOverlay(juce::Component& viewport)
+{
+    // The owner may be nested several levels down (e.g. a scrollable row in a
+    // module editor). Invalidate the entire viewport clip in editor coordinates
+    // so both the old and new shadow positions are repainted after scrolling.
+    if (auto* editor = viewport.findParentComponentOfClass<AvaAudioProcessorEditor>())
+        editor->repaint(editor->getLocalArea(&viewport, viewport.getLocalBounds()).expanded(14));
+}

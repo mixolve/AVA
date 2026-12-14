@@ -103,6 +103,17 @@ void AvaAudioProcessorEditor::setupShellControls()
     };
     unitMainRow.content.addAndMakeVisible(*unitWidthControl);
 
+    unitHeightControl = std::make_unique<LocalChoiceControl>("WINDOW\nHEIGHT",
+        shell_editor_ui::windowHeightChoices(), defaultEditorRows - minEditorRows);
+    unitHeightControl->setSelectedChoiceIndex(
+        shell_editor_ui::editorRows(getRootWindowState()) - minEditorRows, false);
+    unitHeightControl->setBottomIndicatorsVisible(false, false);
+    unitHeightControl->onValueChanged = [this]
+    {
+        setExpandedWindowRows(unitHeightControl->getSelectedChoiceIndex() + minEditorRows);
+    };
+    unitMainRow.content.addAndMakeVisible(*unitHeightControl);
+
     juce::StringArray dockSizes;
     for (int size = 1; size <= 12; ++size) dockSizes.add(juce::String(size));
     unitDockSizeControl = std::make_unique<LocalChoiceControl>("DOCK\nSIZE", dockSizes,

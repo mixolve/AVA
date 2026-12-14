@@ -10,9 +10,171 @@
 #include "OscPanel.h"
 #include "EditorStateSchema.h"
 
+#include <algorithm>
+
+namespace
+{
+constexpr int frameShadowReach = 12;
+
+// A viewport clips the tile itself, not the shadow of a fully visible edge.
+// Keep the original frame as the shadow caster. If an edge has scrolled out
+// of view, clip that side strictly rather than exposing its hidden shadow.
+juce::Rectangle<int> shadowClipForFrame(juce::Rectangle<int> area,
+                                        juce::Rectangle<int> frame)
+{
+    const auto left = area.getX() - (frame.getX() >= area.getX() ? frameShadowReach : 0);
+    const auto top = area.getY() - (frame.getY() >= area.getY() ? frameShadowReach : 0);
+    const auto right = area.getRight() + (frame.getRight() <= area.getRight() ? frameShadowReach : 0);
+    const auto bottom = area.getBottom() + (frame.getBottom() <= area.getBottom() ? frameShadowReach : 0);
+    return {left, top, right - left, bottom - top};
+}
+
+struct FrameShadowTarget
+{
+    juce::Rectangle<int> frame;       // Complete frame, in editor coordinates.
+    juce::Rectangle<int> visible;     // Only the on-screen portion of this frame.
+    juce::Rectangle<int> viewportClip; // Only cut off edges hidden by scrolling.
+    const juce::Component* owner = nullptr;
+};
+
+void paintControlFrameShadows(juce::Graphics& graphics, juce::Component& root,
+                              const juce::Component* prompt)
+{
+    const auto foreground = getForegroundOccluders(root);
+    const auto editorBounds = root.getLocalBounds().reduced(2);
+    if (editorBounds.isEmpty()) return;
+
+    std::vector<FrameShadowTarget> frames;
+    frames.reserve(96);
+
+    // Collect before painting so shadows are excluded from ALL visible frames,
+    // not just the frame that casts the shadow. This removes black strips over
+    // adjacent controls when tight gaps or partially scrolled tiles overlap.
+    const auto visit = [&](const auto& self, juce::Component& item) -> void
+    {
+        if (!item.isVisible()) return;
+        const auto visible = getVisibleControlBounds(item, root);
+        if (visible.isEmpty()) return;
+
+        const auto add = [&](juce::Rectangle<int> localBounds)
+        {
+            const auto frame = root.getLocalArea(&item, localBounds).reduced(1);
+            const auto visibleFrame = frame.getIntersection(visible);
+            if (frame.isEmpty() || visibleFrame.isEmpty()) return;
+
+            auto viewportClip = editorBounds;
+            for (auto* ancestor = item.getParentComponent(); ancestor != nullptr && ancestor != &root;
+                 ancestor = ancestor->getParentComponent())
+            {
+                const auto* viewport = dynamic_cast<const juce::Viewport*>(ancestor);
+                if (viewport == nullptr) continue;
+
+                const auto area = root.getLocalArea(viewport, viewport->getLocalBounds());
+                viewportClip = viewportClip.getIntersection(shadowClipForFrame(area, frame));
+            }
+            if (viewportClip.isEmpty()
+                || !graphics.getClipBounds().intersects(frame.expanded(frameShadowReach)
+                                                       .getIntersection(viewportClip)))
+                return;
+            frames.push_back({frame, visibleFrame, viewportClip, &item});
+        };
+
+        if (const auto* slots = dynamic_cast<const DockSlotContent*>(&item))
+            for (const auto& cell : slots->getEmptySlots()) add(cell);
+
+        const auto* button = dynamic_cast<const BoxTextButton*>(&item);
+        if (button != nullptr && !bool(button->getProperties().getWithDefault("routingCompensationButton", false)))
+            add(item.getLocalBounds());
+        else if (dynamic_cast<const SquareTextLabel*>(&item) != nullptr)
+            add(item.getLocalBounds());
+
+        if (dynamic_cast<const ParameterField*>(&item) != nullptr)
+        {
+            for (auto* child : item.getChildren())
+                if (auto* value = dynamic_cast<ValueBoxComponent*>(child); value != nullptr && value->isVisible())
+                    add(item.getLocalArea(value, value->getValueBounds()));
+        }
+        else if (const auto* value = dynamic_cast<const ValueBoxComponent*>(&item);
+                 value != nullptr && value->findParentComponentOfClass<ParameterField>() == nullptr)
+            add(value->getValueBounds());
+
+        for (auto* child : item.getChildren()) self(self, *child);
+    };
+    visit(visit, root);
+    if (frames.empty()) return;
+
+    const juce::Graphics::ScopedSaveState sceneClip(graphics);
+    graphics.reduceClipRegion(editorBounds);
+
+    // Mask the actual painted frame rectangles, not parent containers. An
+    // earlier global foreground-occluder clip blanked every inter-control gap
+    // inside quickAccessStrip and removed a 1px ring around pinned controls.
+    for (const auto& target : frames)
+        graphics.excludeClipRegion(target.visible);
+
+    if (prompt != nullptr && prompt->isVisible())
+    {
+        const auto excludePrompt = [&](const auto& self, const juce::Component& item) -> void
+        {
+            if (!item.isVisible()) return;
+            if (item.isOpaque() || dynamic_cast<const ReliefTextEditor*>(&item) != nullptr)
+            {
+                graphics.excludeClipRegion(getVisibleControlBounds(item, root));
+                return;
+            }
+            for (const auto* child : item.getChildren()) self(self, *child);
+        };
+        excludePrompt(excludePrompt, *prompt);
+    }
+
+    struct ForegroundMask
+    {
+        const juce::Component* component;
+        juce::Rectangle<int> bounds;
+        bool useActualFrames;
+    };
+    std::vector<ForegroundMask> masks;
+    masks.reserve(foreground.size());
+    for (const auto* cover : foreground)
+    {
+        const auto bounds = getVisibleControlBounds(*cover, root);
+        if (bounds.isEmpty()) continue;
+        const bool transparentContainer = !cover->isOpaque()
+            && (dynamic_cast<const QuickAccessStrip*>(cover) != nullptr
+                || dynamic_cast<const juce::Viewport*>(cover) != nullptr);
+        const bool framedControl = !cover->isOpaque()
+            && std::any_of(frames.begin(), frames.end(), [cover](const auto& frame)
+                { return frame.owner == cover; });
+        masks.push_back({cover, bounds, transparentContainer || framedControl});
+    }
+
+    for (const auto& target : frames)
+    {
+        const juce::Graphics::ScopedSaveState controlClip(graphics);
+        graphics.reduceClipRegion(target.viewportClip);
+        graphics.reduceClipRegion(target.frame.expanded(frameShadowReach));
+
+        // Transparent containers and the one-pixel margins of pinned tiles
+        // are not painted surfaces. Let neighbouring shadows reach the real
+        // frame edges (already excluded by the common clip). Retain the
+        // foreground mask if a scrolling caster actually overlaps the layer.
+        for (const auto& mask : masks)
+        {
+            const auto* cover = mask.component;
+            if (cover == target.owner || cover->isParentOf(target.owner)) continue;
+            if (mask.useActualFrames && !target.frame.intersects(mask.bounds)) continue;
+            graphics.excludeClipRegion(mask.bounds);
+        }
+
+        ava::ui_svg::paintControlFrameShadow(graphics, target.frame);
+    }
+}
+
+}
+
 void AvaAudioProcessorEditor::paint(juce::Graphics& g)
 {
-    ava::ui_svg::fill(g, ava::ui_svg::Element::pluginBackground, getLocalBounds().toFloat(), uiPanelBackground());
+    paintPluginBackground(g, getLocalBounds());
 }
 
 void AvaAudioProcessorEditor::paintOverChildren(juce::Graphics& g)
@@ -32,6 +194,7 @@ void AvaAudioProcessorEditor::paintOverChildren(juce::Graphics& g)
         paintControlHelpOverlay(g);
         return;
     }
+    paintControlFrameShadows(g, *this, textPromptOverlay.get());
     const auto modulePageVisible = !hasUnitPage();
     {
     const juce::Graphics::ScopedSaveState saved(g);
@@ -307,34 +470,9 @@ juce::Rectangle<int> AvaAudioProcessorEditor::getModuleViewportBounds() const
     return filterViewport.getBounds();
 }
 
-int AvaAudioProcessorEditor::getVerticalScrollFixMode() const
-{
-    return juce::jlimit(0, 2, int(getRootWindowState().getProperty(
-        shell_editor_ui::key("scroll.vertical.fix"), 0)));
-}
-
-int AvaAudioProcessorEditor::getVerticalScrollFixedEnd() const
-{
-    const int mode = getVerticalScrollFixMode();
-    if (mode == 0 || moduleList == nullptr || moduleList->getHeight() <= 0 || !moduleList->isVisible())
-        return 0;
-
-    // moduleList is a child of instanceContent, which is a child of moduleContent.
-    // FIX 1 aligns MODULES with the viewport top (UNIT and INS are hidden).
-    // FIX 2 aligns the area after the combined CAT/ACT row with the top.
-    const int stopY = mode == 1 ? moduleList->getY()
-                                : moduleList->getBottom() + getUiGap(*this);
-    return juce::jmax(0, instanceContent.getY() + stopY);
-}
-
 int AvaAudioProcessorEditor::getVerticalScrollMaximum() const
 {
-    const int normalMaximum = viewport_scroll::extent(filterViewport, viewport_scroll::Axis::vertical);
-    if (getVerticalScrollFixMode() == 0 || filterViewport.getHeight() <= 0)
-        return normalMaximum;
-
-    const int fixedEnd = getVerticalScrollFixedEnd();
-    return fixedEnd > 0 ? juce::jmin(normalMaximum, fixedEnd) : normalMaximum;
+    return viewport_scroll::extent(filterViewport, viewport_scroll::Axis::vertical);
 }
 
 void AvaAudioProcessorEditor::syncVerticalScrollControl()
@@ -343,8 +481,7 @@ void AvaAudioProcessorEditor::syncVerticalScrollControl()
     auto* visibleEditor = activeInstanceEditor != nullptr ? activeInstanceEditor.get() : this;
     const int maximum = visibleEditor->getVerticalScrollMaximum();
     int offset = visibleEditor->filterViewport.getViewPositionY();
-    // A wheel/trackpad event on the viewport must obey FIX too. Avoid clamping
-    // to stale geometry while the editor is in the middle of a resize/layout.
+    // Avoid clamping to stale geometry while the editor is in the middle of a resize/layout.
     if (offset > maximum && !visibleEditor->layingOutEditor)
     {
         visibleEditor->filterViewport.setViewPosition(0, maximum);
@@ -389,6 +526,7 @@ void HeaderControlRow::attach(const juce::String& name)
     scrollControl->setComponentID(name + "-scroll");
     scrollControl->getProperties().set("disableDockSelection", true);
     scrollControl->onValueChanged = [this] { scrollToPosition(); };
+    viewport_scroll::enableClickSteps(*scrollControl, viewport, viewport_scroll::Axis::horizontal);
     block.addAndMakeVisible(*scrollControl);
 }
 
@@ -396,8 +534,8 @@ void HeaderControlRow::setScrollLabel(const juce::String& label)
 {
     if (scrollControl == nullptr) return;
     // Preserve the fixed internal component ID, but display concise row names.
-    const auto displayName = label.startsWithIgnoreCase("VERTICAL\nSCROLL")
-        ? label : label.replace("\nSCROLL", "");
+    const auto displayName = label.equalsIgnoreCase("VERTICAL\nSCROLL")
+        ? juce::String("VSCR") : label.replace("\nSCROLL", "");
     scrollControl->setTitleText(displayName);
     scrollControl->setName(displayName.replaceCharacter('\n', ' ').toLowerCase());
 }
@@ -542,13 +680,9 @@ int AvaAudioProcessorEditor::getDockStripHeight() const noexcept
 
 int AvaAudioProcessorEditor::getExpandedMinimumEditorHeight() const
 {
-    const auto gap = getUiGap(*this);
-    // Use the main page's dock height even while ROUTING or SLOTS is open.
-    const auto bottomHeight = shell_editor_ui::dockControlCount(getRootWindowState()) > 0
-        ? getDockStripHeight() : gap;
-    const auto rowStep = getSquareControlSize(*this) + gap;
-    const auto mainHeight = 3 * rowStep + ModuleList::getContentHeight(*this);
-    return getMainViewportTop(controlBlockHeaderHeight) + mainHeight + bottomHeight;
+    // The content viewport scrolls; it does not impose a minimum number of
+    // visible MAIN rows. Three rows still leave one full scrollable tile row.
+    return expandedHeightForRows(minEditorRows);
 }
 
 int AvaAudioProcessorEditor::getMinimumEditorHeight() const

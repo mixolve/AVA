@@ -489,14 +489,15 @@ void AvaAudioProcessorEditor::layoutQuickAccessStrip()
 
     dockControls.vertical.setEnabled(isDockOnly());
     dockSortOverlay.setBounds(viewportBounds);
-    quickAccessContent.layoutTrailingSlots(int(quickAccessItems.size()),
+    const auto occupied = int(quickAccessItems.size());
+    quickAccessContent.layoutTrailingSlots(occupied,
         vertical ? viewportBounds.getHeight() : viewportBounds.getWidth(), configuredCount, vertical);
     const auto step = side + gap;
     if (vertical)
     {
         for (size_t i = 0; i < quickAccessItems.size(); ++i)
             if (auto* control = quickAccessItems[i].control.get()) control->setBounds(0, int(i) * step, side, side);
-        const auto actualLength = juce::jmax(0, int(quickAccessItems.size()) * step - gap);
+        const auto actualLength = juce::jmax(0, occupied * step - gap);
         if (actualLength <= quickAccessViewport.getHeight()) quickAccessViewport.setViewPosition(0, 0);
         else quickAccessViewport.setViewPosition(0, juce::jlimit(0,
             juce::jmax(0, quickAccessContent.getHeight() - quickAccessViewport.getHeight()),
@@ -511,7 +512,7 @@ void AvaAudioProcessorEditor::layoutQuickAccessStrip()
         if (auto* control = quickAccessItems[index].control.get())
             control->setBounds(int(index) * step, 0, side, side);
 
-    const auto actualLength = juce::jmax(0, int(quickAccessItems.size()) * step - gap);
+    const auto actualLength = juce::jmax(0, occupied * step - gap);
     quickAccessViewport.setViewPosition(
         actualLength <= quickAccessViewport.getWidth() ? 0
             : juce::jlimit(0, juce::jmax(0, width - quickAccessViewport.getWidth()),
@@ -1090,25 +1091,43 @@ void AvaAudioProcessorEditor::applyDockWindowSize(const int width, const int hei
     setResizeLimits(width, getMinimumEditorHeight(), width, getMaximumEditorHeight());
 }
 
+void AvaAudioProcessorEditor::setExpandedWindowRows(int rows)
+{
+    auto* root = this;
+    while (auto* parent = root->findParentComponentOfClass<AvaAudioProcessorEditor>()) root = parent;
+    // UNIT pages belonging to a nested INSTANCE use the routing owner's window.
+    if (root == this && routingInstanceId != 0)
+        if (auto* owner = audioProcessor.getRoutingOwner().getContentEditor()) root = owner;
+
+    rows = juce::jlimit(minEditorRows, maxEditorRows, rows);
+    const auto chosenHeight = expandedHeightForRows(rows);
+    auto& windowState = root->getRootWindowState();
+    windowState.setProperty(shell_editor_ui::key("editor_rows"), rows, nullptr);
+    if (!root->isDockOnly())
+    {
+        if (root->getHeight() != chosenHeight)
+            root->applyDockWindowSize(getEditorWidth(*root), chosenHeight);
+    }
+    // The legacy pixel dimensions remain available for host state serialization;
+    // the independent row count is the authoritative expanded height.
+    const auto expandedWidth = getExpandedEditorWidth(shell_editor_ui::editorColumns(windowState));
+    root->audioProcessor.setLastEditorSize(expandedWidth, chosenHeight);
+    windowState.setProperty(AvaAudioProcessor::editorWidthStateKey, expandedWidth, nullptr);
+    windowState.setProperty(AvaAudioProcessor::editorHeightStateKey, chosenHeight, nullptr);
+    root->storeEditorStateToValueTree();
+}
+
 void AvaAudioProcessorEditor::setDockOnly(bool dockOnly)
 {
     auto* root = this;
     while (auto* parent = root->findParentComponentOfClass<AvaAudioProcessorEditor>()) root = parent;
     if (root->isDockOnly() == dockOnly) return;
 
-    // The compact dock is a different window layout, not a user resize of
-    // the full editor. Preserve its *actual* last expanded height exactly.
-    if (dockOnly)
-    {
-        root->expandedHeightBeforeDock = root->getHeight();
-        root->storeEditorStateToValueTree();
-    }
-    const auto expandedWidth = getExpandedEditorWidth(shell_editor_ui::editorColumns(root->getRootWindowState()));
-    const auto savedHeight = root->expandedHeightBeforeDock > 0
-        ? root->expandedHeightBeforeDock
-        : int(root->getRootWindowState().getProperty(
-            AvaAudioProcessor::editorHeightStateKey, expandedWidth));
-    const auto expandedHeight = juce::jlimit(root->getExpandedMinimumEditorHeight(), maximumEditorHeight, savedHeight);
+    // Compact DOCK has its own dimensions; never infer the expanded row count
+    // from its size. Reopen using the saved WINDOW HEIGHT selection.
+    if (dockOnly) root->storeEditorStateToValueTree();
+    const auto expandedHeight = expandedHeightForRows(
+        shell_editor_ui::editorRows(root->getRootWindowState()));
 
     dismissTextPrompt();
     if (root != this) root->dismissTextPrompt();

@@ -4,17 +4,8 @@
 
 namespace
 {
-// The host scales this outer editor for display DPI. User zoom belongs to its
-// child, so host scale changes cannot overwrite the chosen interface size.
-class BorderlessBottomResizer final : public juce::ResizableEdgeComponent
-{
-public:
-    BorderlessBottomResizer(juce::Component* target, juce::ComponentBoundsConstrainer* constrainer)
-        : juce::ResizableEdgeComponent(target, constrainer, juce::ResizableEdgeComponent::bottomEdge) {}
-
-    void paint(juce::Graphics&) override {}
-};
-
+// The host scales this outer editor for display DPI. Window height is selected
+// from UNIT / WINDOW HEIGHT, not by dragging a host/window edge.
 class ZoomedEditor final : public juce::AudioProcessorEditor,
                            public DockWindowResizer,
                            private juce::ValueTree::Listener,
@@ -27,11 +18,7 @@ public:
         setName("zoomed-editor");
         setOpaque(true);
         addAndMakeVisible(content);
-        setResizable(true, false);
-        resizeHandle = std::make_unique<BorderlessBottomResizer>(this, getConstrainer());
-        resizeHandle->setMouseCursor(juce::MouseCursor::UpDownResizeCursor);
-        addAndMakeVisible(*resizeHandle);
-        resizeHandle->toFront(false);
+        setResizable(false, false);
         state.addListener(this);
         applyZoom();
     }
@@ -67,40 +54,23 @@ public:
                         juce::jmax(getHeight(), targetHeight));
         setSize(targetWidth, targetHeight);
         updateResizeLimits();
-        updateHandleBounds();
     }
 
     void resized() override
     {
-        updateHandleBounds();
         if (synchronisingBounds || getWidth() <= 0 || getHeight() <= 0) return;
+        // The host has no free-resize path. If it nevertheless changes the
+        // bounds, restore the dimensions selected by WINDOW WIDTH / HEIGHT.
         const juce::ScopedValueSetter<bool> guard(synchronisingBounds, true);
-        const auto width = getEditorWidth(content);
-        const auto logicalHeight = juce::jlimit(content.getMinimumEditorHeight(), content.getMaximumEditorHeight(),
-            juce::roundToInt(getHeight() / zoom));
-        if (content.getWidth() != width || content.getHeight() != logicalHeight)
-            content.setSize(width, logicalHeight);
         updateResizeLimits();
-        const auto physicalWidth = scaled(width);
-        const auto physicalHeight = scaled(logicalHeight);
-        if (getWidth() != physicalWidth || getHeight() != physicalHeight)
-            setSize(physicalWidth, physicalHeight);
-        updateHandleBounds();
+        const auto width = scaled(getEditorWidth(content));
+        const auto height = scaled(juce::jlimit(content.getMinimumEditorHeight(),
+                                                content.getMaximumEditorHeight(), content.getHeight()));
+        if (getWidth() != width || getHeight() != height)
+            setSize(width, height);
     }
 
 private:
-    void updateHandleBounds()
-    {
-        if (resizeHandle != nullptr)
-        {
-            resizeHandle->setVisible(!content.isDockOnly());
-            const auto stripHeight = juce::jmax(6, scaled(uiGap));
-            resizeHandle->setBounds(0, juce::jmax(0, getHeight() - stripHeight),
-                                    getWidth(), stripHeight);
-            resizeHandle->toFront(false);
-        }
-    }
-
     int scaled(const int pixels) const { return juce::roundToInt(pixels * zoom); }
 
     void applyZoom()
@@ -113,7 +83,6 @@ private:
         content.setSize(getEditorWidth(content), height);
         updateResizeLimits();
         setSize(scaled(getEditorWidth(content)), scaled(height));
-        updateHandleBounds();
         repaint();
     }
 
@@ -121,7 +90,11 @@ private:
     {
         getConstrainer()->setFixedAspectRatio(0.0);
         const auto width = scaled(getEditorWidth(content));
-        setResizeLimits(width, scaled(content.getMinimumEditorHeight()), width, scaled(content.getMaximumEditorHeight()));
+        const auto height = scaled(juce::jlimit(content.getMinimumEditorHeight(),
+                                                content.getMaximumEditorHeight(), content.getHeight()));
+        // Fixed both ways: a host edge drag cannot change height. The UNIT
+        // control changes content first, then the outer window follows.
+        setResizeLimits(width, height, width, height);
     }
 
     void childBoundsChanged(juce::Component* child) override
@@ -135,7 +108,6 @@ private:
                                                      content.getHeight()));
             if (getWidth() != width || getHeight() != height)
                 setSize(width, height);
-            updateHandleBounds();
         }
     }
 
@@ -150,7 +122,6 @@ private:
 
     juce::ValueTree& state;
     AvaAudioProcessorEditor content;
-    std::unique_ptr<BorderlessBottomResizer> resizeHandle;
     double zoom = 1.0;
     bool synchronisingBounds = false;
 };

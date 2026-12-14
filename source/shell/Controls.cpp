@@ -214,9 +214,14 @@ ReliefTextEditor::ReliefTextEditor()
     setIndents(ava::ui_svg::controlBevelDepth, 0);
     setMouseCursor(juce::MouseCursor::NormalCursor);
     setOpaque(false);
+    // Both SEARCH and inline value/name editors use the same relief renderer.
+    // Keep JUCE's text holder transparent: it provides selection geometry and
+    // caret navigation, while paintOverChildren draws the actual glyphs.
+    setColour(backgroundColourId, juce::Colours::white);
     setColour(textColourId, juce::Colours::transparentBlack);
     setColour(highlightColourId, juce::Colours::transparentBlack);
     setColour(highlightedTextColourId, juce::Colours::transparentBlack);
+    setColour(juce::CaretComponent::caretColourId, juce::Colour(0xff222222));
     setColour(outlineColourId, uiGreyLight);
 }
 
@@ -235,7 +240,12 @@ juce::Rectangle<int> ReliefTextEditor::getEditingBand(juce::Rectangle<int> nativ
     reference.createPath(ink);
     const auto inkHeight = juce::jmax(1, juce::roundToInt(ink.getBounds().getHeight()));
     const auto face = getEditingFace();
-    const auto centre = isMultiLine() ? nativeLine.getCentreY() : face.getCentreY();
+    // The control's recessed caption uses a 2px top trim when pressed,
+    // shifting its text centre down by 1px. Preserve that same offset while
+    // its inline numeric/name editor is open.
+    const auto inlineEdit = bool(getProperties().getWithDefault("inlineControlEdit", false));
+    const auto centre = isMultiLine() ? nativeLine.getCentreY()
+        : face.getCentreY() + (inlineEdit ? ava::ui_svg::controlBevelDepth / 2 : 0);
     const auto height = juce::jmin(face.getHeight(), inkHeight + 3);
     return nativeLine.withY(centre - (height - 1) / 2).withHeight(height);
 }
@@ -260,15 +270,31 @@ juce::RectangleList<int> ReliefTextEditor::getEditingBands(juce::Range<int> rang
 void ReliefTextEditor::paint(juce::Graphics& graphics)
 {
     const auto face = getEditingFace();
-    if (face != getLocalBounds()) paintControlFill(graphics, getLocalBounds(), uiGreyDark);
-    paintSearchField(graphics, face);
-
+    const bool inlineEdit = bool(getProperties().getWithDefault("inlineControlEdit", false));
+    // The floating editor used to paint a grey SEARCH field and then cover its
+    // centre with white. That gave an open value editor a different bevel and
+    // edge colours than the white PRESS face of the very same ValueBox.
+    // Use precisely the same fill + depressedProfile + shadow path for both.
+    // The floating prompt clips this to the caption; the textured tile, outer
+    // frame and internal controls stay in the original component.
+    if (inlineEdit)
+        paintControlTextButton(graphics, face, false, true, false, uiGreyLight);
+    else
+    {
+        if (face != getLocalBounds())
+            paintControlFill(graphics, getLocalBounds(), uiGreyDark);
+        paintSearchField(graphics, face);
+    }
     const auto selection = getEditingBands(getHighlightedRegion());
     for (const auto band : selection)
     {
-        graphics.setColour(uiPanelBackground());
+        // The selection is a flat text highlight, not a second recessed
+        // *control*. In inline editors a second depressedProfile around the
+        // selection was the extra/different bevel visible after mouse release.
+        graphics.setColour(juce::Colour(0xff222222));
         graphics.fillRect(band);
-        ava::ui_svg::paintControlRelief(graphics, band, true);
+        if (!inlineEdit)
+            ava::ui_svg::paintControlRelief(graphics, band, true);
     }
 }
 
@@ -293,7 +319,7 @@ void ReliefTextEditor::paintEditingLine(juce::Graphics& graphics, const juce::St
     {
         const juce::Graphics::ScopedSaveState clip(graphics);
         for (const auto band : selection) graphics.excludeClipRegion(band);
-        graphics.setColour(ava::ui_svg::textColourFor(ava::ui_svg::ColourSource::artwork));
+        graphics.setColour(juce::Colour(0xff222222));
         paintControlTextInk(graphics, ink, transform);
     }
 
@@ -303,13 +329,18 @@ void ReliefTextEditor::paintEditingLine(juce::Graphics& graphics, const juce::St
         if (!band.intersects(inkArea)) continue;
         const juce::Graphics::ScopedSaveState clip(graphics);
         graphics.reduceClipRegion(band);
-        graphics.setColour(ava::ui_svg::textColourFor(ava::ui_svg::ColourSource::hover));
+        // Match the dark selection background: glyphs become white in both
+        // SEARCH and inline value/name editors (same ReliefTextEditor path).
+        graphics.setColour(juce::Colours::white);
         paintControlTextInk(graphics, ink, transform);
     }
 }
 
 void ReliefTextEditor::paintOverChildren(juce::Graphics& graphics)
 {
+    // SEARCH and every inline value/name editor share exactly this text,
+    // selection and composition paint path. JUCE still owns selection/caret
+    // positions, so keyboard editing and native clipboard behavior work.
     if (frameVisible) juce::TextEditor::paintOverChildren(graphics);
     const auto face = getEditingFace().reduced(ava::ui_svg::controlBevelDepth);
     const juce::Graphics::ScopedSaveState clip(graphics);

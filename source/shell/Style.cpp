@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <optional>
 
 juce::Path makeUiCornerPath(const juce::Rectangle<float> bounds, const float radius)
 {
@@ -39,17 +40,20 @@ void paintUiFrame(juce::Graphics& graphics, const juce::Rectangle<float> bounds,
 
 juce::Colour uiPanelBackground()
 {
-    return ava::ui_svg::colourFor(ava::ui_svg::Element::pluginBackground, juce::Colour(0xff666666));
+    return ava::ui_svg::colourFor(ava::ui_svg::Element::pluginBackground, uiWhite);
 }
 
-void paintPluginBackground(juce::Graphics& graphics)
+void paintPluginBackground(juce::Graphics& graphics, juce::Rectangle<int> bounds)
 {
-    graphics.fillAll(uiPanelBackground());
+    ava::ui_svg::paintPluginBackgroundArtwork(graphics, bounds, uiPanelBackground());
 }
 
 void paintSearchField(juce::Graphics& graphics, juce::Rectangle<int> bounds)
 {
-    ava::ui_svg::fill(graphics, ava::ui_svg::Element::searchField, bounds.toFloat(), uiWhite);
+    // SEARCH is a grey recessed field, not the white inline control editor.
+    // Do not use the white SVG search-field-fill as its visible background.
+    graphics.setColour(uiGreyLight);
+    graphics.fillRect(bounds);
     ava::ui_svg::paintControlRelief(graphics, bounds, true);
 }
 
@@ -80,6 +84,10 @@ int getEditorWidth(const juce::Component& component) noexcept
     return getExpandedEditorWidth();
 }
 
+static_assert(maximumExpandedEditorWidth ==
+    2 * uiGap + shell_editor_ui::maxEditorColumns * squareControlSize
+        + (shell_editor_ui::maxEditorColumns - 1) * uiGap);
+
 int getExpandedEditorWidth(int columns) noexcept
 {
     return 2 * uiGap + columns * squareControlSize + (columns - 1) * uiGap;
@@ -87,13 +95,150 @@ int getExpandedEditorWidth(int columns) noexcept
 
 int getEditorHeight(const juce::Component& component) noexcept
 {
-    return getEditorWidth(component);
+    if (const auto* editor = dynamic_cast<const AvaAudioProcessorEditor*>(&component))
+    {
+        if (editor->isDockOnly()) return editor->getMinimumEditorHeight();
+        return expandedHeightForRows(shell_editor_ui::editorRows(editor->getRootWindowState()));
+    }
+    return expandedHeightForRows(defaultEditorRows);
+}
+
+namespace
+{
+// Stable per-component atlas slots are independent of on-screen coordinates.
+// Unlike assigning a crop by a tile's X/Y, this does not change its artwork
+// when a viewport scrolls, a dock rearranges, or the window is resized.
+constexpr const char* textureIndexKey = "__avaTextureIndex";
+constexpr const char* textureTotalKey = "__avaTextureTotal";
+constexpr const char* textureColumnsKey = "__avaTextureColumns";
+constexpr const char* catalogTextureGroupsKey = "__avaCatalogTextureGroups";
+
+juce::Identifier textureKey(int subIndex)
+{
+    return subIndex < 0 ? juce::Identifier(textureIndexKey)
+                        : juce::Identifier(juce::String("__avaTextureSlot_") + juce::String(subIndex));
+}
+
+struct TextureAddress
+{
+    int index = 0;
+    int columns = 1;
+    int rows = 1;
+};
+
+std::optional<TextureAddress> getTextureAddress(juce::Component& component, int subIndex)
+{
+    AvaAudioProcessorEditor* editor = nullptr;
+    for (auto* node = &component; node != nullptr; node = node->getParentComponent())
+        if (auto* current = dynamic_cast<AvaAudioProcessorEditor*>(node))
+            editor = current; // outermost editor, even for an embedded instance
+    if (editor == nullptr) return {};
+
+    auto& editorProperties = editor->getProperties();
+    if (!editorProperties.contains(textureTotalKey))
+    {
+        // Allocate indices once in tree order. Hidden controls are included,
+        // so exposing a different page does not renumber the existing atlas.
+        int count = 0;
+        const auto allocate = [&count](juce::Component& target, int slot)
+        {
+            auto& properties = target.getProperties();
+            const auto key = textureKey(slot);
+            if (!properties.contains(key)) properties.set(key, count++);
+        };
+        const auto collect = [&](const auto& self, juce::Component& item) -> void
+        {
+            const auto isTile = dynamic_cast<BoxTextButton*>(&item) != nullptr
+                || dynamic_cast<ValueBoxComponent*>(&item) != nullptr
+                || dynamic_cast<SquareTextLabel*>(&item) != nullptr;
+            // CAT tiles are quarters of their 80px parent cell. Their atlas
+            // address belongs to the grid, never to the individual module.
+            const auto* parent = item.getParentComponent();
+            const auto isCatalogTile = parent != nullptr
+                && int(parent->getProperties().getWithDefault(catalogTextureGroupsKey, 0)) > 0;
+            if (isTile && !isCatalogTile) allocate(item, -1);
+            if (auto* slots = dynamic_cast<DockSlotContent*>(&item))
+            {
+                const auto catalogGroups = int(slots->getProperties().getWithDefault(catalogTextureGroupsKey, 0));
+                const auto slotCount = catalogGroups > 0 ? catalogGroups : int(slots->getEmptySlots().size());
+                for (int slot = 0; slot < slotCount; ++slot)
+                    allocate(item, slot);
+            }
+            for (auto* child : item.getChildren()) self(self, *child);
+        };
+        collect(collect, *editor);
+        const auto columns = juce::jmax(1, juce::roundToInt(std::ceil(std::sqrt(double(count)))));
+        editorProperties.set(textureColumnsKey, columns);
+        editorProperties.set(textureTotalKey, count);
+    }
+
+    auto& properties = component.getProperties();
+    const auto key = textureKey(subIndex);
+    if (!properties.contains(key))
+    {
+        // New quick-access tiles and placeholders can appear after editor
+        // construction. Give them new slots without changing older indices.
+        const auto next = int(editorProperties.getWithDefault(textureTotalKey, 0));
+        properties.set(key, next);
+        editorProperties.set(textureTotalKey, next + 1);
+    }
+    const auto index = int(properties.getWithDefault(key, 0));
+    const auto count = int(editorProperties.getWithDefault(textureTotalKey, 1));
+    const auto columns = juce::jmax(1, int(editorProperties.getWithDefault(textureColumnsKey, 1)));
+    const auto rows = juce::jmax(1, (count + columns - 1) / columns);
+    return TextureAddress { index, columns, rows };
+}
 }
 
 void paintControlFill(juce::Graphics& graphics, juce::Rectangle<int> bounds,
-                      juce::Colour colour)
+                      juce::Colour colour, juce::Component* owner, int subIndex)
 {
-    ava::ui_svg::fill(graphics, ava::ui_svg::Element::controlBackground, bounds.toFloat(), colour);
+    if (owner != nullptr)
+    {
+        // CAT: 4 compact modules make up ONE 80x80 texture. Use the grid's
+        // permanent atlas address, and crop by the on-grid position of this
+        // fill (including its one-pixel frame inset). An empty placeholder
+        // uses exactly the same mapping as an occupied CAT tile.
+        juce::Component* catalogGrid = nullptr;
+        auto gridBounds = bounds;
+        if (int(owner->getProperties().getWithDefault(catalogTextureGroupsKey, 0)) > 0)
+            catalogGrid = owner;
+        else if (auto* parent = owner->getParentComponent(); parent != nullptr
+            && int(parent->getProperties().getWithDefault(catalogTextureGroupsKey, 0)) > 0)
+        {
+            catalogGrid = parent;
+            gridBounds = parent->getLocalArea(owner, bounds);
+        }
+
+        if (catalogGrid != nullptr)
+        {
+            const int square = getSquareControlSize(*catalogGrid);
+            const int step = square + getUiGap(*catalogGrid);
+            const int groups = int(catalogGrid->getProperties().getWithDefault(catalogTextureGroupsKey, 1));
+            const int group = juce::jlimit(0, groups - 1, gridBounds.getX() / step);
+            if (const auto address = getTextureAddress(*catalogGrid, group))
+            {
+                const auto invSide = 1.0f / float(square);
+                const juce::Rectangle<float> region {
+                    float(gridBounds.getX() - group * step) * invSide,
+                    float(gridBounds.getY()) * invSide,
+                    float(gridBounds.getWidth()) * invSide,
+                    float(gridBounds.getHeight()) * invSide
+                };
+                ava::ui_svg::paintControlTextureTile(graphics, bounds, colour,
+                    address->index, address->columns, address->rows, region);
+                return;
+            }
+        }
+        if (const auto address = getTextureAddress(*owner, subIndex))
+        {
+            ava::ui_svg::paintControlTextureTile(graphics, bounds, colour,
+                                                  address->index, address->columns, address->rows);
+            return;
+        }
+    }
+    // Standalone tiles use the same cached high-resolution texture.
+    ava::ui_svg::paintControlTextureTile(graphics, bounds, colour, 0, 1, 1);
 }
 
 juce::Colour ControlAppearance::inheritedRangeAccent(const juce::Component& component)
@@ -117,8 +262,10 @@ void paintInternalControlShape(juce::Graphics& graphics, juce::Rectangle<float> 
 {
     const auto element = indicator ? ava::ui_svg::Element::controlIndicator : ava::ui_svg::Element::controlButton;
     ava::ui_svg::fill(graphics, element, bounds, colour, source);
+    // A white ACTIVE control and a white PRESS control share the exact same
+    // nine-slice depressed bevel and contact-shadow treatment.
     ava::ui_svg::paintControlRelief(graphics, bounds.getSmallestIntegerContainer(),
-                                   indicator || latched || source == ava::ui_svg::ColourSource::pressed);
+                                   indicator || latched || ava::ui_svg::isWhiteControlFace(source));
 }
 
 std::vector<juce::Component*> getForegroundOccluders(juce::Component& root)

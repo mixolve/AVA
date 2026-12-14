@@ -164,6 +164,7 @@ void AvaAudioProcessorEditor::navigateToSearchResult(ControlSearchEntry result)
         slotsViewport.setViewPosition(0, rect.getCentreY() - slotsViewport.getHeight() / 2);
         searchFlashTarget = target;
         searchFlashStarted = juce::Time::getMillisecondCounter();
+        searchFlashFrame.start();
         searchFlashOn = true;
         repaint();
         return;
@@ -223,6 +224,7 @@ void AvaAudioProcessorEditor::navigateToSearchResult(ControlSearchEntry result)
     searchFlashTarget = target;
     searchFlashBlockTitle = result.blockTitle;
     searchFlashStarted = juce::Time::getMillisecondCounter();
+    searchFlashFrame.start();
     searchFlashOn = true;
     if (auto* block = dynamic_cast<ControlBlockComponent*>(target))
         if (searchFlashBlockTitle.isNotEmpty())
@@ -232,7 +234,11 @@ void AvaAudioProcessorEditor::navigateToSearchResult(ControlSearchEntry result)
 
 void AvaAudioProcessorEditor::updateSearchFlash()
 {
-    if (searchFlashTarget == nullptr || searchFlashStarted == 0) return;
+    if (searchFlashTarget == nullptr || searchFlashStarted == 0)
+    {
+        searchFlashFrame.stop();
+        return;
+    }
     const auto elapsed = juce::Time::getMillisecondCounter() - searchFlashStarted;
     const auto active = elapsed < 1100u;
     const auto illuminated = active && (elapsed / 140u) % 2u == 0u;
@@ -249,5 +255,6 @@ void AvaAudioProcessorEditor::updateSearchFlash()
         searchFlashTarget = nullptr;
         searchFlashBlockTitle.clear();
         searchFlashStarted = 0;
+        searchFlashFrame.stop();
     }
 }

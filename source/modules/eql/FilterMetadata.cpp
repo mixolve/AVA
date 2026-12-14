@@ -90,11 +90,12 @@ juce::String EqlModuleProcessor::getFilterBypassParamId(const int filterIndex)
     return makeFilterParameterId("bp", filterIndex);
 }
 
-juce::String EqlModuleProcessor::getFilterHeaderText(const int filterIndex) const noexcept
+juce::String EqlModuleProcessor::getFilterHeaderText(const int filterIndex, const int displayPosition) const noexcept
 {
-    if (! juce::isPositiveAndBelow(filterIndex, static_cast<int>(filterTypeParams.size())))
+    if (displayPosition < 0 || ! juce::isPositiveAndBelow(filterIndex, static_cast<int>(filterTypeParams.size())))
         return {};
 
+    const auto ordinal = juce::String::formatted("%02d", displayPosition + 1);
     const auto filterArrayIndex = static_cast<size_t>(filterIndex);
     const auto filterType = getFilterTypeForSection(filterArrayIndex);
     const auto phaseEnabled = filterPhaseParams[filterArrayIndex] != nullptr
@@ -107,11 +108,10 @@ juce::String EqlModuleProcessor::getFilterHeaderText(const int filterIndex) cons
     if (filterType == FilterType::volume) {
         const auto gain = filterGainParams[filterArrayIndex] != nullptr
             ? filterGainParams[filterArrayIndex]->load(std::memory_order_relaxed) : 0.0f;
-        return "VOL-" + juce::String::formatted("%+.2f", double(gain));
+        return ordinal + " VOL\n" + juce::String::formatted("%+.2f", double(gain)) + " ";
     }
-    return filterTypeDisplayPrefix(filterType) + "-"
-        + juce::String::formatted("%05d", static_cast<int>(std::lround(frequency)))
-        + (phaseEnabled ? "-P" : "-F");
+    return ordinal + (phaseEnabled ? "E " : "F ") + filterTypeDisplayPrefix(filterType)
+        + "\n" + juce::String::formatted("%05d", static_cast<int>(std::lround(frequency))) + " ";
 }
 
 juce::StringArray getOrderDisplayChoicesForType(const EqlModuleProcessor::FilterType type) noexcept

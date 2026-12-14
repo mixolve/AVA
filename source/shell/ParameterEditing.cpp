@@ -288,8 +288,7 @@ void ParameterField::setBottomActions(std::initializer_list<BottomAction> action
 
 void ParameterField::setTemporaryBottomActions(std::initializer_list<BottomAction> actions)
 {
-    // Do not reconstruct or rebind the ordinary F1/F2/IS/? buttons. They are
-    // hidden only for the lifetime of the temporary CP/PST actions.
+    // Keep the permanent IS/? buttons intact while temporary SEARCH CP/PST actions are visible.
     temporaryBottomActions.clear();
     if (actions.size() == 0)
     {

@@ -148,7 +148,7 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
     std::vector<juce::Component*> unitControls {
         routingControl.get(), slotsControl.get(), undoButton.get(), redoButton.get(),
         abControl.get(), abCopyButton.get(), globalBypassButton.get(),
-        bypassCompensationControl.get(), unitZoomControl.get(), unitWidthControl.get(), unitDockSizeControl.get(),
+        bypassCompensationControl.get(), unitZoomControl.get(), unitWidthControl.get(), unitHeightControl.get(), unitDockSizeControl.get(),
         unitSampleRateLabel.get(), coloursControl.get(), aboutControl.get()
     };
     std::vector<int> unitSpans(unitControls.size(), 1);
@@ -421,16 +421,8 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
     }
     instanceContent.setBounds(0, instanceY, blockWidth, y);
     updateInstanceScrollLabel();
-    // Normal mode ends at the last real control (no resize-dependent padding).
-    // FIX mode must still allow UNIT and INS to scroll completely offscreen,
-    // even when a tall window can already display all controls at once.
-    // JUCE's Viewport otherwise clamps scrolling to contentHeight - viewportHeight.
-    const int contentHeight = instanceY + y;
-    const int fixedEnd = getVerticalScrollFixedEnd();
-    const int scrollableHeight = fixedEnd > 0
-        ? juce::jmax(contentHeight, filterViewport.getHeight() + fixedEnd)
-        : contentHeight;
-    moduleContent.setSize(blockWidth, scrollableHeight);
+    // The scrollable canvas ends at the last real control, without FIX-mode padding.
+    moduleContent.setSize(blockWidth, instanceY + y);
     const int maxScrollY = getVerticalScrollMaximum();
     // Keep the absolute offset when possible, but clamp it if enlarging the
     // window or removing modules makes the previous position unreachable.

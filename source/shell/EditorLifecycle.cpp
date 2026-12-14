@@ -40,6 +40,18 @@ AvaAudioProcessorEditor::~AvaAudioProcessorEditor()
 
 void AvaAudioProcessorEditor::timerCallback()
 {
+    // The vector background is rendered once on a worker, not on the paint
+    // thread. Reveal it as soon as the cached 1064x1064 result is published.
+    const auto backgroundRevision = ava::ui_svg::getBackgroundRasterRevision();
+    const auto textureRevision = ava::ui_svg::getControlTextureRasterRevision();
+    if (lastBackgroundRasterRevision != backgroundRevision
+        || lastControlTextureRasterRevision != textureRevision)
+    {
+        lastBackgroundRasterRevision = backgroundRevision;
+        lastControlTextureRasterRevision = textureRevision;
+        repaint();
+        if (activeInstanceEditor != nullptr) activeInstanceEditor->repaint();
+    }
     // The host may open the plugin without focusing any JUCE component.
     // Claim focus once after attachment, without interrupting an active child
     // editor, prompt, or an already focused search box.
@@ -72,6 +84,12 @@ void AvaAudioProcessorEditor::timerCallback()
     if (unitWidthControl != nullptr)
         unitWidthControl->setSelectedChoiceIndex(
             shell_editor_ui::editorColumns(getRootWindowState()) - shell_editor_ui::minEditorColumns, false);
+    if (unitHeightControl != nullptr)
+    {
+        const auto index = shell_editor_ui::editorRows(getRootWindowState()) - minEditorRows;
+        if (unitHeightControl->getSelectedChoiceIndex() != index)
+            unitHeightControl->setSelectedChoiceIndex(index, false);
+    }
     if (unitDockSizeControl != nullptr)
         unitDockSizeControl->setSelectedChoiceIndex(shell_editor_ui::dockControlCount(getRootWindowState()) - 1, false);
     if (unitZoomControl != nullptr)
@@ -110,7 +128,6 @@ void AvaAudioProcessorEditor::timerCallback()
         lastHostTrackNameRefreshMs = now;
         controlSearchPanel->setEmptyFieldLabel(audioProcessor.getHostTrackName());
     }
-    updateSearchFlash();
 
     {
         if (clipEventCount != lastClipEventCount)
@@ -232,7 +249,7 @@ void AvaAudioProcessorEditor::updateControlHelp()
         controlHelpOverlayVisible = show;
         repaint();
     };
-    // The ? action on VERTICAL SCROLL controls help mode. Keep the original
+    // The ? action on VSCR controls help mode. Keep the original
     // hover hit-testing and presentation, without requiring Ctrl+Shift.
     if (isDockOnly() || !isShowing() || !bool(getRootWindowState().getProperty(
             shell_editor_ui::key("control_help_enabled"), false)))

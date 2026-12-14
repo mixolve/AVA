@@ -147,8 +147,9 @@ void BoxTextButton::paintBottomIndicators(juce::Graphics& graphics)
                 const auto canHover = isEnabled() && indicator.write != nullptr && indicator.state() >= 0;
                 const auto inverted = pressedBottomIndicator != index
                     && isHoverInversionReady(*this, canHover && isMouseHovering(*this, bounds), region);
-                const auto source = pressedBottomIndicator == index ? ava::ui_svg::ColourSource::pressed
-                    : inverted ? ava::ui_svg::ColourSource::hover : ava::ui_svg::ColourSource::state;
+                const auto source = ava::ui_svg::controlFaceSource(
+                    canHover && indicator.state() == 1, pressedBottomIndicator == index,
+                    inverted, ava::ui_svg::ColourSource::state);
                 const auto colour = ava::ui_svg::textColourFor(source);
                 const auto& text = bottomIndicatorLabels[size_t(index)];
                 if (drawEmbeddedButtonText(graphics, text, bounds, colour,
@@ -167,7 +168,7 @@ void BoxTextButton::paintButton(juce::Graphics& graphics, const bool shouldDrawB
         ControlAppearance tileAppearance;
         tileAppearance.frameColour = uiWhite;
         tileAppearance.fillColour = uiGreyDark;
-        tileAppearance.paint(graphics, getLocalBounds());
+        tileAppearance.paint(graphics, getLocalBounds(), this);
 
         const auto caption = getControlTextBounds(*this, getLocalBounds());
         const auto hover = isHoverInversionReady(*this,
@@ -199,7 +200,7 @@ void BoxTextButton::paintButton(juce::Graphics& graphics, const bool shouldDrawB
     ControlAppearance style;
     juce::ignoreUnused(shouldDrawButtonAsHighlighted);
     style.fillColour=fillColour;
-    style.paintBackground(graphics,getLocalBounds());
+    style.paintBackground(graphics,getLocalBounds(), this);
 
     const auto drawOuterBorder = [&graphics, this]
     {

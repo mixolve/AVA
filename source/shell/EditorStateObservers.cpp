@@ -59,13 +59,10 @@ void AvaAudioProcessorEditor::resyncEditorFromProcessorState()
     if (routingInstanceId == 0)
     {
         const juce::ScopedValueSetter<bool> sizeGuard(suppressEditorSizeStateSave, true);
-        const auto defaultExpandedHeight = getExpandedEditorWidth(shell_editor_ui::editorColumns(getRootWindowState()));
-        const auto savedHeight = int(valueTreeState.state.getProperty(
-            AvaAudioProcessor::editorHeightStateKey, defaultExpandedHeight));
-        expandedHeightBeforeDock = savedHeight;
-        applyDockWindowSize(getEditorWidth(*this), juce::jlimit(
-            getMinimumEditorHeight(), getMaximumEditorHeight(),
-            isDockOnly() ? getMinimumEditorHeight() : savedHeight));
+        const auto expandedHeight = expandedHeightForRows(shell_editor_ui::editorRows(getRootWindowState()));
+        applyDockWindowSize(getEditorWidth(*this),
+            isDockOnly() ? getMinimumEditorHeight() : expandedHeight);
+        audioProcessor.setLastEditorSize(getEditorWidth(*this), expandedHeight);
     }
     restoreEditorStateFromValueTree();
     refreshQuickAccessControls();

@@ -116,6 +116,20 @@ inline int editorColumns(const juce::ValueTree& state)
         int(state.getProperty(key("editor_columns"), viewportControlColumns)));
 }
 
+// Height is persisted as a row count, independently of width and zoom.
+inline int editorRows(const juce::ValueTree& state)
+{
+    return juce::jlimit(minEditorRows, maxEditorRows,
+        int(state.getProperty(key("editor_rows"), defaultEditorRows)));
+}
+inline juce::StringArray windowHeightChoices()
+{
+    juce::StringArray choices;
+    for (int rows = minEditorRows; rows <= maxEditorRows; ++rows)
+        choices.add(juce::String(rows));
+    return choices;
+}
+
 inline int dockControlCount(const juce::ValueTree& state)
 {
     return juce::jlimit(1, 12, int(state.getProperty(key("dock_count"), 1)));
@@ -197,6 +211,8 @@ inline std::optional<bool> validate(const juce::Identifier& property, const juce
         return crossover_ui::hasExactBooleanValue(value);
     if (property == key("editor_columns"))
         return crossover_ui::hasExactIntegerValue(value, minEditorColumns, maxEditorColumns);
+    if (property == key("editor_rows"))
+        return crossover_ui::hasExactIntegerValue(value, minEditorRows, maxEditorRows);
     if (property == key("dock_count")) return crossover_ui::hasExactIntegerValue(value, 1, 12);
     if (property == key("zoom_step"))
     {

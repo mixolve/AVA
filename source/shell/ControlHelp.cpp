@@ -186,6 +186,7 @@ constexpr Hint controls[] {
     {"PASTE", "UNIT PASTE. Applies a copied unit setup from the clipboard to this unit."},
     {"ZOOM", "ZOOM. Scales the interface, including the control tiles and their text. 100% is the base scale."},
     {"WINDOW WIDTH", "WINDOW WIDTH. Sets the expanded editor width in control columns."},
+    {"WINDOW HEIGHT", "WINDOW HEIGHT. Sets the expanded editor height in control rows (3–12; default 6). The compact dock keeps its own height."},
     {"DOCK SIZE", "DOCK SIZE. Sets how many pinned-control slots are visible in the collapsed dock, alongside DOCK. The expanded dock follows WINDOW WIDTH."},
     {"OSC", "OSC. Enables control and feedback via Open Sound Control. SLOTS shows the parameters currently assigned."},
     {"IN PORT", "IN PORT. UDP port on which AVA listens for incoming OSC. Match the destination port configured in the sender."},
@@ -293,8 +294,6 @@ constexpr Hint identities[] {
     {"Collapse or expand dock", "COLLAPSE / EXPAND. Switches between the full editor and the compact dock. The expanded window size is remembered."},
     {"Vertical dock", "VERTICAL DOCK. Rotates the collapsed dock between a horizontal row and a vertical column. Collapse the dock first."},
     {"window-drag-handle", "WINDOW. Drag the top margin to move the plugin window."},
-    {"vertical-scroll-fix-1", "F1. Limits vertical scrolling at the combined MODULES CAT/ACT row. UNIT and INS can scroll out of view while the selected module view remains visible. Press F1 again to restore normal scrolling; F1 and F2 are mutually exclusive."},
-    {"vertical-scroll-fix-2", "F2. Limits vertical scrolling immediately after the combined MODULES CAT/ACT row. UNIT, INS and the module row can scroll out of view. Press F2 again to restore normal scrolling; F1 and F2 are mutually exclusive."},
     {"vertical-scroll-invert-show", "IS. INVERT SHOW. When enabled, value controls show their values at rest and their names on hover. When disabled, they show names at rest and values on hover. Buttons and switches are unchanged."},
     {"vertical-scroll-help-toggle", "?. TOGGLES CONTROL HELP. When enabled, hover over a control to see its explanation. Press ? again to hide control help."},
     {"unit-copy-settings", "CP. Copies the entire unit's settings to the clipboard, including its routing and processing state."},
@@ -309,9 +308,9 @@ constexpr Hint identities[] {
     {"slots-back", "BACK. Returns from SLOTS to the UNIT controls."},
     {"about-back", "BACK. Returns from ABOUT to the UNIT controls."},
     {"colors-back", "BACK. Returns from COLORS to the UNIT controls."},
-    {"routing-vertical-scroll", "VERTICAL SCROLL. Moves the routing graph vertically. Drag, or use the mouse wheel and trackpad over this control."},
-    {"routing-horizontal-scroll", "HORIZ. Moves the routing graph horizontally. Drag, or use the mouse wheel and trackpad over this control."},
-    {"colors-vertical-scroll", "VERTICAL SCROLL. Moves through the color palette."},
+    {"routing-vertical-scroll", "VSCR. Moves the routing graph vertically. Drag, or use the mouse wheel and trackpad over this control."},
+    {"routing-horizontal-scroll", "HSCR. Moves the routing graph horizontally. Drag, or use the mouse wheel and trackpad over this control."},
+    {"colors-vertical-scroll", "VSCR. Moves through the color palette."},
 };
 
 template <size_t N>
@@ -353,7 +352,7 @@ juce::String scrollHint(const juce::String& id, const juce::String& title)
     if (id == "pinned-routing-scroll") target = "Moves the pinned instance list horizontally.";
     else if (id == "quick-access-scroll") target = "Moves through the pinned dock controls along the dock orientation.";
     else if (id == "slots-vertical-scroll") target = "Moves through the automation slots vertically.";
-    else if (id == "pinned-instance-vertical-scroll") target = "Moves the current page vertically. F1 and F2 limit how far the page can scroll.";
+    else if (id == "pinned-instance-vertical-scroll") target = "Moves the current page vertically through its full content.";
     else if (title == "MODULES") target = "Moves through the module tiles horizontally. CAT shows available modules. ACT shows the active chain.";
     else if (id == "nst-scroll") target = "Moves through the NST render settings. Hover here to show render status in SEARCH.";
     else if (title.contains("FILTERS")) target = "Moves through the current EQL filter tiles. ADD inserts a filter; DEL removes the selected one.";
@@ -375,8 +374,6 @@ juce::String embeddedActionHint(juce::Button& button)
     const auto* field = button.findParentComponentOfClass<ParameterField>();
     const auto owner = field != nullptr ? caption(field->getTitleText()) : juce::String();
 
-    if (label == "F1") return lookup("vertical-scroll-fix-1", identities);
-    if (label == "F2") return lookup("vertical-scroll-fix-2", identities);
     if (label == "IS") return lookup("vertical-scroll-invert-show", identities);
     if (label == "?" && button.getComponentID() == "vertical-scroll-help-toggle")
         return lookup("vertical-scroll-help-toggle", identities);
@@ -459,7 +456,7 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
         if (auto hint = lookup(title, controls); hint.isNotEmpty())
         {
             if (auto* choice = dynamic_cast<ChoiceField*>(field);
-                choice != nullptr && (title == "DOCK SIZE" || title == "WINDOW WIDTH"
+                choice != nullptr && (title == "DOCK SIZE" || title == "WINDOW WIDTH" || title == "WINDOW HEIGHT"
                     || title == "UNIT NUMBER" || title == "LINKS"))
             {
                 const auto& items = choice->getChoiceItems();
@@ -584,6 +581,6 @@ bool control_help::paint(juce::Graphics& graphics, const juce::String& text,
     // reading pause and a quicker scroll for the longer help sentences.
     const auto elapsedMs = juce::Time::getMillisecondCounterHiRes() - startedAtMs;
     const auto marqueeTime = juce::jmax(0.0, elapsedMs - 800.0) * 0.002;
-    return drawLoopingText(graphics, text, bounds.reduced(uiGap, 0), font,
+    return drawLoopingText(graphics, text, bounds.reduced(ava::ui_svg::controlBevelDepth, 0), font,
                            juce::Justification::centred, marqueeTime, 0.0f, true, true);
 }

@@ -99,13 +99,14 @@ CrossoverModuleComponent::CrossoverModuleComponent(Config configIn)
     pageViewport.setWantsKeyboardFocus(false);
     pageViewport.setName("viewport");
     addAndMakeVisible(pageViewport);
-    pageScroll = std::make_unique<LocalContinuousControl>("VERTICAL\nSCROLL");
+    pageScroll = std::make_unique<LocalContinuousControl>("VSCR");
     pageScroll->setComponentID("crossover-page-scroll");
     pageScroll->getProperties().set("disableDockSelection", true);
     pageScroll->onValueChanged = [this]
     {
         viewport_scroll::scroll(pageViewport, *pageScroll, viewport_scroll::Axis::vertical);
     };
+    viewport_scroll::enableClickSteps(*pageScroll, pageViewport, viewport_scroll::Axis::vertical);
     pageViewport.onViewChanged = [this]
     {
         viewport_scroll::sync(*pageScroll, pageViewport, viewport_scroll::Axis::vertical);

@@ -26,7 +26,7 @@ constexpr int minimumSignalLeg = 8;
 constexpr int serialGap = minimumSignalLeg + 2 * signalClearance;
 constexpr int busInset = minimumSignalLeg + signalClearance + 1;
 constexpr int groupPadding = busInset + minimumSignalLeg + signalClearance;
-// Matches the 13px height of inner-button-fill in shell/ui.svg.
+// Matches the 13px height of inner-button-fill in resources/ui.svg.
 constexpr int compensationButtonSide = 13;
 void configureContainerButton(BoxTextButton& button)
 {
@@ -429,7 +429,7 @@ public:
             }
             else
             {
-                instance.appearance = std::make_unique<DisclosureAnimation>();
+                instance.appearance = std::make_unique<DisclosureAnimation>(*this);
                 if (previousControls.empty()) instance.appearance->snap(true);
                 else instance.appearance->setExpanded(true, transitionStart);
                 instance.direction = pendingDirection.value_or(inferDirection(id, previousControls));
@@ -558,7 +558,7 @@ public:
             }
             else
             {
-                group.appearance = std::make_unique<DisclosureAnimation>();
+                group.appearance = std::make_unique<DisclosureAnimation>(*this);
                 if (previousControls.empty()) group.appearance->snap(true);
                 else group.appearance->setExpanded(true, transitionStart);
                 group.direction = pendingDirection.value_or(inferDirection(node.id, previousControls));
@@ -1503,7 +1503,7 @@ private:
     std::map<int, InstanceControls> controls;
     std::map<int, GroupControls> groupControls, retiringGroups;
     std::map<int, InstanceControls> retiringControls;
-    DisclosureAnimation reflow;
+    DisclosureAnimation reflow{*this};
     std::optional<SlideDirection> pendingDirection;
     std::optional<SlideOrigin> pendingOrigin;
     int availableHeight = 0;
@@ -1572,12 +1572,13 @@ RoutingPanel::RoutingPanel(AvaAudioProcessor& processor)
         {
             viewport_scroll::scroll(viewport, control, axis);
         };
+        viewport_scroll::enableClickSteps(control, viewport, axis);
         addAndMakeVisible(control);
     };
     addScrollControl(verticalScroll, viewport_scroll::Axis::vertical, "routing-vertical-scroll",
-                     "VERTICAL SCROLL. DRAG TO MOVE THE ROUTING GRAPH UP OR DOWN.");
+                     "VSCR. DRAG TO MOVE THE ROUTING GRAPH UP OR DOWN.");
     addScrollControl(horizontalScroll, viewport_scroll::Axis::horizontal, "routing-horizontal-scroll",
-                     "HORIZ. DRAG TO MOVE THE ROUTING GRAPH LEFT OR RIGHT.");
+                     "HSCR. DRAG TO MOVE THE ROUTING GRAPH LEFT OR RIGHT.");
     horizontalScroll.setBottomActions({{
         "CN",
         [this]

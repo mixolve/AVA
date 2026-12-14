@@ -103,13 +103,29 @@ public:
     void setTitleText(const juce::String& text);
     double getValue() const noexcept { return slider.getValue(); }
     void setValue(double normalized, bool sendNotification = false);
+    void setResetValue(double normalized) noexcept { resetNormalizedValue = juce::jlimit(0.0, 1.0, normalized); }
     void setInteractionEnabled(bool enabled);
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     void resized() override;
     std::function<void()> onValueChanged;
+    // Body click steps the associated viewport by exactly one tile/row.
+    // Dragging the rail still uses the continuous range indicator.
+    std::function<void(int)> onStepRequested;
+    void finishScrollGesture() { flushPendingScroll(); }
+    void stepByClick(int direction)
+    {
+        flushPendingScroll();
+        if (interactionEnabled && onStepRequested) onStepRequested(direction);
+    }
 
 private:
     bool interactionEnabled = true;
+    void queueScroll();
+    void flushPendingScroll();
+    void cancelPendingScroll() noexcept;
+    bool scrollPending = false;
+    unsigned scrollGeneration = 0;
+    double resetNormalizedValue = 0.0;
     juce::String titleText;
     juce::Slider slider;
     std::unique_ptr<ValueBoxComponent> valueBox;

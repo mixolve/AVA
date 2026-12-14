@@ -70,7 +70,7 @@ void AvaAudioProcessorEditor::updateEqlSectionStates(const int activeFilterCount
 
         section->updatePhaseForType(false);
         if (auto* eqlProcessor = getActiveEqlProcessor())
-            section->header->setTitleText(juce::String(orderPosition + 1) + " " + eqlProcessor->getFilterHeaderText(filterIndex));
+            section->header->setTitleText(eqlProcessor->getFilterHeaderText(filterIndex, orderPosition));
         else
             section->header->setTitleText({});
 

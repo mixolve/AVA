@@ -30,8 +30,8 @@ public:
     std::function<void()> onDisplayChanged;
     void refreshMatches();
     void focusSearch();
-    // The parent editor supplies VERTICAL SCROLL's embedded action row.
-    // A right-click in SEARCH substitutes CP/PST for F1/F2/IS/? until closed.
+    // The parent editor supplies VSCR's embedded action row.
+    // A right-click in SEARCH temporarily substitutes CP/PST for IS/? until closed.
     std::function<void(bool, bool, bool)> onClipboardActionsChanged;
     void setClipboardActionHost(juce::Component* host);
     void performClipboardAction(bool paste);

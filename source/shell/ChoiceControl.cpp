@@ -236,7 +236,11 @@ LocalChoiceControl::LocalChoiceControl(const juce::String& title, const juce::St
 
 void LocalChoiceControl::setSelectedChoiceIndex(int index, bool sendNotification)
 {
-    setDisplayIndex(index);
+    // The editor polls these choices for external state changes. Do not
+    // invalidate an unchanged static tile on every service timer tick.
+    const auto clamped = juce::jlimit(0, juce::jmax(0, items.size() - 1), index);
+    if (clamped != getDisplayIndex() || displayFormatter != nullptr)
+        setDisplayIndex(index);
     if (sendNotification && onValueChanged != nullptr) onValueChanged();
 }
 
@@ -264,17 +268,12 @@ LocalContinuousControl::LocalContinuousControl(const juce::String& title)
     valueBox->setIdleTextProvider([this] { return titleText; });
     valueBox->displayTextProvider = [this] { return titleText; };
     valueBox->setTextInputEnabled(false);
-    // No overflow disables scrolling, not the caption. VERTICAL SCROLL
-    // deliberately retains its original inactive appearance.
+    // Dedicated scroll tiles use the same disabled caption colour when
+    // their viewport has no overflow. Named content rows keep their caption.
     valueBox->getProperties().set("keepScrollCaptionActive",
-        !title.startsWithIgnoreCase("VERTICAL"));
-    valueBox->onResetRequested = [this] { setValue(0.0, true); };
-    slider.onValueChange = [this]
-    {
-        if (valueBox != nullptr) valueBox->repaint();
-        repaint();
-        if (onValueChanged) onValueChanged();
-    };
+        !title.equalsIgnoreCase("VSCR") && !title.equalsIgnoreCase("HSCR"));
+    valueBox->onResetRequested = [this] { setValue(resetNormalizedValue, true); flushPendingScroll(); };
+    slider.onValueChange = [this] { queueScroll(); };
     setBottomIndicatorsVisible(false, false);
     // The fixed pinned strip is outside the scrolling content and must paint
     // its continuous indicator locally rather than behind an overlay.
@@ -285,6 +284,34 @@ LocalContinuousControl::LocalContinuousControl(const juce::String& title)
 
 LocalContinuousControl::~LocalContinuousControl() = default;
 
+void LocalContinuousControl::queueScroll()
+{
+    if (scrollPending) return;
+    scrollPending = true;
+    const auto generation = ++scrollGeneration;
+    ava::ui_frame::request(*this, [safe = juce::Component::SafePointer<LocalContinuousControl>(this), generation]
+    {
+        if (safe == nullptr || generation != safe->scrollGeneration) return;
+        safe->flushPendingScroll();
+    });
+}
+
+void LocalContinuousControl::flushPendingScroll()
+{
+    if (!scrollPending) return;
+    cancelPendingScroll();
+    if (!interactionEnabled || !isShowing()) return;
+    if (valueBox != nullptr) valueBox->repaint();
+    repaint();
+    if (const auto action = onValueChanged) action();
+}
+
+void LocalContinuousControl::cancelPendingScroll() noexcept
+{
+    scrollPending = false;
+    ++scrollGeneration;
+}
+
 void LocalContinuousControl::setTitleText(const juce::String& text)
 {
     if (titleText == text) return;
@@ -294,18 +321,23 @@ void LocalContinuousControl::setTitleText(const juce::String& text)
 
 void LocalContinuousControl::setValue(double normalized, bool sendNotification)
 {
-    slider.setValue(juce::jlimit(0.0, 1.0, normalized),
-        sendNotification ? juce::sendNotificationSync : juce::dontSendNotification);
-    if (valueBox != nullptr) valueBox->repaint();
+    // A polling/layout sync must not replace the latest pointer value before
+    // its queued frame has applied it to the viewport.
+    if (!sendNotification && scrollPending) return;
+    normalized = juce::jlimit(0.0, 1.0, normalized);
+    if (juce::exactlyEqual(slider.getValue(), normalized)) return;
+    slider.setValue(normalized, sendNotification ? juce::sendNotificationSync : juce::dontSendNotification);
+    if (!sendNotification && valueBox != nullptr) valueBox->repaint();
 }
 
 void LocalContinuousControl::setInteractionEnabled(bool enabled)
 {
+    if (!enabled && scrollPending) cancelPendingScroll();
     interactionEnabled = enabled;
     if (valueBox != nullptr)
     {
-        // No viewport overflow: dim only the moving thumb, not the rail,
-        // caption or internal action buttons.
+        // No viewport overflow: dim the moving thumb. Dedicated HSCR/VSCR
+        // captions also dim; independent internal action buttons stay usable.
         valueBox->getProperties().set("scrollHandleDisabled", !enabled);
         valueBox->setInteractionEnabled(enabled);
     }
@@ -321,7 +353,7 @@ void LocalContinuousControl::mouseWheelMove(const juce::MouseEvent& event,
 
     // Trackpads report fractional deltas in X/Y. A vertical tile uses the
     // vertical gesture; horizontal rows also accept a normal mouse wheel.
-    const auto delta = titleText.containsIgnoreCase("vertical") ? wheel.deltaY
+    const auto delta = titleText.equalsIgnoreCase("VSCR") ? wheel.deltaY
         : std::abs(wheel.deltaX) > std::abs(wheel.deltaY) ? wheel.deltaX : wheel.deltaY;
     if (delta == 0.0f) return;
 

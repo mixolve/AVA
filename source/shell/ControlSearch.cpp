@@ -108,7 +108,7 @@ void ControlSearchPanel::SearchTextEditor::paintOverChildren(juce::Graphics& g)
     {
         g.setColour(ava::ui_svg::textColourFor(ava::ui_svg::ColourSource::artwork));
         g.setFont(font);
-        if (drawLoopingText(g, label, getLocalBounds().reduced(uiGap, 0), font,
+        if (drawLoopingText(g, label, getLocalBounds().reduced(ava::ui_svg::controlBevelDepth, 0), font,
                             juce::Justification::centred, elapsedSeconds, 0.0f, false, true))
             scheduleMarqueeRepaint(*this, pending);
     };
@@ -463,8 +463,7 @@ void ControlSearchPanel::resized()
 
 void ControlSearchPanel::paint(juce::Graphics& g)
 {
-    ava::ui_svg::fill(g, ava::ui_svg::Element::pluginBackground,
-                      frame.withTrimmedTop(controlBlockHeaderHeight).toFloat(), uiPanelBackground());
+    paintPluginBackground(g, frame.withTrimmedTop(controlBlockHeaderHeight));
 }
 
 void ControlSearchPanel::paintOverChildren(juce::Graphics& g)
@@ -564,13 +563,12 @@ void ControlSearchPanel::ResultCanvas::paint(juce::Graphics& g)
         const bool selected = owner.selectedRow == i;
         const bool hovered = shownHoveredRow == i;
         const bool pressed = pressedRow == i;
-        using ava::ui_svg::ColourSource;
-        const auto source = pressed ? ColourSource::pressed : hovered ? ColourSource::hover
-            : selected ? ColourSource::selected : ColourSource::artwork;
+        const auto visual = ava::ui_svg::controlFaceVisual(selected, pressed, hovered);
+        const auto source = visual.source;
         constexpr auto element = ava::ui_svg::Element::searchResult;
         ava::ui_svg::fill(g, element, bounds.toFloat(),
                           pressed ? uiGreyLight : hovered || selected ? juce::Colour(dark) : uiWhite, source);
-        ava::ui_svg::paintControlRelief(g, bounds, pressed);
+        ava::ui_svg::paintControlRelief(g, bounds, visual.depressed);
         const auto label = bounds.reduced(uiGap, 0);
         if (label.isEmpty()) continue;
         const auto& caption = owner.results[static_cast<size_t>(i)].location;

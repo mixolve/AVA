@@ -50,7 +50,7 @@ public:
     {
         if (isOpaque())
         {
-            paintPluginBackground(graphics);
+            paintPluginBackground(graphics, getLocalBounds());
             
         }
     }
@@ -82,6 +82,8 @@ public:
         setSize(vertical ? side : length, vertical ? length : side);
     }
 
+    const std::vector<juce::Rectangle<int>>& getEmptySlots() const noexcept { return emptySlots; }
+
     void setEmptySlots(std::vector<juce::Rectangle<int>> slots)
     {
         if (emptySlots == slots) return;
@@ -91,9 +93,12 @@ public:
     void paint(juce::Graphics& graphics) override
     {
         const ControlAppearance style;
-        // Empty slots use exactly the same inset frame painter as populated controls.
-        for (const auto bounds : emptySlots)
+        for (size_t index = 0; index < emptySlots.size(); ++index)
+        {
+            const auto bounds = emptySlots[index];
+            style.paintBackground(graphics, bounds, this, static_cast<int>(index));
             style.paintFrame(graphics, bounds);
+        }
     }
 private:
     std::vector<juce::Rectangle<int>> emptySlots;
@@ -102,11 +107,9 @@ private:
 class QuickAccessStrip final : public juce::Component
 {
 public:
-    void paint(juce::Graphics& g) override
-    {
-        g.setColour(uiPanelBackground());
-        g.fillAll();
-    }
+    QuickAccessStrip() { setOpaque(false); }
+    // The editor paints plugin-background once in its own coordinate system.
+    // Painting an opaque panel here would cover the artwork in every DOCK gap.
     void paintOverChildren(juce::Graphics&) override;
 };
 
@@ -143,10 +146,9 @@ private:
 class HorizontalControlViewport final : public UiScrollViewport
 {
 public:
-    void paint(juce::Graphics& graphics) override
-    {
-        graphics.fillAll(uiPanelBackground());
-    }
+    HorizontalControlViewport() { setOpaque(false); }
+    // Transparent on purpose: horizontal row gaps show the same root wallpaper,
+    // including while the child controls scroll independently.
 };
 
 class HeaderControlRow final
@@ -214,6 +216,8 @@ public:
     int getMaximumEditorHeight() const;
     void setDockOnly(bool dockOnly);
     void applyDockWindowSize(int width, int height);
+    // Select a whole number of rows without enabling host resizing.
+    void setExpandedWindowRows(int rows);
     bool shouldShowDock() const;
     void applyDockVisibility();
     bool isControlManuallySelected(const juce::Component& component) const;
@@ -409,6 +413,7 @@ private:
     std::unique_ptr<PushControl> abCopyButton;
     std::unique_ptr<LocalChoiceControl> unitZoomControl;
     std::unique_ptr<LocalChoiceControl> unitWidthControl;
+    std::unique_ptr<LocalChoiceControl> unitHeightControl;
     std::unique_ptr<LocalChoiceControl> unitDockSizeControl;
     std::unique_ptr<SquareTextLabel> unitSampleRateLabel;
     std::unique_ptr<PushControl> sortFiltersButton;
@@ -422,11 +427,6 @@ private:
     std::unique_ptr<LocalContinuousControl> slotsVerticalScrollControl;
     void syncSlotsVerticalScrollControl();
     void syncVerticalScrollControl();
-    // Mode 0: normal extent; mode 1: stop at MODULES (after UNIT/INS);
-    // mode 2: stop after the combined CAT/ACT module row.
-    // The same persisted key previously held a boolean: true maps to mode 1.
-    int getVerticalScrollFixMode() const;
-    int getVerticalScrollFixedEnd() const;
     int getVerticalScrollMaximum() const;
     UiScrollViewport filterViewport;
     BackgroundClickComponent moduleContent;
@@ -470,6 +470,8 @@ private:
     std::unique_ptr<LocalContinuousControl> quickAccessScrollControl;
     void syncQuickAccessScrollControl();
     DockSlotContent quickAccessContent;
+    uint64_t lastBackgroundRasterRevision = 0;
+    uint64_t lastControlTextureRasterRevision = 0;
     struct QuickAccessItem
     {
         juce::String key;
@@ -508,6 +510,7 @@ private:
     juce::Component::SafePointer<juce::Component> searchFlashTarget;
     juce::String searchFlashBlockTitle;
     uint32_t searchFlashStarted = 0;
+    ava::ui_frame::Task searchFlashFrame{*this, [this] { updateSearchFlash(); }};
     bool searchFlashOn = false;
     // One flat, horizontally scrolling UNIT row (MAIN | OSC | SYNC).
     BackgroundClickComponent unitMainContent;
@@ -552,7 +555,6 @@ private:
     UnitPage unitPage = UnitPage::main;
     bool updatingEditorResizeLimits = false;
     // Keep the expanded window height independently of the compact dock size.
-    int expandedHeightBeforeDock = 0;
     std::vector<int> filterDisplayOrder;
     int filterDragSourceIndex = -1;
     bool suppressFilterSectionValueChangeHandlers = false;

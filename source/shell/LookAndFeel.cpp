@@ -16,14 +16,19 @@ public:
         if (auto* parent = getParentComponent())
         {
             const auto line = editor.getLocalArea(parent, characterArea);
-            juce::CaretComponent::setCaretPosition(parent->getLocalArea(&editor, editor.getEditingBand(line)));
+            auto caretBand = parent->getLocalArea(&editor, editor.getEditingBand(line));
+            // SEARCH only: align cursor one pixel higher than the common
+            // value/name editor geometry without shifting selected glyphs.
+            if (!bool(editor.getProperties().getWithDefault("inlineControlEdit", false)))
+                caretBand.translate(0, -1);
+            juce::CaretComponent::setCaretPosition(caretBand);
         }
     }
 
     void paint(juce::Graphics& graphics) override
     {
         auto bounds = getLocalBounds();
-        const auto colour = ava::ui_svg::textColourFor(ava::ui_svg::ColourSource::artwork);
+        const auto colour = juce::Colour(0xff222222); // Shared SEARCH/inline caret ink.
         graphics.setColour(colour);
         graphics.fillRect(bounds);
         graphics.setColour(colour.interpolatedWith(uiWhite, 0.35f));
@@ -79,7 +84,7 @@ void AvaAudioProcessorEditor::AvaLookAndFeel::drawPopupMenuBackgroundWithOptions
     const auto* target = options.getTargetComponent();
     const auto radius = float(defaultUiCornerRadius);
     if (radius > 0) graphics.reduceClipRegion(makeUiCornerPath(bounds, radius));
-    if (target != nullptr) paintPluginBackground(graphics);
+    if (target != nullptr) paintPluginBackground(graphics, bounds.getSmallestIntegerContainer());
     else graphics.fillAll(uiGreyLight);
     paintUiFrame(graphics, bounds, uiWhite, 1.0f, radius);
 }

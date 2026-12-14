@@ -323,7 +323,7 @@ public:
 
     void paint(juce::Graphics& graphics) override
     {
-        paintPluginBackground(graphics);
+        paintPluginBackground(graphics, getLocalBounds());
     }
 
     void resized() override
@@ -360,6 +360,7 @@ public:
         {
             viewport_scroll::scroll(viewport, scroll, viewport_scroll::Axis::vertical);
         };
+        viewport_scroll::enableClickSteps(scroll, viewport, viewport_scroll::Axis::vertical);
         viewport.onViewChanged = [this]
         {
             viewport_scroll::sync(scroll, viewport, viewport_scroll::Axis::vertical);
@@ -401,7 +402,7 @@ public:
 private:
     AboutDocument document;
     UiScrollViewport viewport;
-    LocalContinuousControl scroll { "VERTICAL\nSCROLL" };
+    LocalContinuousControl scroll { "VSCR" };
     PushControl back { "BACK" };
 };
 }

@@ -30,6 +30,8 @@ public:
           catalogOrder(shell_editor_ui::inactiveModulesOrder(viewState))
     {
         getProperties().set("disableDockSelection", true);
+        // The four CAT tiles share one source crop, including the centre gap.
+        catalogGrid.getProperties().set("__avaCatalogTextureGroups", shell_editor_ui::catalogGroups);
         addAndMakeVisible(inactiveBlock);
         catalogRow.attach("modules-inactive");
         catalogRow.setScrollLabel("MODULES");
@@ -192,7 +194,7 @@ private:
 
     void layoutCatalog()
     {
-        // Two catalog tiles occupy exactly one regular 80px control cell.
+        // Four catalog tiles form one regular 80px control cell (2x2).
         // Halve ONLY the gap inside that cell (8 -> 4px), growing each tile
         // from 36 to 38px while preserving the 80px outer edges and the
         // original 8px gap BETWEEN full-sized groups.

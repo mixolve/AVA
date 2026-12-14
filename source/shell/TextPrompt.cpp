@@ -150,9 +150,19 @@ public:
         setInterceptsMouseClicks(true, true);
 
         textEditor.setNumericControl(numericControl, std::move(textToValue), std::move(valueToText));
-        useValueFieldFrame = numericControl != nullptr;
-        textEditor.getProperties().set("controlTextButtonEditor", !anchorBounds.isEmpty());
-        textEditor.setFrameVisible(!useValueFieldFrame);
+        const bool inlineEdit = !anchorBounds.isEmpty();
+        textEditor.getProperties().set("controlTextButtonEditor", inlineEdit);
+        textEditor.getProperties().set("inlineControlEdit", inlineEdit);
+        // Reuse SEARCH's 2.5D editing presentation for every editable field.
+        // The overlay clips to the caption, leaving the original textured
+        // tile, outside frame and other internal controls unchanged.
+        textEditor.setFrameVisible(!inlineEdit);
+        if (inlineEdit)
+        {
+            textEditor.setColour(juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
+            textEditor.setColour(juce::TextEditor::focusedOutlineColourId, juce::Colours::transparentBlack);
+            textEditor.setColour(juce::TextEditor::shadowColourId, juce::Colours::transparentBlack);
+        }
         textEditor.setWantsKeyboardFocus(true);
         textEditor.setMouseClickGrabsKeyboardFocus(true);
         textEditor.setPopupMenuEnabled(true);
@@ -259,13 +269,11 @@ public:
         const juce::Graphics::ScopedSaveState saved(g);
         g.reduceClipRegion(editorClip.getBounds());
         g.addTransform(juce::AffineTransform::translation(float(editorClip.getX()), float(editorClip.getY())));
-        textEditor.paintIndicator(g, textEditor.getBounds());
-        if (useValueFieldFrame)
-        {
-            ControlAppearance style;
-            style.frameColour = textEditor.findColour(juce::TextEditor::outlineColourId);
-            style.paintFrame(g, textEditor.getBounds());
-        }
+        // Inline editor clipping is restricted to the caption face. The
+        // underlying ValueBox keeps its native slider rail visible while
+        // editing, so never paint a second one over the text field here.
+        if (anchorBounds.isEmpty())
+            textEditor.paintIndicator(g, textEditor.getBounds());
     }
 
     void resized() override
@@ -304,10 +312,13 @@ public:
                 visible = visible.getIntersection(upperArea);
             }
             auto* anchor = anchorComponent.getComponent();
-            const auto* value = dynamic_cast<ValueBoxComponent*>(anchor);
-            if (dynamic_cast<BoxTextButton*>(anchor) != nullptr
-                || (value != nullptr && value->hasPassiveRangeIndicator()))
-                visible = visible.getIntersection(getLocalArea(anchor, getControlTextBounds(*anchor, anchor->getLocalBounds())));
+            // A full-size transparent TextEditor can still paint its inner
+            // TextHolder child beyond the caption. Clip the entire overlay to
+            // the caption itself (not the outer bevel or textured rail).
+            // This also prevents the white outline shown on the tile edges.
+            if (anchor != nullptr)
+                visible = visible.getIntersection(getLocalArea(
+                    anchor, getControlTextBounds(*anchor, anchor->getLocalBounds())));
             // Empty clipping is enough to hide an offscreen field. setVisible(false)
             // would give away keyboard focus and dim its selection on return.
             editorClip.setVisible(anchorComponent == nullptr || anchorComponent->isShowing());
@@ -538,7 +549,6 @@ private:
     juce::Rectangle<int> anchorBounds;
     DismissCallback onDismiss;
     CloseCallback onClose;
-    bool useValueFieldFrame = false;
     bool closePending = false;
     bool initialSelectionDone = false;
     bool checkingBackground = false;

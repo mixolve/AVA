@@ -1,7 +1,8 @@
 #pragma once
 #include "Style.h"
 
-void paintControlFill(juce::Graphics&, juce::Rectangle<int>, juce::Colour);
+void paintControlFill(juce::Graphics&, juce::Rectangle<int>, juce::Colour,
+                      juce::Component* owner = nullptr, int subIndex = -1);
 
 struct ControlAppearance
 {
@@ -20,15 +21,16 @@ struct ControlAppearance
         return static_cast<float>(juce::jmax(1, juce::roundToInt(thickness * scale))) / scale;
     }
 
-    void paintBackground(juce::Graphics& g,juce::Rectangle<int> bounds) const
+    void paintBackground(juce::Graphics& g,juce::Rectangle<int> bounds,
+                         juce::Component* owner = nullptr, int subIndex = -1) const
     {
-        paintControlFill(g, bounds, fillColour);
+        paintControlFill(g, frameVisible && !frameColour.isTransparent() ? bounds.reduced(1) : bounds, fillColour, owner, subIndex);
     }
-    void paintBackground(juce::Graphics& g,const juce::Path& shape) const
+    void paintBackground(juce::Graphics& g,const juce::Path& shape, juce::Component* owner = nullptr) const
     {
         const juce::Graphics::ScopedSaveState saved(g);
         g.reduceClipRegion(shape);
-        paintControlFill(g, shape.getBounds().getSmallestIntegerContainer(), fillColour);
+        paintControlFill(g, shape.getBounds().getSmallestIntegerContainer(), fillColour, owner);
     }
     void paintFrame(juce::Graphics& g,juce::Rectangle<int> bounds) const
     {
@@ -37,7 +39,7 @@ struct ControlAppearance
         const auto frameBounds = bounds.reduced(1);
         if (frameBounds.isEmpty()) return;
         paintUiFrame(g, frameBounds.toFloat(), frameColour, float(ava::ui_svg::controlBevelDepth));
-        ava::ui_svg::paintControlRelief(g, frameBounds, false);
+        ava::ui_svg::paintControlRelief(g, frameBounds, false, false);
     }
     void paintFrame(juce::Graphics& g,const juce::Path& contour) const
     {
@@ -49,8 +51,8 @@ struct ControlAppearance
         }
 
     }
-    void paint(juce::Graphics& g,juce::Rectangle<int> bounds) const
-    { paintBackground(g,bounds);paintFrame(g,bounds); }
-    void paint(juce::Graphics& g,const juce::Path& shape) const
-    { paintBackground(g,shape);paintFrame(g,shape); }
+    void paint(juce::Graphics& g,juce::Rectangle<int> bounds, juce::Component* owner = nullptr) const
+    { paintBackground(g,bounds,owner);paintFrame(g,bounds); }
+    void paint(juce::Graphics& g,const juce::Path& shape, juce::Component* owner = nullptr) const
+    { paintBackground(g,shape,owner);paintFrame(g,shape); }
 };

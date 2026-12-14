@@ -25,12 +25,13 @@ public:
         back.onTrigger = std::move(onClose);
         addControl(*this, back, "BACK. RETURNS TO THE UNIT CONTROLS.");
         verticalScroll.setComponentID("colors-vertical-scroll");
-        verticalScroll.getProperties().set("controlHelp", "VERTICAL SCROLL. DRAG TO SCROLL THE COLOR PALETTE.");
+        verticalScroll.getProperties().set("controlHelp", "VSCR. DRAG TO SCROLL THE COLOR PALETTE.");
         addAndMakeVisible(verticalScroll);
         verticalScroll.onValueChanged = [this]
         {
             viewport_scroll::scroll(viewport, verticalScroll, viewport_scroll::Axis::vertical);
         };
+        viewport_scroll::enableClickSteps(verticalScroll, viewport, viewport_scroll::Axis::vertical);
         viewport.onViewChanged = [this] { syncScrollControl(); };
 
         addControl(*this, cycleEnabled, "CYCLE. ENABLES COLORS BY MODULE POSITION. CUSTOM MODULE COLORS TAKE PRIORITY.");
@@ -215,7 +216,7 @@ private:
     juce::Component content;
     UiScrollViewport viewport;
     PushControl back { "BACK" };
-    LocalContinuousControl verticalScroll { "VERTICAL\nSCROLL" };
+    LocalContinuousControl verticalScroll { "VSCR" };
     LocalChoiceControl cycleEnabled, cycleLength;
     std::array<std::unique_ptr<TextControl>, module_colours::groupLabels.size()> groupTiles;
     std::array<std::unique_ptr<TextControl>, module_colours::cycleSize> cycleTiles;

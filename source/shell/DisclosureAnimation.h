@@ -1,15 +1,17 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include "UiFrameClock.h"
 #include <algorithm>
 #include <cmath>
 #include <functional>
 
-class DisclosureAnimation final : private juce::Timer
+class DisclosureAnimation final
 {
 public:
     static constexpr double durationMs = 50.0;
-    explicit DisclosureAnimation(const double duration = durationMs) : transitionDurationMs(duration) {}
+    explicit DisclosureAnimation(juce::Component& owner, const double duration = durationMs)
+        : transitionDurationMs(duration), frame(owner, [this] { advance(juce::Time::getMillisecondCounterHiRes()); }) {}
     std::function<void()> onUpdate;
 
     double value() const noexcept { return current; }
@@ -18,7 +20,7 @@ public:
 
     void snap(bool expanded) noexcept
     {
-        stopTimer();
+        frame.stop();
         current = start = target = expanded ? 1.0 : 0.0;
         running = false;
     }
@@ -34,8 +36,8 @@ public:
         // Reversing a partly finished transition must not take a full duration.
         travelMs = transitionDurationMs * std::abs(target - start);
         running = travelMs > 0.0;
-        if (running) startTimerHz(120);
-        else stopTimer();
+        if (running) frame.start();
+        else frame.stop();
     }
 
     void advance(double now, bool notify = true)
@@ -48,15 +50,15 @@ public:
         {
             current = target;
             running = false;
-            stopTimer();
+            frame.stop();
         }
         if (notify && onUpdate) onUpdate();
     }
 
 private:
-    void timerCallback() override { advance(juce::Time::getMillisecondCounterHiRes()); }
     const double transitionDurationMs;
     double current = 0.0, start = 0.0, target = 0.0;
     double startedAt = 0.0, travelMs = durationMs;
     bool running = false;
+    ava::ui_frame::Task frame;
 };

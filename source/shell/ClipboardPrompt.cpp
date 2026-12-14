@@ -99,7 +99,7 @@ private:
     std::optional<bool> pendingPaste;
     juce::Component panel;
     BoxTextButton copyButton, pasteButton;
-    DisclosureAnimation reveal;
+    DisclosureAnimation reveal{*this};
     bool animationStarted = false, closing = false, closePending = false;
 };
 }

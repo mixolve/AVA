@@ -1,8 +1,16 @@
 #include "UiSvg.h"
+#include "Metrics.h"
 #include <BinaryData.h>
 
 #include <array>
+#include <atomic>
+#include <cstdint>
+#include <cmath>
+#include <mutex>
+#include <map>
+#include <string>
 #include <optional>
+#include <thread>
 
 namespace ava::ui_svg
 {
@@ -17,7 +25,7 @@ struct ElementSpec
 };
 
 constexpr int sheetWidth = 536;
-constexpr int sheetHeight = 168;
+constexpr int sheetHeight = 224;
 
 const std::array specs {
     ElementSpec { "plugin-background",  {0, 0, sheetWidth, sheetHeight} },
@@ -25,29 +33,31 @@ const std::array specs {
     ElementSpec { "search-field-fill",       {8, 8, 520, 22}, false, 0xffffffffu },
     ElementSpec { "search-results-frame", {9, 30, 518, 37}, true, 0xffffffffu },
     ElementSpec { "search-result-fill",      {18, 38, 500, 22}, false, 0xffffffffu },
-    ElementSpec { "control-tile-fill", {8, 80, 80, 80}, false, 0xff444444u },
+    ElementSpec { "_x5F_control-tile-fill", {8, 80, 80, 80}, false, 0xff444444u },
     ElementSpec { "control-caption-fill",       {11, 98, 74, 44}, false, 0xffbbbbbbu },
     ElementSpec { "control-frame",      {8.5f, 80.5f, 79, 79}, true, 0xffbbbbbbu },
     ElementSpec { "potentiometer-track",        {11, 89, 74, 1}, false, 0xffbbbbbbu },
     ElementSpec { "potentiometer-thumb",        {11, 83, 13, 13}, false, 0xffbbbbbbu },
     ElementSpec { "inner-button-fill",     {11, 144, 36, 13}, false, 0xffbbbbbbu },
     ElementSpec { "inner-indicator-fill",  {49, 144, 36, 13}, false, 0xffbbbbbbu },
-    ElementSpec { "routing-petal", {288, 80, 80, 8} },
+    ElementSpec { "routing-petal", {8, 176, 80, 8} },
 
-    ElementSpec { "page-corner-arrow", {488, 99, 16, 16} },
+    ElementSpec { "page-corner-arrow", {368, 80, 16, 16} },
 
-    ElementSpec { "control-raised-profile", {288, 94, 64, 32} },
-    ElementSpec { "control-depressed-profile", {288, 130, 64, 32} },
-    ElementSpec { "potentiometer-track-recess", {288, 89, 64, 2} },
-    ElementSpec { "routing-petal-raised-profile", {288, 80, 80, 8} },
-    ElementSpec { "routing-petal-depressed-profile", {384, 140, 80, 8} },
+    ElementSpec { "control-raised-profile", {288, 80, 64, 32} },
+    ElementSpec { "control-depressed-profile", {288, 120, 64, 32} },
+    ElementSpec { "potentiometer-track-recess", {368, 126, 64, 2} },
+    ElementSpec { "routing-petal-raised-profile", {8, 192, 80, 8} },
+    ElementSpec { "routing-petal-depressed-profile", {8, 208, 80, 8} },
     // Each direction has its own illumination. Only the geometry rotates in RoutingPetal.
-    ElementSpec { "routing-petal-raised-profile-right", {8, 70, 80, 8} },
-    ElementSpec { "routing-petal-raised-profile-bottom", {96, 70, 80, 8} },
-    ElementSpec { "routing-petal-raised-profile-left", {184, 70, 80, 8} },
-    ElementSpec { "routing-petal-depressed-profile-right", {272, 70, 80, 8} },
-    ElementSpec { "routing-petal-depressed-profile-bottom", {360, 70, 80, 8} },
-    ElementSpec { "routing-petal-depressed-profile-left", {448, 70, 80, 8} },
+    ElementSpec { "routing-petal-raised-profile-right", {96, 192, 80, 8} },
+    ElementSpec { "routing-petal-raised-profile-bottom", {184, 192, 80, 8} },
+    ElementSpec { "routing-petal-raised-profile-left", {272, 192, 80, 8} },
+    ElementSpec { "routing-petal-depressed-profile-right", {96, 208, 80, 8} },
+    ElementSpec { "routing-petal-depressed-profile-bottom", {184, 208, 80, 8} },
+    ElementSpec { "routing-petal-depressed-profile-left", {272, 208, 80, 8} },
+    ElementSpec { "control-contact-shadow", {392, 80, 16, 16} },
+    ElementSpec { "control-surface-reflection", {416, 80, 80, 32} },
 };
 constexpr auto elementCount = static_cast<size_t>(Element::count);
 static_assert(std::tuple_size_v<decltype(specs)> == elementCount);
@@ -84,6 +94,7 @@ struct LayerArtwork
         drawable->draw(graphics, 1.0f, transform);
         return image;
     }
+
 };
 
 struct Shape
@@ -91,18 +102,29 @@ struct Shape
     std::unique_ptr<LayerArtwork> layer;
     juce::Path path;
     std::optional<juce::Colour> colour, strokeColour;
+    juce::Rectangle<float> artworkBounds;
     bool rectangle = true;
 };
 
 // Keep the artwork's ancestors so SVG group transforms are applied before
 // comparing its coordinates with the tile's position on the artboard.
-std::unique_ptr<juce::XmlElement> isolate(const juce::XmlElement& parent, const char* id)
+std::unique_ptr<juce::XmlElement> isolate(const juce::XmlElement& parent, const char* id, bool copyChildren = true)
 {
-    if (parent.getStringAttribute("id") == id)
-        return std::make_unique<juce::XmlElement>(parent);
+    const auto elementId = parent.getStringAttribute("id");
+    if (elementId == id)
+    {
+        if (copyChildren) return std::make_unique<juce::XmlElement>(parent);
+        auto branch = std::make_unique<juce::XmlElement>(parent.getTagName());
+        for (int index = 0; index < parent.getNumAttributes(); ++index)
+            branch->setAttribute(parent.getAttributeName(index), parent.getAttributeValue(index));
+        return branch;
+    }
+    if (elementId == "plugin-background") return {};
+    if (elementId == "control-tile-fill" && juce::String(id) != "control-tile-fill-rectangle"
+        && juce::String(id) != "_x5F_control-tile-fill_x5F_rectangle") return {};
 
     for (auto* child : parent.getChildIterator())
-        if (auto artwork = isolate(*child, id))
+        if (auto artwork = isolate(*child, id, copyChildren))
         {
             auto branch = std::make_unique<juce::XmlElement>(parent.getTagName());
             for (int index = 0; index < parent.getNumAttributes(); ++index)
@@ -120,6 +142,10 @@ Shape readArtwork(const juce::XmlElement& sheet, const ElementSpec& spec)
     if (document == nullptr) return result;
     document->setAttribute("width", sheetWidth);
     document->setAttribute("height", sheetHeight);
+    // Unlike UI symbols, the plugin background has no prescribed artboard
+    // position. Remove root viewBox clipping and measure the actual artwork.
+    const bool background = juce::String(spec.id) == "plugin-background";
+    if (background) document->removeAttribute("viewBox");
     // Illustrator puts presentation values in CSS classes. JUCE must
     // see the original styles when it decodes the isolated artwork.
     for (auto* child : sheet.getChildIterator())
@@ -128,6 +154,7 @@ Shape readArtwork(const juce::XmlElement& sheet, const ElementSpec& spec)
 
     auto drawable = juce::Drawable::createFromSVGString(document->toString());
     if (drawable == nullptr || drawable->getNumChildren() == 0) return result;
+    result.artworkBounds = background ? drawable->getDrawableBounds() : spec.artboardBounds;
 
     for (int index = 0; index < drawable->getNumChildren(); ++index)
         if (const auto* path = dynamic_cast<const juce::DrawablePath*>(&drawable->getChild(index)))
@@ -152,19 +179,364 @@ Shape readArtwork(const juce::XmlElement& sheet, const ElementSpec& spec)
     const auto needsArtwork = singlePath == nullptr
         || (spec.stroke ? !singlePath->getStrokeFill().isColour() || !singlePath->getFill().isInvisible()
                         : !singlePath->getFill().isColour() || hasVisibleStroke);
-    if (!spec.artboardBounds.isEmpty() && needsArtwork)
+    if (!result.artworkBounds.isEmpty() && needsArtwork)
     {
         result.layer = std::make_unique<LayerArtwork>();
         result.layer->drawable = std::move(drawable);
-        result.layer->artboardBounds = spec.artboardBounds;
+        result.layer->artboardBounds = result.artworkBounds;
     }
     return result;
 }
 
+// Allocate the sheet's owner before starting either raster worker. The XML
+// itself is still parsed lazily on the first requesting thread. This also
+// guarantees that the workers are joined before the sheet is destroyed at
+// plugin unload (including a host that never creates an editor).
+struct SheetStorage
+{
+    std::once_flag parsed;
+    std::unique_ptr<juce::XmlElement> svg;
+};
+
+SheetStorage& sheetStorage()
+{
+    static SheetStorage storage;
+    return storage;
+}
+
 const juce::XmlElement* getSheet()
 {
-    static const auto svg = juce::parseXML(juce::String::fromUTF8(BinaryData::ui_svg, BinaryData::ui_svgSize));
-    return svg.get();
+    auto& storage = sheetStorage();
+    std::call_once(storage.parsed, [&storage]
+    {
+        storage.svg = juce::parseXML(juce::String::fromUTF8(BinaryData::ui_svg, BinaryData::ui_svgSize));
+    });
+    return storage.svg.get();
+}
+
+// An SVG <image id="plugin-background"> can be anywhere, including outside
+// the document viewBox.  Read only that image's data URI; the placement in
+// the SVG is deliberately irrelevant to the editor's background rendering.
+const juce::XmlElement* findBackgroundElement(const juce::XmlElement& item)
+{
+    if (item.getStringAttribute("id") == "plugin-background") return &item;
+    for (auto* child : item.getChildIterator())
+        if (const auto* result = findBackgroundElement(*child)) return result;
+    return nullptr;
+}
+
+const juce::Image& embeddedBackground()
+{
+    static const auto image = []
+    {
+        const auto* sheet = getSheet();
+        if (sheet == nullptr) return juce::Image{};
+        const auto* element = findBackgroundElement(*sheet);
+        if (element == nullptr) return juce::Image{};
+        // Accept SVG 1.1 xlink:href as well as modern SVG href.
+        auto uri = element->getStringAttribute("href");
+        if (uri.isEmpty()) uri = element->getStringAttribute("xlink:href");
+        if (!uri.startsWithIgnoreCase("data:image/")) return juce::Image{};
+        const auto marker = uri.indexOfIgnoreCase(";base64,");
+        if (marker < 0) return juce::Image{};
+        juce::MemoryOutputStream encodedBytes;
+        if (!juce::Base64::convertFromBase64(encodedBytes, uri.substring(marker + 8)))
+            return juce::Image{};
+        return juce::ImageFileFormat::loadFrom(encodedBytes.getData(), encodedBytes.getDataSize());
+    }();
+    return image;
+}
+
+// Each repaint uses a small cached image. The vector in ui.svg remains
+// fully editable: a single path holds the independent Bezier dot contours.
+// Building the raster off the message thread avoids a first-paint stall.
+juce::Image bakePluginBackground()
+{
+    juce::Image result(juce::Image::RGB, backgroundCacheSide, backgroundCacheSide, false);
+    juce::Graphics painter(result);
+    painter.fillAll(juce::Colour(0xff444444));
+
+    if (const auto& source = embeddedBackground(); source.isValid())
+    {
+        painter.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+        painter.drawImage(source, result.getBounds().toFloat(),
+                          juce::RectanglePlacement::stretchToFit);
+        return result;
+    }
+
+    const auto* sheet = getSheet();
+    const auto* element = sheet != nullptr ? findBackgroundElement(*sheet) : nullptr;
+    if (element == nullptr || !element->hasTagName("svg")) return {};
+
+    // Treat the named SVG as a standalone artboard. Ignore x/y placement on
+    // the UI sheet, so moving it outside the 536x224 sheet cannot clip it.
+    auto document = std::make_unique<juce::XmlElement>(*element);
+    document->removeAttribute("x");
+    document->removeAttribute("y");
+    document->removeAttribute("transform");
+    document->setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    auto drawable = juce::Drawable::createFromSVGString(document->toString());
+    if (drawable == nullptr) return {};
+
+    const auto sourceBounds = drawable->getDrawableBounds();
+    if (sourceBounds.isEmpty()) return {};
+    const auto transform = juce::AffineTransform::translation(-sourceBounds.getX(), -sourceBounds.getY())
+        .scaled(float(result.getWidth()) / sourceBounds.getWidth(),
+                float(result.getHeight()) / sourceBounds.getHeight());
+    drawable->draw(painter, 1.0f, transform);
+    return result;
+}
+
+class BackgroundRasterCache final
+{
+public:
+    BackgroundRasterCache() : worker([this]
+    {
+        auto baked = bakePluginBackground();
+        if (baked.isValid())
+        {
+            const std::lock_guard<std::mutex> lock(mutex);
+            raster = std::move(baked);
+            readyRevision.store(1, std::memory_order_release);
+        }
+    }) {}
+
+    ~BackgroundRasterCache() { if (worker.joinable()) worker.join(); }
+
+    juce::Image snapshot() const
+    {
+        const std::lock_guard<std::mutex> lock(mutex);
+        return raster;
+    }
+
+    uint64_t revision() const noexcept { return readyRevision.load(std::memory_order_acquire); }
+
+private:
+    mutable std::mutex mutex;
+    juce::Image raster;
+    std::atomic<uint64_t> readyRevision { 0 };
+    std::thread worker;
+};
+
+BackgroundRasterCache& backgroundRasterCache()
+{
+    (void) sheetStorage();
+    static BackgroundRasterCache cache;
+    return cache;
+}
+
+using TextureDeclarations = std::map<std::string, juce::String>;
+using TextureClassStyles = std::map<std::string, TextureDeclarations>;
+
+void addTextureDeclarations(TextureDeclarations& destination, const juce::String& block)
+{
+    juce::StringArray declarations;
+    declarations.addTokens(block, ";", "");
+    for (const auto& declaration : declarations)
+    {
+        const auto separator = declaration.indexOfChar(':');
+        if (separator <= 0) continue;
+        const auto property = declaration.substring(0, separator).trim().toStdString();
+        const auto value = declaration.substring(separator + 1).trim();
+        if (!property.empty() && value.isNotEmpty()) destination[property] = value;
+    }
+}
+
+void readTextureClassStyles(const juce::XmlElement& element, TextureClassStyles& classes)
+{
+    if (element.hasTagName("style"))
+    {
+        const auto css = element.getAllSubText();
+        int position = 0;
+        for (;;)
+        {
+            const auto open = css.indexOfChar(position, '{');
+            if (open < 0) break;
+            const auto close = css.indexOfChar(open + 1, '}');
+            if (close < 0) break;
+            TextureDeclarations declarations;
+            addTextureDeclarations(declarations, css.substring(open + 1, close));
+            juce::StringArray selectors;
+            selectors.addTokens(css.substring(position, open), ",", "");
+            for (const auto& rawSelector : selectors)
+            {
+                const auto selector = rawSelector.trim();
+                if (!selector.startsWithChar('.')) continue;
+                const auto name = selector.substring(1);
+                if (name.containsAnyOf(" >:#.[]\t\r\n ")) continue;
+                auto& style = classes[name.toStdString()];
+                for (const auto& declaration : declarations)
+                    style[declaration.first] = declaration.second;
+            }
+            position = close + 1;
+        }
+    }
+    const auto tag = element.getTagName();
+    if (tag == "svg" || tag == "defs" || tag == "g")
+        for (const auto* child : element.getChildIterator())
+            if (child->hasTagName("svg") || child->hasTagName("defs") || child->hasTagName("g") || child->hasTagName("style"))
+                readTextureClassStyles(*child, classes);
+}
+
+
+// A single immutable raster cache is generated from the editable vector master.
+// The source rectangle defines the sampling area, not the UI artboard.
+const juce::XmlElement* findTextureNode(const juce::XmlElement& node, const char* id)
+{
+    if (node.getStringAttribute("id") == id) return &node;
+    for (auto* child : node.getChildIterator())
+        if (const auto* found = findTextureNode(*child, id)) return found;
+    return nullptr;
+}
+
+// Illustrator emits shared class declarations. Resolve them on the isolated
+// texture only; leave the authored SVG, its colours and geometry unchanged.
+void inlineTextureStyles(juce::XmlElement& node, const TextureClassStyles& classes)
+{
+    juce::StringArray names;
+    names.addTokens(node.getStringAttribute("class"), " \t\r\n", "");
+    for (const auto& name : names)
+        if (const auto it = classes.find(name.toStdString()); it != classes.end())
+            for (const auto& [property, value] : it->second)
+                node.setAttribute(property.c_str(), value);
+    TextureDeclarations declarations;
+    addTextureDeclarations(declarations, node.getStringAttribute("style"));
+    for (const auto& [property, value] : declarations)
+        node.setAttribute(property.c_str(), value);
+    node.removeAttribute("class");
+    node.removeAttribute("style");
+    for (auto* child : node.getChildIterator()) inlineTextureStyles(*child, classes);
+}
+
+void prepareTextureDocument(juce::XmlElement& document, const juce::XmlElement& sheet)
+{
+    // Keep ancestor transforms but eliminate the unrelated root SVG viewport.
+    // No viewBox means the original SVG user coordinates are retained.
+    document.removeAttribute("viewBox");
+    document.setAttribute("width", sheetWidth);
+    document.setAttribute("height", sheetHeight);
+    for (auto* child : sheet.getChildIterator())
+        if (child->hasTagName("defs"))
+            document.prependChildElement(new juce::XmlElement(*child));
+}
+
+juce::Image bakeControlTexture()
+{
+    const auto* sheet = getSheet();
+    if (sheet == nullptr) return {};
+    const auto* group = findTextureNode(*sheet, "control-tile-fill");
+    if (group == nullptr) return {};
+    TextureClassStyles css;
+    readTextureClassStyles(*sheet, css);
+
+    // The named backing rectangle supplies the exact source bounds. Its
+    // full ancestor chain is preserved, including a moved/scaled group.
+    auto rectangle = isolate(*sheet, "control-tile-fill-rectangle");
+    if (rectangle == nullptr) rectangle = isolate(*sheet, "_x5F_control-tile-fill_x5F_rectangle");
+    if (rectangle == nullptr) return {};
+    prepareTextureDocument(*rectangle, *sheet);
+    inlineTextureStyles(*rectangle, css);
+    const auto reference = juce::Drawable::createFromSVGString(rectangle->toString());
+    if (reference == nullptr || reference->getNumChildren() != 1) return {};
+    // Measure the rectangle branch, not the unrelated root viewport.
+    const auto area = reference->getChild(0).getDrawableBounds();
+    if (area.isEmpty() || !std::isfinite(area.getWidth()) || !std::isfinite(area.getHeight())) return {};
+
+    // Keep aspect ratio, including non-square artwork (e.g. 5000 x 2500).
+    // Cap the master resolution; actual tile paints only sample pixels.
+    constexpr float longestSide = 5120.0f;
+    const auto scale = longestSide / juce::jmax(area.getWidth(), area.getHeight());
+    const int width = juce::jmax(1, juce::roundToInt(area.getWidth() * scale));
+    const int height = juce::jmax(1, juce::roundToInt(area.getHeight() * scale));
+    juce::Image result(juce::Image::ARGB, width, height, true);
+    juce::Graphics painter(result);
+    const auto transform = juce::AffineTransform::translation(-area.getX(), -area.getY())
+        .scaled(float(width) / area.getWidth(), float(height) / area.getHeight());
+
+    // Decode bounded batches rather than constructing 58,750 JUCE component
+    // objects together. Draw in original SVG order; all batches use the same
+    // reference transform, so no batch can be independently stretched.
+    auto document = isolate(*sheet, "control-tile-fill", false);
+    if (document == nullptr) return {};
+    prepareTextureDocument(*document, *sheet);
+    auto* batch = const_cast<juce::XmlElement*>(findTextureNode(*document, "control-tile-fill"));
+    if (batch == nullptr) return {};
+    batch->deleteAllChildElements();
+    inlineTextureStyles(*document, css);
+    constexpr int batchSize = 512;
+    int count = 0;
+    const auto flush = [&]() -> bool
+    {
+        if (count == 0) return true;
+        auto drawable = juce::Drawable::createFromSVGString(document->toString());
+        if (drawable == nullptr) return false;
+        drawable->draw(painter, 1.0f, transform);
+        batch->deleteAllChildElements();
+        count = 0;
+        return true;
+    };
+    for (auto* child : group->getChildIterator())
+    {
+        auto copy = std::make_unique<juce::XmlElement>(*child);
+        inlineTextureStyles(*copy, css);
+        if (copy->getStringAttribute("display") == "none"
+            || copy->getStringAttribute("visibility") == "hidden") continue;
+        batch->addChildElement(copy.release());
+        if (++count == batchSize && !flush()) return {};
+    }
+    if (!flush()) return {};
+    return result;
+}
+
+class ControlTextureCache final
+{
+public:
+    ControlTextureCache() : worker([this]
+    {
+        auto baked = bakeControlTexture();
+        if (baked.isValid())
+        {
+            const std::lock_guard<std::mutex> lock(mutex);
+            raster = std::move(baked);
+            ready.store(1, std::memory_order_release);
+        }
+    }) {}
+    ~ControlTextureCache() { waitUntilReady(); }
+    void waitUntilReady()
+    {
+        // Multiple editor instances may request the same atlas. Join only
+        // once, even if the SVG was invalid and no image could be published.
+        std::call_once(joined, [this] { if (worker.joinable()) worker.join(); });
+    }
+    juce::Image snapshot() const
+    {
+        const std::lock_guard<std::mutex> lock(mutex);
+        return raster;
+    }
+    uint64_t revision() const noexcept { return ready.load(std::memory_order_acquire); }
+private:
+    mutable std::mutex mutex;
+    juce::Image raster;
+    std::atomic<uint64_t> ready {0};
+    std::once_flag joined;
+    std::thread worker;
+};
+ControlTextureCache& controlTextureCache()
+{
+    (void) sheetStorage();
+    static ControlTextureCache cache;
+    return cache;
+}
+
+constexpr float controlTextureZoom = 4.0f;
+
+juce::uint32 textureHash(juce::uint32 value) noexcept
+{
+    value ^= value >> 16;
+    value *= 0x7feb352du;
+    value ^= value >> 15;
+    value *= 0x846ca68bu;
+    return value ^ (value >> 16);
 }
 
 const Shape& getShape(Element element)
@@ -180,13 +552,17 @@ const Shape& getShape(Element element)
         {
             auto& shape = result[index];
             const auto& spec = specs[index];
-            if (svg != nullptr) shape = readArtwork(*svg, spec);
+            // The flat tile master is ordinary UI artwork; the separate
+            // plugin background still has its own worker cache.
+            if (svg != nullptr && index != static_cast<size_t>(Element::pluginBackground))
+                shape = readArtwork(*svg, spec);
             if (shape.path.isEmpty()) shape.path = rectangle;
             else
             {
-                const auto bounds = spec.artboardBounds;
-                shape.path.applyTransform(juce::AffineTransform::translation(-bounds.getX(), -bounds.getY())
-                    .scaled(1.0f / bounds.getWidth(), 1.0f / bounds.getHeight()));
+                const auto bounds = shape.artworkBounds.isEmpty() ? spec.artboardBounds : shape.artworkBounds;
+                if (!bounds.isEmpty())
+                    shape.path.applyTransform(juce::AffineTransform::translation(-bounds.getX(), -bounds.getY())
+                        .scaled(1.0f / bounds.getWidth(), 1.0f / bounds.getHeight()));
             }
             shape.rectangle = shape.path == rectangle;
         }
@@ -239,7 +615,9 @@ juce::Colour colourFor(Element element, juce::Colour fallback, ColourSource sour
     switch (source)
     {
     case ColourSource::hover: return paletteColour(Palette::hoverFill);
-    case ColourSource::pressed: return paletteColour(Palette::pressedFill);
+    // PRESS and ACTIVE share one white-face palette and one rendering path.
+    // The old pressed swatch remains parseable for older SVG sheets.
+    case ColourSource::pressed:
     case ColourSource::selected: return paletteColour(Palette::selectedFill);
     case ColourSource::artwork: return getShape(element).colour.value_or(fallback);
     case ColourSource::state: return fallback;
@@ -294,9 +672,7 @@ juce::Path outline(Element element, juce::Rectangle<float> bounds, float fixedHo
 
 juce::Colour textColourFor(ColourSource source)
 {
-    // The pressed face is white. Keep its lettering dark even when the
-    // palette's hover text is white.
-    if (source == ColourSource::pressed) return juce::Colour(0xff222222);
+    // The white face uses the same normal/dark text for PRESS and ACTIVE.
     return paletteColour(source == ColourSource::hover ? Palette::hoverText : Palette::text);
 }
 
@@ -312,13 +688,111 @@ void fill(juce::Graphics& graphics, Element element, juce::Rectangle<float> boun
         if (!recolour) graphics.setOpacity(1.0f);
         graphics.drawImage(shape.layer->imageFor(graphics, bounds), bounds,
                            juce::RectanglePlacement::stretchToFit, recolour);
+    }
+    else if (shape.rectangle)
+        graphics.fillRect(bounds);
+    else
+        graphics.fillPath(shape.path, toBounds(bounds));
+}
+
+
+uint64_t getBackgroundRasterRevision() noexcept
+{
+    return backgroundRasterCache().revision();
+}
+
+void paintPluginBackgroundArtwork(juce::Graphics& graphics, juce::Rectangle<int> bounds,
+                                  juce::Colour /* fallback */)
+{
+    if (bounds.isEmpty()) return;
+    const juce::Graphics::ScopedSaveState saved(graphics);
+    graphics.reduceClipRegion(bounds);
+
+    // Keep the background at a fixed scale, cropping centrally when fewer
+    // columns are shown. Until the worker finishes, show the same #444444
+    // dark ground rather than the old white plugin background.
+    graphics.setColour(juce::Colour(0xff444444));
+    graphics.fillRect(bounds);
+    const auto background = backgroundRasterCache().snapshot();
+    if (!background.isValid()) return;
+
+    if (bounds.getWidth() > maximumExpandedEditorWidth
+        || bounds.getHeight() > maximumEditorHeight)
+    {
+        // A horizontal DOCK may be wider, or a vertical DOCK taller, than
+        // the normal expanded editor. Cover either shape without blank bands.
+        const auto side = float(juce::jmax(bounds.getWidth(), bounds.getHeight()));
+        graphics.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+        graphics.drawImage(background,
+                           juce::Rectangle<float>(float(bounds.getCentreX()) - side * 0.5f,
+                                                   float(bounds.getY()), side, side),
+                           juce::RectanglePlacement::stretchToFit);
         return;
     }
 
-    if (shape.rectangle) graphics.fillRect(bounds);
-    else graphics.fillPath(shape.path, toBounds(bounds));
+    graphics.drawImageAt(background,
+                         bounds.getCentreX() - background.getWidth() / 2,
+                         bounds.getY());
 }
 
+
+void prepareControlTextureAsync()
+{
+    (void) controlTextureCache();
+}
+
+void waitForControlTexture()
+{
+    controlTextureCache().waitUntilReady();
+}
+
+uint64_t getControlTextureRasterRevision() noexcept
+{
+    return controlTextureCache().revision();
+}
+
+void paintControlTextureTile(juce::Graphics& graphics, juce::Rectangle<int> bounds,
+                             juce::Colour fallback, int tileIndex, int /*columns*/, int /*rows*/,
+                             juce::Rectangle<float> region)
+{
+    if (bounds.isEmpty()) return;
+    const juce::Graphics::ScopedSaveState saved(graphics);
+    graphics.reduceClipRegion(bounds);
+    graphics.setColour(fallback);
+    graphics.fillRect(bounds);
+    const auto raster = controlTextureCache().snapshot();
+    if (!raster.isValid() || tileIndex < 0 || fallback.isTransparent()) return;
+
+    // Fixed 4x crop of the shared atlas; keep the stable random tile address
+    // and the existing CAT 2x2 region mapping.
+    const float side = float(juce::jmin(raster.getWidth(), raster.getHeight())) / controlTextureZoom;
+    constexpr double inverseMax = 1.0 / 4294967295.0;
+    const auto seed = textureHash(juce::uint32(tileIndex) + 0x1234fba9u);
+    const float x = float(double(textureHash(seed + 101u)) * inverseMax) * (float(raster.getWidth()) - side);
+    const float y = float(double(textureHash(seed + 233u)) * inverseMax) * (float(raster.getHeight()) - side);
+    const auto left = juce::jlimit(0, raster.getWidth() - 1, juce::roundToInt(x + side * region.getX()));
+    const auto top = juce::jlimit(0, raster.getHeight() - 1, juce::roundToInt(y + side * region.getY()));
+    const auto right = juce::jlimit(left + 1, raster.getWidth(), juce::roundToInt(x + side * region.getRight()));
+    const auto bottom = juce::jlimit(top + 1, raster.getHeight(), juce::roundToInt(y + side * region.getBottom()));
+    graphics.setOpacity(1.0f);
+    graphics.drawImage(raster, bounds.getX(), bounds.getY(), bounds.getWidth(), bounds.getHeight(),
+                       left, top, right - left, bottom - top);
+}
+
+void paintControlTextInk(juce::Graphics& graphics, const juce::Path& ink,
+                         const juce::AffineTransform& transform)
+{
+    const auto height = ink.getBoundsTransformed(transform).getHeight();
+    const auto offset = juce::jmin(0.75f, height * 0.08f);
+    {
+        const juce::Graphics::ScopedSaveState colours(graphics);
+        graphics.setColour(juce::Colours::black.withAlpha(0.24f));
+        graphics.fillPath(ink, transform.translated(-offset, -offset));
+        graphics.setColour(juce::Colours::white.withAlpha(0.36f));
+        graphics.fillPath(ink, transform.translated(offset, offset));
+    }
+    graphics.fillPath(ink, transform);
+}
 
 void paintNavigationArrow(juce::Graphics& graphics, juce::Rectangle<float> faceBounds,
                           juce::Colour colour, NavigationArrow direction)
@@ -378,7 +852,7 @@ void paintNavigationArrow(juce::Graphics& graphics, juce::Rectangle<float> faceB
     arrow.applyTransform(juce::AffineTransform::translation(
         square.getCentreX() - centre.x, square.getCentreY() - centre.y));
     graphics.setColour(colour);
-    graphics.fillPath(arrow);
+    paintControlTextInk(graphics, arrow, {});
 }
 
 namespace
@@ -415,10 +889,35 @@ void paintNineSliceRelief(juce::Graphics& graphics, juce::Rectangle<int> bounds,
 }
 }
 
-void paintControlRelief(juce::Graphics& graphics, juce::Rectangle<int> bounds, bool depressed)
+
+void paintControlRelief(juce::Graphics& graphics, juce::Rectangle<int> bounds, bool depressed, bool contactShadow)
 {
+    if (bounds.isEmpty()) return;
+    if (!depressed && contactShadow)
+    {
+        const juce::Graphics::ScopedSaveState clip(graphics);
+        graphics.excludeClipRegion(bounds);
+        fill(graphics, Element::controlContactShadow, bounds.toFloat().translated(1.0f, 1.0f),
+             juce::Colour(0xff222222));
+    }
     paintNineSliceRelief(graphics, bounds, depressed ? Element::depressedProfile : Element::raisedProfile,
                          controlBevelDepth, controlBevelDepth);
+}
+
+void paintControlFrameShadow(juce::Graphics& graphics, juce::Rectangle<int> frameBounds)
+{
+    if (frameBounds.isEmpty()) return;
+
+    // A soft full-frame shadow, not hard-edged bands clipped to the right and
+    // bottom. The editor's common shadow pass masks every visible control face,
+    // so this can be drawn naturally in the gaps without covering its neighbours.
+    // The outer layer is broad; the tighter layer provides the contact weight.
+    const juce::Graphics::ScopedSaveState saved(graphics);
+    graphics.excludeClipRegion(frameBounds);
+    juce::DropShadow(juce::Colour(0x88000000), 8, {2, 3})
+        .drawForRectangle(graphics, frameBounds);
+    juce::DropShadow(juce::Colour(0xb0000000), 4, {1, 2})
+        .drawForRectangle(graphics, frameBounds);
 }
 
 void paintRoutingPetalRelief(juce::Graphics& graphics, juce::Rectangle<int> horizontalBounds,

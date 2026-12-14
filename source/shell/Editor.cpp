@@ -106,6 +106,11 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
       lookAndFeel(std::make_unique<AvaLookAndFeel>()),
       routingInstanceId(routingInstanceIdIn)
 {
+    // Do not display the fallback colour and replace it half a second later.
+    // Normally the processor has already warmed the shared cache. If a host
+    // opens the editor immediately, finish the outstanding work first.
+    ava::ui_svg::waitForControlTexture();
+    lastControlTextureRasterRevision = ava::ui_svg::getControlTextureRasterRevision();
     setName("editor");
     const auto restoredInstanceId = static_cast<int>(valueTreeState.state.getProperty(shell_editor_ui::key("active_instance"), 0));
     audioProcessor.setContentEditor(this);
@@ -223,14 +228,15 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     slotsBackControl->getProperties().set("controlHelp", "BACK. RETURNS TO THE UNIT CONTROLS.");
     slotsBackControl->onTrigger = [this] { showUnitPage(UnitPage::main); };
     addChildComponent(*slotsBackControl);
-    slotsVerticalScrollControl = std::make_unique<LocalContinuousControl>("VERTICAL\nSCROLL");
-    slotsVerticalScrollControl->setName("vertical scroll");
+    slotsVerticalScrollControl = std::make_unique<LocalContinuousControl>("VSCR");
+    slotsVerticalScrollControl->setName("VSCR");
     slotsVerticalScrollControl->setComponentID("slots-vertical-scroll");
     slotsVerticalScrollControl->getProperties().set("disableDockSelection", true);
     slotsVerticalScrollControl->onValueChanged = [this]
     {
         viewport_scroll::scroll(slotsViewport, *slotsVerticalScrollControl, viewport_scroll::Axis::vertical);
     };
+    viewport_scroll::enableClickSteps(*slotsVerticalScrollControl, slotsViewport, viewport_scroll::Axis::vertical);
     slotsViewport.onViewChanged = [this] { syncSlotsVerticalScrollControl(); };
     addChildComponent(*slotsVerticalScrollControl);
     OscPanel::Actions oscActions;
@@ -299,33 +305,20 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
         pinnedRoutingViewport.setViewPosition(
             juce::roundToInt(pinnedRoutingScrollControl->getValue() * double(maximum)), 0);
     };
+    viewport_scroll::enableClickSteps(*pinnedRoutingScrollControl, pinnedRoutingViewport,
+                                     viewport_scroll::Axis::horizontal);
     pinnedRoutingViewport.onViewChanged = [this] { syncPinnedRoutingScrollControl(); };
     pinnedRoutingScrollControl->setBottomComponent(unitSyncControls);
     addChildComponent(*pinnedRoutingScrollControl);
     // The vertical page controller is fixed at the right edge of the pinned
     // INSTANCE strip. Its target is the currently displayed editor/instance.
-    pinnedVerticalScrollControl = std::make_unique<LocalContinuousControl>("VERTICAL\nSCROLL");
-    pinnedVerticalScrollControl->setName("vertical scroll");
+    pinnedVerticalScrollControl = std::make_unique<LocalContinuousControl>("VSCR");
+    pinnedVerticalScrollControl->setName("VSCR");
     pinnedVerticalScrollControl->setComponentID("pinned-instance-vertical-scroll");
     pinnedVerticalScrollControl->getProperties().set("disableDockSelection", true);
     pinnedVerticalScrollControl->getProperties().set("foregroundOccluder", true);
-    // Two mutually exclusive embedded toggles. Neither selected: normal extent.
-    // FIX 1 stops before CAT/ACT; FIX 2 stops immediately after that row.
-    const auto toggleVerticalFix = [this](int requestedMode)
-    {
-        auto& state = getRootWindowState();
-        const auto key = shell_editor_ui::key("scroll.vertical.fix");
-        const int currentMode = getVerticalScrollFixMode();
-        state.setProperty(key, currentMode == requestedMode ? 0 : requestedMode, nullptr);
-        auto* visibleEditor = activeInstanceEditor != nullptr ? activeInstanceEditor.get() : this;
-        // FIX may extend the virtual canvas to allow scrolling beyond the
-        // natural extent in tall windows. Re-layout before syncing/clamping.
-        visibleEditor->resized();
-        syncVerticalScrollControl();
-        for (auto* child : pinnedVerticalScrollControl->getChildren()) child->repaint();
-    };
     // SEARCH can belong to a nested instance, but the visible pinned
-    // VERTICAL SCROLL always belongs to the root editor. Route the temporary
+    // VSCR always belongs to the root editor. Route the temporary
     // internal buttons to that visible tile in both cases.
     auto* clipboardScrollHost = pinnedVerticalScrollControl.get();
     if (routingInstanceId != 0)
@@ -365,10 +358,6 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
         safeScroll->setBottomActionEnabled("PST", canPaste);
     };
     pinnedVerticalScrollControl->setBottomActions({
-        {"F1", [toggleVerticalFix] { toggleVerticalFix(1); },
-                  [this] { return getVerticalScrollFixMode() == 1; }},
-        {"F2", [toggleVerticalFix] { toggleVerticalFix(2); },
-                  [this] { return getVerticalScrollFixMode() == 2; }},
         {"IS", [this]
                   {
                       auto& state = getRootWindowState();
@@ -391,8 +380,6 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     for (auto* child : pinnedVerticalScrollControl->getChildren())
         if (auto* button = dynamic_cast<juce::Button*>(child))
         {
-            if (button->getButtonText() == "F1") button->setComponentID("vertical-scroll-fix-1");
-            if (button->getButtonText() == "F2") button->setComponentID("vertical-scroll-fix-2");
             if (button->getButtonText() == "IS") button->setComponentID("vertical-scroll-invert-show");
             if (button->getButtonText() == "?") button->setComponentID("vertical-scroll-help-toggle");
         }
@@ -402,6 +389,12 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
         const int maximum = visibleEditor->getVerticalScrollMaximum();
         visibleEditor->filterViewport.setViewPosition(0,
             juce::roundToInt(pinnedVerticalScrollControl->getValue() * double(maximum)));
+    };
+    pinnedVerticalScrollControl->onStepRequested = [this] (int direction)
+    {
+        auto* visibleEditor = activeInstanceEditor != nullptr ? activeInstanceEditor.get() : this;
+        viewport_scroll::step(visibleEditor->filterViewport, viewport_scroll::Axis::vertical,
+                              direction, *pinnedVerticalScrollControl);
     };
     addChildComponent(*pinnedVerticalScrollControl);
     // The selected dock tiles are native controls bound to the source parameters.
@@ -423,6 +416,14 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
             : quickAccessContent.getWidth() - quickAccessViewport.getWidth());
         const auto offset = juce::roundToInt(quickAccessScrollControl->getValue() * double(maximum));
         quickAccessViewport.setViewPosition(vertical ? 0 : offset, vertical ? offset : 0);
+    };
+    quickAccessScrollControl->onStepRequested = [this] (int direction)
+    {
+        const bool vertical = isDockOnly()
+            && bool(getRootWindowState().getProperty(shell_editor_ui::key("dock_vertical"), false));
+        viewport_scroll::step(quickAccessViewport,
+            vertical ? viewport_scroll::Axis::vertical : viewport_scroll::Axis::horizontal,
+            direction, *quickAccessScrollControl);
     };
     quickAccessViewport.onViewChanged = [this] { syncQuickAccessScrollControl(); };
     quickAccessScrollControl->setBottomComponent(dockControls);
@@ -661,14 +662,11 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     setResizeLimits(getEditorWidth(*this), getMinimumEditorHeight(),
                     getEditorWidth(*this), getMaximumEditorHeight());
     getConstrainer()->setFixedAspectRatio(0.0);
-    const auto defaultExpandedHeight = getExpandedEditorWidth(shell_editor_ui::editorColumns(getRootWindowState()));
-    const int previousHeight = static_cast<int>(valueTreeState.state.getProperty(
-        AvaAudioProcessor::editorHeightStateKey, defaultExpandedHeight));
+    const auto expandedHeight = expandedHeightForRows(shell_editor_ui::editorRows(getRootWindowState()));
     const juce::Point<int> editorSize { getEditorWidth(*this),
-        juce::jlimit(getMinimumEditorHeight(), getMaximumEditorHeight(), previousHeight) };
+        isDockOnly() ? getMinimumEditorHeight() : expandedHeight };
     setSize(editorSize.x, editorSize.y);
-    audioProcessor.setLastEditorSize(editorSize.x, isDockOnly()
-        ? juce::jlimit(getExpandedMinimumEditorHeight(), maximumEditorHeight, previousHeight) : editorSize.y);
+    audioProcessor.setLastEditorSize(editorSize.x, expandedHeight);
 
     restoreEditorUiState();
     restoringEditorUiState = false;

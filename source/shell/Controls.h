@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Style.h"
+#include "UiFrameClock.h"
 #include "UppercaseText.h"
 #include "DragCursor.h"
 
@@ -10,6 +11,7 @@
 #include <vector>
 
 void repaintValueOverlay(juce::Component& component);
+void repaintViewportShadowOverlay(juce::Component& viewport);
 
 class ControlSelectionGesture
 {
@@ -39,6 +41,10 @@ public:
     void visibleAreaChanged(const juce::Rectangle<int>&) override
     {
         if (onViewChanged) onViewChanged();
+        // The control bodies are children of the scrolling viewport, but their
+        // contact shadows are painted by the buffered root editor overlay.
+        // Repaint that overlay whenever the view moves, not just its children.
+        repaintViewportShadowOverlay(*this);
     }
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override {}
     bool keyPressed(const juce::KeyPress&) override { return false; }
@@ -174,7 +180,7 @@ public:
         ControlAppearance style;
         style.fillColour = background.isTransparent() ? uiGreyDark : background;
         style.frameColour = isManualControlSelected(*this) ? uiWhite : findColour(outlineColourId);
-        style.paint(g, getLocalBounds());
+        style.paint(g, getLocalBounds(), this);
         const auto textBounds = paintControlTextButton(g, getControlTextBounds(*this, getLocalBounds()),
                                                        false, false, false, isEnabled() ? uiGreyLight : uiIndicatorDisabled, false, true);
         const auto compact = getWidth() <= getCompactControlSize(*this) + 2
@@ -207,7 +213,7 @@ class RangeIndicator;
 class BoxTextButton;
 
 class ValueBoxComponent final : public juce::Component, public juce::SettableTooltipClient,
-                                private juce::Slider::Listener, private juce::Timer
+                                private juce::Slider::Listener
 {
 public:
     explicit ValueBoxComponent(juce::Slider& sliderToControl);
@@ -230,8 +236,9 @@ public:
             const auto currentState = state();
             const auto colour = !enabled || currentState < 0 ? uiDisabledColour()
                               : currentState == 1 ? uiWhite : uiIndicatorInactive;
-            const auto source = enabled && currentState == 0
-                ? ava::ui_svg::ColourSource::artwork : ava::ui_svg::ColourSource::state;
+            const auto source = enabled && currentState >= 0
+                ? ava::ui_svg::controlFaceSource(currentState == 1, false, false)
+                : ava::ui_svg::ColourSource::state;
             paintInternalControlShape(graphics, bounds.toFloat(), colour, write == nullptr,
                                       source, write != nullptr && currentState == 1);
         }
@@ -309,7 +316,10 @@ private:
     void finishIndicatorDrag();
     std::function<juce::String()> idleTextProvider;
     bool valueVisible = false;
-    void timerCallback() override;
+    void updateValueVisibility();
+    void requestDragRepaint();
+    bool dragRepaintPending = false;
+    ava::ui_frame::Task valueFrame{*this, [this] { updateValueVisibility(); }};
     void revealValue();
     bool pointerOnValue() const;
     int choiceCount() const noexcept { return discreteChoiceCount; }

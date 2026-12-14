@@ -38,8 +38,8 @@ private:
     juce::AudioProcessorValueTreeState& parameters;
     UiScrollViewport viewport;
     PushControl back { "BACK" };
-    LocalContinuousControl horizontalScroll { "HORIZ" };
-    LocalContinuousControl verticalScroll { "VERTICAL\nSCROLL" };
+    LocalContinuousControl horizontalScroll { "HSCR" };
+    LocalContinuousControl verticalScroll { "VSCR" };
     int graphCenterY = 0;
     bool updatingViewport = true;
     bool restoreScrollPending = true;

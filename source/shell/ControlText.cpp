@@ -1,5 +1,6 @@
 #include <list>
 #include "Style.h"
+#include "UiFrameClock.h"
 #include <BinaryData.h>
 #include "Editor.h"
 #include "EditorStateSchema.h"
@@ -33,21 +34,6 @@ UiTextVerticalMetrics getUiTextVerticalMetrics()
         return result;
     }();
     return metrics;
-}
-
-void paintControlTextInk(juce::Graphics& graphics, const juce::Path& ink,
-                         const juce::AffineTransform& transform)
-{
-    const auto height = ink.getBoundsTransformed(transform).getHeight();
-    const auto offset = juce::jmin(0.75f, height * 0.08f);
-    {
-        const juce::Graphics::ScopedSaveState colours(graphics);
-        graphics.setColour(juce::Colours::black.withAlpha(0.24f));
-        graphics.fillPath(ink, transform.translated(-offset, -offset));
-        graphics.setColour(juce::Colours::white.withAlpha(0.36f));
-        graphics.fillPath(ink, transform.translated(offset, offset));
-    }
-    graphics.fillPath(ink, transform);
 }
 
 // There is no ExtraBold font asset in the plugin. Embolden the existing
@@ -237,7 +223,19 @@ bool drawSquareControlText(juce::Graphics& graphics, const juce::String& source,
             if (line.isNotEmpty() && !line.endsWithChar('-'))
                 line += "-";
         }
-        scrolling = drawLoopingText(graphics, line, bounds.withY(y).withHeight(lineHeight),
+        auto lineBounds = bounds.withY(y).withHeight(lineHeight);
+        // visibleControlCaption trims whitespace. Honour an explicit trailing
+        // space in a two-line caption as blank advance after the last digit
+        // (EQL FILTERS), rather than relying on a trailing-space glyph.
+        // Centring in this narrower zone reserves that space on the right
+        // without shifting the first line or changing the font/arrow.
+        if (explicitLines && count == 2 && index == count - 1 && source.endsWithChar(' '))
+        {
+            const auto spaceWidth = juce::jmax(1, getTextPixelWidth(font, "0 0")
+                                                  - getTextPixelWidth(font, "00"));
+            lineBounds = lineBounds.withTrimmedRight(juce::jmin(spaceWidth, lineBounds.getWidth() - 1));
+        }
+        scrolling = drawLoopingText(graphics, line, lineBounds,
                                     font, justification, elapsedSeconds, 0.0f, false, true) || scrolling;
         y += lineHeight;
     }
@@ -381,13 +379,13 @@ void scheduleMarqueeRepaint(juce::Component& component, bool& pending)
         return;
 
     pending = true;
-    juce::Timer::callAfterDelay(16, [safeComponent = juce::Component::SafePointer<juce::Component>(&component), &pending]
+    ava::ui_frame::request(component, [safeComponent = juce::Component::SafePointer<juce::Component>(&component), &pending]
     {
         if (safeComponent == nullptr)
             return;
 
         pending = false;
-        safeComponent->repaint();
+        if (safeComponent->isShowing()) safeComponent->repaint();
     });
 }
 

@@ -39,7 +39,7 @@ public:
     static juce::StringArray getFilterOrderChoices() noexcept;
     static float getSlopeDbPerOctForOrderChoice(int choiceIndex) noexcept;
     static int getOrderChoiceForSlopeDbPerOct(float slope) noexcept;
-    juce::String getFilterHeaderText(int filterIndex) const noexcept;
+    juce::String getFilterHeaderText(int filterIndex, int displayPosition) const noexcept;
     static FilterType filterTypeFromChoiceIndex(int choiceIndex) noexcept;
     static int choiceIndexFromFilterType(FilterType type) noexcept;
     static void appendEqlParameters(std::vector<std::unique_ptr<juce::RangedAudioParameter>>& parameterLayout);

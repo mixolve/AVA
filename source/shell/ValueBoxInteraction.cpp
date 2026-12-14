@@ -159,7 +159,7 @@ void ValueBoxComponent::mouseDrag(const juce::MouseEvent& event)
     {
         directIndicator->drag(event);
         if (directIndicator->wasDragged()) revealValue();
-        repaintValueOverlay(*this);
+        requestDragRepaint();
         return;
     }
 
@@ -218,6 +218,22 @@ void ValueBoxComponent::mouseUp(const juce::MouseEvent& event)
     {
         const auto dragged = directIndicator->wasDragged();
         finishIndicatorDrag();
+        if (auto* scroll = findParentComponentOfClass<LocalContinuousControl>())
+            scroll->finishScrollGesture();
+        // Use the same release-to-step gesture as discrete controls: a plain
+        // click advances one tile/row; Shift+click steps back. The callback
+        // belongs only to viewport scroll tiles, not numeric controls.
+        if (!dragged && bodyWasHeld && !event.mouseWasDraggedSinceMouseDown()
+            && !event.mods.isPopupMenu() && !event.mods.isCtrlDown()
+            && !event.mods.isAltDown() && canAdjustValue()
+            && getValueBounds().contains(event.getEventRelativeTo(this).getPosition()))
+        {
+            if (auto* scroll = findParentComponentOfClass<LocalContinuousControl>())
+            {
+                scroll->stepByClick(event.mods.isShiftDown() ? -1 : 1);
+                return;
+            }
+        }
         if (dragged || !bodyWasHeld)
         {
             // In the fixed dock the rail covers much of the small tile.
@@ -336,7 +352,7 @@ void ValueBoxComponent::mouseExit(const juce::MouseEvent&)
     else if (!valueVisible && !directIndicator->isActive() && !textInputActive)
     {
         valueTransitionAt = 0.0;
-        stopTimer();
+        valueFrame.stop();
     }
     if (isManualControlSelected(*this)) repaintValueOverlay(*this);
     else if (!resetHoverChanged) repaint();
@@ -415,7 +431,7 @@ void ValueBoxComponent::mouseMove(const juce::MouseEvent& event)
 {
     updateDockInstanceHover(event.getPosition());
     const auto resetHoverChanged = updateResetHandleHover(event.getPosition());
-    if (interactionEnabled && isEnabled() && !isTimerRunning()) startTimer(10);
+    if (interactionEnabled && isEnabled() && !valueFrame.isRunning()) valueFrame.start();
     // The thumb is drawn in the editor's overlay, not in this component.
     // Refresh that overlay while hovering a manually marked control, even
     // when the cursor moves within the same ValueBox.
@@ -431,7 +447,7 @@ void ValueBoxComponent::mouseEnter(const juce::MouseEvent& event)
         && (numericControlEnabled || choiceCount() > 0 || momentaryAction != nullptr || textInputEnabled))
     {
         valueTransitionAt = valueVisible ? 0.0 : juce::Time::getMillisecondCounterHiRes() + valueTransitionDelayMs;
-        if (!isTimerRunning()) startTimer(10);
+        if (!valueFrame.isRunning()) valueFrame.start();
     }
     if (isManualControlSelected(*this)) repaintValueOverlay(*this);
     else if (!resetHoverChanged) repaint();
@@ -507,9 +523,22 @@ void ValueBoxComponent::applyValue(const double value)
     slider.setValue(value, juce::sendNotificationSync);
 }
 
+void ValueBoxComponent::requestDragRepaint()
+{
+    if (dragRepaintPending || !isShowing()) return;
+    dragRepaintPending = true;
+    ava::ui_frame::request(*this, [safe = juce::Component::SafePointer<ValueBoxComponent>(this)]
+    {
+        if (safe == nullptr) return;
+        safe->dragRepaintPending = false;
+        if (safe->isShowing() && safe->directIndicator->isActive()) repaintValueOverlay(*safe);
+    });
+}
+
 void ValueBoxComponent::sliderValueChanged(juce::Slider*)
 {
     if (pointerOnValue() || directIndicator->isActive() || textInputActive) revealValue();
-    repaintValueOverlay(*this);
+    if (directIndicator->isActive()) requestDragRepaint();
+    else repaintValueOverlay(*this);
 }
 

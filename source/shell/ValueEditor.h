@@ -78,7 +78,7 @@ public:
     {
         const auto face = marker.reduced(ava::ui_svg::controlBevelDepth);
         if (face.isEmpty()) return;
-        const auto source = held ? ava::ui_svg::ColourSource::pressed : ava::ui_svg::ColourSource::hover;
+        const auto source = ava::ui_svg::controlFaceSource(false, held, true);
         g.setColour(ava::ui_svg::colourFor(ava::ui_svg::Element::rangeThumb, uiGreyLight, source));
         g.fillRect(face);
         paintResetGlyph(g, marker, ava::ui_svg::textColourFor(source));
@@ -98,9 +98,11 @@ public:
         if (insideBorder)
             paintResetState(g, bounds.toFloat().getSmallestIntegerContainer(), held);
         else
-            paintInternalControlShape(g, bounds.toFloat(), held ? uiWhite : juce::Colour(0xff666666),
-                                      false, held ? ava::ui_svg::ColourSource::pressed : ava::ui_svg::ColourSource::hover,
-                                      latched);
+        {
+            const auto source = ava::ui_svg::controlFaceSource(latched, held, true);
+            paintInternalControlShape(g, bounds.toFloat(), uiGreyLight,
+                                      false, source, latched);
+        }
         return true;
     }
 
