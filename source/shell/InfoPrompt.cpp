@@ -196,9 +196,10 @@ public:
         paintAboutText(graphics, *this, layout);
     }
 
-    void mouseUp(const juce::MouseEvent&) override
+    void mouseUp(const juce::MouseEvent& event) override
     {
-        if (onClick != nullptr)
+        if (!event.mods.isPopupMenu() && getLocalBounds().contains(event.getPosition())
+            && onClick != nullptr)
             onClick();
     }
 

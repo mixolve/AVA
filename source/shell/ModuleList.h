@@ -132,6 +132,9 @@ private:
         tile->setComponentID(juce::String(fromCatalog ? "module-type-" : "module-slot-") + juce::String(id));
         if (fromCatalog)
         {
+            // MODULES / CAT uses a constant 21px font, exactly one pixel
+            // smaller than the regular 22px UI font, without auto-fitting.
+            tile->getProperties().set("compactFontHeight", 21.0);
             tile->setClickOnRelease(BoxTextButton::ClickOnRelease::withoutFlash);
             tile->onClick = [this, id]
             {
@@ -189,10 +192,16 @@ private:
 
     void layoutCatalog()
     {
-        const auto side = getCompactControlSize(*this);
-        const auto gap = getUiGap(*this);
-        const auto step = side + gap;
+        // Two catalog tiles occupy exactly one regular 80px control cell.
+        // Halve ONLY the gap inside that cell (8 -> 4px), growing each tile
+        // from 36 to 38px while preserving the 80px outer edges and the
+        // original 8px gap BETWEEN full-sized groups.
         const auto square = getSquareControlSize(*this);
+        const auto outerGap = getUiGap(*this);
+        const auto innerGap = outerGap / 2;
+        const auto side = (square - innerGap) / 2;
+        const auto groupStep = square + outerGap;
+        const auto innerStep = side + innerGap;
         const std::array<juce::Component*, 1> grid { &catalogGrid };
         const std::array<int, 1> spans { shell_editor_ui::catalogGroups };
         inactiveBlock.setBounds(0, 0, getWidth(), square);
@@ -204,7 +213,10 @@ private:
         {
             const int column = 2 * int(index / 4) + int(index % 2);
             const int row = int(index / 2) % 2;
-            const juce::Rectangle<int> cell { column * step, row * step, side, side };
+            const juce::Rectangle<int> cell {
+                (column / 2) * groupStep + (column % 2) * innerStep,
+                row * innerStep, side, side
+            };
             if (catalogOrder[index] != shell_editor_ui::emptyCatalogCell)
                 catalogTiles[size_t(catalogOrder[index])]->setBounds(cell);
             else
@@ -239,10 +251,14 @@ private:
 
     void previewCatalogMove(int id, juce::Point<int> point)
     {
-        const int gap = getUiGap(*this);
-        const int step = getCompactControlSize(*this) + gap;
-        const int column = (point.x + gap / 2) / step;
-        const int row = (point.y + gap / 2) / step;
+        // Match the exact CAT grid geometry including its unchanged outer
+        // group spacing; using compactSize + globalGap here would select the
+        // wrong cell after the inner gaps shrink.
+        const int square = getSquareControlSize(*this);
+        const int groupStep = square + getUiGap(*this);
+        const int x = juce::jmax(0, point.x);
+        const int column = 2 * (x / groupStep) + (x % groupStep >= square / 2 ? 1 : 0);
+        const int row = point.y >= square / 2 ? 1 : 0;
         const int target = 4 * (column / 2) + 2 * row + column % 2;
         if (!juce::isPositiveAndBelow(target, int(catalogOrder.size()))) return;
 

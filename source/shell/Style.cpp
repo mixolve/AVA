@@ -112,12 +112,13 @@ void ControlAppearance::setGroupRangeAccent(juce::Component& component, juce::Co
 }
 
 void paintInternalControlShape(juce::Graphics& graphics, juce::Rectangle<float> bounds,
-                               juce::Colour colour, bool indicator, ava::ui_svg::ColourSource source)
+                               juce::Colour colour, bool indicator, ava::ui_svg::ColourSource source,
+                               bool latched)
 {
     const auto element = indicator ? ava::ui_svg::Element::controlIndicator : ava::ui_svg::Element::controlButton;
     ava::ui_svg::fill(graphics, element, bounds, colour, source);
     ava::ui_svg::paintControlRelief(graphics, bounds.getSmallestIntegerContainer(),
-                                   indicator || source == ava::ui_svg::ColourSource::pressed);
+                                   indicator || latched || source == ava::ui_svg::ColourSource::pressed);
 }
 
 std::vector<juce::Component*> getForegroundOccluders(juce::Component& root)

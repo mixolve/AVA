@@ -88,23 +88,15 @@ public:
         emptySlots = std::move(slots);
         repaint();
     }
-    void setGroupSeparators(std::vector<juce::Rectangle<int>> separators)
-    {
-        if (groupSeparators == separators) return;
-        groupSeparators = std::move(separators);
-        repaint();
-    }
     void paint(juce::Graphics& graphics) override
     {
         const ControlAppearance style;
+        // Empty slots use exactly the same inset frame painter as populated controls.
         for (const auto bounds : emptySlots)
             style.paintFrame(graphics, bounds);
-        for (const auto bounds : groupSeparators)
-            ava::ui_svg::fill(graphics, ava::ui_svg::Element::rowSeparator, bounds.toFloat(), uiWhite);
     }
 private:
     std::vector<juce::Rectangle<int>> emptySlots;
-    std::vector<juce::Rectangle<int>> groupSeparators;
 };
 
 class QuickAccessStrip final : public juce::Component
@@ -165,8 +157,7 @@ public:
 
     void attach(const juce::String& name);
     void layoutInline(juce::Rectangle<int> bounds, std::span<juce::Component* const> controls,
-                      bool visible = true, std::span<const int> columnSpans = {},
-                      std::span<const int> groupBreaks = {});
+                      bool visible = true, std::span<const int> columnSpans = {});
     void setScrollLabel(const juce::String& label);
     void setModuleActions(const std::function<bool()>& isBypassed, const std::function<void()>& toggle,
                           const std::function<void()>& copy, const std::function<void()>& paste,
@@ -192,7 +183,7 @@ private:
     void scrollToPosition();
     void layoutRow(juce::Rectangle<int> bounds, std::span<juce::Component* const> controls,
                    bool visible, std::span<const int> columnSpans,
-                   std::span<const int> groupBreaks = {}, std::span<const int> cellWidths = {});
+                   std::span<const int> cellWidths = {});
 
     ControlBlockComponent& block;
     std::unique_ptr<LocalContinuousControl> scrollControl;

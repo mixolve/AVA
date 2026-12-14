@@ -76,8 +76,9 @@ void BoxTextButton::mouseDrag(const juce::MouseEvent& event)
         return;
     }
 
-    if (! dragActive && event.getDistanceFromDragStart() >= 4)
-        dragActive = true;
+    // Movement alone is not a drag. A non-drag click is committed when the
+    // mouse is released inside this button, even after a long press or a
+    // temporary excursion outside. dragActive is set only by onControlDrag.
 }
 
 void BoxTextButton::mouseUp(const juce::MouseEvent& event)
@@ -88,8 +89,7 @@ void BoxTextButton::mouseUp(const juce::MouseEvent& event)
     {
         const auto index = std::exchange(pressedBottomIndicator, -1);
         repaint();
-        if (isEnabled() && bottomIndicatorAt(event.getPosition()) == index
-            && !event.mouseWasDraggedSinceMouseDown())
+        if (isEnabled() && bottomIndicatorAt(event.getPosition()) == index)
         {
             repaint();
             const auto indicator = bottomIndicators[static_cast<size_t>(index)];
@@ -114,8 +114,10 @@ void BoxTextButton::mouseUp(const juce::MouseEvent& event)
         return;
     }
 
-    const auto shouldClick = pointerDown && ! dragActive
-        && ! event.mouseWasDraggedSinceMouseDown() && contains(event.getPosition());
+    // The release position is authoritative for clicks; only an actual
+    // onControlDrag gesture suppresses the click.
+    const auto shouldClick = pointerDown && !dragActive
+        && contains(event.getPosition());
     pointerDown = false;
     dragActive = false;
     repaint();

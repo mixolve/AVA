@@ -10,7 +10,8 @@ inline constexpr int controlBlockFrameThickness = 2;
 inline constexpr int controlBlockPadding = uiGap;
 
 inline constexpr int controlInnerGap = 2;
-// The 1px frame occupies the first pixel of the edge inset.
-inline constexpr int controlEdgeInset = controlInnerGap + 1;
+// A 1px outer frame inset plus its edge thickness. Keep the same extra
+// 1px clearance from frame to content for every populated control.
+inline constexpr int controlEdgeInset = controlInnerGap + 3;
 
 inline constexpr int controlBlockHeaderButtonInset = 4;

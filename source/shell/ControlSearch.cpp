@@ -540,10 +540,13 @@ void ControlSearchPanel::ResultCanvas::mouseDown(const juce::MouseEvent& e)
 
 void ControlSearchPanel::ResultCanvas::mouseUp(const juce::MouseEvent& e)
 {
-    if (std::exchange(pressedRow, -1) >= 0) repaint();
-    if (e.mods.isPopupMenu() || e.mouseWasDraggedSinceMouseDown()) return;
+    const auto initiallyPressedRow = std::exchange(pressedRow, -1);
+    if (initiallyPressedRow >= 0) repaint();
+    if (e.mods.isPopupMenu()) return;
     const auto selected = rowAt(e.getPosition());
-    if (juce::isPositiveAndBelow(selected, static_cast<int>(owner.results.size())))
+    // The pointer may move during the hold, but must finish on the same row.
+    if (selected == initiallyPressedRow
+        && juce::isPositiveAndBelow(selected, static_cast<int>(owner.results.size())))
     {
         owner.selectRow(selected);
         owner.chooseRow(selected);

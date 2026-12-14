@@ -87,7 +87,8 @@ public:
     template <typename Coordinate>
     static bool paintHover(juce::Graphics& g, const juce::Component& source,
                            const juce::Component& canvas, juce::Rectangle<Coordinate> bounds, bool enabled,
-                           bool held = false, const char* region = "indicator", bool insideBorder = false)
+                           bool held = false, const char* region = "indicator", bool insideBorder = false,
+                           bool latched = false)
     {
         if (bool(source.getProperties().getWithDefault("embeddedControlButton", false))) return false;
         const bool hovering = enabled && isMouseHovering(source,
@@ -98,7 +99,8 @@ public:
             paintResetState(g, bounds.toFloat().getSmallestIntegerContainer(), held);
         else
             paintInternalControlShape(g, bounds.toFloat(), held ? uiWhite : juce::Colour(0xff666666),
-                                      false, held ? ava::ui_svg::ColourSource::pressed : ava::ui_svg::ColourSource::hover);
+                                      false, held ? ava::ui_svg::ColourSource::pressed : ava::ui_svg::ColourSource::hover,
+                                      latched);
         return true;
     }
 
@@ -461,7 +463,7 @@ public:
         {
             repaintValueOverlay(*this);
             if (onResetRequested != nullptr && getResetHandleBounds().contains(event.getPosition())
-                && event.getDistanceFromDragStart() < 4 && !event.mouseWasDraggedSinceMouseDown() && !event.mods.isPopupMenu()
+                && !event.mods.isPopupMenu()
                 && !event.mods.isAnyModifierKeyDown())
             {
                 juce::Component::SafePointer<ValueEditor> safeThis(this);

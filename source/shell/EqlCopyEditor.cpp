@@ -64,6 +64,7 @@ void AvaAudioProcessorEditor::EqlCopyEditor::initializeControls()
     presets->onPresetSelected = [this] { loadFilterPreset(); };
     presets->addButton->onTrigger = [this] { addFilterPreset(); };
     presets->saveButton->onTrigger = [this] { saveFilterPreset(); };
+    presets->renameButton->getProperties().set("pushOpensWindow", true);
     presets->renameButton->onTrigger = [this] { renameFilterPreset(); };
     presets->defaultButton->onTrigger = [this] {
         if (processor.setDefaultFilterPreset(presets->getSelectedPresetName()))

@@ -142,7 +142,8 @@ void BoxTextButton::paintBottomIndicators(juce::Graphics& graphics)
                 const auto* region = index == 0 ? "box.bottom0" : index == 1 ? "box.bottom1" : "box.bottom2";
                 RangeIndicator::paintHover(graphics, *this, *this, bounds,
                     isEnabled() && indicator.write != nullptr && indicator.state() >= 0,
-                    pressedBottomIndicator == index, region);
+                    pressedBottomIndicator == index, region, false,
+                    indicator.write != nullptr && indicator.state() == 1);
                 const auto canHover = isEnabled() && indicator.write != nullptr && indicator.state() >= 0;
                 const auto inverted = pressedBottomIndicator != index
                     && isHoverInversionReady(*this, canHover && isMouseHovering(*this, bounds), region);
@@ -174,7 +175,8 @@ void BoxTextButton::paintButton(juce::Graphics& graphics, const bool shouldDrawB
         const bool moving = bool(getProperties().getWithDefault("routing.instance.dragging", false));
         const auto face = paintControlTextButton(graphics, caption, hover, isEnabled() && active,
                                isEnabled() && (moving || pointerDown || shouldDrawButtonAsDown),
-                               isEnabled() ? uiGreyLight : uiIndicatorDisabled);
+                               isEnabled() ? uiGreyLight : uiIndicatorDisabled,
+                               isEnabled() && selectionHighlighted);
         if (drawSquareControlText(graphics, text, face, textJustification, elapsed, true))
             scheduleMarqueeRepaint(*this, marqueeRepaintPending);
         paintBottomIndicators(graphics);
@@ -189,7 +191,7 @@ void BoxTextButton::paintButton(juce::Graphics& graphics, const bool shouldDrawB
         const bool hovered = isHoverInversionReady(*this,
             isEnabled() && isMouseHovering(*this) && !pressed, "routing.compensation");
         const auto textColour = paintInternalControl(graphics, getLocalBounds(),
-            isEnabled(), active, pressed, hovered);
+            isEnabled(), active, pressed, hovered, false, true);
         if (drawEmbeddedButtonText(graphics, text, getLocalBounds(), textColour, elapsed))
             scheduleMarqueeRepaint(*this, marqueeRepaintPending);
         return;
@@ -217,7 +219,9 @@ void BoxTextButton::paintButton(juce::Graphics& graphics, const bool shouldDrawB
     const bool bodyPressed = isEnabled() && (pointerDown || shouldDrawButtonAsDown || confirmationFlashActive
         || bool(getProperties().getWithDefault("routing.instance.dragging", false)));
     const auto face = paintControlTextButton(graphics, textBounds, bodyHover, isEnabled() && active,
-                                              bodyPressed, isEnabled() ? uiGreyLight : uiIndicatorDisabled);
+                                              bodyPressed, isEnabled() ? uiGreyLight : uiIndicatorDisabled,
+                                              getToggleState(),
+                                              bool(getProperties().getWithDefault("informationalReadout", false)));
     const auto textInkBounds = face.reduced(int(getProperties().getWithDefault("textContentInset", 0)), 0);
     graphics.setFont(font);
     bool scrolling = false;
@@ -225,7 +229,12 @@ void BoxTextButton::paintButton(juce::Graphics& graphics, const bool shouldDrawB
         drawMultilineStatusText(graphics, text, textInkBounds);
     else if (getHeight() <= getCompactControlSize(*this) + 2
         && getWidth() <= getCompactControlSize(*this) + 2)
-        scrolling = drawCompactControlText(graphics, text, textInkBounds, textJustification);
+    {
+        const auto fixedFontHeight = static_cast<float>(double(
+            getProperties().getWithDefault("compactFontHeight", double(uiFontSize))));
+        scrolling = drawCompactControlText(graphics, text, textInkBounds,
+                                           textJustification, fixedFontHeight);
+    }
     else if (bool(getProperties().getWithDefault("singleLineText", false)))
         scrolling = drawLoopingText(graphics, text, textInkBounds, font, textJustification, elapsed, 0.0f, false, true);
     else if (bool(getProperties().getWithDefault("twoLineText", false))

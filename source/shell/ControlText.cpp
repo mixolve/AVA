@@ -50,8 +50,36 @@ void paintControlTextInk(juce::Graphics& graphics, const juce::Path& ink,
     graphics.fillPath(ink, transform);
 }
 
+// There is no ExtraBold font asset in the plugin. Embolden the existing
+// Iosevka Charon Mono Bold outlines only for embedded/internal controls.
+// Stroke width is measured in final UI pixels; glyph metrics and placement stay
+// identical to Bold, including for the small routing compensation C button.
+void paintInternalControlTextInk(juce::Graphics& graphics, const juce::Path& ink,
+                                 const juce::AffineTransform& transform, float glyphScale)
+{
+    constexpr float extraStrokePixels = 0.60f;
+    juce::Path widenedInk;
+    juce::PathStrokeType(extraStrokePixels / juce::jmax(0.01f, glyphScale),
+                         juce::PathStrokeType::curved,
+                         juce::PathStrokeType::rounded).createStrokedPath(widenedInk, ink);
+    widenedInk.addPath(ink);
+    paintControlTextInk(graphics, widenedInk, transform);
+}
+
+void applyInternalControlLetterSpacing(juce::GlyphArrangement& glyphs, float glyphScale)
+{
+    // Each glyph is eventually scaled to fit the internal button. Compensate
+    // for that scale so neighbouring glyph origins are separated by exactly
+    // one additional logical pixel in the final rendered label.
+    if (glyphScale <= 0.0f) return;
+    const auto offsetPerGlyph = internalControlLetterSpacing / glyphScale;
+    for (int i = 1; i < glyphs.getNumGlyphs(); ++i)
+        glyphs.getGlyph(i).moveBy(float(i) * offsetPerGlyph, 0.0f);
+}
+
 bool drawCompactControlText(juce::Graphics& graphics, const juce::String& text,
-                            juce::Rectangle<int> bounds, juce::Justification justification)
+                            juce::Rectangle<int> bounds, juce::Justification justification,
+                            float fixedFontHeight)
 {
     if (bounds.isEmpty()) return false;
     if (text.isEmpty())
@@ -59,9 +87,8 @@ bool drawCompactControlText(juce::Graphics& graphics, const juce::String& text,
         return false;
     }
 
-    // Render the same UI typeface as in 55, with its real glyph outlines.
-    // Do not rely on Graphics::drawText fitting or character-width guesses:
-    // either can clip three-letter names inside a 36px compact control.
+    // Compact controls use a fixed font height chosen by their owner.
+    // Text length or available area must never change glyph size.
     juce::GlyphArrangement glyphs;
     glyphs.addLineOfText(makeUiFont(), text.trim(), 0.0f, 0.0f);
     juce::Path ink;
@@ -72,9 +99,8 @@ bool drawCompactControlText(juce::Graphics& graphics, const juce::String& text,
     const auto zone = bounds.toFloat().reduced(1.0f);
     if (zone.isEmpty()) return false;
     const auto metrics = getUiTextVerticalMetrics();
-    const auto scale = juce::jmin(1.0f,
-        juce::jmin(zone.getWidth() / shape.getWidth(),
-                   zone.getHeight() / metrics.capHeight));
+    const auto scale = juce::jmax(1.0f, fixedFontHeight) / uiFontSize;
+    // Fixed 21px for MODULES / CAT, 22px elsewhere. No auto-fitting.
     const auto width = shape.getWidth() * scale;
     float x = zone.getCentreX() - width * 0.5f;
     if (justification.testFlags(juce::Justification::left)) x = zone.getX();
@@ -399,14 +425,16 @@ bool drawEmbeddedButtonText(juce::Graphics& g, const juce::String& text, juce::R
     g.setColour(colour);
     juce::GlyphArrangement glyphs;
     glyphs.addLineOfText(makeUiFont(), text.trim(), 0.0f, 0.0f);
+    const auto zone = bounds.reduced(1).toFloat();
+    const auto metrics = getUiTextVerticalMetrics();
+    const auto scale = juce::jmax(0.0f, zone.getHeight() - 3.0f) / metrics.capHeight;
+    if (scale <= 0.0f) return false;
+    applyInternalControlLetterSpacing(glyphs, scale);
     juce::Path ink;
     glyphs.createPath(ink);
     const auto shape = ink.getBounds();
     if (!shape.isEmpty())
     {
-        const auto zone = bounds.reduced(1).toFloat();
-        const auto metrics = getUiTextVerticalMetrics();
-        const auto scale = juce::jmax(0.0f, zone.getHeight() - 3.0f) / metrics.capHeight;
         const auto width = shape.getWidth() * scale;
         const auto overflow = width > zone.getWidth();
         const auto period = width + 8.0f;
@@ -415,10 +443,10 @@ bool drawEmbeddedButtonText(juce::Graphics& g, const juce::String& text, juce::R
         const auto y = zone.getCentreY() - metrics.capCentreY * scale;
         const juce::Graphics::ScopedSaveState saved(g);
         g.reduceClipRegion(bounds.reduced(1));
-        paintControlTextInk(g, ink, juce::AffineTransform::scale(scale).translated(x - shape.getX() * scale, y));
+        paintInternalControlTextInk(g, ink, juce::AffineTransform::scale(scale).translated(x - shape.getX() * scale, y), scale);
         if (overflow)
         {
-            paintControlTextInk(g, ink, juce::AffineTransform::scale(scale).translated(x + period - shape.getX() * scale, y));
+            paintInternalControlTextInk(g, ink, juce::AffineTransform::scale(scale).translated(x + period - shape.getX() * scale, y), scale);
             return true;
         }
     }

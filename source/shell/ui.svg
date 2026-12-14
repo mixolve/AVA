@@ -285,8 +285,7 @@
     <path d="M462,140 H464 V148 H462 Z" fill="#ffffff" opacity=".27"/>
     <path d="M384,146 H464 V148 H384 Z" fill="#ffffff" opacity=".24"/>
   </g>
-  <path id="row-separator" class="st23" d="M480,80h2v80h-2v-80Z"/>
-<g id="routing-petal-raised-profile-right">
+  <g id="routing-petal-raised-profile-right">
     <path d="M8,70 H88 V72 H8 Z" fill="#222222" opacity=".34"/>
     <path d="M8,70 H10 V78 H8 Z" fill="#ffffff" opacity=".30"/>
     <path d="M86,70 H88 V78 H86 Z" fill="#222222" opacity=".45"/>
@@ -322,4 +321,7 @@
     <path d="M526,70 H528 V78 H526 Z" fill="#222222" opacity=".61"/>
     <path d="M448,76 H528 V78 H448 Z" fill="#ffffff" opacity=".24"/>
   </g>
+
+  <path id="page-corner-arrow" d="M492.2,103.2 H499.8 V110.8 M493.011,109.989 L499.8,103.2" fill="none" stroke="#222222" stroke-width="2" stroke-linecap="butt" stroke-linejoin="miter"/>
+
 </svg>

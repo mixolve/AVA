@@ -88,7 +88,7 @@ public:
         const auto index = std::exchange(pressed, -1);
         repaint();
         if (index < 0 || index != enabledIndexAt(event.getPosition())
-            || event.mouseWasDraggedSinceMouseDown()) return;
+            || event.mods.isPopupMenu()) return;
         const auto callback = onSelect;
         if (callback != nullptr) callback(index == 1);
     }

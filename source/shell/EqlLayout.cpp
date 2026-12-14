@@ -102,7 +102,6 @@ int AvaAudioProcessorEditor::layoutEqlControlRows(
 {
     if (scrollRows.back() == nullptr) return 0;
 
-    constexpr std::array presetDivider {6};
     const auto& owner = scrollRows.back()->content;
     const auto gap = getUiRowGap(owner);
     const auto tileViewportWidth = juce::jmax(0, grid.getWidth() - grid.getHeight() - getUiGap(owner));
@@ -114,9 +113,7 @@ int AvaAudioProcessorEditor::layoutEqlControlRows(
     {
         for (auto* control : rows[index])
             if (control != nullptr) control->setVisible(true);
-        const auto divider = index == 0 ? std::span<const int>(presetDivider)
-                                         : std::span<const int>{};
-        scrollRows[index]->layoutInline(grid, rows[index], true, {}, divider);
+        scrollRows[index]->layoutInline(grid, rows[index]);
         grid.translate(0, grid.getHeight() + gap);
     }
     return grid.getY() - gap;
@@ -155,12 +152,10 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
         unitSampleRateLabel.get(), coloursControl.get(), aboutControl.get()
     };
     std::vector<int> unitSpans(unitControls.size(), 1);
-    const auto oscStart = int(unitControls.size());
     const auto oscControls = oscPanel->getControls();
     unitControls.insert(unitControls.end(), oscControls.begin(), oscControls.end());
     // HOST retains the two-column width from the former OSC row.
     unitSpans.insert(unitSpans.end(), {1, 1, 1, 1, 2});
-    const auto syncStart = int(unitControls.size());
     for (auto* control : std::array<juce::Component*, 4> {
              unitNumberControl.get(), receiveControl.get(), sendControl.get(), linksCountControl.get() })
     {
@@ -172,12 +167,10 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
         unitControls.push_back(linkToControls[size_t(index)].get());
         unitSpans.push_back(1);
     }
-    // Two white, 2px-wide, full-control-height group separators.
-    const std::array<int, 2> groupBreaks {oscStart, syncStart};
     unitMainContent.controlBlockFrames.clear();
     unitMainContent.setBounds(instanceInset, 0, innerBlockWidth, squareSize);
     unitMainRow.layoutInline({0, 0, innerBlockWidth, squareSize},
-                             unitControls, true, unitSpans, groupBreaks);
+                             unitControls, true, unitSpans);
     unitMainContent.setVisible(true);
     const auto instanceY = squareSize + unitGap;
 

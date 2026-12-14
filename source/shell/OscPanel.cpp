@@ -8,6 +8,7 @@ OscPanel::OscPanel(Actions actionsIn) : actions(std::move(actionsIn))
 {
     getProperties().set("emptyEditorBackground",true);
     enableControl = std::make_unique<LocalChoiceControl>("OSC", juce::StringArray { "OFF", "ON" }, 0);
+    enableControl->setToggleAppearance(true);
     enableControl->setBottomIndicatorsVisible(false, false);
     enableControl->onValueChanged = [this]
     {

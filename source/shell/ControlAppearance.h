@@ -33,8 +33,11 @@ struct ControlAppearance
     void paintFrame(juce::Graphics& g,juce::Rectangle<int> bounds) const
     {
         if (!frameVisible || frameColour.isTransparent()) return;
-        paintUiFrame(g, bounds.toFloat(), frameColour, float(ava::ui_svg::controlBevelDepth));
-        ava::ui_svg::paintControlRelief(g, bounds, false);
+        // All control frames, including empty slots, share the same 1px inset.
+        const auto frameBounds = bounds.reduced(1);
+        if (frameBounds.isEmpty()) return;
+        paintUiFrame(g, frameBounds.toFloat(), frameColour, float(ava::ui_svg::controlBevelDepth));
+        ava::ui_svg::paintControlRelief(g, frameBounds, false);
     }
     void paintFrame(juce::Graphics& g,const juce::Path& contour) const
     {

@@ -614,6 +614,7 @@ public:
         addAndMakeVisible(tile);
         tile.getProperties().set("disableDockSelection", true);
         tile.getProperties().set("threeLineStatusText", true);
+        tile.getProperties().set("informationalReadout", true);
         tile.setClickOnRelease(BoxTextButton::ClickOnRelease::none);
         tile.setInteractionOutlineEnabled(false);
         tile.setInterceptsMouseClicks(false, false); // Read-only progress, no body hover.
@@ -680,6 +681,7 @@ public:
         {
             // LOAD WEIGHTS is an ordinary AVA push control, with the top handle.
             weightsTile = std::make_unique<PushControl>("LOAD\nWEIGHTS");
+            weightsTile->getProperties().set("pushOpensWindow", true);
             weightsTile->setBottomIndicatorsVisible(false, false);
             weightsTile->getProperties().set("disableDockSelection", true);
             weightsTile->onTrigger = [this] { chooseFile(); };

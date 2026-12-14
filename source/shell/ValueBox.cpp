@@ -52,6 +52,13 @@ bool ValueBoxComponent::isBottomIndicatorVisible(int index) const
 
 bool ValueBoxComponent::hasTopInternalControls() const noexcept
 {
+    // A toggle or a momentary (push) control has no potentiometer. Keep the
+    // range indicator for continuous parameters and discrete choice controls.
+    // All local/overlay painting, caption layout and rail hit-testing use this
+    // function, so no hidden rail can intercept clicks on a switch.
+    if (momentaryAction != nullptr
+        || bool(getProperties().getWithDefault("persistentToggle", false)))
+        return false;
     return areRangeIndicatorsVisible() && (numericControlEnabled || choiceCount() > 0 || passiveRangeIndicator);
 }
 
@@ -379,12 +386,51 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
     // An idle scroll tile keeps readable text, but has no hover/press
     // feedback unless its viewport can actually be scrolled.
     const auto bodyHeld = pointerDown && canAdjustValue();
+    const bool latchedToggleOn = momentaryAction == nullptr
+        && bool(getProperties().getWithDefault("persistentToggle", false))
+        && getDisplayedValue() >= 0.5;
+    const auto* owningField = findParentComponentOfClass<ParameterField>();
+    const bool informationalReadout = owningField != nullptr
+        && bool(owningField->getProperties().getWithDefault("readOnlyControl", false));
+    const bool captionHovered = interactionEnabled && captionActive
+        && (valueVisible || dragTargetHighlighted);
+    const bool captionPressed = textInputActive || arrangementDragging || bodyHeld
+        || (interactionEnabled && isEnabled() && pressPreviewPosition >= 0.0);
     const auto textBounds = paintControlTextButton(g, captionBounds,
-        interactionEnabled && captionActive && (valueVisible || dragTargetHighlighted),
-        interactionEnabled && isEnabled() && compactOn,
-        textInputActive || arrangementDragging || bodyHeld
-            || (interactionEnabled && isEnabled() && pressPreviewPosition >= 0.0),
-        captionActive ? juce::Colour(juce::uint32(juce::int64(base))) : uiIndicatorDisabled);
+        captionHovered,
+        interactionEnabled && isEnabled() && (compactOn || latchedToggleOn),
+        captionPressed,
+        captionActive ? juce::Colour(juce::uint32(juce::int64(base))) : uiIndicatorDisabled,
+        latchedToggleOn, informationalReadout);
+    // All arrows come from the single page-corner-arrow path in ui.svg.
+    // Navigation remains at the upper-right (BACK at the lower-left).
+    // In-place PushControls point upper-left and toggles point lower-right;
+    // both use the same inset as the top-right page-opening arrow.
+    const bool forwardPageArrow = owningField != nullptr
+        && bool(owningField->getProperties().getWithDefault("pageCornerArrow", false));
+    const bool backPageArrow = owningField != nullptr
+        && bool(owningField->getProperties().getWithDefault("unitPageBack", false));
+    const bool pushActionArrow = owningField != nullptr && momentaryAction != nullptr
+        && dynamic_cast<const PushControl*>(owningField) != nullptr
+        && !forwardPageArrow && !backPageArrow
+        && !bool(owningField->getProperties().getWithDefault("pushOpensWindow", false));
+    const bool toggleArrow = owningField != nullptr && momentaryAction == nullptr
+        && bool(getProperties().getWithDefault("persistentToggle", false))
+        && !forwardPageArrow && !backPageArrow;
+    if (forwardPageArrow || backPageArrow || pushActionArrow || toggleArrow)
+    {
+        const auto arrowColour = ava::ui_svg::textColourFor(
+            captionPressed ? ava::ui_svg::ColourSource::pressed
+                : captionHovered ? ava::ui_svg::ColourSource::hover
+                : ava::ui_svg::ColourSource::state);
+        const auto direction = backPageArrow ? ava::ui_svg::NavigationArrow::back
+            : forwardPageArrow ? ava::ui_svg::NavigationArrow::forward
+            : pushActionArrow ? ava::ui_svg::NavigationArrow::upLeft
+            : ava::ui_svg::NavigationArrow::downRight;
+        // Every direction rotates inside the same square, inset 6px from
+        // the caption face edges regardless of the arrow's orientation.
+        ava::ui_svg::paintNavigationArrow(g, captionBounds.toFloat(), arrowColour, direction);
+    }
     if (textInputActive && choiceCount() == 0) return;
     // INVERT SHOW only changes value-bearing controls. Labels, momentary
     // buttons and binary toggles retain their established presentation.
@@ -471,7 +517,7 @@ void ValueBoxComponent::paintRangeIndicators(juce::Graphics& g, juce::Component&
     }
     const auto paintHover = [&](ValueBoxComponent& value, const char* region,
                                 const auto marker, bool enabled, bool held = false,
-                                bool insideBorder = false)
+                                bool insideBorder = false, bool latched = false)
     {
         const bool hovered = enabled && (&value == hoveredControl)
             && marker.toFloat().contains(pointerPosition);
@@ -481,7 +527,8 @@ void ValueBoxComponent::paintRangeIndicators(juce::Graphics& g, juce::Component&
             RangeIndicator::paintResetState(g, marker, held);
         else
             paintInternalControlShape(g, marker.toFloat(), held ? uiWhite : juce::Colour(0xff666666),
-                                      false, held ? ava::ui_svg::ColourSource::pressed : ava::ui_svg::ColourSource::hover);
+                                      false, held ? ava::ui_svg::ColourSource::pressed : ava::ui_svg::ColourSource::hover,
+                                      latched);
         return true;
     };
     std::vector<juce::Rectangle<int>> popupPanels;
@@ -604,7 +651,8 @@ void ValueBoxComponent::paintRangeIndicators(juce::Graphics& g, juce::Component&
                         const auto source = indicatorEnabled && state == 0
                             ? ava::ui_svg::ColourSource::artwork : ava::ui_svg::ColourSource::state;
                         paintInternalControlShape(ink, marker.toFloat(), colour,
-                                                  passive[static_cast<size_t>(index)], source);
+                                                  passive[static_cast<size_t>(index)], source,
+                                                  !passive[static_cast<size_t>(index)] && state == 1);
                         drawEmbeddedButtonText(ink,
                             index == 0 && dockNumber.isNotEmpty() ? dockNumber
                                 : juce::String(index == 0 ? "SL" : "BP"), marker);
@@ -632,7 +680,9 @@ void ValueBoxComponent::paintRangeIndicators(juce::Graphics& g, juce::Component&
                 if (paintHover(*value, index == 0 ? "value.bottom0" : "value.bottom1", marker,
                     value->canUseBottomIndicator(index)
                         && (value == hoveredControl || value->pressedBottomIndicator == index),
-                    value->pressedBottomIndicator == index))
+                    value->pressedBottomIndicator == index, false,
+                    value->bottomIndicators[static_cast<size_t>(index)].write != nullptr
+                        && value->bottomIndicators[static_cast<size_t>(index)].state() == 1))
                 {
                     const bool held = value->pressedBottomIndicator == index;
                     const auto source = held ? ava::ui_svg::ColourSource::pressed : ava::ui_svg::ColourSource::hover;

@@ -88,6 +88,7 @@ void ParameterControl::detach() noexcept
     if (valueBox != nullptr)
     {
         valueBox->setNumericControlEnabled(false);
+        valueBox->getProperties().set("persistentToggle", false);
         valueBox->bottomIndicators = {};
     }
     attachment.reset();
@@ -109,6 +110,10 @@ void ParameterControl::rebind(juce::AudioProcessorValueTreeState& state,
     parameterId = parameterIdIn;
     boundState = &state;
     parameter = state.getParameter(parameterId);
+    // Only genuine AudioParameterBool controls latch their raised/depressed face.
+    // A two-item AudioParameterChoice is a discrete selection, not a toggle.
+    valueBox->getProperties().set("persistentToggle",
+        dynamic_cast<juce::AudioParameterBool*>(parameter) != nullptr);
     valueBox->setStepWheelEnabled(parameterId.endsWith("_nst.apg"));
     parameter_control_support::bindParameterIndicators(*valueBox, *this,
         [this] { return parameterId; }, [this] { return parameter; }, state);
@@ -324,6 +329,7 @@ void AccessoryButton::detach() noexcept
     attachment.reset();
     parameter = nullptr;
     boundState = nullptr;
+    persistentToggle = false;
     getProperties().remove("oscParameterId");
 }
 
@@ -342,6 +348,7 @@ void AccessoryButton::bindParameter(juce::RangedAudioParameter& target, bool cyc
 {
     detach();
     parameter = &target;
+    persistentToggle = !cycleChoices;
     getProperties().set("oscParameterId", parameter->getParameterID());
     attachment = std::make_unique<juce::ParameterAttachment>(*parameter, [this] (float)
     {
@@ -401,7 +408,8 @@ void AccessoryButton::paintButton(juce::Graphics& graphics, bool hovered, bool p
         && juce::ModifierKeys::getCurrentModifiers().isLeftButtonDown());
     const auto textBounds = getLocalBounds();
     const auto hover = isEnabled() && !pressed && isHoverInversionReady(*this, hovered, "indicator");
-    const auto textColour = paintInternalControl(graphics, textBounds, isEnabled(), isActive(), pressed, hover);
+    const auto textColour = paintInternalControl(graphics, textBounds, isEnabled(), isActive(),
+                                                 pressed, hover, false, persistentToggle);
     const auto text = getButtonText();
     if (text == "PHASE")
     {
@@ -416,12 +424,23 @@ void AccessoryButton::paintButton(juce::Graphics& graphics, bool hovered, bool p
         if (!shape.isEmpty() && !zone.isEmpty())
         {
             const auto metrics = getUiTextVerticalMetrics();
-            const auto scale = juce::jmin(zone.getWidth() / shape.getWidth(),
+            const auto trackingWidth = float(juce::jmax(0, glyphs.getNumGlyphs() - 1))
+                * internalControlLetterSpacing;
+            // PHASE fits rather than scrolls. Reserve the full extra 1 px
+            // between glyphs before deciding the final rendered scale.
+            const auto scale = juce::jmin(juce::jmax(0.0f, zone.getWidth() - trackingWidth) / shape.getWidth(),
                                           zone.getHeight() / metrics.capHeight);
-            graphics.setColour(textColour);
-            paintControlTextInk(graphics, ink, juce::AffineTransform::scale(scale).translated(
-                zone.getCentreX() - scale * shape.getCentreX(),
-                zone.getCentreY() - scale * metrics.capCentreY));
+            if (scale > 0.0f)
+            {
+                applyInternalControlLetterSpacing(glyphs, scale);
+                ink.clear();
+                glyphs.createPath(ink);
+                const auto trackedShape = ink.getBounds();
+                graphics.setColour(textColour);
+                paintInternalControlTextInk(graphics, ink, juce::AffineTransform::scale(scale).translated(
+                    zone.getCentreX() - scale * trackedShape.getCentreX(),
+                    zone.getCentreY() - scale * metrics.capCentreY), scale);
+            }
         }
     }
     else if (drawEmbeddedButtonText(graphics, text, textBounds, textColour, marqueeClock.elapsedSeconds(text)))

@@ -717,6 +717,7 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
             auto control = std::make_unique<LocalChoiceControl>(local->getTitleText(),
                 local->getChoiceItems(), local->getSelectedChoiceIndex());
             control->setAlwaysUseChoiceList(local->usesChoiceListWithTwoOptions());
+            control->setToggleAppearance(local->hasToggleAppearance());
             auto safe = juce::Component::SafePointer<juce::Component>(source);
             auto* proxy = control.get();
             control->onValueChanged = [safe, proxy]
@@ -730,6 +731,9 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
         else if (auto* push = dynamic_cast<PushControl*>(source))
         {
             auto control = std::make_unique<PushControl>(push->getTitleText(), push->hasTopInternalControls());
+            for (const auto* property : {"pageCornerArrow", "unitPageBack", "pushOpensWindow"})
+                if (bool(push->getProperties().getWithDefault(property, false)))
+                    control->getProperties().set(property, true);
             auto safe = juce::Component::SafePointer<juce::Component>(source);
             control->onTrigger = [safe]
             {

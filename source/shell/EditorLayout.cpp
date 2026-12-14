@@ -445,21 +445,20 @@ void HeaderControlRow::layoutModuleControls(juce::Rectangle<int> bounds,
                                           std::vector<juce::Component*>& controls,
                                           std::span<const int> columnSpans, std::span<const int> cellWidths)
 {
-    layoutRow(bounds, controls, true, columnSpans, {}, cellWidths);
+    layoutRow(bounds, controls, true, columnSpans, cellWidths);
 }
 
 void HeaderControlRow::layoutInline(juce::Rectangle<int> bounds,
                                     std::span<juce::Component* const> controls,
-                                    bool visible, std::span<const int> columnSpans,
-                                    std::span<const int> groupBreaks)
+                                    bool visible, std::span<const int> columnSpans)
 {
-    layoutRow(bounds, controls, visible, columnSpans, groupBreaks);
+    layoutRow(bounds, controls, visible, columnSpans);
 }
 
 void HeaderControlRow::layoutRow(juce::Rectangle<int> bounds,
                                  std::span<juce::Component* const> controls,
                                  bool visible, std::span<const int> columnSpans,
-                                 std::span<const int> groupBreaks, std::span<const int> cellWidths)
+                                 std::span<const int> cellWidths)
 {
     const auto side = getSquareControlSize(block);
     const auto gap = getUiGap(block);
@@ -478,12 +477,9 @@ void HeaderControlRow::layoutRow(juce::Rectangle<int> bounds,
         if (std::find(controls.begin(), controls.end(), content.getChildComponent(index)) == controls.end())
             content.removeChildComponent(index);
     std::vector<juce::Rectangle<int>> emptySlots;
-    std::vector<juce::Rectangle<int>> separators;
     int x = 0;
     for (size_t index = 0; index < controls.size(); ++index)
     {
-        if (index > 0 && std::find(groupBreaks.begin(), groupBreaks.end(), int(index)) != groupBreaks.end())
-            separators.emplace_back(x - (gap + 2) / 2, 0, 2, side);
         const juce::Rectangle<int> cell {x, 0, cellWidth(index), side};
         auto* control = controls[index];
         if (control == nullptr) emptySlots.push_back(cell);
@@ -495,7 +491,6 @@ void HeaderControlRow::layoutRow(juce::Rectangle<int> bounds,
         x += cell.getWidth() + gap;
     }
     content.setEmptySlots(std::move(emptySlots));
-    content.setGroupSeparators(std::move(separators));
     // The first tile belongs to SCROLL unconditionally. It remains visible,
     // disabled when the following viewport has no horizontal overflow.
     scrollControl->setBounds(bounds.getX(), bounds.getY(), side, side);

@@ -147,8 +147,13 @@ void ValueBoxComponent::mouseDrag(const juce::MouseEvent& event)
         action(event, false);
         return;
     }
-    if (pressPreviewPosition >= 0.0 && event.mouseWasDraggedSinceMouseDown())
-        setPressPreviewPosition(-1.0);
+    if (momentaryPressed && !momentaryDragging)
+    {
+        // A push control remains pressed while held inside, even if the
+        // pointer moved. Leaving cancels the preview; re-entering restores it.
+        const auto inside = getValueBounds().contains(event.getEventRelativeTo(this).getPosition());
+        setPressPreviewPosition(inside ? 1.0 : -1.0);
+    }
 
     if (directIndicator->isActive())
     {
@@ -168,8 +173,7 @@ void ValueBoxComponent::mouseUp(const juce::MouseEvent& event)
     {
         repaintValueOverlay(*this);
         const auto point = event.getEventRelativeTo(this).getPosition();
-        if (getResetHandleBounds().contains(point) && event.getDistanceFromDragStart() < 4
-            && !event.mouseWasDraggedSinceMouseDown() && !event.mods.isPopupMenu()
+        if (getResetHandleBounds().contains(point) && !event.mods.isPopupMenu()
             && !event.mods.isAnyModifierKeyDown())
         {
             const auto reset = onResetRequested;
@@ -188,8 +192,7 @@ void ValueBoxComponent::mouseUp(const juce::MouseEvent& event)
     if (momentaryPressed)
     {
         const auto clicked = getValueBounds().contains(event.getEventRelativeTo(this).getPosition())
-            && !event.mouseWasDraggedSinceMouseDown() && !event.mods.isPopupMenu()
-            && interactionEnabled && isEnabled();
+            && !event.mods.isPopupMenu() && interactionEnabled && isEnabled();
         const auto action = momentaryAction;
         cancelMomentaryPress();
         if (clicked && action != nullptr) action();
@@ -200,7 +203,7 @@ void ValueBoxComponent::mouseUp(const juce::MouseEvent& event)
         const auto index = std::exchange(pressedBottomIndicator, -1);
         repaint();
         if (bottomIndicatorAt(event.getEventRelativeTo(this).getPosition()) == index
-            && !event.mouseWasDraggedSinceMouseDown() && canUseBottomIndicator(index))
+            && canUseBottomIndicator(index))
         {
             auto& action = bottomIndicators[static_cast<size_t>(index)];
             action.toggle();
@@ -233,17 +236,17 @@ void ValueBoxComponent::mouseUp(const juce::MouseEvent& event)
     if (!bodyWasHeld)
         return;
 
+    // Discrete and toggle actions commit on mouse release inside the tile,
+    // regardless of movement during the hold. Continuous drag stays handled
+    // above by directIndicator and never reaches this branch when dragged.
     const auto clicked = getValueBounds().contains(event.getEventRelativeTo(this).getPosition())
-        && ! event.mouseWasDraggedSinceMouseDown()
-        && ! event.mods.isPopupMenu();
+        && !event.mods.isPopupMenu();
 
     setPressPreviewPosition(-1.0);
 
-    // A genuine two-item choice list commits on release even if the pointer
-    // has travelled outside the tile. Movement never changes its value;
-    // unlike a binary toggle, leaving the tile does not cancel the click.
-    // Native toggle-style controls still require release inside the tile.
-    if (canAdjustValue() && isTwoPositionChoice() && (alwaysUseChoiceList || clicked))
+    // Both toggle-style controls and two-item discrete choices commit only
+    // when released inside; a release outside cancels either kind of click.
+    if (canAdjustValue() && isTwoPositionChoice() && clicked)
     {
         const auto selected = juce::roundToInt(RangeIndicator::rangePosition(slider));
         const auto next = 1 - selected;

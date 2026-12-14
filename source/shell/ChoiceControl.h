@@ -13,6 +13,8 @@ public:
     void setInteractionEnabled(bool enabled);
     bool isInteractionEnabled() const noexcept { return interactionEnabled; }
     void setSelectionHighlighted(bool selected) { valueBox->setSelectionHighlighted(selected); }
+    void setToggleAppearance(bool enabled) { valueBox->getProperties().set("persistentToggle", enabled); valueBox->repaint(); }
+    bool hasToggleAppearance() const { return bool(valueBox->getProperties().getWithDefault("persistentToggle", false)); }
     void resized() override;
     void setIdleLabelVisible(bool visible);
     juce::String getTitleText() const override { return titleText; }

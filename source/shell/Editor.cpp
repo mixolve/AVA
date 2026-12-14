@@ -531,6 +531,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
 
     sendControl = std::make_unique<LocalChoiceControl>(
         "SEND", juce::StringArray { "OFF", "ON" }, 0);
+    sendControl->setToggleAppearance(true);
     sendControl->setBottomIndicatorsVisible(false, false);
     sendControl->onValueChanged = [this]
     {
@@ -542,6 +543,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
 
     receiveControl = std::make_unique<LocalChoiceControl>(
         "RECEIVE", juce::StringArray { "OFF", "ON" }, 0);
+    receiveControl->setToggleAppearance(true);
     receiveControl->setBottomIndicatorsVisible(false, false);
     receiveControl->onValueChanged = [this]
     {
@@ -636,7 +638,10 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     };
     routingControl = makePageControl("ROUTING", "routing", UnitPage::routing);
     slotsControl = makePageControl("SLOTS", "slots", UnitPage::slots);
+    routingControl->getProperties().set("pageCornerArrow", true);
+    slotsControl->getProperties().set("pageCornerArrow", true);
     coloursControl = makePageControl("COLORS", "colors", UnitPage::colours);
+    coloursControl->getProperties().set("pageCornerArrow", true);
     coloursControl->onTrigger = [this]
     {
         if (isDockOnly()) setDockOnly(false);
@@ -644,6 +649,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     };
 
     aboutControl = makePageControl("ABOUT", "info", UnitPage::about);
+    aboutControl->getProperties().set("pageCornerArrow", true);
 
     // Native UNIT MAIN controls use the same Ctrl-click quick-access marking
     // as all module controls (no special treatment for action/toggle controls).

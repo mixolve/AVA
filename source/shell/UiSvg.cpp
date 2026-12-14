@@ -33,7 +33,9 @@ const std::array specs {
     ElementSpec { "inner-button-fill",     {11, 144, 36, 13}, false, 0xffbbbbbbu },
     ElementSpec { "inner-indicator-fill",  {49, 144, 36, 13}, false, 0xffbbbbbbu },
     ElementSpec { "routing-petal", {288, 80, 80, 8} },
-    ElementSpec { "row-separator", {480, 80, 2, 80} },
+
+    ElementSpec { "page-corner-arrow", {488, 99, 16, 16} },
+
     ElementSpec { "control-raised-profile", {288, 94, 64, 32} },
     ElementSpec { "control-depressed-profile", {288, 130, 64, 32} },
     ElementSpec { "potentiometer-track-recess", {288, 89, 64, 2} },
@@ -292,6 +294,9 @@ juce::Path outline(Element element, juce::Rectangle<float> bounds, float fixedHo
 
 juce::Colour textColourFor(ColourSource source)
 {
+    // The pressed face is white. Keep its lettering dark even when the
+    // palette's hover text is white.
+    if (source == ColourSource::pressed) return juce::Colour(0xff222222);
     return paletteColour(source == ColourSource::hover ? Palette::hoverText : Palette::text);
 }
 
@@ -312,6 +317,68 @@ void fill(juce::Graphics& graphics, Element element, juce::Rectangle<float> boun
 
     if (shape.rectangle) graphics.fillRect(bounds);
     else graphics.fillPath(shape.path, toBounds(bounds));
+}
+
+
+void paintNavigationArrow(juce::Graphics& graphics, juce::Rectangle<float> faceBounds,
+                          juce::Colour colour, NavigationArrow direction)
+{
+    if (faceBounds.isEmpty() || colour.isTransparent()) return;
+    const juce::Graphics::ScopedSaveState saved(graphics);
+
+    // Use the visible stroke itself as the arrow footprint. The SVG path's
+    // centreline bounds are not the stroke bounds: butt caps and mitered joins
+    // extend by different amounts on different sides. Rotating around the
+    // centreline made the visible arrow shift within the placement square.
+    constexpr float iconSide = 16.0f; // original SVG artboard
+    constexpr float edgeGap = 6.0f;
+    constexpr float strokeWidth = 2.0f;
+    const auto centreline = outline(Element::pageCornerArrow,
+                                    {0.0f, 0.0f, iconSide, iconSide});
+    if (centreline.isEmpty()) return;
+
+    juce::Path arrow;
+    juce::PathStrokeType(strokeWidth, juce::PathStrokeType::mitered,
+                         juce::PathStrokeType::butt).createStrokedPath(arrow, centreline);
+    if (arrow.isEmpty()) return;
+
+    const auto paintedBounds = arrow.getBounds();
+    const auto squareSide = juce::jmax(paintedBounds.getWidth(), paintedBounds.getHeight());
+    if (faceBounds.getWidth() < squareSide + 2.0f * edgeGap
+        || faceBounds.getHeight() < squareSide + 2.0f * edgeGap) return;
+
+    // The SAME square is anchored 6 px from the caption face for every
+    // direction. Rotation happens about the visible arrow's actual centre,
+    // never its centreline or the corner of the 16x16 SVG artboard.
+    const auto squareX = direction == NavigationArrow::back
+        ? faceBounds.getX() + edgeGap
+        : faceBounds.getRight() - edgeGap - squareSide;
+    const auto squareY = direction == NavigationArrow::forward
+        ? faceBounds.getY() + edgeGap
+        : faceBounds.getBottom() - edgeGap - squareSide;
+    const juce::Rectangle<float> square(squareX, squareY, squareSide, squareSide);
+    const auto centre = paintedBounds.getCentre();
+    switch (direction)
+    {
+    case NavigationArrow::forward:
+        break;
+    case NavigationArrow::upLeft:
+        arrow.applyTransform(juce::AffineTransform::rotation(
+            -juce::MathConstants<float>::halfPi, centre.x, centre.y));
+        break;
+    case NavigationArrow::downRight:
+        arrow.applyTransform(juce::AffineTransform::rotation(
+            juce::MathConstants<float>::halfPi, centre.x, centre.y));
+        break;
+    case NavigationArrow::back:
+        arrow.applyTransform(juce::AffineTransform::rotation(
+            juce::MathConstants<float>::pi, centre.x, centre.y));
+        break;
+    }
+    arrow.applyTransform(juce::AffineTransform::translation(
+        square.getCentreX() - centre.x, square.getCentreY() - centre.y));
+    graphics.setColour(colour);
+    graphics.fillPath(arrow);
 }
 
 namespace

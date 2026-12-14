@@ -176,7 +176,7 @@ public:
         style.frameColour = isManualControlSelected(*this) ? uiWhite : findColour(outlineColourId);
         style.paint(g, getLocalBounds());
         const auto textBounds = paintControlTextButton(g, getControlTextBounds(*this, getLocalBounds()),
-                                                       false, false, false, isEnabled() ? uiGreyLight : uiIndicatorDisabled);
+                                                       false, false, false, isEnabled() ? uiGreyLight : uiIndicatorDisabled, false, true);
         const auto compact = getWidth() <= getCompactControlSize(*this) + 2
             && getHeight() <= getCompactControlSize(*this) + 2;
         if (bool(getProperties().getWithDefault("multilineStatusText", false)))
@@ -232,7 +232,8 @@ public:
                               : currentState == 1 ? uiWhite : uiIndicatorInactive;
             const auto source = enabled && currentState == 0
                 ? ava::ui_svg::ColourSource::artwork : ava::ui_svg::ColourSource::state;
-            paintInternalControlShape(graphics, bounds.toFloat(), colour, write == nullptr, source);
+            paintInternalControlShape(graphics, bounds.toFloat(), colour, write == nullptr,
+                                      source, write != nullptr && currentState == 1);
         }
         void toggle() const
         {

@@ -26,7 +26,8 @@ void paintUiFrame(juce::Graphics& graphics, juce::Rectangle<float> bounds,
 bool isManualControlSelected(const juce::Component& component);
 
 void paintInternalControlShape(juce::Graphics&, juce::Rectangle<float>, juce::Colour, bool indicator,
-                               ava::ui_svg::ColourSource = ava::ui_svg::ColourSource::artwork);
+                               ava::ui_svg::ColourSource = ava::ui_svg::ColourSource::artwork,
+                               bool latched = false);
 
 
 inline juce::Colour uiDisabledColour()
@@ -36,7 +37,8 @@ inline juce::Colour uiDisabledColour()
 
 inline juce::Colour paintInternalControl(juce::Graphics& g, juce::Rectangle<int> bounds,
                                          bool enabled, bool active = false, bool pressed = false,
-                                         bool hovered = false, bool indicator = false)
+                                         bool hovered = false, bool indicator = false,
+                                         bool persistentToggle = false)
 {
     const auto inverted = enabled && hovered && !pressed;
     const auto colour = !enabled ? uiDisabledColour()
@@ -45,7 +47,10 @@ inline juce::Colour paintInternalControl(juce::Graphics& g, juce::Rectangle<int>
     using ava::ui_svg::ColourSource;
     const auto source = !enabled ? ColourSource::state : pressed ? ColourSource::pressed
         : inverted ? ColourSource::hover : active ? ColourSource::state : ColourSource::artwork;
-    paintInternalControlShape(g, bounds.toFloat(), colour, indicator, source);
+    // State colour and physical depth are independent: a latched toggle
+    // remains depressed after the pointer is released.
+    paintInternalControlShape(g, bounds.toFloat(), colour, indicator, source,
+                              enabled && active && persistentToggle && !indicator);
     return ava::ui_svg::textColourFor(source);
 }
 
@@ -89,8 +94,14 @@ UiTextVerticalMetrics getUiTextVerticalMetrics();
 juce::Rectangle<int> getControlTextBounds(const juce::Component& component, juce::Rectangle<int> bounds) noexcept;
 bool drawCompactControlText(juce::Graphics& graphics, const juce::String& text,
                             juce::Rectangle<int> bounds,
-                            juce::Justification justification = juce::Justification::centred);
+                            juce::Justification justification = juce::Justification::centred,
+                            float fixedFontHeight = uiFontSize);
 void paintControlTextInk(juce::Graphics&, const juce::Path&, const juce::AffineTransform&);
+void paintInternalControlTextInk(juce::Graphics&, const juce::Path&,
+                                 const juce::AffineTransform&, float glyphScale);
+// Tracking in final UI pixels, independent of the scale used to fit a label.
+inline constexpr float internalControlLetterSpacing = 1.0f;
+void applyInternalControlLetterSpacing(juce::GlyphArrangement&, float glyphScale);
 juce::String visibleControlCaption(const juce::String& text);
 class MarqueeClock
 {
@@ -156,7 +167,7 @@ inline juce::Rectangle<int> controlStripCell(juce::Rectangle<int> strip, int slo
 bool drawEmbeddedButtonText(juce::Graphics&, const juce::String&, juce::Rectangle<int>,
                             juce::Colour colour = juce::Colour(0xff222222), double elapsedSeconds = 0.0);
 
-inline juce::Rectangle<int> paintControlTextButton(juce::Graphics& g, juce::Rectangle<int> bounds, bool hovered = false, bool active = false, bool pressed = false, juce::Colour normal = juce::Colour(0xffbbbbbb))
+inline juce::Rectangle<int> paintControlTextButton(juce::Graphics& g, juce::Rectangle<int> bounds, bool hovered = false, bool active = false, bool pressed = false, juce::Colour normal = juce::Colour(0xffbbbbbb), bool persistentToggleOn = false, bool informationalReadout = false)
 {
     const auto base = active || pressed ? uiWhite : normal == uiIndicatorDisabled ? uiDisabledColour() : normal;
     using ava::ui_svg::ColourSource;
@@ -164,7 +175,8 @@ inline juce::Rectangle<int> paintControlTextButton(juce::Graphics& g, juce::Rect
         : active || normal == uiWhite ? ColourSource::selected
         : normal == uiIndicatorDisabled ? ColourSource::state : ColourSource::artwork;
     ava::ui_svg::fill(g, ava::ui_svg::Element::controlBody, bounds.toFloat(), base, source);
-    ava::ui_svg::paintControlRelief(g, bounds, pressed);
+    const bool depressed = pressed || persistentToggleOn || informationalReadout;
+    ava::ui_svg::paintControlRelief(g, bounds, depressed);
     g.setColour(ava::ui_svg::textColourFor(source));
-    return pressed ? bounds.withTrimmedTop(2) : bounds;
+    return depressed ? bounds.withTrimmedTop(2) : bounds;
 }

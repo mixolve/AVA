@@ -40,7 +40,8 @@ void InternalControlButton::paintButton(juce::Graphics& graphics, bool hovered, 
         && juce::ModifierKeys::getCurrentModifiers().isLeftButtonDown());
     const auto active = readActive ? readActive() : getToggleState();
     const auto hover = isHoverInversionReady(*this, hovered && isEnabled() && !pressed, "indicator");
-    const auto textColour = paintInternalControl(graphics, getLocalBounds(), isEnabled(), active, pressed, hover, passive);
+    const auto textColour = paintInternalControl(graphics, getLocalBounds(), isEnabled(), active,
+                                                 pressed, hover, passive, !passive);
     const auto& label = getButtonText();
     if (label.isNotEmpty() && drawEmbeddedButtonText(graphics, label, getLocalBounds(), textColour,
                                                      marqueeClock.elapsedSeconds(label)))
@@ -148,7 +149,7 @@ juce::MouseCursor ControlBlockComponent::getMouseCursor()
 
 void ControlBlockComponent::mouseUp(const juce::MouseEvent& event)
 {
-    if (event.mods.isPopupMenu() || event.mouseWasDraggedSinceMouseDown()) return;
+    if (event.mods.isPopupMenu()) return;
     const auto title = blockHeaderAt(event.getPosition());
     if (title.isEmpty() || title != blockHeaderAt(event.getMouseDownPosition())) return;
     setBlockCollapsed(title, !isBlockCollapsed(title));
@@ -192,8 +193,7 @@ bool ControlSelectionGesture::finish(const juce::MouseEvent& event)
     auto* control = target.getComponent();
     if (control == nullptr) return false;
     target = nullptr;
-    if (!event.mouseWasDraggedSinceMouseDown()
-        && control->getLocalBounds().contains(event.getEventRelativeTo(control).getPosition()))
+    if (control->getLocalBounds().contains(event.getEventRelativeTo(control).getPosition()))
     {
         if (auto* editor = control->findParentComponentOfClass<AvaAudioProcessorEditor>())
         {

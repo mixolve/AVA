@@ -13,6 +13,7 @@ public:
     {
         addAndMakeVisible(tile);
         tile.getProperties().set("disableDockSelection", true);
+        tile.getProperties().set("informationalReadout", true);
         tile.setClickOnRelease(BoxTextButton::ClickOnRelease::none);
         tile.setInteractionOutlineEnabled(false);
         // The number is read-only; the embedded CLEAR button is clickable.

@@ -97,6 +97,7 @@ private:
     MarqueeClock marqueeClock;
     bool marqueeRepaintPending=false;
     bool reverseCycleOnClick = false;
+    bool persistentToggle = false;
     juce::RangedAudioParameter* parameter = nullptr;
     juce::AudioProcessorValueTreeState* boundState = nullptr;
     std::unique_ptr<juce::ParameterAttachment> attachment;
