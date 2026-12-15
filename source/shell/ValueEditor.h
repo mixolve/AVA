@@ -99,9 +99,9 @@ public:
             paintResetState(g, bounds.toFloat().getSmallestIntegerContainer(), held);
         else
         {
-            const auto source = ava::ui_svg::controlFaceSource(latched, held, true);
+            const auto faceSource = ava::ui_svg::controlFaceSource(latched, held, true);
             paintInternalControlShape(g, bounds.toFloat(), uiGreyLight,
-                                      false, source, latched);
+                                      false, faceSource, latched);
         }
         return true;
     }

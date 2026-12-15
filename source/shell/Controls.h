@@ -2,6 +2,7 @@
 
 #include "Style.h"
 #include "UiFrameClock.h"
+#include "UiPixelContext.h"
 #include "UppercaseText.h"
 #include "DragCursor.h"
 
@@ -32,6 +33,23 @@ public:
         setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::never);
     }
 
+    ~UiScrollViewport() override { detachScrollPaintHook(); }
+
+    void viewedComponentChanged(juce::Component* content) override
+    {
+       #if JUCE_MAC
+        if (snappedContent.getComponent() == content) return;
+        detachScrollPaintHook();
+        if (content != nullptr && content->getCachedComponentImage() == nullptr)
+        {
+            content->setCachedComponentImage(new ava::ui_pixel_context::ScrollContentPaint(*content));
+            snappedContent = content;
+        }
+       #else
+        juce::ignoreUnused(content);
+       #endif
+    }
+
     std::function<void()> onViewChanged;
     std::function<void()> onBackgroundClick;
     void mouseDown(const juce::MouseEvent&) override
@@ -49,6 +67,19 @@ public:
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override {}
     bool keyPressed(const juce::KeyPress&) override { return false; }
 
+private:
+    void detachScrollPaintHook()
+    {
+       #if JUCE_MAC
+        if (auto* content = snappedContent.getComponent())
+            if (ava::ui_pixel_context::isScrollPaintHook(*content))
+                content->setCachedComponentImage(nullptr);
+        snappedContent = nullptr;
+       #endif
+    }
+   #if JUCE_MAC
+    juce::Component::SafePointer<juce::Component> snappedContent;
+   #endif
 };
 
 class InternalControlButton final : public juce::Button

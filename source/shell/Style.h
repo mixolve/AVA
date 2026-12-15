@@ -6,6 +6,7 @@
 
 #include <JuceHeader.h>
 #include <vector>
+#include <optional>
 
 void paintPluginBackground(juce::Graphics& graphics, juce::Rectangle<int> bounds);
 void paintSearchField(juce::Graphics&, juce::Rectangle<int> bounds);
@@ -91,7 +92,8 @@ juce::Rectangle<int> getControlTextBounds(const juce::Component& component, juce
 bool drawCompactControlText(juce::Graphics& graphics, const juce::String& text,
                             juce::Rectangle<int> bounds,
                             juce::Justification justification = juce::Justification::centred,
-                            float fixedFontHeight = uiFontSize);
+                            float fixedFontHeight = uiFontSize,
+                            std::optional<juce::Colour> cacheColour = std::nullopt);
 using ava::ui_svg::paintControlTextInk;
 void paintInternalControlTextInk(juce::Graphics&, const juce::Path&,
                                  const juce::AffineTransform&, float glyphScale);
@@ -113,7 +115,8 @@ private:
 bool drawSquareControlText(juce::Graphics& graphics, const juce::String& text,
                            juce::Rectangle<int> bounds,
                            juce::Justification justification, double elapsedSeconds,
-                           bool hyphenateTwoLineCaption = false);
+                           bool hyphenateTwoLineCaption = false,
+                           std::optional<juce::Colour> cacheColour = std::nullopt);
 void drawMultilineStatusText(juce::Graphics& graphics, const juce::String& text,
                              juce::Rectangle<int> bounds);
 int getTextPixelWidth(const juce::Font& font, const juce::String& text);
@@ -125,7 +128,8 @@ bool drawLoopingText(juce::Graphics& graphics,
                      double elapsedSeconds,
                      float verticalOffset = 0.0f,
                      bool startAtBeginning = false,
-                     bool withRelief = false);
+                     bool withRelief = false,
+                     std::optional<juce::Colour> cacheColour = std::nullopt);
 // pending must belong to component, so both share the same lifetime.
 void scheduleMarqueeRepaint(juce::Component& component, bool& pending);
 using ava::modules::parameters::formatFixedDecimalValue;
@@ -163,7 +167,7 @@ inline juce::Rectangle<int> controlStripCell(juce::Rectangle<int> strip, int slo
 bool drawEmbeddedButtonText(juce::Graphics&, const juce::String&, juce::Rectangle<int>,
                             juce::Colour colour = juce::Colour(0xff222222), double elapsedSeconds = 0.0);
 
-inline juce::Rectangle<int> paintControlTextButton(juce::Graphics& g, juce::Rectangle<int> bounds, bool hovered = false, bool active = false, bool pressed = false, juce::Colour normal = juce::Colour(0xffbbbbbb), bool persistentToggleOn = false, bool informationalReadout = false)
+inline juce::Rectangle<int> paintControlTextButton(juce::Graphics& g, juce::Rectangle<int> bounds, bool hovered = false, bool active = false, bool pressed = false, juce::Colour normal = juce::Colour(0xffbbbbbb), bool persistentToggleOn = false, bool informationalReadout = false, juce::Colour* captionColour = nullptr)
 {
     using ava::ui_svg::ColourSource;
     const auto base = normal == uiIndicatorDisabled ? uiDisabledColour() : normal;
@@ -175,6 +179,8 @@ inline juce::Rectangle<int> paintControlTextButton(juce::Graphics& g, juce::Rect
     // contact shadow treatment and 2px caption offset.
     const bool depressed = visual.depressed || persistentToggleOn || informationalReadout;
     ava::ui_svg::paintControlRelief(g, bounds, depressed);
-    g.setColour(ava::ui_svg::textColourFor(visual.source));
+    const auto textColour = ava::ui_svg::textColourFor(visual.source);
+    if (captionColour != nullptr) *captionColour = textColour;
+    g.setColour(textColour);
     return depressed ? bounds.withTrimmedTop(2) : bounds;
 }

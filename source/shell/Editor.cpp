@@ -1,6 +1,7 @@
 #include "EqlCopyEditor.h"
 #include "ViewportScrollControl.h"
 #include "Editor.h"
+#include "UiPixelContext.h"
 #include "ModuleList.h"
 #include "InstanceLink.h"
 #include "EditorStateSchema.h"
@@ -109,7 +110,9 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     // Do not display the fallback colour and replace it half a second later.
     // Normally the processor has already warmed the shared cache. If a host
     // opens the editor immediately, finish the outstanding work first.
-    ava::ui_svg::waitForControlTexture();
+    {
+        ava::ui_svg::waitForControlTexture();
+    }
     lastControlTextureRasterRevision = ava::ui_svg::getControlTextureRasterRevision();
     setName("editor");
     const auto restoredInstanceId = static_cast<int>(valueTreeState.state.getProperty(shell_editor_ui::key("active_instance"), 0));
@@ -124,7 +127,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     // Composite dirty regions into one backing image before handing the frame
     // to Core Animation. Per-control clips/masks otherwise stall its render
     // queue during scrolling even when JUCE's paint calls complete quickly.
-    setBufferedToImage(true);
+    setCachedComponentImage(new ava::ui_pixel_context::EditorBackingImage(*this));
    #endif
     setResizable(false, false);
     setWantsKeyboardFocus(true);
@@ -496,7 +499,8 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     filterViewport.setViewedComponent(&moduleContent, false);
     filterViewport.onViewChanged = [this]
     {
-        updatePinnedSearchPosition();
+        // The pinned strip is independent of the scrolling canvas. Its geometry
+        // is updated by layout/search/visibility events, not by offset changes.
         // Nested INSTANCE editors use the root's fixed vertical controller.
         if (routingInstanceId == 0) syncVerticalScrollControl();
         else if (auto* root = audioProcessor.getRoutingOwner().getContentEditor())
@@ -504,7 +508,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
         // Skip the temporary scroll reset while DAW Undo rebuilds the page.
         if (canStoreEditorUiState() && !layingOutEditor)
         {
-            const auto key = shell_editor_ui::key("scroll.eql");
+            static const auto key = shell_editor_ui::key("scroll.eql");
             const int y = filterViewport.getViewPositionY();
             if (int(valueTreeState.state.getProperty(key, 0)) != y)
                 valueTreeState.state.setProperty(key, y, nullptr);

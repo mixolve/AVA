@@ -5,6 +5,9 @@
 #include "EditorStateSchema.h"
 #include "ChoiceControl.h"
 #include "ParameterControl.h"
+#include "UiPaintCache.h"
+#include <tuple>
+#include <type_traits>
 
 namespace
 {
@@ -361,9 +364,11 @@ void ValueBoxComponent::finishIndicatorDrag()
 
 void ValueBoxComponent::paint(juce::Graphics& g)
 {
+    // Childless tiles with an external indicator overlay are painted together
+    // in paintOverChildren; locally painted rails keep the original ordering.
+    if (getNumChildComponents() == 0 && !paintsRangeLocally(*this)) return;
     ControlAppearance style;
-    style.paintBackground(g,getValueBounds(), this);
-
+    style.paintBackground(g, getValueBounds(), this);
 }
 
 void ValueBoxComponent::paintValueFrame(juce::Graphics& g, juce::Rectangle<int> bounds, bool overlayOnly)
@@ -376,7 +381,8 @@ void ValueBoxComponent::paintValueFrame(juce::Graphics& g, juce::Rectangle<int> 
 
 void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
 {
-    paintValueFrame(g,getValueBounds());
+    const bool composeTile = getNumChildComponents() == 0 && !paintsRangeLocally(*this);
+    if (!composeTile) paintValueFrame(g, getValueBounds());
     // The floating inline editor is clipped to the caption; preserve the
     // original top rail/slider instead of trying to redraw it in that clip.
     if (paintsRangeLocally(*this) && hasTopInternalControls())
@@ -418,12 +424,6 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
     // there is no grey/raised frame flash when the pointer is released.
     const bool captionPressed = arrangementDragging || bodyHeld || textInputActive
         || (interactionEnabled && isEnabled() && pressPreviewPosition >= 0.0);
-    const auto textBounds = paintControlTextButton(g, captionBounds,
-        captionHovered,
-        interactionEnabled && isEnabled() && (compactOn || latchedToggleOn),
-        captionPressed,
-        captionActive ? juce::Colour(juce::uint32(juce::int64(base))) : uiIndicatorDisabled,
-        latchedToggleOn, informationalReadout);
     // All arrows come from the single page-corner-arrow path in ui.svg.
     // Navigation remains at the upper-right (BACK at the lower-left).
     // In-place PushControls point upper-left and toggles point lower-right;
@@ -439,31 +439,10 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
     const bool toggleArrow = owningField != nullptr && momentaryAction == nullptr
         && bool(getProperties().getWithDefault("persistentToggle", false))
         && !forwardPageArrow && !backPageArrow;
-    if (forwardPageArrow || backPageArrow || pushActionArrow || toggleArrow)
-    {
-        const auto arrowColour = ava::ui_svg::textColourFor(
-            ava::ui_svg::controlFaceSource(
-                interactionEnabled && isEnabled() && (compactOn || latchedToggleOn),
-                captionPressed, captionHovered, ava::ui_svg::ColourSource::state));
-        const auto direction = backPageArrow ? ava::ui_svg::NavigationArrow::back
-            : forwardPageArrow ? ava::ui_svg::NavigationArrow::forward
-            : pushActionArrow ? ava::ui_svg::NavigationArrow::upLeft
-            : ava::ui_svg::NavigationArrow::downRight;
-        // Offset captions with embedded controls by one *screen* pixel.
-        // A whole logical pixel becomes two screen pixels at 200% UI zoom,
-        // so use the active graphics scale rather than expanded(1.0f).
-        const bool hasInternalControls = owningField != nullptr
-            ? owningField->hasTopInternalControls() || owningField->hasBottomInternalControls()
-            : hasTopInternalControls() || hasBottomInternalControls();
-        const auto physicalScale = juce::jmax(0.01f,
-            g.getInternalContext().getPhysicalPixelScaleFactor());
-        const auto oneScreenPixel = 1.0f / physicalScale;
-        const auto arrowFaceBounds = hasInternalControls
-            ? captionBounds.toFloat().expanded(oneScreenPixel)
-            : captionBounds.toFloat();
-        ava::ui_svg::paintNavigationArrow(g, arrowFaceBounds, arrowColour, direction);
-    }
-    if (textInputActive && choiceCount() == 0) return;
+    const bool hasInternalControls = owningField != nullptr
+        ? owningField->hasTopInternalControls() || owningField->hasBottomInternalControls()
+        : hasTopInternalControls() || hasBottomInternalControls();
+    const bool editingNumeric = textInputActive && choiceCount() == 0;
     // INVERT SHOW only changes value-bearing controls. Labels, momentary
     // buttons and binary toggles retain their established presentation.
     // Keep valueVisible as the existing hover state: reversing that state
@@ -473,38 +452,119 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
         && !isBinaryToggle() && editor != nullptr
         && bool(editor->getRootWindowState().getProperty(shell_editor_ui::key("invert_show"), false));
     const bool showValue = invertShow ? !valueVisible : valueVisible;
-    const auto valueText = showValue || idleTextProvider == nullptr
+    const auto valueText = !editingNumeric && (showValue || idleTextProvider == nullptr)
         ? displayTextProvider ? displayTextProvider() : slider.getTextFromValue(getDisplayedValue()) : juce::String();
     const auto binaryStateText = (isBinaryToggle() || momentaryAction != nullptr)
         && (valueText.equalsIgnoreCase("OFF") || valueText.equalsIgnoreCase("ON"));
     const auto showIdleContent = (invertShow ? valueVisible : (!valueVisible || binaryStateText))
         && !textInputActive;
-    const auto text = idleTextProvider != nullptr && showIdleContent ? idleTextProvider() : valueText;
+    const auto text = editingNumeric ? juce::String() : idleTextProvider != nullptr && showIdleContent ? idleTextProvider() : valueText;
     const auto elapsed = marqueeClock.elapsedSeconds(text);
     const bool compact = getHeight() <= getCompactControlSize(*this) + 2
         && getWidth() <= getCompactControlSize(*this) + 2;
-    if (fittedText || compact)
+    const bool squareCaption = std::abs(getHeight() - getSquareControlSize(*this)) <= 1;
+    const auto drawCaption = [&](juce::Graphics& target) -> bool
     {
-        // Use the existing glyph-fit renderer so normal HOST addresses don't
-        // auto-scroll or get cut off by the standard narrow text window.
-        drawCompactControlText(g, text, fittedText ? textBounds.reduced(getUiGap(*this), 0) : textBounds);
-        return;
-    }
-    if (std::abs(getHeight() - getSquareControlSize(*this)) <= 1)
+        juce::Colour captionColour;
+        const auto textBounds = paintControlTextButton(target, captionBounds,
+            captionHovered,
+            interactionEnabled && isEnabled() && (compactOn || latchedToggleOn),
+            captionPressed,
+            captionActive ? juce::Colour(juce::uint32(juce::int64(base))) : uiIndicatorDisabled,
+            latchedToggleOn, informationalReadout, &captionColour);
+        if (forwardPageArrow || backPageArrow || pushActionArrow || toggleArrow)
+        {
+            const auto arrowColour = ava::ui_svg::textColourFor(
+                ava::ui_svg::controlFaceSource(
+                    interactionEnabled && isEnabled() && (compactOn || latchedToggleOn),
+                    captionPressed, captionHovered, ava::ui_svg::ColourSource::state));
+            const auto direction = backPageArrow ? ava::ui_svg::NavigationArrow::back
+                : forwardPageArrow ? ava::ui_svg::NavigationArrow::forward
+                : pushActionArrow ? ava::ui_svg::NavigationArrow::upLeft
+                : ava::ui_svg::NavigationArrow::downRight;
+            // Offset captions with embedded controls by one *screen* pixel.
+            // A whole logical pixel becomes two screen pixels at 200% UI zoom,
+            // so use the active graphics scale rather than expanded(1.0f).
+            const auto physicalScale = juce::jmax(0.01f,
+                target.getInternalContext().getPhysicalPixelScaleFactor());
+            const auto oneScreenPixel = 1.0f / physicalScale;
+            const auto arrowFaceBounds = hasInternalControls
+                ? captionBounds.toFloat().expanded(oneScreenPixel)
+                : captionBounds.toFloat();
+            ava::ui_svg::paintNavigationArrow(target, arrowFaceBounds, arrowColour, direction);
+        }
+        const auto cacheColour = (forwardPageArrow || backPageArrow || pushActionArrow || toggleArrow)
+            ? std::optional<juce::Colour>{} : std::optional<juce::Colour>{captionColour};
+        if (editingNumeric) return false;
+        if (fittedText || compact)
+        {
+            // Use the existing glyph-fit renderer so normal HOST addresses don't
+            // auto-scroll or get cut off by the standard narrow text window.
+            drawCompactControlText(target, text, fittedText ? textBounds.reduced(getUiGap(*this), 0) : textBounds,
+                                   juce::Justification::centred, uiFontSize, cacheColour);
+            return false;
+        }
+        if (squareCaption)
+            return drawSquareControlText(target, text, textBounds, juce::Justification::centred, elapsed,
+                                         idleTextProvider != nullptr && showIdleContent, cacheColour);
+        bool scrolling = false;
+        {
+            const juce::Graphics::ScopedSaveState saved(target);
+            target.reduceClipRegion(getValueBounds());
+            target.setFont(makeUiFont());
+            scrolling = drawLoopingText(target, text, textBounds, makeUiFont(), juce::Justification::centred, elapsed, 0.0f, false, true, cacheColour);
+        }
+        return scrolling;
+    };
+    const auto drawTile = [&](juce::Graphics& target) -> bool
     {
-        if (drawSquareControlText(g, text, textBounds, juce::Justification::centred, elapsed,
-                                  idleTextProvider != nullptr && showIdleContent))
-            scheduleMarqueeRepaint(*this, marqueeRepaintPending);
-        return;
-    }
-    bool scrolling = false;
+        if (composeTile)
+        {
+            ControlAppearance style;
+            style.paintBackground(target, getValueBounds(), this);
+            paintValueFrame(target, getValueBounds());
+        }
+        return drawCaption(target);
+    };
+
+    // Use one image for the texture, outer frame, caption face and static ink.
+    // Range indicators still paint in their existing overlay. Long scrolling
+    // captions use the exact original path (negative cache entry, no frozen text).
+    const auto bounds = getValueBounds();
+    const auto size = ava::ui_paint_cache::physicalSize(g, bounds);
+    const auto scale = g.getInternalContext().getPhysicalPixelScaleFactor();
+    const auto revision = ava::ui_svg::getControlTextureRasterRevision();
+    if (composeTile && !editingNumeric && text.length() <= 256 && revision != 0
+        && !g.getInternalContext().isVectorDevice() && size.usable()
+        && (size.snapped || (std::abs(double(size.width) - bounds.getWidth() * double(scale)) < 0.01
+        && std::abs(double(size.height) - bounds.getHeight() * double(scale)) < 0.01)))
     {
-        const juce::Graphics::ScopedSaveState saved(g);
-        g.reduceClipRegion(getValueBounds());
-        g.setFont(makeUiFont());
-        scrolling = drawLoopingText(g, text, textBounds, makeUiFont(), juce::Justification::centred, elapsed, 0.0f, false, true);
+        const auto sample = resolveControlTextureSample(bounds.reduced(1), this);
+        const auto key = std::make_tuple(revision, sample.key(), bounds.getWidth(), bounds.getHeight(),
+            size.key(), scale, captionBounds.getX(), captionBounds.getY(),
+            captionBounds.getWidth(), captionBounds.getHeight(), juce::int64(base),
+            isManualControlSelected(*this), captionHovered, interactionEnabled && isEnabled() && (compactOn || latchedToggleOn),
+            captionPressed, captionActive, latchedToggleOn, informationalReadout,
+            forwardPageArrow, backPageArrow, pushActionArrow, toggleArrow, hasInternalControls,
+            fittedText, compact, squareCaption, getUiGap(*this), idleTextProvider != nullptr && showIdleContent, text);
+        using Key = std::decay_t<decltype(key)>;
+        static ava::ui_paint_cache::Cache<Key> cache(24u * 1024u * 1024u, 768);
+        const auto image = cache.get(key, size.bytes(), [&]
+        {
+            bool scrolling = false;
+            auto result = ava::ui_paint_cache::render(size, bounds, [&](juce::Graphics& target, juce::Rectangle<int>)
+            {
+                scrolling = drawTile(target);
+            });
+            return scrolling ? juce::Image() : result;
+        });
+        if (image.isValid())
+        {
+            ava::ui_paint_cache::draw(g, image, bounds, size);
+            return;
+        }
     }
-    if (scrolling) scheduleMarqueeRepaint(*this, marqueeRepaintPending);
+    if (drawTile(g)) scheduleMarqueeRepaint(*this, marqueeRepaintPending);
 }
 
 int ValueBoxComponent::bottomIndicatorAt(juce::Point<int> point) const
@@ -611,6 +671,7 @@ void ValueBoxComponent::paintRangeIndicators(juce::Graphics& g, juce::Component&
                     if (auto* cover = foregroundOccluders[index]; cover != value && !cover->isParentOf(value))
                         g.excludeClipRegion(occluderBounds[index]);
             }
+            ava::ui_pixel_context::applyScrollOverlayCorrection(g, *value, root);
             const auto indicatorBounds = RangeIndicator::boundsInside(*value, bounds);
             const auto inactiveColour = uiIndicatorInactive;
             const auto enabled = value->interactionEnabled && value->isEnabled();
@@ -699,8 +760,20 @@ void ValueBoxComponent::paintRangeIndicators(juce::Graphics& g, juce::Component&
                 layer->key = key;
             }
             g.setImageResamplingQuality(juce::Graphics::lowResamplingQuality);
-            g.drawImageTransformed(layer->image, juce::AffineTransform::scale(1.0f / scale)
-                .translated(static_cast<float>(bounds.getX()), static_cast<float>(bounds.getY())));
+            auto indicatorTransform = juce::AffineTransform::scale(1.0f / scale)
+                .translated(static_cast<float>(bounds.getX()), static_cast<float>(bounds.getY()));
+            const auto indicatorSize = ava::ui_paint_cache::physicalSize(g, bounds);
+            if (indicatorSize.snapped && std::abs(indicatorSize.scaleX - scale) < 0.000001f
+                && std::abs(indicatorSize.scaleY - scale) < 0.000001f)
+            {
+                // This layer already uses nearest sampling and exact scale.
+                // Round its destination origin to the nearest device pixel;
+                // keep its existing cached ink, including the dynamic rail.
+                indicatorTransform = indicatorTransform.translated(
+                    (std::round(indicatorSize.phaseX) - indicatorSize.phaseX) / scale,
+                    (std::round(indicatorSize.phaseY) - indicatorSize.phaseY) / scale);
+            }
+            g.drawImageTransformed(layer->image, indicatorTransform);
             // MODULES paints its rail locally; only the cached overlay rail
             // needs a second, uncached hover pass over the R handle.
             if (!paintsRangeLocally(*value))

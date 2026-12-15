@@ -1,5 +1,14 @@
 #pragma once
 #include "Style.h"
+#include <tuple>
+
+struct ControlTextureSample
+{
+    int index = 0, columns = 1, rows = 1;
+    juce::Rectangle<float> region {0.0f, 0.0f, 1.0f, 1.0f};
+    auto key() const { return std::make_tuple(index, region.getX(), region.getY(), region.getWidth(), region.getHeight()); }
+};
+ControlTextureSample resolveControlTextureSample(juce::Rectangle<int>, juce::Component*, int subIndex = -1);
 
 void paintControlFill(juce::Graphics&, juce::Rectangle<int>, juce::Colour,
                       juce::Component* owner = nullptr, int subIndex = -1);

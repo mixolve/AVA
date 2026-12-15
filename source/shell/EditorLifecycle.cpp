@@ -50,7 +50,10 @@ void AvaAudioProcessorEditor::timerCallback()
         lastBackgroundRasterRevision = backgroundRevision;
         lastControlTextureRasterRevision = textureRevision;
         repaint();
-        if (activeInstanceEditor != nullptr) activeInstanceEditor->repaint();
+        if (activeInstanceEditor != nullptr)
+        {
+            activeInstanceEditor->repaint();
+        }
     }
     // The host may open the plugin without focusing any JUCE component.
     // Claim focus once after attachment, without interrupting an active child

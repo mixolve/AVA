@@ -1,4 +1,6 @@
 #include <list>
+#include <tuple>
+#include "UiPaintCache.h"
 #include "Style.h"
 #include "UiFrameClock.h"
 #include <BinaryData.h>
@@ -63,7 +65,7 @@ void applyInternalControlLetterSpacing(juce::GlyphArrangement& glyphs, float gly
         glyphs.getGlyph(i).moveBy(float(i) * offsetPerGlyph, 0.0f);
 }
 
-bool drawCompactControlText(juce::Graphics& graphics, const juce::String& text,
+static bool drawCompactControlTextUncached(juce::Graphics& graphics, const juce::String& text,
                             juce::Rectangle<int> bounds, juce::Justification justification,
                             float fixedFontHeight)
 {
@@ -99,6 +101,33 @@ bool drawCompactControlText(juce::Graphics& graphics, const juce::String& text,
     paintControlTextInk(graphics, ink, juce::AffineTransform::scale(scale)
         .translated(x - shape.getX() * scale, y));
     return false;
+}
+
+bool drawCompactControlText(juce::Graphics& graphics, const juce::String& text,
+                            juce::Rectangle<int> bounds, juce::Justification justification,
+                            float fixedFontHeight, std::optional<juce::Colour> cacheColour)
+{
+    if (cacheColour && !text.isEmpty() && text.length() <= 256)
+    {
+        const auto size = ava::ui_paint_cache::physicalSize(graphics, bounds);
+        if (size.usable())
+        {
+            using Key = std::tuple<juce::String, juce::uint32, int, float, int, int, ava::ui_paint_cache::Size::Key>;
+            static ava::ui_paint_cache::Cache<Key> cache(4u * 1024u * 1024u, 512);
+            const Key key { text, cacheColour->getARGB(), justification.getFlags(), fixedFontHeight,
+                            bounds.getWidth(), bounds.getHeight(), size.key() };
+            const auto image = cache.get(key, size.bytes(), [&]
+            {
+                return ava::ui_paint_cache::render(size, bounds, [&](juce::Graphics& target, juce::Rectangle<int> local)
+                {
+                    target.setColour(*cacheColour);
+                    drawCompactControlTextUncached(target, text, local, justification, fixedFontHeight);
+                });
+            });
+            if (image.isValid()) { ava::ui_paint_cache::draw(graphics, image, bounds, size); return false; }
+        }
+    }
+    return drawCompactControlTextUncached(graphics, text, bounds, justification, fixedFontHeight);
 }
 
 void drawMultilineStatusText(juce::Graphics& graphics, const juce::String& source,
@@ -168,7 +197,7 @@ double MarqueeClock::elapsedSeconds(const juce::String& text)
 
 bool drawSquareControlText(juce::Graphics& graphics, const juce::String& source,
                            juce::Rectangle<int> bounds, juce::Justification justification, double elapsedSeconds,
-                           bool hyphenateTwoLineCaption)
+                           bool hyphenateTwoLineCaption, std::optional<juce::Colour> cacheColour)
 {
     if (bounds.isEmpty()) return false;
     const juce::Graphics::ScopedSaveState saved(graphics);
@@ -236,7 +265,7 @@ bool drawSquareControlText(juce::Graphics& graphics, const juce::String& source,
             lineBounds = lineBounds.withTrimmedRight(juce::jmin(spaceWidth, lineBounds.getWidth() - 1));
         }
         scrolling = drawLoopingText(graphics, line, lineBounds,
-                                    font, justification, elapsedSeconds, 0.0f, false, true) || scrolling;
+                                    font, justification, elapsedSeconds, 0.0f, false, true, cacheColour) || scrolling;
         y += lineHeight;
     }
     return scrolling;
@@ -306,7 +335,7 @@ static float marqueeOffset(double elapsedSeconds, double pixelsPerSecond, double
     return float(distance < 0.0 ? distance : std::fmod(distance, period));
 }
 
-bool drawLoopingText(juce::Graphics& graphics,
+static bool drawLoopingTextUncached(juce::Graphics& graphics,
                      const juce::String& text,
                      const juce::Rectangle<int>& bounds,
                      const juce::Font& font,
@@ -373,6 +402,40 @@ bool drawLoopingText(juce::Graphics& graphics,
     return true;
 }
 
+bool drawLoopingText(juce::Graphics& graphics, const juce::String& text,
+                     const juce::Rectangle<int>& bounds, const juce::Font& font,
+                     juce::Justification justification, double elapsedSeconds,
+                     float verticalOffset, bool startAtBeginning, bool withRelief,
+                     std::optional<juce::Colour> cacheColour)
+{
+    // Only cache static captions using the immutable UI typeface. The
+    // animated marquee retains the exact original fractional positioning.
+    if (cacheColour && withRelief && !text.isEmpty() && text.length() <= 256
+        && font == makeUiFont() && getTextPixelWidth(font, text) <= bounds.getWidth())
+    {
+        const auto size = ava::ui_paint_cache::physicalSize(graphics, bounds);
+        if (size.usable())
+        {
+            using Key = std::tuple<juce::String, juce::uint32, int, float, int, int, ava::ui_paint_cache::Size::Key>;
+            static ava::ui_paint_cache::Cache<Key> cache(8u * 1024u * 1024u, 1024);
+            const Key key { text, cacheColour->getARGB(), justification.getFlags(), verticalOffset,
+                            bounds.getWidth(), bounds.getHeight(), size.key() };
+            const auto image = cache.get(key, size.bytes(), [&]
+            {
+                return ava::ui_paint_cache::render(size, bounds, [&](juce::Graphics& target, juce::Rectangle<int> local)
+                {
+                    target.setColour(*cacheColour);
+                    drawLoopingTextUncached(target, text, local, font, justification,
+                                            0.0, verticalOffset, startAtBeginning, withRelief);
+                });
+            });
+            if (image.isValid()) { ava::ui_paint_cache::draw(graphics, image, bounds, size); return false; }
+        }
+    }
+    return drawLoopingTextUncached(graphics, text, bounds, font, justification, elapsedSeconds,
+                                   verticalOffset, startAtBeginning, withRelief);
+}
+
 void scheduleMarqueeRepaint(juce::Component& component, bool& pending)
 {
     if (pending || ! component.isShowing())
@@ -385,7 +448,10 @@ void scheduleMarqueeRepaint(juce::Component& component, bool& pending)
             return;
 
         pending = false;
-        if (safeComponent->isShowing()) safeComponent->repaint();
+        if (safeComponent->isShowing())
+        {
+            safeComponent->repaint();
+        }
     });
 }
 
@@ -416,7 +482,7 @@ double findNearestChoiceIndex(const double targetValue, const juce::StringArray&
     return static_cast<double>(bestIndex);
 }
 
-bool drawEmbeddedButtonText(juce::Graphics& g, const juce::String& text, juce::Rectangle<int> bounds,
+static bool drawEmbeddedButtonTextUncached(juce::Graphics& g, const juce::String& text, juce::Rectangle<int> bounds,
                             juce::Colour colour, double elapsedSeconds)
 {
     if (bounds.isEmpty()) return false;
@@ -449,4 +515,37 @@ bool drawEmbeddedButtonText(juce::Graphics& g, const juce::String& text, juce::R
         }
     }
     return false;
+}
+
+
+bool drawEmbeddedButtonText(juce::Graphics& g, const juce::String& text, juce::Rectangle<int> bounds,
+                            juce::Colour colour, double elapsedSeconds)
+{
+    if (bounds.isEmpty()) return false;
+    g.setColour(colour);
+    if (text.isEmpty()) return false;
+    if (text.length() > 256) return drawEmbeddedButtonTextUncached(g, text, bounds, colour, elapsedSeconds);
+    const auto size = ava::ui_paint_cache::physicalSize(g, bounds);
+    if (size.usable())
+    {
+        using Key = std::tuple<juce::String, juce::uint32, int, int, ava::ui_paint_cache::Size::Key>;
+        static ava::ui_paint_cache::Cache<Key> cache(8u * 1024u * 1024u, 1024);
+        const Key key { text, colour.getARGB(), bounds.getWidth(), bounds.getHeight(), size.key() };
+        const auto image = cache.get(key, size.bytes(), [&]
+        {
+            bool scrolling = false;
+            auto rendered = ava::ui_paint_cache::render(size, bounds, [&](juce::Graphics& target, juce::Rectangle<int> local)
+            {
+                scrolling = drawEmbeddedButtonTextUncached(target, text, local, colour, 0.0);
+            });
+            // Do not freeze the marquee or change its fractional motion.
+            return scrolling ? juce::Image{} : rendered;
+        });
+        if (image.isValid())
+        {
+            ava::ui_paint_cache::draw(g, image, bounds, size);
+            return false;
+        }
+    }
+    return drawEmbeddedButtonTextUncached(g, text, bounds, colour, elapsedSeconds);
 }

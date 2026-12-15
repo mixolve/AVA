@@ -108,14 +108,14 @@ namespace
 // Stable per-component atlas slots are independent of on-screen coordinates.
 // Unlike assigning a crop by a tile's X/Y, this does not change its artwork
 // when a viewport scrolls, a dock rearranges, or the window is resized.
-constexpr const char* textureIndexKey = "__avaTextureIndex";
-constexpr const char* textureTotalKey = "__avaTextureTotal";
-constexpr const char* textureColumnsKey = "__avaTextureColumns";
-constexpr const char* catalogTextureGroupsKey = "__avaCatalogTextureGroups";
+const juce::Identifier textureIndexKey("__avaTextureIndex");
+const juce::Identifier textureTotalKey("__avaTextureTotal");
+const juce::Identifier textureColumnsKey("__avaTextureColumns");
+const juce::Identifier catalogTextureGroupsKey("__avaCatalogTextureGroups");
 
 juce::Identifier textureKey(int subIndex)
 {
-    return subIndex < 0 ? juce::Identifier(textureIndexKey)
+    return subIndex < 0 ? textureIndexKey
                         : juce::Identifier(juce::String("__avaTextureSlot_") + juce::String(subIndex));
 }
 
@@ -190,8 +190,8 @@ std::optional<TextureAddress> getTextureAddress(juce::Component& component, int 
 }
 }
 
-void paintControlFill(juce::Graphics& graphics, juce::Rectangle<int> bounds,
-                      juce::Colour colour, juce::Component* owner, int subIndex)
+ControlTextureSample resolveControlTextureSample(juce::Rectangle<int> bounds,
+                                                   juce::Component* owner, int subIndex)
 {
     if (owner != nullptr)
     {
@@ -225,20 +225,24 @@ void paintControlFill(juce::Graphics& graphics, juce::Rectangle<int> bounds,
                     float(gridBounds.getWidth()) * invSide,
                     float(gridBounds.getHeight()) * invSide
                 };
-                ava::ui_svg::paintControlTextureTile(graphics, bounds, colour,
-                    address->index, address->columns, address->rows, region);
-                return;
+                return { address->index, address->columns, address->rows, region };
             }
         }
         if (const auto address = getTextureAddress(*owner, subIndex))
         {
-            ava::ui_svg::paintControlTextureTile(graphics, bounds, colour,
-                                                  address->index, address->columns, address->rows);
-            return;
+            return { address->index, address->columns, address->rows };
         }
     }
     // Standalone tiles use the same cached high-resolution texture.
-    ava::ui_svg::paintControlTextureTile(graphics, bounds, colour, 0, 1, 1);
+    return {};
+}
+
+void paintControlFill(juce::Graphics& graphics, juce::Rectangle<int> bounds,
+                      juce::Colour colour, juce::Component* owner, int subIndex)
+{
+    const auto sample = resolveControlTextureSample(bounds, owner, subIndex);
+    ava::ui_svg::paintControlTextureTile(graphics, bounds, colour,
+                                        sample.index, sample.columns, sample.rows, sample.region);
 }
 
 juce::Colour ControlAppearance::inheritedRangeAccent(const juce::Component& component)
@@ -270,13 +274,14 @@ void paintInternalControlShape(juce::Graphics& graphics, juce::Rectangle<float> 
 
 std::vector<juce::Component*> getForegroundOccluders(juce::Component& root)
 {
+    static const juce::Identifier foregroundKey("foregroundOccluder");
     std::vector<juce::Component*> result;
     const auto visit = [&] (const auto& self, juce::Component& parent) -> void
     {
         for (auto* child : parent.getChildren())
             if (child->isVisible())
             {
-                if (bool(child->getProperties().getWithDefault("foregroundOccluder", false))) result.push_back(child);
+                if (bool(child->getProperties().getWithDefault(foregroundKey, false))) result.push_back(child);
                 else self(self, *child);
             }
     };

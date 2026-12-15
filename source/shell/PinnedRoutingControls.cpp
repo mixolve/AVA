@@ -216,23 +216,23 @@ void AvaAudioProcessorEditor::refreshPinnedRoutingStrip()
     if (signature == pinnedRoutingSignature)
     {
         size_t index = 0;
-        int x = firstX;
         for (const auto id : orderedIds)
         {
             if (index < pinnedRoutingButtons.size())
             {
                 auto& button = *pinnedRoutingButtons[index];
-                button.setBounds(x, 0, side, side);
                 button.setSelectionHighlighted(id == selected);
                 // These switches read parameters directly rather than using
                 // attachments. A peer solo/automation change must repaint an
                 // otherwise unchanged tile as well as update its audio state.
                 button.refreshBottomIndicatorStates();
             }
-            x += side + gap;
             ++index;
         }
-        updatePinnedSearchPosition();
+        // Geometry and stacking are owned by actual layout/visibility changes.
+        // Polling a stable routing topology must not invalidate the editor.
+        // Keep the value-only sync for external changes in scroll extent.
+        syncVerticalScrollControl();
         syncPinnedRoutingScrollControl();
         return;
     }

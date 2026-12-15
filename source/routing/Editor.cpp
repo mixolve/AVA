@@ -49,11 +49,6 @@ void AvaAudioProcessorEditor::openRoutingInstance(const int instanceId)
     updateSectionStates();
     resized();
     refreshPinnedRoutingStrip();
-    if (pinnedRoutingViewport.isVisible())
-    {
-        pinnedRoutingViewport.toFront(false);
-        if (pinnedRoutingScrollControl != nullptr) pinnedRoutingScrollControl->toFront(false);
-    }
 }
 
 void AvaAudioProcessorEditor::closeRoutingInstance()

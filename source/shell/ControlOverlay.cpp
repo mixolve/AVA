@@ -7,28 +7,50 @@
 
 void repaintValueOverlay(juce::Component& component)
 {
-    // The editor owns a buffered image. Repainting its outer zoom/host window
-    // reuses that image, so invalidate the editor that paints the indicators.
-    component.repaint();
+    // The editor owns the indicator overlay. A single dirty rectangle is
+    // sufficient for uncached children; independently buffered children still
+    // need their own invalidation before the editor's image is refreshed.
+    auto* editor = component.findParentComponentOfClass<AvaAudioProcessorEditor>();
     auto* field = component.findParentComponentOfClass<ParameterField>();
-    // Manual Ctrl+selection is stored on ParameterField, but both its value
-    // frame and its range marker live in ValueBoxComponent. Repaint both
-    // even when the click was not on an embedded button.
-    if (auto* owner = dynamic_cast<ParameterField*>(&component); owner != nullptr)
-    {
+    const bool embedded = bool(component.getProperties().getWithDefault("embeddedControlButton", false));
+    auto* owner = dynamic_cast<ParameterField*>(&component);
+    if (owner == nullptr && embedded) owner = field;
+    std::vector<juce::Component*> sources { &component };
+    if (owner != nullptr)
         for (auto* child : owner->getChildren())
-            if (auto* value = dynamic_cast<ValueBoxComponent*>(child))
-                value->repaint();
-    }
-    else if (field != nullptr && bool(component.getProperties().getWithDefault("embeddedControlButton", false)))
+            if (auto* value = dynamic_cast<ValueBoxComponent*>(child)) sources.push_back(value);
+
+    if (editor != nullptr)
     {
-        for (auto* child : field->getChildren())
-            if (auto* value = dynamic_cast<ValueBoxComponent*>(child))
-                value->repaint();
+        auto* repaintSource = field != nullptr && embedded
+            ? static_cast<juce::Component*>(field) : &component;
+        auto dirty = editor->getLocalArea(repaintSource, repaintSource->getLocalBounds().expanded(4));
+        bool separateInvalidation = false;
+        for (auto* source : sources)
+        {
+            dirty = dirty.getUnion(editor->getLocalArea(source, source->getLocalBounds()));
+            for (auto* ancestor = source; ancestor != nullptr && ancestor != editor;
+                 ancestor = ancestor->getParentComponent())
+                if (ancestor->getCachedComponentImage() != nullptr
+                    && !ava::ui_pixel_context::isScrollPaintHook(*ancestor))
+                {
+                    separateInvalidation = true;
+                    break;
+                }
+        }
+        if (!separateInvalidation)
+        {
+            editor->repaint(dirty);
+            return;
+        }
     }
-    if (auto* editor = component.findParentComponentOfClass<AvaAudioProcessorEditor>())
+    for (auto* source : sources)
     {
-        auto* repaintSource = field != nullptr && bool(component.getProperties().getWithDefault("embeddedControlButton", false))
+        source->repaint();
+    }
+    if (editor != nullptr)
+    {
+        auto* repaintSource = field != nullptr && embedded
             ? static_cast<juce::Component*>(field) : &component;
         editor->repaint(editor->getLocalArea(repaintSource, repaintSource->getLocalBounds().expanded(4)));
     }
@@ -41,5 +63,7 @@ void repaintViewportShadowOverlay(juce::Component& viewport)
     // module editor). Invalidate the entire viewport clip in editor coordinates
     // so both the old and new shadow positions are repainted after scrolling.
     if (auto* editor = viewport.findParentComponentOfClass<AvaAudioProcessorEditor>())
+    {
         editor->repaint(editor->getLocalArea(&viewport, viewport.getLocalBounds()).expanded(14));
+    }
 }

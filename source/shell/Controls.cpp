@@ -165,8 +165,9 @@ bool isManualControlSelected(const juce::Component& component)
     // The docking selection highlight belongs to the source in the main
     // viewport, not to its mirrored quick-access control. Ctrl+click on a
     // mirror still uses the same saved selection key to unpin it.
+    static const juce::Identifier suppressKey("suppressManualSelectionHighlight");
     for (auto* node = &component; node != nullptr; node = node->getParentComponent())
-        if (bool(node->getProperties().getWithDefault("suppressManualSelectionHighlight", false)))
+        if (bool(node->getProperties().getWithDefault(suppressKey, false)))
             return false;
     if (const auto* editor = component.findParentComponentOfClass<AvaAudioProcessorEditor>())
         return editor->isControlManuallySelected(component);

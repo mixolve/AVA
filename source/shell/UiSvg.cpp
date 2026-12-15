@@ -1,4 +1,6 @@
 #include "UiSvg.h"
+#include "UiPaintCache.h"
+#include <tuple>
 #include "Metrics.h"
 #include <BinaryData.h>
 
@@ -686,7 +688,9 @@ void fill(juce::Graphics& graphics, Element element, juce::Rectangle<float> boun
     {
         const auto recolour = source != ColourSource::artwork;
         if (!recolour) graphics.setOpacity(1.0f);
-        graphics.drawImage(shape.layer->imageFor(graphics, bounds), bounds,
+        const auto& image = shape.layer->imageFor(graphics, bounds);
+
+        graphics.drawImage(image, bounds,
                            juce::RectanglePlacement::stretchToFit, recolour);
     }
     else if (shape.rectangle)
@@ -705,34 +709,52 @@ void paintPluginBackgroundArtwork(juce::Graphics& graphics, juce::Rectangle<int>
                                   juce::Colour /* fallback */)
 {
     if (bounds.isEmpty()) return;
-    const juce::Graphics::ScopedSaveState saved(graphics);
-    graphics.reduceClipRegion(bounds);
-
-    // Keep the background at a fixed scale, cropping centrally when fewer
-    // columns are shown. Until the worker finishes, show the same #444444
-    // dark ground rather than the old white plugin background.
-    graphics.setColour(juce::Colour(0xff444444));
-    graphics.fillRect(bounds);
     const auto background = backgroundRasterCache().snapshot();
-    if (!background.isValid()) return;
-
-    if (bounds.getWidth() > maximumExpandedEditorWidth
-        || bounds.getHeight() > maximumEditorHeight)
+    const auto paint = [&](juce::Graphics& g, juce::Rectangle<int> target)
     {
-        // A horizontal DOCK may be wider, or a vertical DOCK taller, than
-        // the normal expanded editor. Cover either shape without blank bands.
-        const auto side = float(juce::jmax(bounds.getWidth(), bounds.getHeight()));
-        graphics.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
-        graphics.drawImage(background,
-                           juce::Rectangle<float>(float(bounds.getCentreX()) - side * 0.5f,
-                                                   float(bounds.getY()), side, side),
-                           juce::RectanglePlacement::stretchToFit);
-        return;
-    }
+        const juce::Graphics::ScopedSaveState saved(g);
+        g.reduceClipRegion(target);
+        g.setColour(juce::Colour(0xff444444));
+        g.fillRect(target);
+        if (!background.isValid()) return;
 
-    graphics.drawImageAt(background,
-                         bounds.getCentreX() - background.getWidth() / 2,
-                         bounds.getY());
+        if (target.getWidth() > maximumExpandedEditorWidth
+            || target.getHeight() > maximumEditorHeight)
+        {
+            const auto side = float(juce::jmax(target.getWidth(), target.getHeight()));
+            g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+
+            g.drawImage(background,
+                        juce::Rectangle<float>(float(target.getCentreX()) - side * 0.5f,
+                                               float(target.getY()), side, side),
+                        juce::RectanglePlacement::stretchToFit);
+        }
+        else
+        {
+
+            g.drawImageAt(background, target.getCentreX() - background.getWidth() / 2, target.getY());
+        }
+    };
+
+    // Cache the final crop (including the dark ground) at the physical
+    // resolution of this window. Never cache the temporary fallback colour.
+    // The artwork's existing fixed-scale/oversized-DOCK mapping is unchanged.
+    const auto size = ui_paint_cache::physicalSize(graphics, bounds);
+    constexpr size_t budget = 32u * 1024u * 1024u;
+    if (background.isValid() && size.usable() && size.bytes() <= budget
+        && bounds.getWidth() >= 160 && bounds.getHeight() >= 100)
+    {
+        using Key = std::tuple<uint64_t, int, int, ava::ui_paint_cache::Size::Key>;
+        static ui_paint_cache::Cache<Key> cache(budget, 4);
+        const Key key { backgroundRasterCache().revision(), bounds.getWidth(), bounds.getHeight(),
+                        size.key() };
+        const auto image = cache.get(key, size.bytes(), [&]
+        {
+            return ui_paint_cache::render(size, bounds, paint);
+        });
+        if (image.isValid()) { ui_paint_cache::draw(graphics, image, bounds, size); return; }
+    }
+    paint(graphics, bounds);
 }
 
 
@@ -774,9 +796,29 @@ void paintControlTextureTile(juce::Graphics& graphics, juce::Rectangle<int> boun
     const auto top = juce::jlimit(0, raster.getHeight() - 1, juce::roundToInt(y + side * region.getY()));
     const auto right = juce::jlimit(left + 1, raster.getWidth(), juce::roundToInt(x + side * region.getRight()));
     const auto bottom = juce::jlimit(top + 1, raster.getHeight(), juce::roundToInt(y + side * region.getBottom()));
-    graphics.setOpacity(1.0f);
-    graphics.drawImage(raster, bounds.getX(), bounds.getY(), bounds.getWidth(), bounds.getHeight(),
-                       left, top, right - left, bottom - top);
+    const auto drawCrop = [&](juce::Graphics& g, juce::Rectangle<int> target)
+    {
+        g.setOpacity(1.0f);
+
+        g.drawImage(raster, target.getX(), target.getY(), target.getWidth(), target.getHeight(),
+                    left, top, right - left, bottom - top);
+    };
+    const auto size = ui_paint_cache::physicalSize(graphics, bounds);
+    if (size.usable())
+    {
+        // Source coordinates include both the random address and CAT subregion.
+        // The atlas is immutable once published; include the revision anyway.
+        using Key = std::tuple<uint64_t, int, int, int, int, int, int, ava::ui_paint_cache::Size::Key>;
+        static ui_paint_cache::Cache<Key> cache(32u * 1024u * 1024u);
+        const Key key { getControlTextureRasterRevision(), left, top, right, bottom,
+                        bounds.getWidth(), bounds.getHeight(), size.key() };
+        const auto tile = cache.get(key, size.bytes(), [&]
+        {
+            return ui_paint_cache::render(size, bounds, drawCrop);
+        });
+        if (tile.isValid()) { ui_paint_cache::draw(graphics, tile, bounds, size); return; }
+    }
+    drawCrop(graphics, bounds);
 }
 
 void paintControlTextInk(juce::Graphics& graphics, const juce::Path& ink,
@@ -857,7 +899,7 @@ void paintNavigationArrow(juce::Graphics& graphics, juce::Rectangle<float> faceB
 
 namespace
 {
-void paintNineSliceRelief(juce::Graphics& graphics, juce::Rectangle<int> bounds,
+void drawNineSliceRelief(juce::Graphics& graphics, juce::Rectangle<int> bounds,
                           Element element, int edgeX, int edgeY)
 {
     if (bounds.getWidth() <= 2 * edgeX || bounds.getHeight() <= 2 * edgeY) return;
@@ -882,10 +924,36 @@ void paintNineSliceRelief(juce::Graphics& graphics, juce::Rectangle<int> bounds,
         for (size_t column = 0; column < 3; ++column)
         {
             if (row == 1 && column == 1) continue; // Keep the state-coloured centre untouched.
+
             graphics.drawImage(image, x[column], y[row], x[column + 1] - x[column], y[row + 1] - y[row],
                                sourceX[column], sourceY[row], sourceX[column + 1] - sourceX[column],
                                sourceY[row + 1] - sourceY[row]);
         }
+}
+
+void paintNineSliceRelief(juce::Graphics& graphics, juce::Rectangle<int> bounds,
+                          Element element, int edgeX, int edgeY)
+{
+    if (bounds.getWidth() <= 2 * edgeX || bounds.getHeight() <= 2 * edgeY) return;
+    const auto size = ui_paint_cache::physicalSize(graphics, bounds);
+    if (size.usable())
+    {
+        // Include logical dimensions: the bevel widths are logical pixels,
+        // even when two different zoom levels yield the same physical size.
+        using Key = std::tuple<int, int, int, int, int, ava::ui_paint_cache::Size::Key>;
+        static ui_paint_cache::Cache<Key> cache(16u * 1024u * 1024u, 512);
+        const Key key { int(element), edgeX, edgeY, bounds.getWidth(), bounds.getHeight(),
+                        size.key() };
+        const auto image = cache.get(key, size.bytes(), [&]
+        {
+            return ui_paint_cache::render(size, bounds, [&](juce::Graphics& g, juce::Rectangle<int> local)
+            {
+                drawNineSliceRelief(g, local, element, edgeX, edgeY);
+            });
+        });
+        if (image.isValid()) { ui_paint_cache::draw(graphics, image, bounds, size); return; }
+    }
+    drawNineSliceRelief(graphics, bounds, element, edgeX, edgeY);
 }
 }
 
@@ -914,10 +982,33 @@ void paintControlFrameShadow(juce::Graphics& graphics, juce::Rectangle<int> fram
     // The outer layer is broad; the tighter layer provides the contact weight.
     const juce::Graphics::ScopedSaveState saved(graphics);
     graphics.excludeClipRegion(frameBounds);
-    juce::DropShadow(juce::Colour(0x88000000), 8, {2, 3})
-        .drawForRectangle(graphics, frameBounds);
-    juce::DropShadow(juce::Colour(0xb0000000), 4, {1, 2})
-        .drawForRectangle(graphics, frameBounds);
+    const auto drawShadows = [](juce::Graphics& g, juce::Rectangle<int> frame)
+    {
+        juce::DropShadow(juce::Colour(0x88000000), 8, {2, 3}).drawForRectangle(g, frame);
+        juce::DropShadow(juce::Colour(0xb0000000), 4, {1, 2}).drawForRectangle(g, frame);
+    };
+    // Same two gradients and offsets, baked into a transparent image. All
+    // editor viewport and foreground masks still apply at the draw site.
+    constexpr int padding = 12;
+    const auto area = frameBounds.expanded(padding);
+    const auto size = ui_paint_cache::physicalSize(graphics, area);
+    if (size.usable())
+    {
+        using Key = std::tuple<int, int, ava::ui_paint_cache::Size::Key>;
+        static ui_paint_cache::Cache<Key> cache(16u * 1024u * 1024u, 256);
+        const Key key { frameBounds.getWidth(), frameBounds.getHeight(), size.key() };
+        const auto image = cache.get(key, size.bytes(), [&]
+        {
+            return ui_paint_cache::render(size, area, [&](juce::Graphics& g, juce::Rectangle<int> local)
+            {
+                const auto frame = local.reduced(padding);
+                g.excludeClipRegion(frame);
+                drawShadows(g, frame);
+            });
+        });
+        if (image.isValid()) { ui_paint_cache::draw(graphics, image, area, size); return; }
+    }
+    drawShadows(graphics, frameBounds);
 }
 
 void paintRoutingPetalRelief(juce::Graphics& graphics, juce::Rectangle<int> horizontalBounds,
@@ -956,7 +1047,9 @@ void stroke(juce::Graphics& graphics, Element element, juce::Rectangle<float> bo
         if (recolour) graphics.setColour(colourFor(element, colour, source));
         else graphics.setOpacity(colour.getFloatAlpha());
         const auto area = bounds.expanded(thickness * 0.5f);
-        graphics.drawImage(shape.layer->imageFor(graphics, area), area,
+        const auto& image = shape.layer->imageFor(graphics, area);
+
+        graphics.drawImage(image, area,
                            juce::RectanglePlacement::stretchToFit, recolour);
         return;
     }

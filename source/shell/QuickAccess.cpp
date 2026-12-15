@@ -78,16 +78,18 @@ void removeEqlFilterDockPins(juce::ValueTree& dockState)
 
 DockModuleIdentity dockModuleIdentity(const juce::Component& control)
 {
+    static const juce::Identifier slotUidKey("moduleSlotUid"), slotBandKey("moduleSlotBand"),
+        slotCreatedKey("moduleSlotCreated"), copyUidKey("moduleCopyUid"), copyBandKey("moduleCopyBand");
     for (auto* part = &control; part != nullptr; part = part->getParentComponent())
     {
-        const auto slotUid = int(part->getProperties().getWithDefault("moduleSlotUid", -1));
+        const auto slotUid = int(part->getProperties().getWithDefault(slotUidKey, -1));
         if (slotUid != -1)
             return {slotUid,
-                int(part->getProperties().getWithDefault("moduleSlotBand", -1)),
-                int(part->getProperties().getWithDefault("moduleSlotCreated", 1))};
-        const auto uid = int(part->getProperties().getWithDefault("moduleCopyUid", -1));
+                int(part->getProperties().getWithDefault(slotBandKey, -1)),
+                int(part->getProperties().getWithDefault(slotCreatedKey, 1))};
+        const auto uid = int(part->getProperties().getWithDefault(copyUidKey, -1));
         if (uid >= ava::module_stack::originalCount)
-            return {uid, int(part->getProperties().getWithDefault("moduleCopyBand", -1)), -1};
+            return {uid, int(part->getProperties().getWithDefault(copyBandKey, -1)), -1};
     }
     return {};
 }
@@ -310,17 +312,19 @@ void QuickAccessStrip::paintOverChildren(juce::Graphics& graphics)
 
 juce::Identifier AvaAudioProcessorEditor::controlSelectionStateKey(const juce::Component& source) const
 {
+    static const juce::Identifier disabledKey("disableDockSelection"), independentKey("independentDockSelection"),
+        explicitSelectionKey("quickAccessSelectionKey"), oscKey("oscParameterId");
     for (auto* parent = &source; parent != nullptr; parent = parent->getParentComponent())
-        if (bool(parent->getProperties().getWithDefault("disableDockSelection", false))) return {};
+        if (bool(parent->getProperties().getWithDefault(disabledKey, false))) return {};
     const juce::Component* control = &source;
-    if (!bool(source.getProperties().getWithDefault("independentDockSelection", false)))
+    if (!bool(source.getProperties().getWithDefault(independentKey, false)))
         if (const auto* field = source.findParentComponentOfClass<ParameterField>()) control = field;
-    const auto explicitKey = control->getProperties()["quickAccessSelectionKey"].toString();
+    const auto explicitKey = control->getProperties()[explicitSelectionKey].toString();
     if (explicitKey.isNotEmpty()) return juce::Identifier(explicitKey);
     juce::String identity;
     if (const auto* parameter = dynamic_cast<const ParameterControl*>(control)) identity = parameter->getParameterId();
     else if (const auto* choice = dynamic_cast<const ChoiceControl*>(control)) identity = choice->getParameterId();
-    else identity = control->getProperties()["oscParameterId"].toString();
+    else identity = control->getProperties()[oscKey].toString();
     if (identity.startsWith("filter-")) return {}; // EQL filter parameters cannot be docked.
     if (identity.isNotEmpty())
     {
@@ -353,8 +357,16 @@ juce::Identifier AvaAudioProcessorEditor::controlSelectionStateKey(const juce::C
     // and module-copy UIDs. Qualify the identity by the routing node first.
     if (routingInstanceId != 0 && !isUnitWideDockControl(*control))
         identity = "routing-instance:" + juce::String(routingInstanceId) + ":" + identity;
-    return shell_editor_ui::key("selected." + juce::String::toHexString(
+    // Intern only on a miss. Key the bounded cache by the complete current
+    // identity, not a Component pointer: rebinding, renaming and routing
+    // changes therefore cannot leave a stale selection key behind.
+    static std::map<juce::String, juce::Identifier> keys;
+    if (const auto found = keys.find(identity); found != keys.end()) return found->second;
+    const auto key = shell_editor_ui::key("selected." + juce::String::toHexString(
         identity.toRawUTF8(), int(identity.getNumBytesAsUTF8()), 0));
+    if (keys.size() >= 4096) keys.clear();
+    keys.emplace(identity, key);
+    return key;
 }
 
 bool AvaAudioProcessorEditor::isControlManuallySelected(const juce::Component& component) const

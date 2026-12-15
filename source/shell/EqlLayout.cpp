@@ -499,7 +499,7 @@ void AvaAudioProcessorEditor::updatePinnedSearchPosition()
         pinnedRoutingScrollControl->setBounds({});
         pinnedRoutingScrollControl->setVisible(false);
     }
-    raisePinnedControls();
+    if (!layingOutEditor) raisePinnedControls();
     if (activeInstanceEditor != nullptr) return;
     const auto top = getMainViewportTop(searchHeight);
     // Fill the area above the dock, but don't extend the virtual content to

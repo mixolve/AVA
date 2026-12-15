@@ -44,6 +44,8 @@ void paintControlFrameShadows(juce::Graphics& graphics, juce::Component& root,
     const auto editorBounds = root.getLocalBounds().reduced(2);
     if (editorBounds.isEmpty()) return;
 
+    static const juce::Identifier compensationKey("routingCompensationButton");
+    const auto dirtyBounds = graphics.getClipBounds();
     std::vector<FrameShadowTarget> frames;
     frames.reserve(96);
 
@@ -73,7 +75,7 @@ void paintControlFrameShadows(juce::Graphics& graphics, juce::Component& root,
                 viewportClip = viewportClip.getIntersection(shadowClipForFrame(area, frame));
             }
             if (viewportClip.isEmpty()
-                || !graphics.getClipBounds().intersects(frame.expanded(frameShadowReach)
+                || !dirtyBounds.intersects(frame.expanded(frameShadowReach)
                                                        .getIntersection(viewportClip)))
                 return;
             frames.push_back({frame, visibleFrame, viewportClip, &item});
@@ -83,7 +85,7 @@ void paintControlFrameShadows(juce::Graphics& graphics, juce::Component& root,
             for (const auto& cell : slots->getEmptySlots()) add(cell);
 
         const auto* button = dynamic_cast<const BoxTextButton*>(&item);
-        if (button != nullptr && !bool(button->getProperties().getWithDefault("routingCompensationButton", false)))
+        if (button != nullptr && !bool(button->getProperties().getWithDefault(compensationKey, false)))
             add(item.getLocalBounds());
         else if (dynamic_cast<const SquareTextLabel*>(&item) != nullptr)
             add(item.getLocalBounds());
@@ -103,28 +105,24 @@ void paintControlFrameShadows(juce::Graphics& graphics, juce::Component& root,
     visit(visit, root);
     if (frames.empty()) return;
 
-    const juce::Graphics::ScopedSaveState sceneClip(graphics);
-    graphics.reduceClipRegion(editorBounds);
-
-    // Mask the actual painted frame rectangles, not parent containers. An
-    // earlier global foreground-occluder clip blanked every inter-control gap
-    // inside quickAccessStrip and removed a 1px ring around pinned controls.
-    for (const auto& target : frames)
-        graphics.excludeClipRegion(target.visible);
-
+    // Collect prompt occlusion once. The same rectangles will be subtracted
+    // from each local shadow region, without modifying the native graphics
+    // clip for every frame in the scene.
+    std::vector<juce::Rectangle<int>> promptMasks;
     if (prompt != nullptr && prompt->isVisible())
     {
-        const auto excludePrompt = [&](const auto& self, const juce::Component& item) -> void
+        const auto collectPrompt = [&](const auto& self, const juce::Component& item) -> void
         {
             if (!item.isVisible()) return;
             if (item.isOpaque() || dynamic_cast<const ReliefTextEditor*>(&item) != nullptr)
             {
-                graphics.excludeClipRegion(getVisibleControlBounds(item, root));
+                const auto bounds = getVisibleControlBounds(item, root);
+                if (!bounds.isEmpty()) promptMasks.push_back(bounds);
                 return;
             }
             for (const auto* child : item.getChildren()) self(self, *child);
         };
-        excludePrompt(excludePrompt, *prompt);
+        collectPrompt(collectPrompt, *prompt);
     }
 
     struct ForegroundMask
@@ -150,23 +148,35 @@ void paintControlFrameShadows(juce::Graphics& graphics, juce::Component& root,
 
     for (const auto& target : frames)
     {
-        const juce::Graphics::ScopedSaveState controlClip(graphics);
-        graphics.reduceClipRegion(target.viewportClip);
-        graphics.reduceClipRegion(target.frame.expanded(frameShadowReach));
+        const auto reach = target.frame.expanded(frameShadowReach);
+        const auto area = reach.getIntersection(target.viewportClip)
+                               .getIntersection(editorBounds).getIntersection(dirtyBounds);
+        if (area.isEmpty()) continue;
+        juce::RectangleList<int> clip;
+        clip.add(area);
+        // Equivalent to the old common frame exclusion, restricted to this
+        // caster's local region. Never paint onto any other visible frame.
+        for (const auto& other : frames)
+            if (area.intersects(other.visible)) clip.subtract(other.visible);
+        for (const auto& bounds : promptMasks)
+            if (area.intersects(bounds)) clip.subtract(bounds);
 
-        // Transparent containers and the one-pixel margins of pinned tiles
-        // are not painted surfaces. Let neighbouring shadows reach the real
-        // frame edges (already excluded by the common clip). Retain the
-        // foreground mask if a scrolling caster actually overlaps the layer.
+        // Preserve the original transparent-container/foreground rules.
         for (const auto& mask : masks)
         {
             const auto* cover = mask.component;
             if (cover == target.owner || cover->isParentOf(target.owner)) continue;
             if (mask.useActualFrames && !target.frame.intersects(mask.bounds)) continue;
-            graphics.excludeClipRegion(mask.bounds);
+            if (area.intersects(mask.bounds)) clip.subtract(mask.bounds);
         }
-
-        ava::ui_svg::paintControlFrameShadow(graphics, target.frame);
+        if (clip.isEmpty()) continue;
+        const juce::Graphics::ScopedSaveState controlClip(graphics);
+        // Intersect, rather than replace, the actual JUCE dirty region.
+        if (graphics.reduceClipRegion(clip))
+        {
+            ava::ui_pixel_context::applyScrollOverlayCorrection(graphics, *target.owner, root);
+            ava::ui_svg::paintControlFrameShadow(graphics, target.frame);
+        }
     }
 }
 
@@ -220,6 +230,7 @@ void AvaAudioProcessorEditor::paintOverChildren(juce::Graphics& g)
             {
                 const juce::Graphics::ScopedSaveState searchFlashClip(g);
                 g.reduceClipRegion(clip);
+                ava::ui_pixel_context::applyScrollOverlayCorrection(g, *target, *this);
                 const auto colour = ava::ui_svg::paletteColour(ava::ui_svg::Palette::searchFlash);
                 const auto bounds = region.toFloat();
                 ava::ui_svg::fill(g, ava::ui_svg::Element::controlBackground, bounds, colour.withMultipliedAlpha(0.2f),
@@ -253,16 +264,44 @@ void AvaAudioProcessorEditor::applyPromptVisibility()
 
 void AvaAudioProcessorEditor::raisePinnedControls()
 {
+    std::array<juce::Component*, 4> ordered {};
+    int count = 0;
     for (auto* component : std::array<juce::Component*, 4>{
              controlSearchPanel.get(), &pinnedRoutingViewport,
              pinnedRoutingScrollControl.get(), pinnedVerticalScrollControl.get()})
+        if (component != nullptr && component->isVisible() && component->getParentComponent() == this)
+            ordered[size_t(count++)] = component;
+    if (count == 0) return;
+    const auto isUpperOverlay = [this](const juce::Component* child)
     {
-        if (component == nullptr || !component->isVisible()) continue;
-        if (textPromptOverlay != nullptr && textPromptOverlay->isVisible()
-            && textPromptOverlay->getParentComponent() == this)
-            component->toBehind(textPromptOverlay.get());
-        else
-            component->toFront(false);
+        if (child == windowDragHandle.get() || child == textPromptOverlay.get()
+            || child->getName() == "text-edit-context-menu") return true;
+        return std::any_of(suspendedPromptOverlays.begin(), suspendedPromptOverlays.end(),
+            [child](const auto& prompt) { return prompt.get() == child; });
+    };
+    // The visible suffix is pins (in their canonical order), followed by
+    // the drag handle and modal overlays (in their existing relative order).
+    // Invisible children cannot invalidate that order.
+    std::vector<juce::Component*> suffix;
+    suffix.reserve(size_t(count) + 4);
+    suffix.insert(suffix.end(), ordered.begin(), ordered.begin() + count);
+    for (auto* child : getChildren())
+        if (child->isVisible() && isUpperOverlay(child)) suffix.push_back(child);
+
+    juce::Component* anchor = nullptr;
+    for (auto it = suffix.rbegin(); it != suffix.rend(); ++it)
+    {
+        auto* component = *it;
+        juce::Component* nextVisible = nullptr;
+        for (int i = getIndexOfChildComponent(component) + 1; i < getNumChildComponents(); ++i)
+            if (auto* child = getChildComponent(i); child->isVisible())
+            { nextVisible = child; break; }
+        if (nextVisible != anchor)
+        {
+            if (anchor != nullptr) component->toBehind(anchor);
+            else component->toFront(false);
+        }
+        anchor = component;
     }
 }
 
@@ -285,7 +324,6 @@ void AvaAudioProcessorEditor::finalizeLayout() noexcept
         activeInstanceEditor->setBounds(getLocalBounds());
         activeInstanceEditor->toFront(false);
     }
-    raisePinnedControls();
     if (windowDragHandle != nullptr) windowDragHandle->toFront(false);
     for (auto& prompt : suspendedPromptOverlays)
     {
@@ -297,6 +335,7 @@ void AvaAudioProcessorEditor::finalizeLayout() noexcept
         textPromptOverlay->setBounds(getLocalBounds());
         textPromptOverlay->toFront(false);
     }
+    raisePinnedControls();
 
     storeEditorStateToValueTree();
 }
