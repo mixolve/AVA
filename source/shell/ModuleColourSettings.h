@@ -9,9 +9,11 @@ namespace module_colours
 inline const juce::Identifier stateKey { "ava.editor.ui.module_colours" };
 inline constexpr size_t cycleSize = 6;
 
-enum class Group { unit, instance, modules, modact, count };
+enum class Group { unit, instance, modules, count };
+// Retain the retired fourth colour token solely for old project compatibility.
+inline constexpr size_t storedGroupCount = size_t(Group::count) + 1;
 inline constexpr std::array<const char*, size_t(Group::count)> groupLabels {
-    "UNIT", "INSTANCE", "MODULES", "MODULES ACTIVE"
+    "UNIT", "INST", "MODULES"
 };
 
 inline juce::uint32 defaultGroupColour(size_t index)
@@ -32,9 +34,9 @@ inline juce::uint32 defaultCycleColour(size_t index)
 
 struct Settings
 {
-    std::array<juce::uint32, groupLabels.size()> groups = []
+    std::array<juce::uint32, storedGroupCount> groups = []
     {
-        std::array<juce::uint32, groupLabels.size()> colours {};
+        std::array<juce::uint32, storedGroupCount> colours {};
         for (size_t i = 0; i < colours.size(); ++i) colours[i] = defaultGroupColour(i);
         return colours;
     }();
@@ -89,7 +91,7 @@ inline std::optional<Settings> decode(const juce::var& value)
 {
     Settings settings;
     constexpr auto baseTokenCount = 2 + cycleSize + module_order::descriptions.size();
-    constexpr auto tokenCount = baseTokenCount + groupLabels.size();
+    constexpr auto tokenCount = baseTokenCount + storedGroupCount;
     if (!value.isString()) return std::nullopt;
     auto encoded = value.toString();
     if (encoded.length() > int(tokenCount * 7)) return std::nullopt;
@@ -104,7 +106,7 @@ inline std::optional<Settings> decode(const juce::var& value)
     else if (tokens.size() >= totalSize - 2 && tokens.size() < totalSize)
     {
         while (tokens.size() < totalSize)
-            tokens.insert(tokens.size() - int(groupLabels.size()), "AUTO");
+            tokens.insert(tokens.size() - int(storedGroupCount), "AUTO");
         encoded = tokens.joinIntoString("|");
     }
     const auto hasGroupColours = tokens.size() == int(tokenCount);

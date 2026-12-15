@@ -97,7 +97,9 @@ std::vector<ControlSearchEntry> AvaAudioProcessorEditor::findControls(const juce
         }
         if (auto* button = dynamic_cast<BoxTextButton*>(&component))
         {
-            const auto title = visibleControlCaption(button->getButtonText()).replaceCharacter('\n', ' ');
+            const auto text = button->getButtonText();
+            const auto title = visibleControlCaption(bool(button->getProperties().getWithDefault("rowReadout", false))
+                ? text.upToFirstOccurrenceOf("\n", false, false) : text).replaceCharacter('\n', ' ');
             auto path = ancestors;
             path.add(title);
             append(title, path.joinIntoString(" / "), component);
@@ -113,6 +115,8 @@ std::vector<ControlSearchEntry> AvaAudioProcessorEditor::findControls(const juce
             append(title, path.joinIntoString(" / "), component);
             if (component.getName() == "sample-rate")
                 append("SAMPLE RATE / LATENCY", path.joinIntoString(" / ") + " / SAMPLE RATE / LATENCY", component);
+            else if (component.getProperties()["controlHelpIdentity"].toString() == "position-readout")
+                append("POS", path.joinIntoString(" / ") + " / POS", component);
             else if (component.getName() == "unit-clippn")
                 append("CLIPPING / CLEAR", path.joinIntoString(" / ") + " / CLIPPING / CLEAR", component);
             else if (component.getName() == "unit-link-status")

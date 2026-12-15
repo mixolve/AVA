@@ -835,7 +835,7 @@ void AvaAudioProcessorEditor::refreshRoutingLinkControl()
         names.add(peer.name);
         ids.push_back(peer.id);
     }
-    if (peers.size() > 1) names.add("LINK ALL");
+    if (peers.size() > 1) names.add("LINK-A");
     if (names != routingPeerNames || ids != routingPeerIds)
     {
         routingPeerNames = names;

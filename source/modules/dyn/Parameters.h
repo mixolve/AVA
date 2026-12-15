@@ -172,7 +172,7 @@ inline constexpr auto parameterSpecs = std::to_array<ParameterSpec>({
     { "processor-release-rms-mode", ParameterType::choice, 0.0f, 1.0f, 1.0f, 0.0f, "" },
     { "processor-release-rms-note", ParameterType::choice, 0.0f, 11.0f, 1.0f, 7.0f, "" },
     { "feedback", ParameterType::floating, 0.0f, 100.0f, 0.01f, 0.0f, "" },
-    { "clip-knee", ParameterType::floating, 0.0f, 96.0f, 0.01f, 0.0f, "dB", { "clip-qual", "EQL" } },
+    { "clip-knee", ParameterType::floating, 0.0f, 96.0f, 0.01f, 0.0f, "dB", { "clip-qual", "QL" } },
     { "domain", ParameterType::choice, 0.0f, 1.0f, 1.0f, 0.0f, "", { "", "", false, false } },
     { "fft-size", ParameterType::choice, 0.0f, 4.0f, 1.0f, 2.0f, "" },
     { "fft-overlap", ParameterType::choice, 0.0f, 2.0f, 1.0f, 2.0f, "" },

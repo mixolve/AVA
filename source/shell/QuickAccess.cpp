@@ -454,7 +454,7 @@ juce::String dockReadoutText(AvaAudioProcessor& processor, const juce::var& meta
     if (auto* chain = dockReadoutChain(processor, metadata))
     {
         if (id == "dcl-repaired-count")
-            return juce::String(static_cast<juce::int64>(chain->getDclRepairedClickCount(size_t(band))));
+            return juce::String("COUNTER\n") + juce::String(static_cast<juce::int64>(chain->getDclRepairedClickCount(size_t(band))));
         if (id == "nst-render-progress")
             if (auto session = chain->getNstSession(size_t(band)))
                 return ava::modules::nst_drop::getProgressText(*session);
@@ -478,6 +478,11 @@ std::unique_ptr<juce::Component> makeDockReadout(AvaAudioProcessor& processor, c
             control->getProperties().set("multilineStatusText", true);
             control->getProperties().set("controlHelpIdentity", "sample-rate");
         }
+        else if (id == "position-readout")
+        {
+            control->setStatusTitle("INFO");
+            control->getProperties().set("controlHelpIdentity", "position-readout");
+        }
         else if (id == "unit-clippn" || id == "unit-link-status")
         {
             control->setName(id);
@@ -494,7 +499,9 @@ std::unique_ptr<juce::Component> makeDockReadout(AvaAudioProcessor& processor, c
     control->getProperties().set("informationalReadout", true);
     control->setClickOnRelease(BoxTextButton::ClickOnRelease::none);
     control->setInteractionOutlineEnabled(false);
-    if (id == "nst-render-progress") control->getProperties().set("threeLineStatusText", true);
+    control->setComponentID(id);
+    control->getProperties().set("rowReadout", true);
+    if (id == "nst-render-progress") control->getProperties().set("rowReadoutBottomValue", true);
     else
     {
         const auto band = int(metadata.getProperty("band", -1));
@@ -951,12 +958,14 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
                         {"THRESH-HYST", "TH-HYST"},
                         {"ADAP THRESH", "ADAP-TH"},
                         {"ADAP-TIME", "ADAP-TM"},
-                        {"ADAP-OFFSET", "ADAP-OFS"},
+                        {"ADAP-OFFSET", "ADAP-OS"},
+                        {"ADAP-OFS", "ADAP-OS"},
                         {"PEAK/RMS", "PK/RMS"},
                         {"PEAK-CREST", "P-CREST"},
                         {"RMS-TIME", "RMS-TM"},
                         {"TENSION-FLOOR", "TEN-FL"},
-                        {"TENSION-HYST", "TEN-HYST"},
+                        {"TENSION-HYST", "TEN-HYS"},
+                        {"TEN-HYST", "TEN-HYS"},
                         {"LOOK AHEAD", "LA"},
                         {"LOOK-CURVE", "LA-CRV"},
                         {"ATTACK-CURVE", "AT-CRV"},
@@ -972,9 +981,12 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
                     for (const auto& rename : renamedCaptions)
                         if (title == rename[0]) { title = rename[1]; break; }
                 }
+                if (state->state.hasType("dyn_state") && paramId.endsWith("_clip-qual")) title = "QL";
+                if (state->state.hasType("chain_state") && paramId.endsWith("_varispeed.units")) title = "RP";
                 if (kind == "parameter")
                     copy = std::make_unique<ParameterControl>(*state, paramId, title,
-                        int(metadata.getProperty("decimals", 2)));
+                        (paramId.endsWith("_shift.freq") || paramId.endsWith("_adap-time"))
+                            ? 1 : int(metadata.getProperty("decimals", 2)));
                 else if (kind == "choice")
                     copy = std::make_unique<ChoiceControl>(*state, paramId, title);
                 else if (kind == "accessory")
@@ -1096,7 +1108,9 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
             control->setJustificationType(readout->getJustificationType());
             control->setColour(juce::Label::outlineColourId, readout->findColour(juce::Label::outlineColourId));
             control->setColour(juce::Label::backgroundColourId, readout->findColour(juce::Label::backgroundColourId));
-            if (bool(readout->getProperties().getWithDefault("multilineStatusText", false)))
+            if (readout->getStatusTitle().isNotEmpty())
+                control->setStatusTitle(readout->getStatusTitle());
+            else if (bool(readout->getProperties().getWithDefault("multilineStatusText", false)))
                 control->getProperties().set("multilineStatusText", true);
             copy = std::move(control);
         }
@@ -1106,8 +1120,9 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
             auto control = std::make_unique<BoxTextButton>();
             control->setButtonText(button->getButtonText());
             control->getProperties().set("informationalReadout", true);
-            if (bool(button->getProperties().getWithDefault("threeLineStatusText", false)))
-                control->getProperties().set("threeLineStatusText", true);
+            for (const auto* property : {"threeLineStatusText", "rowReadout", "rowReadoutBottomValue"})
+                if (bool(button->getProperties().getWithDefault(property, false)))
+                    control->getProperties().set(property, true);
             control->setClickOnRelease(BoxTextButton::ClickOnRelease::none);
             control->setInteractionOutlineEnabled(false);
             control->mirrorReadoutIndicators(*button);
@@ -1205,6 +1220,10 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
                     {
                         if (state->state.hasType("dyn_state") && auxiliaryId.endsWith("_one-shot"))
                             auxiliaryTitle = "1";
+                        if (state->state.hasType("dyn_state") && auxiliaryId.endsWith("_clip-qual"))
+                            auxiliaryTitle = "QL";
+                        if (state->state.hasType("chain_state") && auxiliaryId.endsWith("_varispeed.units"))
+                            auxiliaryTitle = "RP";
                         accessoryCopy = std::make_unique<AccessoryButton>(auxiliaryTitle);
                         accessoryCopy->bindParameter(*state, auxiliaryId,
                             dynamic_cast<juce::AudioParameterChoice*>(parameter) != nullptr);

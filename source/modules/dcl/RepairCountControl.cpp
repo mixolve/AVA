@@ -14,6 +14,7 @@ public:
         addAndMakeVisible(tile);
         tile.setComponentID("dcl-repaired-count");
         tile.getProperties().set("informationalReadout", true);
+        tile.getProperties().set("rowReadout", true);
         tile.setClickOnRelease(BoxTextButton::ClickOnRelease::none);
         tile.setInteractionOutlineEnabled(false);
         // The number is read-only; the embedded CLEAR button is clickable.
@@ -39,7 +40,7 @@ private:
         const auto count = processor.getDclRepairedClickCount(band);
         if (count == previousCount) return;
         previousCount = count;
-        tile.setButtonText(juce::String(static_cast<juce::int64>(count)));
+        tile.setButtonText(juce::String("COUNTER\n") + juce::String(static_cast<juce::int64>(count)));
     }
 
     BlockChainProcessor& processor;

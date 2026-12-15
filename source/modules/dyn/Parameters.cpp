@@ -33,7 +33,7 @@ inline constexpr auto parameterOrder = std::to_array<ParameterOrderEntry>({
     { ParameterSlot::corrThresholdHysteresis, "CORR / TH-HYST" },
     { ParameterSlot::corrKnee, "CORR / CP-KNEE" },
     { ParameterSlot::corrSlope, "CORR / SLOPE" },
-    { ParameterSlot::corrOffset, "CORR / ADAP-OFS" },
+    { ParameterSlot::corrOffset, "CORR / ADAP-OS" },
     { ParameterSlot::corrSmoothing, "CORR / SMOOTH" },
     { ParameterSlot::corrImpact, "CORR / IMPACT" },
     { ParameterSlot::corrTensionFloor, "CORR / TEN-FL" },
@@ -51,7 +51,7 @@ inline constexpr auto parameterOrder = std::to_array<ParameterOrderEntry>({
     { ParameterSlot::compKnee, "PROCESSOR / CP-KNEE" },
     { ParameterSlot::lookahead, "PROCESSOR / LA" },
     { ParameterSlot::tensionFloor, "PROCESSOR / TEN-FL" },
-    { ParameterSlot::tensionHysteresis, "PROCESSOR / TEN-HYST" },
+    { ParameterSlot::tensionHysteresis, "PROCESSOR / TEN-HYS" },
     { ParameterSlot::autoRelease, "PROCESSOR / REL-AT" },
     { ParameterSlot::releaseMemory, "PROCESSOR / REL-MEM" },
     { ParameterSlot::releaseDepth, "PROCESSOR / REL-DEP" },
@@ -63,7 +63,7 @@ inline constexpr auto parameterOrder = std::to_array<ParameterOrderEntry>({
     { ParameterSlot::processorReleasePeak, "PROCESSOR / REL-PK" },
     { ParameterSlot::processorReleaseRms, "PROCESSOR / REL-RMS" },
     { ParameterSlot::makeUp, "PROCESSOR / MAKE-UP" },
-    { ParameterSlot::adaptiveOffset, "ADAPTIVE / ADAP-OFS" },
+    { ParameterSlot::adaptiveOffset, "ADAPTIVE / ADAP-OS" },
     { ParameterSlot::delta, "PROCESSOR / DELTA" },
     { ParameterSlot::processorHold, "PROCESSOR / HOLD" },
     { ParameterSlot::processorAttack, "PROCESSOR / ATTACK" },
@@ -162,6 +162,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
                      isFeedback = entry.slot == ParameterSlot::feedback,
                      isRatio = entry.slot == ParameterSlot::ratio,
                      isAttackCurve = entry.slot == ParameterSlot::attackCurve,
+                     isAdaptiveTime = entry.slot == ParameterSlot::adaptiveTime,
                      isCurve = entry.slot == ParameterSlot::releaseCurve || entry.slot == ParameterSlot::attackCurve || entry.slot == ParameterSlot::lookaheadCurve] (float value) -> ValueText
                     {
                         if (isTransientSustainGain && ava::modules::dsp::isGainMuted(value)) return ValueText::named("MUTED", true);
@@ -193,6 +194,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
                             return ValueText::named("LIN");
 
                         if (isAttackCurve) return ava::modules::parameters::formatFixedDecimalValue(value * 0.001f, 5);
+                        if (isAdaptiveTime) return ava::modules::parameters::formatFixedDecimalValue(value, 1);
                         return isRatio ? formatParameterValue(value) + ":1" : formatParameterValue(value);
                     }, spec.label, false,
                     juce::AudioParameterFloatAttributes().withAutomatable(false),

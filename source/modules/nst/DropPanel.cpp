@@ -411,6 +411,7 @@ public:
         addAndMakeVisible(tile);
         tile.setClickOnRelease(BoxTextButton::ClickOnRelease::none);
         tile.setInteractionOutlineEnabled(false); // Passive drop body; LOAD keeps its own hover.
+        tile.getProperties().set("rowReadout", true);
         tile.setBottomIndicator(0, {[] { return 0; }, [this](bool) { chooseSource(); }}, "LOAD");
         tile.getProperties().set("controlHelp", "DROP AN AUDIO FILE HERE, OR PRESS LOAD TO OPEN A FILE. START RENDERS THE SELECTED FILE.");
         getProperties().set("disableDockSelection", true);
@@ -512,7 +513,7 @@ private:
                 session->reportImportStatus("DROP TIMEOUT");
             }
         }
-        const auto label = session->label();
+        const auto label = juce::String("DROP\n") + session->label().replace("DROP\n", "").replaceCharacters("\r\n", "  ");
         if (tile.getButtonText() != label) tile.setButtonText(label);
         tile.setEnabled(!session->isBusy());
     }
@@ -573,6 +574,7 @@ public:
         addAndMakeVisible(tile);
         tile.setBottomIndicatorsVisible(false, false);
         tile.getProperties().set("disableDockSelection", true);
+        tile.getProperties().set("pushActionLabel", "START");
         tile.setBottomActions({{"STOP",
             [owner = session] { if (owner->isBusy()) owner->stop(); },
             [owner = session] { return owner->isBusy(); }}});
@@ -601,10 +603,10 @@ private:
     std::shared_ptr<Session> session;
     juce::AudioProcessorValueTreeState& state;
     const size_t band;
-    PushControl tile {"START"};
+    PushControl tile {"ACTIONS"};
 };
 
-// Model / numeric progress / elapsed time share one three-line readout.
+// INFO / numeric progress / elapsed time share the standard three rows.
 // ARA item counters are not applicable to AVA's single-file render.
 class RenderProgress final : public juce::Component, private juce::Timer
 {
@@ -613,7 +615,8 @@ public:
     {
         addAndMakeVisible(tile);
         tile.setComponentID("nst-render-progress");
-        tile.getProperties().set("threeLineStatusText", true);
+        tile.getProperties().set("rowReadout", true);
+        tile.getProperties().set("rowReadoutBottomValue", true);
         tile.getProperties().set("informationalReadout", true);
         tile.setClickOnRelease(BoxTextButton::ClickOnRelease::none);
         tile.setInteractionOutlineEnabled(false);
@@ -644,7 +647,7 @@ juce::String getProgressText(Session& session)
 {
     const auto percent = session.isBusy() ? juce::jlimit(0, 99, session.progress()) : 0;
     const auto progress = juce::String(percent).paddedLeft('0', 2);
-    return juce::String("SA3 MED\n") + progress + "\n" + formatRenderElapsed(session.elapsedSeconds());
+    return juce::String("INFO\n") + progress + "\n" + formatRenderElapsed(session.elapsedSeconds());
 }
 
 std::unique_ptr<juce::Component> makeProgressControl(std::shared_ptr<Session> session)
@@ -663,7 +666,9 @@ public:
         {
             addAndMakeVisible(tile);
             tile.getProperties().set("disableDockSelection", true);
-            constexpr const char* labels[] {"DRAG 1", "DRAG 2", "DRAG\nBOTH"};
+            constexpr const char* labels[] {"DRAG 1\nHERE", "DRAG 2\nHERE", "DRAG 12\nHERE"};
+            tile.getProperties().set("rowReadout", true);
+            tile.getProperties().set("rowReadoutDrag", true);
             tile.setButtonText(labels[size_t(*result)]);
             tile.setClickOnRelease(BoxTextButton::ClickOnRelease::none);
             tile.setDragRequiresControl(false);
@@ -682,14 +687,15 @@ public:
         }
         else
         {
-            // LOAD WEIGHTS is an ordinary AVA push control, with the top handle.
-            weightsTile = std::make_unique<PushControl>("LOAD\nWEIGHTS");
+            // WEIGHTS uses the standard push action row.
+            weightsTile = std::make_unique<PushControl>("WEIGHTS");
             weightsTile->getProperties().set("pushOpensWindow", true);
+            weightsTile->getProperties().set("pushActionLabel", "LOAD");
             weightsTile->setBottomIndicatorsVisible(false, false);
             weightsTile->getProperties().set("disableDockSelection", true);
             weightsTile->onTrigger = [this] { chooseFile(); };
            #if AVA_NST_RENDERER
-            weightsTile->setBottomActions({{"DOWNLOAD", []
+            weightsTile->setBottomActions({{"DWNLOAD", []
             {
                 constexpr auto base = "https://huggingface.co/stabilityai/stable-audio-3-optimized/resolve/main/MLX/";
                 for (const auto* file : ::nst::modelFiles)
@@ -704,7 +710,7 @@ public:
        #else
         if (weightsTile != nullptr)
         {
-            weightsTile->setDisplayText(session->weightsState());
+            weightsTile->getProperties().set("controlHelp", "WEIGHTS. " + session->weightsState() + ". LOAD CHOOSES THE WEIGHTS FOLDER. DWNLOAD OPENS THE MODEL DOWNLOADS.");
             weightsTile->setEnabled(false);
         }
         else tile.setEnabled(false);
@@ -726,7 +732,7 @@ private:
             if (state != displayedWeightsState)
             {
                 displayedWeightsState = state;
-                weightsTile->setDisplayText(state);
+                weightsTile->getProperties().set("controlHelp", "WEIGHTS. " + state + ". LOAD CHOOSES THE WEIGHTS FOLDER. DWNLOAD OPENS THE MODEL DOWNLOADS.");
             }
             weightsTile->setEnabled(!session->isBusy());
         }
@@ -798,7 +804,7 @@ class Prompt final : public juce::Component, private juce::Timer
 public:
     Prompt(juce::AudioProcessorValueTreeState& stateIn, size_t band, bool negative)
         : state(stateIn), key(parameterId(band, negative ? "nst.negative-prompt" : "nst.prompt")),
-          field(negative ? "NEGATIVE\nPROMPT" : "PROMPT", {})
+          field(negative ? "NEGATIVE PROMPT" : "PROMPT", {})
     {
         addAndMakeVisible(field);
         field.setFreeformInput();

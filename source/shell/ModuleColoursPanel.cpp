@@ -11,8 +11,7 @@ class ModuleColoursPanel final : public juce::Component
 public:
     ModuleColoursPanel(std::function<juce::ValueTree&()> getState, std::function<void()> onClose)
         : windowState(std::move(getState)),
-          cycleEnabled("CYCLE", { "OFF", "ON" }, 1),
-          cycleLength("CYCLE\nSIZE", cycleLengths(), int(module_colours::cycleSize) - 1)
+          cycleEnabled("CYCLE", { "OFF", "ON" }, 1)
     {
         setName("colors-panel");
         getProperties().set("disableDockSelection", true);
@@ -34,18 +33,22 @@ public:
         viewport_scroll::enableClickSteps(verticalScroll, viewport, viewport_scroll::Axis::vertical);
         viewport.onViewChanged = [this] { syncScrollControl(); };
 
-        addControl(*this, cycleEnabled, "CYCLE. ENABLES COLORS BY MODULE POSITION. CUSTOM MODULE COLORS TAKE PRIORITY.");
-        addControl(*this, cycleLength, "CYCLE SIZE. SETS HOW MANY COLORS REPEAT ALONG THE MODULE CHAIN.");
+        addControl(*this, cycleEnabled, "CYCLE. ENABLES COLORS BY MODULE POSITION. CUSTOM MODULE COLORS TAKE PRIORITY. THE THIRD ROW SETS THE CYCLE SIZE.");
+        cycleEnabled.setToggleAppearance(true);
+        auto length = std::make_unique<LocalChoiceControl>("SIZE", cycleLengths(), int(module_colours::cycleSize) - 1);
+        cycleLength = length.get();
+        cycleLength->getProperties().set("controlHelp", "SIZE. SETS HOW MANY COLORS REPEAT ALONG THE MODULE CHAIN.");
+        cycleEnabled.setBottomValue(std::move(length));
         cycleEnabled.onValueChanged = [this]
         {
             auto settings = module_colours::read(windowState());
             settings.cycleEnabled = cycleEnabled.getSelectedChoiceIndex() == 1;
             save(settings);
         };
-        cycleLength.onValueChanged = [this]
+        cycleLength->onValueChanged = [this]
         {
             auto settings = module_colours::read(windowState());
-            settings.cycleLength = cycleLength.getSelectedChoiceIndex() + 1;
+            settings.cycleLength = cycleLength->getSelectedChoiceIndex() + 1;
             save(settings);
         };
 
@@ -70,7 +73,7 @@ public:
 
         for (size_t index = 0; index < cycleTiles.size(); ++index)
         {
-            const auto label = "CYCLE\n" + juce::String(int(index + 1)).paddedLeft('0', 2);
+            const auto label = "CYCLE-" + juce::String(int(index + 1));
             auto& tile = cycleTiles[index];
             tile = addColourTile(label, module_colours::toHex(module_colours::defaultCycleColour(index)),
                 "ENTER SIX HEX DIGITS FOR THIS CYCLE COLOR. ENTER DEFAULT TO RESET IT.");
@@ -131,9 +134,8 @@ public:
         verticalScroll.setBounds(juce::jmax(0, bounds.getWidth() - side), 0, side, side);
         place(back, 0);
         // Keep the last cell of the top row clear for the fixed scroll tile.
-        place(cycleEnabled, columns == 2 ? 2 : 1);
-        const auto lastSetting = columns <= 3 ? 3 : 2;
-        place(cycleLength, lastSetting);
+        const auto lastSetting = columns <= 2 ? columns : 1;
+        place(cycleEnabled, lastSetting);
         bounds.removeFromTop(juce::jmin((lastSetting / columns + 1) * step, bounds.getHeight()));
         viewport.setBounds(bounds);
 
@@ -191,8 +193,7 @@ private:
     {
         const auto settings = module_colours::read(windowState());
         cycleEnabled.setSelectedChoiceIndex(settings.cycleEnabled ? 1 : 0, false);
-        cycleEnabled.setTitleText(settings.cycleEnabled ? "CYCLE\nON" : "CYCLE\nOFF");
-        cycleLength.setSelectedChoiceIndex(settings.cycleLength - 1, false);
+        cycleLength->setSelectedChoiceIndex(settings.cycleLength - 1, false);
         for (size_t i = 0; i < groupTiles.size(); ++i)
             updateTile(*groupTiles[i], settings.groups[i]);
         for (size_t i = 0; i < cycleTiles.size(); ++i)
@@ -217,7 +218,8 @@ private:
     UiScrollViewport viewport;
     PushControl back { "BACK" };
     LocalContinuousControl verticalScroll { "VSCR" };
-    LocalChoiceControl cycleEnabled, cycleLength;
+    LocalChoiceControl cycleEnabled;
+    LocalChoiceControl* cycleLength = nullptr; // Owned by cycleEnabled's bottom value row.
     std::array<std::unique_ptr<TextControl>, module_colours::groupLabels.size()> groupTiles;
     std::array<std::unique_ptr<TextControl>, module_colours::cycleSize> cycleTiles;
     std::array<std::unique_ptr<TextControl>, module_order::descriptions.size()> moduleTiles;

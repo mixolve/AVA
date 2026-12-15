@@ -166,7 +166,7 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
         parameterControl("stereo.delay", "STEREO", 2, -1, true),
         parameterControl("left.delay", "LEFT", 2),
         parameterControl("right.delay", "RIGHT", 2),
-        toggleControl("delay.link.opp", "LINK\nOPPOSITE", false),
+        toggleControl("delay.link.opp", "L-OPP", false),
     });
     addBlock(Id::phase, {
         parameterControl("stereo.phase", "STEREO", 2, -1, true),
@@ -192,14 +192,14 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
             spec.hasTopGap = true;
             return spec;
         }(),
-        toggleControl("flip-right", "FLIP\nRIGHT", false),
-        readoutControl("degree", "POSITION", "flip-right", false),
+        toggleControl("flip-right", "FLIP-R", false),
+        readoutControl("degree", "INFO", "flip-right", false),
     });
     addBlock(Id::rect, {
-        toggleControl("hpos", "HALF\nPOSITIVE", true, 2),
-        toggleControl("hneg", "HALF\nNEGATIVE"),
-        toggleControl("fpos", "FULL\nPOSITIVE", true, 2),
-        toggleControl("fneg", "FULL\nNEGATIVE"),
+        toggleControl("hpos", "HALFPOS", true, 2),
+        toggleControl("hneg", "HALFNEG"),
+        toggleControl("fpos", "FULLPOS", true, 2),
+        toggleControl("fneg", "FULLNEG"),
     });
     addBlock(Id::comb, {
         [] {
@@ -216,17 +216,17 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
     });
     addBlock(Id::shift, {
         parameterControl("shift.pitch", "PITCH", 2, -1, true),
-        parameterControl("shift.freq", "FREQ", 2),
+        parameterControl("shift.freq", "FREQ", 1),
         choiceControl("shift.order", "ORDER"),
         parameterControl("shift.q", "Q", 2),
         [] {
-            auto spec = parameterControl("shift.gain-orig", "GAIN\nORIG", 2);
+            auto spec = parameterControl("shift.gain-orig", "ORIG-G", 2);
             spec.startNewControlRow = true;
             return spec;
         }(),
-        parameterControl("shift.gain-pitched", "GAIN\nPITCHED", 2),
-        toggleControl("shift.solo-orig", "SOLO\nORIG"),
-        toggleControl("shift.solo-pitched", "SOLO\nPITCHED"),
+        parameterControl("shift.gain-pitched", "PITCH-G", 2),
+        toggleControl("shift.solo-orig", "ORIG-S"),
+        toggleControl("shift.solo-pitched", "PITCH-S"),
         [] {
             auto spec = choiceControl("shift.window", "WINDOW");
             spec.startNewControlRow = true;
@@ -235,27 +235,27 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
         choiceControl("shift.pitch-mode", "MODE"),
         choiceControl("shift.detector", "DETECT"),
         choiceControl("shift.transients", "TRANS"),
-        toggleControl("shift.independent-phase", "INDEP\nPHASE"),
+        toggleControl("shift.independent-phase", "IND-PH"),
     });
     addBlock(Id::varispeed, {
         parameterControl("varispeed.rate", "RATE", 3),
-        toggleControl("varispeed.preserve", "PRESERVE\nPITCH"),
-        choiceControl("varispeed.quality", "ST-QUALITY"),
+        toggleControl("varispeed.preserve", "PRESERV"),
+        choiceControl("varispeed.quality", "QUALITY"),
         parameterControl("varispeed.threshold", "THRESH", 2),
         parameterControl("varispeed.retrigger", "RETRIG", 2),
         parameterControl("varispeed.crossfade", "FADE", 2),
     });
     addBlock(Id::sibil, {
-        toggleControl("sibil.solo-rest", "SOLO\nTONAL"),
-        parameterControl("sibil.gain-rest", "GAIN\nTONAL", 2),
-        toggleControl("sibil.solo-s", "SOLO\nS"),
-        parameterControl("sibil.gain-s", "GAIN\nS", 2),
+        toggleControl("sibil.solo-rest", "TONAL-S"),
+        parameterControl("sibil.gain-rest", "TONAL-G", 2),
+        toggleControl("sibil.solo-s", "SOLO-S"),
+        parameterControl("sibil.gain-s", "GAIN-S", 2),
         []{CrossoverControlSpec spec;spec.kind=ControlKind::custom;spec.suffix="sibil.sync";spec.label="SYNC";return spec;}(),
-        startControlRow(parameterControl("sibil.level", "LEVEL\nDETECT", 2)),
+        startControlRow(parameterControl("sibil.level", "DET-LVL", 2)),
         parameterControl("sibil.brightness", "SENS", 2),
-        parameterControl("sibil.lookahead", "LOOK\nAHEAD", 2),
+        parameterControl("sibil.lookahead", "LA", 2),
         parameterControl("sibil.hold", "HOLD", 2),
-        parameterControl("sibil.fade", "CROSS\nFADE", 2),
+        parameterControl("sibil.fade", "X-FADE", 2),
     });
     addBlock(Id::sat, {
         parameterControl("sat.drive", "IN\nGAIN", 2),
@@ -282,9 +282,9 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
     });
     addBlock(Id::declick, {
         parameterControl("dcl.sensitivity", "SENS", 1),
-        parameterControl("dcl.width", "MAX WIDTH", 2),
+        parameterControl("dcl.width", "WIDTH", 2),
         [] { CrossoverControlSpec spec; spec.kind = ControlKind::custom;
-             spec.suffix = "dcl.clicks"; spec.label = ""; return spec; }(),
+             spec.suffix = "dcl.clicks"; spec.label = "COUNTER"; return spec; }(),
     });
     const auto nstControl = [](const char* suffix, const char* label)
     {
@@ -296,22 +296,22 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
     };
     addBlock(Id::nst, {
         choiceControl("nst.mode", "MODE"),
-        parameterControl("nst.strength", "STRENGTH", 0),
+        parameterControl("nst.strength", "FORCE", 0),
         parameterControl("nst.steps", "STEPS", 0),
         parameterControl("nst.seed-left", "SEED 1", 0),
         parameterControl("nst.seed-right", "SEED 2", 0),
         parameterControl("nst.cfg", "CFG", 2),
         parameterControl("nst.apg", "APG", 2),
         choiceControl("nst.chunks", "CHUNKS"),
-        startControlRow(nstControl("nst.file", "DROP\nHERE")),
-        nstControl("nst.start", "START"),
-        nstControl("nst.progress", "PROGRESS"),
+        startControlRow(nstControl("nst.file", "DROP")),
+        nstControl("nst.start", "ACTIONS"),
+        nstControl("nst.progress", "INFO"),
         nstControl("nst.drag-1", "DRAG 1"),
         nstControl("nst.drag-2", "DRAG 2"),
-        nstControl("nst.drag-both", "DRAG\nBOTH"),
-        nstControl("nst.weights", "LOAD\nWEIGHTS"),
+        nstControl("nst.drag-both", "DRAG 12"),
+        nstControl("nst.weights", "WEIGHTS"),
         startControlRow(nstControl("nst.prompt", "PROMPT")),
-        nstControl("nst.negative-prompt", "NEGATIVE\nPROMPT"),
+        nstControl("nst.negative-prompt", "NEGATIVE PROMPT"),
     });
     return controls;
 }
@@ -380,14 +380,14 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeDynRangeControls
         parameterControl("rms-time", "RMS-TM", 2, -1, true),
         parameterControl("tension", "TENSION", 2, -1, true),
         parameterControl(correlationMode ? "corr-tension-floor" : "tension-floor", "TEN-FL", 2, 0),
-        parameterControl("tension-hyst", "TEN-HYST", 2, 0),
+        parameterControl("tension-hyst", "TEN-HYS", 2, 0),
 
         startControlRow(parameterControl(correlationMode ? "corr-threshold" : "threshold", "THRESH", 2, -1, true)),
         parameterControl(correlationMode ? "corr-thresh-hyst" : "thresh-hyst", "TH-HYST", 2),
         parameterControl("range", "RANGE", 2),
         parameterControl("adaptive", "ADAP-TH", 2),
-        parameterControl("adap-time", "ADAP-TM", 2, 0, true),
-        parameterControl(correlationMode ? "corr-offset" : "offset", "ADAP-OFS", 2, -1, true),
+        parameterControl("adap-time", "ADAP-TM", 1, 0, true),
+        parameterControl(correlationMode ? "corr-offset" : "offset", "ADAP-OS", 2, -1, true),
 
         startControlRow(parameterControl("lookahead", "LA", 2, 0, true)),
         parameterControl("lookahead-curve", "LA-CRV", 2, 0, true),

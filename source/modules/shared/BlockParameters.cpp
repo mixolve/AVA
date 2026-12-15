@@ -225,11 +225,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
                     if (slot == ParameterSlot::satOversample) return { "00", "02", "04", "08", "16" };
                     if (slot == ParameterSlot::nstMode) return { "1", "2" };
                     if (slot == ParameterSlot::nstChunks) return { "1", "2", "4", "8" };
-                    if (slot == ParameterSlot::varispeedQuality) return { "DEFAULT", "FAST", "HIGH QUALITY" };
+                    if (slot == ParameterSlot::varispeedQuality) return { "DEFAULT", "FAST", "HIGH" };
                     if (slot == ParameterSlot::shiftOrder) return { "1", "2", "4", "6", "8" };
-                    if (slot == ParameterSlot::shiftWindow) return { "SHORT", "STANDARD", "LONG" };
+                    if (slot == ParameterSlot::shiftWindow) return { "SHORT", "STAND", "LONG" };
                     if (slot == ParameterSlot::shiftPitchMode) return { "SPEED", "QUALITY", "CONSIST" };
-                    if (slot == ParameterSlot::shiftDetector) return { "COMPOUND", "PERC", "SOFT" };
+                    if (slot == ParameterSlot::shiftDetector) return { "COMPND", "PERC", "SOFT" };
                     if (slot == ParameterSlot::shiftTransients) return { "CRISP", "MIXED", "SMOOTH" };
                     return { "LEFT", "RIGHT" };
                 }();

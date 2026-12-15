@@ -123,8 +123,7 @@ juce::Rectangle<int> ValueBoxComponent::getValueBounds() const
 
 bool ValueBoxComponent::hasSeparateValueZone() const
 {
-    if (idleTextProvider == nullptr
-        || bool(getProperties().getWithDefault("freeformTextPrompt", false)))
+    if (idleTextProvider == nullptr)
         return false;
 
     if (momentaryAction != nullptr || bool(getProperties().getWithDefault("persistentToggle", false))

@@ -14,6 +14,6 @@ inline constexpr auto parameterCatalog = std::to_array<SlotDefinition>({
     { ParameterSlot::rightDelay, { "right.delay", ParameterType::floating, -100.0f, 100.0f, 0.01f, 0.0f, "ms", 2, "delay.bypass" } , {"DL", "RIGHT"} },
     { ParameterSlot::delayBypass, { "delay.bypass", ParameterType::boolean, 0.0f, 1.0f, 1.0f, 0.0f, "" } , {"DL", "BYPASS"} },
     { ParameterSlot::delayHidden, { "delay.hidden", ParameterType::boolean, 0.0f, 1.0f, 1.0f, 0.0f, "" } , {"DL", "HIDDEN"} },
-    { ParameterSlot::delayLinkOpp, { "delay.link.opp", ParameterType::boolean, 0.0f, 1.0f, 1.0f, 0.0f, "", 0, "delay.bypass" } , {"DL", "LINK OPPOSITE"} },
+    { ParameterSlot::delayLinkOpp, { "delay.link.opp", ParameterType::boolean, 0.0f, 1.0f, 1.0f, 0.0f, "", 0, "delay.bypass" } , {"DL", "L-OPP"} },
 });
 }

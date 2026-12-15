@@ -303,7 +303,12 @@ void Processor::scan(Channel& channel, const std::int64_t centerEnd, const bool 
                     { damagedBegin, damagedEnd };
             }
             if (!duplicateAcrossStereo)
-                repairedClickCount.fetch_add(1, std::memory_order_relaxed);
+            {
+                constexpr std::uint64_t maxCount = 9999999;
+                auto count = repairedClickCount.load(std::memory_order_relaxed);
+                while (!repairedClickCount.compare_exchange_weak(count,
+                    count >= maxCount ? 0 : count + 1, std::memory_order_relaxed)) {}
+            }
         }
     }
 }

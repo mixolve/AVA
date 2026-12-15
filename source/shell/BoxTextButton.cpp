@@ -197,7 +197,8 @@ bool BoxTextButton::hasActionRow() const
 juce::Rectangle<int> BoxTextButton::getDockNameBounds() const
 {
     auto area = getControlTextBounds(*this, getLocalBounds());
-    if (hasActionRow()) area.setBottom(getActionBounds().getY() - controlInnerGap);
+    if (hasActionRow() || bool(getProperties().getWithDefault("rowReadout", false)))
+        area.setBottom(getActionBounds().getY() - controlInnerGap);
     return area;
 }
 
@@ -253,6 +254,31 @@ void BoxTextButton::paintButton(juce::Graphics& graphics, const bool shouldDrawB
         return;
     }
     const auto elapsed = marqueeClock.elapsedSeconds(text);
+    if (bool(getProperties().getWithDefault("rowReadout", false)))
+    {
+        ControlAppearance style;
+        style.fillColour = fillColour;
+        if (isManualControlSelected(*this)) style.frameColour = uiWhite;
+        style.paint(graphics, getLocalBounds(), this);
+        const auto lines = juce::StringArray::fromLines(text);
+        const auto middle = getActionBounds();
+        const std::array<juce::Rectangle<int>, 3> rows { getDockNameBounds(), middle,
+            getInternalControlStrip(*this, getLocalBounds()) };
+        const bool hasBottomValue = bool(getProperties().getWithDefault("rowReadoutBottomValue", false));
+        for (int i = 0; i < (hasBottomValue ? 3 : 2); ++i)
+        {
+            juce::Colour ink;
+            const auto face = paintControlTextButton(graphics, rows[size_t(i)], false, false, false,
+                i == 0 ? uiGreyLight : uiIndicatorDisabled, false, i != 0, &ink,
+                i == 0 ? controlNameAccent(*this) : juce::Colours::transparentBlack);
+            const auto line = i < lines.size() ? lines[i] : juce::String();
+            if (drawLoopingText(graphics, line, face, makeUiFont(), textJustification,
+                elapsed, 0.0f, false, true, ink))
+                scheduleMarqueeRepaint(*this, marqueeRepaintPending);
+        }
+        if (!hasBottomValue) paintBottomIndicators(graphics);
+        return;
+    }
     if (bool(getProperties().getWithDefault("routingCompensationButton", false)))
     {
         // C is a genuine internal-control face, not a

@@ -46,7 +46,12 @@ void BoxTextButton::mouseDown(const juce::MouseEvent& event)
         return;
     }
 
-    if (bool(getProperties().getWithDefault("informationalReadout", false))) return;
+    if (bool(getProperties().getWithDefault("rowReadout", false)))
+    {
+        if (!bool(getProperties().getWithDefault("rowReadoutDrag", false))
+            || !getActionBounds().contains(event.getPosition())) return;
+    }
+    else if (bool(getProperties().getWithDefault("informationalReadout", false))) return;
 
     if (hasActionRow() && !getActionBounds().contains(event.getPosition()))
     {

@@ -193,7 +193,7 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
     const auto modulesY = mainContent.getBottom() + unitGap;
     if (moduleList != nullptr)
     {
-        moduleList->setRangeAccents(palette.groupAccent(Group::modules), palette.groupAccent(Group::modact));
+        moduleList->setRangeAccents(palette.groupAccent(Group::modules), palette.groupAccent(Group::modules));
         const juce::Rectangle<int> boundsForModules {instanceInset, modulesY, innerBlockWidth,
                                                      ModuleList::getContentHeight(*this)};
         if (moduleList->getBounds() == boundsForModules) moduleList->resized();

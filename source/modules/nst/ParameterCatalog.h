@@ -4,7 +4,7 @@
 namespace ava::modules::nst_drop {
 using namespace ava::modules::chain::parameters;
 inline constexpr auto parameterCatalog = std::to_array<SlotDefinition>({
-    {ParameterSlot::nstStrength, {"nst.strength", ParameterType::floating, float(::nst::minStrength), float(::nst::maxStrength), .0001f, .3f, "", 0, "", {.hostSlot = false}}, {"NST", "STRENGTH"}},
+    {ParameterSlot::nstStrength, {"nst.strength", ParameterType::floating, float(::nst::minStrength), float(::nst::maxStrength), .0001f, .3f, "", 0, "", {.hostSlot = false}}, {"NST", "FORCE"}},
     {ParameterSlot::nstSteps, {"nst.steps", ParameterType::floating, 1, 16, 1, 8, "", 0, "", {.hostSlot = false}}, {"NST", "STEPS"}},
     {ParameterSlot::nstMode, {"nst.mode", ParameterType::choice, 0, 1, 1, 1, "", 2, "", {.hostSlot = false}}, {"NST", "MODE"}},
     {ParameterSlot::nstCfg, {"nst.cfg", ParameterType::floating, 0, 4, .05f, 1, "", 2, "", {.hostSlot = false}}, {"NST", "CFG"}},

@@ -211,6 +211,8 @@ CrossoverRangePage::ReadoutRow::ReadoutRow(CrossoverModuleComponent& ownerIn,
     value.getProperties().set(juce::Identifier("oscParameterId"), degreeParameterIdToRead);
     value.getProperties().set(juce::Identifier("oscParameterId2"), flipParameterIdToRead);
     value.getProperties().set("readoutStateType", owner.valueTreeState.state.getType().toString());
+    value.setStatusTitle(spec.label);
+    value.getProperties().set("controlHelpIdentity", "position-readout");
     value.setFont(makeUiFont());
     value.setColour(juce::Label::textColourId, uiWhite);
     value.setColour(juce::Label::backgroundColourId, uiGreyDark);
