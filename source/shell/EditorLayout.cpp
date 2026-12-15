@@ -200,18 +200,20 @@ void AvaAudioProcessorEditor::paintOverChildren(juce::Graphics& g)
                             bounds.toFloat().reduced(float(thickness) * 0.5f),
                             juce::Colour(0xff222222), float(thickness));
     };
-    if (activeInstanceEditor != nullptr)
+    if (getVisibleEditor() != this)
     {
         // The nested editor paints its own page shadows. The fixed INSTS
         // row belongs to this editor, so it still needs its own overlay pass.
-        paintControlFrameShadows(g, *this, textPromptOverlay.get(), [this](const juce::Component& item)
+        const auto isPinned = [this](const juce::Component& item)
         {
             if (&item == this) return true;
             for (auto* pin : std::array<const juce::Component*, 3>{
                      &pinnedRoutingViewport, pinnedRoutingScrollControl.get(), pinnedVerticalScrollControl.get()})
                 if (pin != nullptr && (&item == pin || pin->isParentOf(&item))) return true;
             return false;
-        });
+        };
+        paintControlFrameShadows(g, *this, textPromptOverlay.get(), isPinned);
+        ValueBoxComponent::paintRangeActivityOverlays(g, *this, isPinned);
         paintOuterFrame();
         paintControlHelpOverlay(g);
         return;
@@ -232,6 +234,12 @@ void AvaAudioProcessorEditor::paintOverChildren(juce::Graphics& g)
         return &component != &quickAccessStrip
             && (modulePageVisible || (&component != crossoverEditor.get() && &component != blockChainModuleEditor.get()
                 && &component != dynModuleEditor.get() && &component != &filterViewport));
+    });
+    // Includes DOCK, whose own layer clips to the tile viewport.
+    ValueBoxComponent::paintRangeActivityOverlays(g, *this, [this, modulePageVisible] (const juce::Component& component)
+    {
+        return modulePageVisible || (&component != crossoverEditor.get() && &component != blockChainModuleEditor.get()
+            && &component != dynModuleEditor.get() && &component != &filterViewport);
     });
     if (searchFlashOn && searchFlashBlockTitle.isEmpty())
         if (auto* target = searchFlashTarget.getComponent(); target != nullptr && target->isShowing())
@@ -333,8 +341,14 @@ void AvaAudioProcessorEditor::finalizeLayout() noexcept
         crossoverEditor->toFront(false);
     if (activeInstanceEditor != nullptr)
     {
+        activeInstanceEditor->setVisible(foreignUnitEditor == nullptr);
         activeInstanceEditor->setBounds(getLocalBounds());
         activeInstanceEditor->toFront(false);
+    }
+    if (foreignUnitEditor != nullptr)
+    {
+        foreignUnitEditor->setBounds(getLocalBounds());
+        foreignUnitEditor->toFront(false);
     }
     if (windowDragHandle != nullptr) windowDragHandle->toFront(false);
     for (auto& prompt : suspendedPromptOverlays)
@@ -484,7 +498,7 @@ bool AvaAudioProcessorEditor::updateEditorResizeLimits()
     const juce::ScopedValueSetter<bool> guard(updatingEditorResizeLimits, true);
 
     if (auto* outer = dynamic_cast<AvaAudioProcessorEditor*>(getParentComponent());
-        outer != nullptr && outer->activeInstanceEditor.get() == this)
+        outer != nullptr && (outer->activeInstanceEditor.get() == this || outer->foreignUnitEditor.get() == this))
     {
         outer->updateEditorResizeLimits();
         if (getBounds() != outer->getLocalBounds())
@@ -526,7 +540,7 @@ int AvaAudioProcessorEditor::getVerticalScrollMaximum() const
 void AvaAudioProcessorEditor::syncVerticalScrollControl()
 {
     if (pinnedVerticalScrollControl == nullptr) return;
-    auto* visibleEditor = activeInstanceEditor != nullptr ? activeInstanceEditor.get() : this;
+    auto* visibleEditor = getVisibleEditor();
     const int maximum = visibleEditor->getVerticalScrollMaximum();
     int offset = visibleEditor->filterViewport.getViewPositionY();
     // Avoid clamping to stale geometry while the editor is in the middle of a resize/layout.
@@ -710,8 +724,8 @@ void HeaderControlRow::syncScrollControl()
 
 bool AvaAudioProcessorEditor::isDockOnly() const
 {
-    const auto& state = getRootWindowState();
-    return shell_editor_ui::dockControlCount(state) > 0
+    const auto& state = getWindowGeometryState();
+    return getDisplayedDockCount() > 0
         && bool(state.getProperty(shell_editor_ui::key("dock_only"), false));
 }
 
@@ -736,9 +750,9 @@ int AvaAudioProcessorEditor::getExpandedMinimumEditorHeight() const
 int AvaAudioProcessorEditor::getMinimumEditorHeight() const
 {
     if (!isDockOnly()) return getExpandedMinimumEditorHeight();
-    const auto& state = getRootWindowState();
+    const auto& state = getWindowGeometryState();
     return bool(state.getProperty(shell_editor_ui::key("dock_vertical"), false))
-        ? getDockLength(true, shell_editor_ui::dockControlCount(state))
+        ? getDockLength(true, getDisplayedDockCount())
         : getSquareControlSize(*this) + 3 * getUiGap(*this);
 }
 
@@ -749,14 +763,14 @@ int AvaAudioProcessorEditor::getMaximumEditorHeight() const
 
 bool AvaAudioProcessorEditor::shouldShowDock() const
 {
-    const auto* visibleEditor = activeInstanceEditor != nullptr ? activeInstanceEditor.get() : this;
+    const auto* visibleEditor = getVisibleEditor();
     return !visibleEditor->hasUnitPage() && shell_editor_ui::dockControlCount(getRootWindowState()) > 0;
 }
 
 void AvaAudioProcessorEditor::applyDockVisibility()
 {
     dockControls.collapse.setToggleState(isDockOnly(), juce::dontSendNotification);
-    dockControls.vertical.setToggleState(bool(getRootWindowState().getProperty(shell_editor_ui::key("dock_vertical"), false)), juce::dontSendNotification);
+    dockControls.vertical.setToggleState(bool(getWindowGeometryState().getProperty(shell_editor_ui::key("dock_vertical"), false)), juce::dontSendNotification);
     const auto dockOnly = isDockOnly();
     // Compact mode allows orientation changes, but not dock reordering.
     dockControls.vertical.setEnabled(dockOnly);

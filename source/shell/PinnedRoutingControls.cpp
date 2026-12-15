@@ -1,4 +1,5 @@
 #include "Editor.h"
+#include "InstanceLink.h"
 #include "../routing/Panel.h"
 #include "ChoiceControl.h"
 #include "ParameterControl.h"
@@ -47,7 +48,7 @@ void AvaAudioProcessorEditor::UnitConnectPad::paint(juce::Graphics& g)
 {
     const auto hover = isHoverInversionReady(*this, isMouseHovering(*this), "indicator");
     const auto colour = paintInternalControl(g, getLocalBounds(), isEnabled(), false, dragging, hover);
-    if (drawEmbeddedButtonText(g, "LTO", getLocalBounds(), colour, marqueeClock.elapsedSeconds("LTO")))
+    if (drawEmbeddedButtonText(g, "LT", getLocalBounds(), colour, marqueeClock.elapsedSeconds("LT")))
         scheduleMarqueeRepaint(*this, marqueePending);
 }
 
@@ -73,16 +74,20 @@ void AvaAudioProcessorEditor::UnitConnectPad::mouseUp(const juce::MouseEvent& ev
 AvaAudioProcessorEditor::UnitSyncControls::UnitSyncControls()
 {
     pause.setTitle("Pause unit sync");
-    pause.setButtonText("LBP");
-    connect.getProperties().set("controlHelp", "LTO. Drag this pad onto a different AVA window to connect the units. The source enables SND and adds the destination to LINK TO; the destination enables RCV.");
-    pause.getProperties().set("controlHelp", "LBP. Pauses outgoing and incoming synchronized edits without deleting the links. Click again to resume with the same link settings.");
+    pause.setButtonText("LB");
+    connect.getProperties().set("controlHelp", "LT. Drag this pad onto a different AVA window to connect the units. The source enables SND and adds the destination to LINK TO; the destination enables RCV.");
+    pause.getProperties().set("controlHelp", "LB. Pauses outgoing and incoming synchronized edits without deleting the links. Click again to resume with the same link settings.");
     addAndMakeVisible(connect);
+    mode.setTitle("Switch UNIT / INSTANCE navigation");
+    mode.setButtonText("U");
+    mode.getProperties().set("controlHelp", "U. Shows available UNITs. I returns to the selected UNIT's INSTANCE list.");
     addAndMakeVisible(pause);
+    addAndMakeVisible(mode);
 }
 
 void AvaAudioProcessorEditor::UnitSyncControls::resized()
 {
-    const std::array<juce::Component*, 2> pads {&connect, &pause};
+    const std::array<juce::Component*, 3> pads {&connect, &pause, &mode};
     for (int index = 0; index < int(pads.size()); ++index)
         pads[size_t(index)]->setBounds(controlStripCell(getLocalBounds(), index, int(pads.size())));
 }
@@ -91,12 +96,12 @@ void AvaAudioProcessorEditor::switchPinnedRoutingInstance(const int instanceId)
 {
     // A nested editor may be destroyed when a different routing node opens.
     // Do not change the active editor from inside one of its own button callbacks.
-    auto* root = audioProcessor.getRoutingOwner().getContentEditor();
+    auto* root = getNavigationHost()->getDisplayedUnitView();
     if (root == nullptr) return;
     juce::MessageManager::callAsync(
         [safeRoot = juce::Component::SafePointer<AvaAudioProcessorEditor>(root), instanceId]
         {
-            if (safeRoot == nullptr) return;
+            if (safeRoot == nullptr || safeRoot->getNavigationHost()->getDisplayedUnitView() != safeRoot.getComponent()) return;
             const auto state = ava::routing::readState(safeRoot->audioProcessor.getValueTreeState().state);
             if (instanceId == state.rootInstanceId)
             {
@@ -169,13 +174,15 @@ void AvaAudioProcessorEditor::handlePinnedRoutingDrag(const int sourceId,
     // Defer writing state until after the source BoxTextButton::mouseUp.
     // Sorting is presentational; no routing graph or parameter changes.
     const auto order = pinnedRoutingButtonIds;
+    const auto session = getDisplayedUnitView()->audioProcessor.getLinkSessionId();
     juce::MessageManager::callAsync(
-        [safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this), order]
+        [safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this), order, session]
         {
             if (safe == nullptr) return;
-            auto& rootState = safe->getRootWindowState();
-            const auto topology = ava::routing::readState(
-                safe->audioProcessor.getRoutingOwner().getValueTreeState().state);
+            if (safe->unitNavigation || safe->getDisplayedUnitView()->audioProcessor.getLinkSessionId() != session) return;
+            auto* unit = safe->getDisplayedUnitView();
+            auto& rootState = unit->getRootWindowState();
+            const auto topology = ava::routing::readState(rootState);
             std::vector<int> available;
             for (const auto& node : topology.nodes)
                 if (!node.container) available.push_back(node.id);
@@ -194,18 +201,28 @@ void AvaAudioProcessorEditor::handlePinnedRoutingDrag(const int sourceId,
 void AvaAudioProcessorEditor::refreshPinnedRoutingStrip()
 {
     // Do not restore the persisted order halfway through a drag gesture.
-    if (pinnedRoutingDragSourceId != 0) return;
+    if (pinnedRoutingDragSourceId != 0 || pinnedRoutingContent.isMouseButtonDown(true)) return;
     // The compact dock has no pinned routing strip. Keep its existing tiles
     // untouched until the expanded geometry has been calculated again.
-    if (routingInstanceId != 0 || isDockOnly()) return;
+    if (getNavigationHost() != this || isDockOnly()) return;
+    const auto own = audioProcessor.getLinkSessionId();
+    if (foreignUnitEditor != nullptr
+        && InstanceLinkRegistry::instance().isUnitOffline(foreignUnitEditor->audioProcessor.getLinkSessionId()))
+    {
+        selectUnit(own);
+        return;
+    }
+    if (unitNavigation) { refreshPinnedUnitStrip(); return; }
 
-    const auto topology = ava::routing::readState(audioProcessor.getRoutingOwner().getValueTreeState().state);
-    const auto selected = activeInstanceId != 0 ? activeInstanceId : topology.rootInstanceId;
-    const auto orderedIds = pinnedInstanceIds(topology, getRootWindowState());
+    auto* unit = getDisplayedUnitView();
+    const auto topology = ava::routing::readState(unit->getRootWindowState());
+    const auto selected = unit->activeInstanceId != 0 ? unit->activeInstanceId : topology.rootInstanceId;
+    const auto orderedIds = pinnedInstanceIds(topology, unit->getRootWindowState());
     const int gap = getUiGap(*this);
     const int side = getSquareControlSize(*this);
     const int firstX = 0; // The optional SCROLL slot is outside this content viewport.
-    juce::String signature = juce::String(shell_editor_ui::zoomStep(getRootWindowState()));
+    juce::String signature = "I:" + juce::String(static_cast<juce::int64>(unit->audioProcessor.getLinkSessionId()))
+        + ":" + juce::String(shell_editor_ui::zoomStep(getWindowGeometryState()));
     for (const auto id : orderedIds)
         signature << "|" << id << ":" << ava::routing::getDisplayName(topology, id);
     if (signature == pinnedRoutingSignature)
@@ -241,6 +258,7 @@ void AvaAudioProcessorEditor::refreshPinnedRoutingStrip()
     pinnedRoutingButtons.clear();
     pinnedRoutingButtonIds.clear();
     int x = firstX;
+    const auto unitView = juce::Component::SafePointer<AvaAudioProcessorEditor>(unit);
     for (const auto id : orderedIds)
     {
         const auto label = ava::routing::getDisplayName(topology, id);
@@ -265,17 +283,23 @@ void AvaAudioProcessorEditor::refreshPinnedRoutingStrip()
         {
             handlePinnedRoutingDrag(id, event, released);
         };
-        button->onClick = [this, id] { switchPinnedRoutingInstance(id); };
-        const auto bindSwitch = [this, id, tile = button.get()](int index, const char* parameterId, const char* switchLabel)
+        button->onClick = [this, id, unitView]
+        {
+            if (unitView != nullptr && !unitNavigation && getDisplayedUnitView() == unitView.getComponent())
+                switchPinnedRoutingInstance(id);
+        };
+        const auto bindSwitch = [this, id, unitView, tile = button.get()](int index, const char* parameterId, const char* switchLabel)
         {
             const auto targetId = ava::routing::parameterTargetId(id, parameterId);
             tile->setBottomIndicator(index, {
-                [this, targetId] {
-                    auto* parameter = audioProcessor.getRoutingOwner().findHostSlotTarget(targetId);
+                [this, targetId, unitView] {
+                    if (unitView == nullptr || getDisplayedUnitView() != unitView.getComponent()) return -1;
+                    auto* parameter = unitView->audioProcessor.findHostSlotTarget(targetId);
                     return parameter != nullptr ? (parameter->getValue() >= 0.5f ? 1 : 0) : -1;
                 },
-                [this, targetId](bool enabled) {
-                    if (auto* parameter = audioProcessor.getRoutingOwner().findHostSlotTarget(targetId)) {
+                [this, targetId, unitView](bool enabled) {
+                    if (unitView == nullptr || getDisplayedUnitView() != unitView.getComponent()) return;
+                    if (auto* parameter = unitView->audioProcessor.findHostSlotTarget(targetId)) {
                         parameter->beginChangeGesture();
                         parameter->setValueNotifyingHost(enabled ? 1.0f : 0.0f);
                         parameter->endChangeGesture();
@@ -305,4 +329,165 @@ void AvaAudioProcessorEditor::syncPinnedRoutingScrollControl()
     pinnedRoutingScrollControl->setValue(maximum > 0 ? double(position) / double(maximum) : 0.0, false);
     pinnedRoutingScrollControl->setInteractionEnabled(pinnedRoutingScrollControl->isVisible()
                                                       && maximum > 0);
+}
+
+void AvaAudioProcessorEditor::toggleUnitNavigation()
+{
+    if (getNavigationHost() != this) return;
+    if (pinnedRoutingDragSourceId != 0)
+    {
+        unitSyncControls.mode.setActive(unitNavigation);
+        return;
+    }
+    if (unitNavigation) unitNavigationScroll = pinnedRoutingViewport.getViewPositionX();
+    else instanceNavigationScroll = pinnedRoutingViewport.getViewPositionX();
+    unitNavigation = !unitNavigation;
+    unitSyncControls.mode.setButtonText(unitNavigation ? "I" : "U");
+    unitSyncControls.mode.setActive(unitNavigation);
+    pinnedRoutingSignature.clear();
+    refreshPinnedRoutingStrip();
+    pinnedRoutingViewport.setViewPosition(unitNavigation ? unitNavigationScroll : instanceNavigationScroll, 0);
+    syncPinnedRoutingScrollControl();
+}
+
+void AvaAudioProcessorEditor::refreshPinnedUnitStrip()
+{
+    auto& registry = InstanceLinkRegistry::instance();
+    const auto own = audioProcessor.getLinkSessionId();
+    const auto selected = getDisplayedUnitView()->audioProcessor.getLinkSessionId();
+    const auto units = registry.navigationUnits(own);
+
+    // Display only the two-digit UNIT number, even when numbers coincide.
+    // Selection is keyed by the unique session ID, never the visible label.
+    juce::String signature = "U:";
+    for (const auto& item : units)
+        signature << "|" << juce::String(static_cast<juce::int64>(item.id)) << ":" << item.number
+                  << ":" << int(item.canSetBypass);
+    if (signature == pinnedRoutingSignature)
+    {
+        for (size_t i = 0; i < units.size() && i < pinnedRoutingButtons.size(); ++i)
+        {
+            auto& tile = *pinnedRoutingButtons[i];
+            tile.setEnabled(!units[i].offline);
+            tile.setSelectionHighlighted(!units[i].offline && units[i].id == selected);
+            tile.refreshBottomIndicatorStates();
+        }
+        syncVerticalScrollControl();
+        syncPinnedRoutingScrollControl();
+        return;
+    }
+    // Avoid deleting the button currently handling a mouse gesture when a
+    // unit appears, disappears, or changes its number during that gesture.
+    if (pinnedRoutingContent.isMouseButtonDown(true)) return;
+    pinnedRoutingSignature = signature;
+    const auto scroll = pinnedRoutingViewport.getViewPositionX();
+    pinnedRoutingContent.removeAllChildren();
+    pinnedRoutingButtons.clear();
+    pinnedRoutingButtonIds.clear();
+    const auto side = getSquareControlSize(*this), gap = getUiGap(*this);
+    int x = 0;
+    for (const auto& item : units)
+    {
+        auto tile = std::make_unique<BoxTextButton>();
+        tile->setButtonText(InstanceLinkRegistry::formatUnitNumber(item.number));
+        tile->setTextJustification(juce::Justification::centred);
+        tile->getProperties().set("routingPinnedTile", true);
+        tile->getProperties().set("unitNavigationTile", true);
+        tile->getProperties().set("disableDockSelection", true);
+        tile->getProperties().set("controlHelp", "PICK. Opens this UNIT directly. BP: host bypass. Offline UNITs cannot be selected.");
+        tile->setEnabled(!item.offline);
+        tile->setSelectionHighlighted(!item.offline && item.id == selected);
+        ValueBoxComponent::BottomIndicator bp;
+        bp.read = [id = item.id] { return InstanceLinkRegistry::instance().unitHostBypass(id); };
+        if (item.canSetBypass)
+            bp.write = [safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this), id = item.id](bool bypass)
+            {
+                juce::MessageManager::callAsync([safe, id, bypass]
+                {
+                    if (safe != nullptr && safe->unitNavigation)
+                        InstanceLinkRegistry::instance().setUnitHostBypass(safe->audioProcessor, id, bypass);
+                });
+            };
+        tile->setBottomIndicator(0, std::move(bp), "BP");
+        tile->setClickOnRelease(BoxTextButton::ClickOnRelease::withoutFlash);
+        tile->onClick = [safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this), id = item.id]
+        {
+            juce::MessageManager::callAsync([safe, id] { if (safe != nullptr && safe->unitNavigation) safe->selectUnit(id); });
+        };
+        tile->setBounds(x, 0, side, side);
+        pinnedRoutingContent.addAndMakeVisible(*tile);
+        pinnedRoutingButtons.push_back(std::move(tile));
+        x += side + gap;
+    }
+    updatePinnedSearchPosition();
+    pinnedRoutingViewport.setViewPosition(scroll, 0);
+    syncPinnedRoutingScrollControl();
+}
+
+void AvaAudioProcessorEditor::refreshNavigationView()
+{
+    if (getNavigationHost() != this) return;
+    refreshPinnedRoutingStrip();
+    updatePinnedSearchPosition();
+    syncVerticalScrollControl();
+    if (controlSearchPanel != nullptr)
+    {
+        controlSearchPanel->setEmptyFieldLabel(getDisplayedUnitView()->audioProcessor.getHostTrackName());
+        controlSearchPanel->refreshMatches(true);
+    }
+    raisePinnedControls();
+    repaint();
+}
+
+void AvaAudioProcessorEditor::selectUnit(uint64_t session)
+{
+    if (getNavigationHost() != this) return;
+    const auto own = audioProcessor.getLinkSessionId();
+    if (session == getDisplayedUnitView()->audioProcessor.getLinkSessionId()) return;
+    if (session != own && InstanceLinkRegistry::instance().isUnitOffline(session)) return;
+    std::unique_ptr<AvaAudioProcessorEditor> replacement;
+    if (session != own)
+    {
+        const bool found = InstanceLinkRegistry::instance().visitUnit(own, session,
+            [&](AvaAudioProcessor& processor)
+            {
+                replacement = std::make_unique<AvaAudioProcessorEditor>(processor, 0, nullptr, this);
+            });
+        if (!found) return;
+    }
+    // The shared SEARCH and fixed row are never removed or reconstructed.
+    getVisibleEditor()->dismissTextPrompt();
+    auto previous = std::move(foreignUnitEditor);
+    if (previous != nullptr) previous->setVisible(false);
+    foreignUnitEditor = std::move(replacement);
+    if (foreignUnitEditor != nullptr)
+    {
+        addAndMakeVisible(*foreignUnitEditor);
+        foreignUnitEditor->setBounds(getLocalBounds());
+    }
+    previous.reset();
+    // Navigate to the regular page on a newly selected UNIT, not a restored
+    // ABOUT popup that would hide the fixed navigation/search row.
+    if (auto* visible = getVisibleEditor(); visible->hasUnitPage())
+        visible->showUnitPage(UnitPage::main);
+    if (pinnedRoutingDragSourceId != 0)
+    {
+        pinnedRoutingDragSourceId = 0;
+        juce::Component::beginDragAutoRepeat(0);
+    }
+    pinnedRoutingSignature.clear();
+    instanceNavigationScroll = 0;
+    resized();
+    refreshNavigationView();
+}
+
+void AvaAudioProcessorEditor::releaseForeignUnitView()
+{
+    // Invoked before the viewed processor destroys its state, under the UI
+    // lock. Never defer this destruction to a later timer callback.
+    if (foreignViewHost != nullptr && foreignViewHost->foreignUnitEditor.get() == this)
+    {
+        auto* host = foreignViewHost;
+        host->selectUnit(host->audioProcessor.getLinkSessionId());
+    }
 }

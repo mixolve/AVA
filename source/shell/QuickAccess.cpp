@@ -681,7 +681,7 @@ void AvaAudioProcessorEditor::toggleControlManualSelection(juce::Component& comp
         {
             if (safe == nullptr) return;
             safe->refreshQuickAccessControls();
-            if (auto* root = safe->audioProcessor.getRoutingOwner().getContentEditor())
+            if (auto* root = safe->getUnitView())
                 if (root != safe.getComponent()) root->refreshQuickAccessControls();
         });
 }
@@ -690,7 +690,7 @@ void AvaAudioProcessorEditor::syncQuickAccessScrollControl()
 {
     if (quickAccessScrollControl == nullptr) return;
     const bool vertical = isDockOnly()
-        && bool(getRootWindowState().getProperty(shell_editor_ui::key("dock_vertical"), false));
+        && bool(getWindowGeometryState().getProperty(shell_editor_ui::key("dock_vertical"), false));
     const auto maximum = juce::jmax(0, vertical
         ? quickAccessContent.getHeight() - quickAccessViewport.getHeight()
         : quickAccessContent.getWidth() - quickAccessViewport.getWidth());
@@ -736,7 +736,7 @@ void AvaAudioProcessorEditor::layoutQuickAccessStrip()
 
     const auto inset = gap;
     const auto height = getDockStripHeight();
-    const bool vertical = isDockOnly() && bool(getRootWindowState().getProperty(shell_editor_ui::key("dock_vertical"), false));
+    const bool vertical = isDockOnly() && bool(getWindowGeometryState().getProperty(shell_editor_ui::key("dock_vertical"), false));
     const auto layoutHeight = vertical ? side + 3 * gap : getHeight();
     const auto rotate = [vertical, layoutHeight](juce::Rectangle<int> r)
     {
@@ -744,7 +744,7 @@ void AvaAudioProcessorEditor::layoutQuickAccessStrip()
                                               r.getX(), r.getHeight(), r.getWidth()) : r;
     };
     // Reserve the configured slots in a collapsed dock, even when fewer are pinned.
-    const auto count = isDockOnly() ? configuredCount : shell_editor_ui::editorColumns(getRootWindowState());
+    const auto count = isDockOnly() ? configuredCount : shell_editor_ui::editorColumns(getWindowGeometryState());
     const auto visibleSlots = count + (isDockOnly() ? 1 : 0);
     const auto visibleLength = visibleSlots * side + (visibleSlots - 1) * gap;
     const auto stripX = vertical ? gap : 0;
@@ -1128,16 +1128,16 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
             control->mirrorReadoutIndicators(*button);
             copy = std::move(control);
         }
-        else if (auto* button = dynamic_cast<BoxTextButton*>(source))
+        else if (auto* sourceButton = dynamic_cast<BoxTextButton*>(source))
         {
-            auto control = std::make_unique<PushControl>(button->getButtonText(), false);
+            auto control = std::make_unique<PushControl>(sourceButton->getButtonText(), false);
             for (const auto* property : {"pageCornerArrow", "pushOpensWindow", "pushPicksItem"})
-                if (bool(button->getProperties().getWithDefault(property, false)))
+                if (bool(sourceButton->getProperties().getWithDefault(property, false)))
                     control->getProperties().set(property, true);
-            if (bool(button->getProperties().getWithDefault("routingPinnedTile", false)))
+            if (bool(sourceButton->getProperties().getWithDefault("routingPinnedTile", false)))
                 control->getProperties().set("pushPicksItem", true);
             if (bool(control->getProperties().getWithDefault("pushPicksItem", false)))
-                control->setSelectionHighlighted(button->hasActiveHighlight());
+                control->setSelectionHighlighted(sourceButton->hasActiveHighlight());
             auto safe = juce::Component::SafePointer<juce::Component>(source);
             control->onTrigger = [safe]
             {
@@ -1186,8 +1186,8 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
             }
             if (field->getParameterId() == AvaAudioProcessor::paramProcessingInputId)
             {
-                const auto active = [&state](const char* id) { auto* p = state.getParameter(id); return p != nullptr && p->getValue() >= 0.5f; };
-                const auto toggle = [&state, active](const char* id) { if (auto* p = state.getParameter(id)) { p->beginChangeGesture(); p->setValueNotifyingHost(active(id) ? 0.0f : 1.0f); p->endChangeGesture(); } };
+                const auto active = [&state](const char* parameterId) { auto* p = state.getParameter(parameterId); return p != nullptr && p->getValue() >= 0.5f; };
+                const auto toggle = [&state, active](const char* parameterId) { if (auto* p = state.getParameter(parameterId)) { p->beginChangeGesture(); p->setValueNotifyingHost(active(parameterId) ? 0.0f : 1.0f); p->endChangeGesture(); } };
                 field->setBottomActions({{"MUT", [toggle] { toggle(AvaAudioProcessor::paramOutputMuteId); }, [active] { return active(AvaAudioProcessor::paramOutputMuteId); }},
                     {"SOL", [toggle] { toggle(AvaAudioProcessor::paramSoloChannelId); }, [active] { return active(AvaAudioProcessor::paramSoloChannelId); }}});
             }
@@ -1434,11 +1434,11 @@ void AvaAudioProcessorEditor::syncQuickAccessControls()
                 if (mirror->getButtonText() != original->getButtonText()) mirror->setButtonText(original->getButtonText());
                 mirror->refreshBottomIndicatorStates();
             }
-            else if (auto* mirror = dynamic_cast<PushControl*>(copy))
+            else if (auto* pushMirror = dynamic_cast<PushControl*>(copy))
             {
-                mirror->setTitleText(original->getButtonText());
-                if (bool(mirror->getProperties().getWithDefault("pushPicksItem", false)))
-                    mirror->setSelectionHighlighted(original->hasActiveHighlight());
+                pushMirror->setTitleText(original->getButtonText());
+                if (bool(pushMirror->getProperties().getWithDefault("pushPicksItem", false)))
+                    pushMirror->setSelectionHighlighted(original->hasActiveHighlight());
             }
         }
         if (auto* original = dynamic_cast<ParameterControl*>(source))
@@ -1505,7 +1505,7 @@ void AvaAudioProcessorEditor::dragDockControl(const juce::MouseEvent& event, int
     const auto count = int(quickAccessItems.size());
     const auto side = getSquareControlSize(*this);
     const auto step = side + getUiGap(*this);
-    const bool vertical = isDockOnly() && bool(getRootWindowState().getProperty(shell_editor_ui::key("dock_vertical"), false));
+    const bool vertical = isDockOnly() && bool(getWindowGeometryState().getProperty(shell_editor_ui::key("dock_vertical"), false));
     const auto x = juce::roundToInt(vertical ? event.position.y : event.position.x);
     if (phase == 0)
     {
@@ -1574,11 +1574,11 @@ void AvaAudioProcessorEditor::setExpandedWindowRows(int rows)
     while (auto* parent = root->findParentComponentOfClass<AvaAudioProcessorEditor>()) root = parent;
     // UNIT pages belonging to a nested INSTANCE use the routing owner's window.
     if (root == this && routingInstanceId != 0)
-        if (auto* owner = audioProcessor.getRoutingOwner().getContentEditor()) root = owner;
+        if (auto* owner = getUnitView()) root = owner;
 
     rows = juce::jlimit(minEditorRows, maxEditorRows, rows);
     const auto chosenHeight = expandedHeightForRows(rows);
-    auto& windowState = root->getRootWindowState();
+    auto& windowState = root->getWindowGeometryState();
     windowState.setProperty(shell_editor_ui::key("editor_rows"), rows, nullptr);
     if (!root->isDockOnly())
     {
@@ -1604,18 +1604,18 @@ void AvaAudioProcessorEditor::setDockOnly(bool dockOnly)
     // from its size. Reopen using the saved WINDOW HEIGHT selection.
     if (dockOnly) root->storeEditorStateToValueTree();
     const auto expandedHeight = expandedHeightForRows(
-        shell_editor_ui::editorRows(root->getRootWindowState()));
+        shell_editor_ui::editorRows(root->getWindowGeometryState()));
 
     dismissTextPrompt();
     if (root != this) root->dismissTextPrompt();
     {
         const juce::ScopedValueSetter<bool> saveGuard(root->suppressEditorSizeStateSave, true);
-        root->getRootWindowState().setProperty(shell_editor_ui::key("dock_only"), dockOnly, nullptr);
+        root->getWindowGeometryState().setProperty(shell_editor_ui::key("dock_only"), dockOnly, nullptr);
         const auto targetWidth = getEditorWidth(*root);
         const auto targetHeight = dockOnly ? root->getMinimumEditorHeight() : expandedHeight;
         root->applyDockWindowSize(targetWidth, targetHeight);
         root->updateSectionStates();
-        if (root->activeInstanceEditor != nullptr) root->activeInstanceEditor->updateSectionStates();
+        if (root->getVisibleEditor() != root) root->getVisibleEditor()->updateSectionStates();
         root->resized();
     }
     root->storeEditorStateToValueTree();

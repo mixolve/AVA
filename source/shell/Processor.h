@@ -66,6 +66,8 @@ public:
     inline static constexpr auto paramBpmId = "bpm";
     inline static constexpr auto paramInstanceMuteId = "mt";
     inline static constexpr auto paramGlobalBypassId = "bp";
+    // Host bypass is deliberately outside APVTS and the internal audio model.
+    inline static constexpr auto hostBypassStateKey = "ava.host_bypass";
     inline static constexpr auto paramBypassCompensationId = "bp-compensation-gain";
     inline static constexpr auto paramCrossoverActiveSplitCountId = "split-count";
     inline static constexpr auto paramHostSlotPrefix = "host_slot_";
@@ -128,6 +130,9 @@ public:
 
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    juce::AudioProcessorParameter* getBypassParameter() const override { return hostBypassParameter; }
+    bool isHostBypassed() const noexcept { return hostBypassParameter != nullptr && hostBypassParameter->get(); }
+    void setHostBypassed(bool bypass);
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override;
@@ -265,8 +270,10 @@ public:
     void clearHostSlotAssignment(int slotIndex);
     void swapHostSlotAssignments(int first, int second);
     std::shared_ptr<AvaAudioProcessor> getRoutingInstanceHandle(int instanceId) noexcept;
-    AvaAudioProcessorEditor* getContentEditor() const noexcept { return contentEditor; }
-    void setContentEditor(AvaAudioProcessorEditor* editor) noexcept { contentEditor = editor; }
+    AvaAudioProcessorEditor* getContentEditor() const;
+    std::vector<AvaAudioProcessorEditor*> getContentEditors() const;
+    void addContentEditor(AvaAudioProcessorEditor* editor, bool primary);
+    void removeContentEditor(AvaAudioProcessorEditor* editor);
     AvaAudioProcessor& getRoutingOwner() noexcept { return routingOwner != nullptr ? *routingOwner : *this; }
     const AvaAudioProcessor& getRoutingOwner() const noexcept { return routingOwner != nullptr ? *routingOwner : *this; }
     void synchronizeRouting();
@@ -382,6 +389,8 @@ private:
         juce::AudioBuffer<float> routingChannels, selectedInputBuffer, routingInputSnapshot, unselectedDelay;
         ava::crossover::BufferRouter crossoverRouter;
         int unselectedDelayPosition = 0, unselectedLatency = 0, blockSize = 0, maximumLatency = 0;
+        juce::AudioBuffer<float> hostBypassDelay;
+        int hostBypassDelayPosition = 0;
         unsigned lastProcessingMask = 0, lastModuleBypassMask = 0;
         ava::crossover::Settings settings;
         int inputChoice = 0;
@@ -462,10 +471,12 @@ private:
     std::atomic<bool> acceptedInstanceBypassed { false };
 
     juce::AudioProcessorValueTreeState parameters;
+    juce::AudioParameterBool* hostBypassParameter = nullptr; // owned by AudioProcessor
     std::unique_ptr<OscController> oscController;
     std::shared_ptr<ava::routing::Runtime> routingRuntime;
     AvaAudioProcessor* routingOwner = nullptr;
-    AvaAudioProcessorEditor* contentEditor = nullptr;
+    mutable juce::CriticalSection contentEditorsLock;
+    std::vector<AvaAudioProcessorEditor*> contentEditors;
     bool routingInstance = false;
     int routingNodeId = 0;
     std::function<void()> parentStateChanged;

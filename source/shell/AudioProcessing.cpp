@@ -185,6 +185,8 @@ void AvaAudioProcessor::reset()
     audioBuffers().crossoverRouter.reset();
     audioBuffers().unselectedDelay.clear();
     audioBuffers().unselectedDelayPosition = 0;
+    audioBuffers().hostBypassDelay.clear();
+    audioBuffers().hostBypassDelayPosition = 0;
     audioBuffers().lastProcessingMask = 0;
 
 }
@@ -333,6 +335,7 @@ void AvaAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
             syncHostSlotValues(true);
     }
     auto output = getBusBuffer(buffer, false, 0);
+    const bool hostBypassed = isHostBypassed();
     for (int offset = 0; offset < buffer.getNumSamples(); offset += preparedBlockSize) {
         const RenderingScope scope(*this);
         if (!scope) return;
@@ -341,6 +344,34 @@ void AvaAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
         currentParallelPool = runtimeForPool != nullptr ? runtimeForPool->getWorkerPool() : nullptr;
         const juce::ScopeGuard restorePool {[previousPool] { currentParallelPool = previousPool; }};
         const auto samples = juce::jmin(audioBuffers().blockSize, buffer.getNumSamples() - offset);
+        // Always retain dry input history, including during normal processing.
+        // A host bypass passes only the main bus, with the reported PDC delay;
+        // no routing, module, internal bypass compensation, mute or solo DSP.
+        if (hostBypassParameter != nullptr)
+        {
+            auto& dry = audioBuffers().hostBypassDelay;
+            auto& position = audioBuffers().hostBypassDelayPosition;
+            const auto length = dry.getNumSamples();
+            auto input = getBusBuffer(buffer, true, 0);
+            if (length > 0)
+            {
+                const auto latency = juce::jlimit(0, length - 1, getLatencySamples());
+                for (int sample = 0; sample < samples; ++sample)
+                {
+                    const auto read = (position + length - latency) % length;
+                    for (int channel = 0; channel < output.getNumChannels(); ++channel)
+                    {
+                        const auto value = channel < input.getNumChannels()
+                            ? input.getSample(channel, offset + sample) : 0.0f;
+                        dry.setSample(channel, position, value);
+                        if (hostBypassed)
+                            output.setSample(channel, offset + sample, dry.getSample(channel, read));
+                    }
+                    position = (position + 1) % length;
+                }
+            }
+            if (hostBypassed) continue;
+        }
         auto& channels = audioBuffers().routingChannels;
         channels.setSize(2 * routingChannelCount, samples, false, false, true);
         channels.clear();

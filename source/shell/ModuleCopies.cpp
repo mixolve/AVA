@@ -441,7 +441,7 @@ bool AvaAudioProcessor::restoreModuleCopies(const juce::ValueTree& state)
             if (updated == nextCopies.end()
                 || previous == moduleCopies.end()
                 || updated->second != previous->second)
-                if (auto* editor = getContentEditor())
+                for (auto* editor : getContentEditors())
                     editor->prepareForProcessorStateRestore();
         }
         clearLoadedModuleStateListeners();

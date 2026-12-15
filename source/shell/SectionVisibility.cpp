@@ -181,10 +181,10 @@ void AvaAudioProcessorEditor::showUnitPage(UnitPage page)
     storeEditorUiState();
     updateSectionStates();
     resized();
-    if (auto* parent = findParentComponentOfClass<AvaAudioProcessorEditor>())
+    if (auto* host = getNavigationHost(); host != this)
     {
-        parent->applyDockVisibility();
-        parent->updatePinnedSearchPosition();
+        host->applyDockVisibility();
+        host->updatePinnedSearchPosition();
     }
     grabKeyboardFocus();
 }

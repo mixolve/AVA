@@ -58,6 +58,13 @@ public:
     void mouseDown(const juce::MouseEvent& event) override
     {
         if (!event.mods.isLeftButtonDown()) return;
+        if (event.eventComponent != nullptr)
+        {
+            auto* origin = dynamic_cast<AvaAudioProcessorEditor*>(event.eventComponent);
+            if (origin == nullptr) origin = event.eventComponent->findParentComponentOfClass<AvaAudioProcessorEditor>();
+            if (origin != nullptr && &static_cast<AvaAudioProcessor*>(origin->getAudioProcessor())->getRoutingOwner() != &processor)
+                return;
+        }
         gestureId = processor.beginHostStateEdit();
         deferredEndId = 0;
     }
@@ -102,11 +109,14 @@ juce::MemoryBlock makeNoModuleSnapshotFrom(const juce::MemoryBlock& sourceSnapsh
 }
 
 AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToEdit,
-                                                 const int routingInstanceIdIn)
+                                                 const int routingInstanceIdIn,
+                                                 AvaAudioProcessorEditor* routingViewOwnerIn,
+                                                 AvaAudioProcessorEditor* foreignViewHostIn)
     : AudioProcessorEditor(&processorToEdit),
       audioProcessor(processorToEdit),
       valueTreeState(processorToEdit.getValueTreeState()),
       lookAndFeel(std::make_unique<AvaLookAndFeel>()),
+      routingViewOwner(routingViewOwnerIn), foreignViewHost(foreignViewHostIn),
       routingInstanceId(routingInstanceIdIn)
 {
     // Do not display the fallback colour and replace it half a second later.
@@ -118,7 +128,8 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     lastControlTextureRasterRevision = ava::ui_svg::getControlTextureRasterRevision();
     setName("editor");
     const auto restoredInstanceId = static_cast<int>(valueTreeState.state.getProperty(shell_editor_ui::key("active_instance"), 0));
-    audioProcessor.setContentEditor(this);
+    audioProcessor.addContentEditor(this, foreignViewHost == nullptr &&
+        (routingViewOwner == nullptr || routingViewOwner->foreignViewHost == nullptr));
 
     setLookAndFeel(lookAndFeel.get());
     // A standard JUCE tooltip is shown only while the pointer is over the
@@ -148,7 +159,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
             // Switch instances through the owner, asynchronously: replacing
             // the current instance editor synchronously would destroy this
             // routing callback while it is executing.
-            if (auto* owner = audioProcessor.getRoutingOwner().getContentEditor())
+            if (auto* owner = getUnitView())
                 juce::MessageManager::callAsync(
                     [safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(owner), id]
                     {
@@ -164,7 +175,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
             // A nested editor uses the owner's routing graph. Commit changes
             // on the owner *after* this callback returns, in case the edited
             // instance itself was removed from the graph.
-            if (auto* owner = audioProcessor.getRoutingOwner().getContentEditor())
+            if (auto* owner = getUnitView())
                 juce::MessageManager::callAsync(
                     [safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(owner)]
                     {
@@ -276,19 +287,19 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
                     { if (safe != nullptr) ava::clipboard::pasteInstanceAll(safe->audioProcessor); });
             }});
     instanceContent.addAndMakeVisible(eqlContent);
-    if (routingInstanceId == 0)
+    if (routingInstanceId == 0 && foreignViewHost == nullptr)
     {
         controlSearchPanel = std::make_unique<ControlSearchPanel>();
         controlSearchPanel->setEmptyFieldLabel(audioProcessor.getHostTrackName());
         controlSearchPanel->getProperties().set("foregroundOccluder", true);
         controlSearchPanel->findMatches = [this](const juce::String& query)
         {
-            auto* target = activeInstanceEditor != nullptr ? activeInstanceEditor.get() : this;
+            auto* target = getVisibleEditor();
             return target->findControls(query);
         };
         controlSearchPanel->onChoose = [this](ControlSearchEntry result)
         {
-            auto* target = activeInstanceEditor != nullptr ? activeInstanceEditor.get() : this;
+            auto* target = getVisibleEditor();
             target->navigateToSearchResult(std::move(result));
         };
         controlSearchPanel->onDisplayChanged = [this] { updatePinnedSearchPosition(); };
@@ -371,7 +382,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
                       shell_editor_ui::key("control_help_enabled"), false)); }},
         {"ABT", [this]
                   {
-                      auto* visibleEditor = activeInstanceEditor != nullptr ? activeInstanceEditor.get() : this;
+                      auto* visibleEditor = getVisibleEditor();
                       visibleEditor->showUnitPage(UnitPage::about);
                   }}
     });
@@ -382,14 +393,14 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
         }
     pinnedVerticalScrollControl->onValueChanged = [this]
     {
-        auto* visibleEditor = activeInstanceEditor != nullptr ? activeInstanceEditor.get() : this;
+        auto* visibleEditor = getVisibleEditor();
         const int maximum = visibleEditor->getVerticalScrollMaximum();
         visibleEditor->filterViewport.setViewPosition(0,
             juce::roundToInt(pinnedVerticalScrollControl->getValue() * double(maximum)));
     };
     pinnedVerticalScrollControl->onStepRequested = [this] (int direction)
     {
-        auto* visibleEditor = activeInstanceEditor != nullptr ? activeInstanceEditor.get() : this;
+        auto* visibleEditor = getVisibleEditor();
         viewport_scroll::step(visibleEditor->filterViewport, viewport_scroll::Axis::vertical,
                               direction, *pinnedVerticalScrollControl);
     };
@@ -407,7 +418,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     quickAccessScrollControl->onValueChanged = [this]
     {
         const bool vertical = isDockOnly()
-            && bool(getRootWindowState().getProperty(shell_editor_ui::key("dock_vertical"), false));
+            && bool(getWindowGeometryState().getProperty(shell_editor_ui::key("dock_vertical"), false));
         const auto maximum = juce::jmax(0, vertical
             ? quickAccessContent.getHeight() - quickAccessViewport.getHeight()
             : quickAccessContent.getWidth() - quickAccessViewport.getWidth());
@@ -417,7 +428,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     quickAccessScrollControl->onStepRequested = [this] (int direction)
     {
         const bool vertical = isDockOnly()
-            && bool(getRootWindowState().getProperty(shell_editor_ui::key("dock_vertical"), false));
+            && bool(getWindowGeometryState().getProperty(shell_editor_ui::key("dock_vertical"), false));
         viewport_scroll::step(quickAccessViewport,
             vertical ? viewport_scroll::Axis::vertical : viewport_scroll::Axis::horizontal,
             direction, *quickAccessScrollControl);
@@ -459,7 +470,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
             return;
         }
         const bool vertical = dockControls.vertical.getToggleState();
-        root->getRootWindowState().setProperty(shell_editor_ui::key("dock_vertical"), vertical, nullptr);
+        root->getWindowGeometryState().setProperty(shell_editor_ui::key("dock_vertical"), vertical, nullptr);
         const juce::ScopedValueSetter<bool> guard(root->suppressEditorSizeStateSave, true);
         const auto width = getEditorWidth(*root);
         root->applyDockWindowSize(width, root->getMinimumEditorHeight());
@@ -472,17 +483,18 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
         auto* recipient = dynamic_cast<AvaAudioProcessorEditor*>(hit);
         if (recipient == nullptr) recipient = hit->findParentComponentOfClass<AvaAudioProcessorEditor>();
         if (recipient == nullptr) return;
-        const auto from = audioProcessor.getRoutingOwner().getLinkSessionId();
-        const auto to = recipient->audioProcessor.getRoutingOwner().getLinkSessionId();
+        const auto from = getDisplayedUnitView()->audioProcessor.getLinkSessionId();
+        const auto to = recipient->getNavigationHost()->getDisplayedUnitView()->audioProcessor.getLinkSessionId();
         if (InstanceLinkRegistry::instance().linkDraggedUnit(from, to))
         {
             refreshInstanceLinkControls();
             recipient->refreshInstanceLinkControls();
         }
     };
+    unitSyncControls.mode.onClick = [this] { toggleUnitNavigation(); };
     unitSyncControls.pause.onClick = [this]
     {
-        const auto unit = audioProcessor.getRoutingOwner().getLinkSessionId();
+        const auto unit = getDisplayedUnitView()->audioProcessor.getLinkSessionId();
         InstanceLinkRegistry::instance().setPaused(unit, unitSyncControls.pause.getToggleState());
         refreshInstanceLinkControls();
     };
@@ -496,9 +508,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
         // The pinned strip is independent of the scrolling canvas. Its geometry
         // is updated by layout/search/visibility events, not by offset changes.
         // Nested INSTANCE editors use the root's fixed vertical controller.
-        if (routingInstanceId == 0) syncVerticalScrollControl();
-        else if (auto* root = audioProcessor.getRoutingOwner().getContentEditor())
-            if (root != this) root->syncVerticalScrollControl();
+        getNavigationHost()->syncVerticalScrollControl();
         // Skip the temporary scroll reset while DAW Undo rebuilds the page.
         if (canStoreEditorUiState() && !layingOutEditor)
         {
@@ -645,7 +655,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     // A newly opened editor must not flash for clips that occurred before it
     // existed. A nested editor inherits the current UNIT indicator hold.
     lastClipEventCount = audioProcessor.getRoutingOwner().getGlobalClipEventCount();
-    if (auto* owner = audioProcessor.getRoutingOwner().getContentEditor(); owner != nullptr && owner != this)
+    if (auto* owner = getUnitView(); owner != nullptr && owner != this)
     {
         lastClipEventCount = owner->lastClipEventCount;
         lastClipIndicatorTimeMs = owner->lastClipIndicatorTimeMs;
@@ -657,11 +667,11 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     setResizeLimits(getEditorWidth(*this), getMinimumEditorHeight(),
                     getEditorWidth(*this), getMaximumEditorHeight());
     getConstrainer()->setFixedAspectRatio(0.0);
-    const auto expandedHeight = expandedHeightForRows(shell_editor_ui::editorRows(getRootWindowState()));
+    const auto expandedHeight = expandedHeightForRows(shell_editor_ui::editorRows(getWindowGeometryState()));
     const juce::Point<int> editorSize { getEditorWidth(*this),
         isDockOnly() ? getMinimumEditorHeight() : expandedHeight };
     setSize(editorSize.x, editorSize.y);
-    audioProcessor.setLastEditorSize(editorSize.x, expandedHeight);
+    if (getNavigationHost() == this) audioProcessor.setLastEditorSize(editorSize.x, expandedHeight);
 
     restoreEditorUiState();
     restoringEditorUiState = false;
@@ -710,22 +720,45 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     }
 }
 
+AvaAudioProcessorEditor* AvaAudioProcessorEditor::getUnitView() const noexcept
+{
+    return routingViewOwner != nullptr ? routingViewOwner : const_cast<AvaAudioProcessorEditor*>(this);
+}
+
+AvaAudioProcessorEditor* AvaAudioProcessorEditor::getNavigationHost() const noexcept
+{
+    auto* unit = getUnitView();
+    return unit->foreignViewHost != nullptr ? unit->foreignViewHost : unit;
+}
+
+AvaAudioProcessorEditor* AvaAudioProcessorEditor::getDisplayedUnitView() const noexcept
+{
+    auto* unit = getUnitView();
+    return unit->foreignUnitEditor != nullptr ? unit->foreignUnitEditor.get() : unit;
+}
+
+AvaAudioProcessorEditor* AvaAudioProcessorEditor::getVisibleEditor() const noexcept
+{
+    // An INSTANCE view is already the leaf. During construction it may not
+    // yet be installed in its owner's activeInstanceEditor.
+    if (routingViewOwner != nullptr) return const_cast<AvaAudioProcessorEditor*>(this);
+    auto* unit = getDisplayedUnitView();
+    return unit->activeInstanceEditor != nullptr ? unit->activeInstanceEditor.get() : unit;
+}
+
 juce::ValueTree& AvaAudioProcessorEditor::getRootWindowState() const
 {
-    auto* root = this;
-    while (auto* parent = root->findParentComponentOfClass<AvaAudioProcessorEditor>())
-        root = parent;
+    return getUnitView()->valueTreeState.state;
+}
 
-    // Nested INSTANCE editors are constructed before being attached to the
-    // root component. Resolve UNIT-wide layout preferences from the owner
-    // even during construction, so the page does not change geometry when
-    // it is attached (notably when PIN ROUTING is enabled).
-    if (root == this && routingInstanceId != 0)
-        if (auto* ownerEditor = audioProcessor.getRoutingOwner().getContentEditor())
-            if (ownerEditor != this)
-                return ownerEditor->getRootWindowState();
+juce::ValueTree& AvaAudioProcessorEditor::getWindowGeometryState() const
+{
+    return getNavigationHost()->valueTreeState.state;
+}
 
-    return root->valueTreeState.state;
+int AvaAudioProcessorEditor::getDisplayedDockCount() const
+{
+    return shell_editor_ui::dockControlCount(getNavigationHost()->getDisplayedUnitView()->getRootWindowState());
 }
 
 void AvaAudioProcessorEditor::configureUnitLinkActions(ChoiceField& field)
@@ -759,7 +792,8 @@ void AvaAudioProcessorEditor::refreshInstanceLinkControls()
     unitNumberControl->setSelectedChoiceIndex(number - 1, false);
     const auto unitNumber = InstanceLinkRegistry::formatUnitNumber(number);
     unitMainRow.setScrollLabel("UNIT " + unitNumber);
-    unitSyncControls.pause.setToggleState(registry.isPaused(source), juce::dontSendNotification);
+    unitSyncControls.pause.setToggleState(registry.isPaused(
+        getDisplayedUnitView()->audioProcessor.getLinkSessionId()), juce::dontSendNotification);
     // Repaint only when the state of an embedded toggle actually changes.
     for (auto* child : unitNumberControl->getChildren())
         if (auto* button = dynamic_cast<InternalControlButton*>(child))

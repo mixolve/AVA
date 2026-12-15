@@ -51,6 +51,8 @@ void AvaAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
     // A host may request the chunk when the editor opens. Do not repeat the
     // expensive module/routing serialization if neither DSP nor view state
     // has changed since the last coherent host snapshot.
+    std::unique_ptr<juce::XmlElement> snapshot;
+    bool cached = false;
     {
         const juce::ScopedLock ownerLock(getRoutingOwner().processingLock);
         const juce::ScopedLock lock(processingLock);
@@ -58,11 +60,25 @@ void AvaAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
             && cachedHostAudioRevision == getStateRevision()
             && cachedHostViewRevision == getRoutingOwner().viewStateRevision.load(std::memory_order_relaxed))
         {
-            destData = cachedHostStateData;
-            return;
+            cached = true;
+            if (hostBypassParameter != nullptr)
+                snapshot = std::make_unique<juce::XmlElement>(*cachedHostStateXml);
+            else
+                destData = cachedHostStateData;
         }
     }
-    writeStateInformation(destData, true);
+    if (!cached)
+    {
+        writeStateInformation(destData, true);
+        if (hostBypassParameter != nullptr)
+            snapshot = getXmlFromBinary(destData.getData(), static_cast<int>(destData.getSize()));
+    }
+    // This host-only field must not contaminate the cached internal snapshot.
+    if (snapshot != nullptr)
+    {
+        snapshot->setAttribute(hostBypassStateKey, isHostBypassed() ? 1 : 0);
+        copyXmlToBinary(*snapshot, destData);
+    }
 }
 
 void AvaAudioProcessor::getStateInformationForABCompareSnapshot(juce::MemoryBlock& destData)

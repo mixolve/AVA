@@ -19,7 +19,7 @@ void AvaAudioProcessorEditor::openRoutingInstance(const int instanceId)
     if (instance == nullptr)
         return;
 
-    auto replacement = std::make_unique<AvaAudioProcessorEditor>(*instance, instanceId);
+    auto replacement = std::make_unique<AvaAudioProcessorEditor>(*instance, instanceId, this);
     replacement->setReturnToRoutingAction(
         [safeEditor = juce::Component::SafePointer<AvaAudioProcessorEditor>(this)]
         {
@@ -48,8 +48,7 @@ void AvaAudioProcessorEditor::openRoutingInstance(const int instanceId)
     previousProcessor.reset();
     updateSectionStates();
     resized();
-    refreshPinnedRoutingStrip();
-    if (controlSearchPanel != nullptr) controlSearchPanel->refreshMatches(true);
+    if (getNavigationHost()->getDisplayedUnitView() == this) getNavigationHost()->refreshNavigationView();
 }
 
 void AvaAudioProcessorEditor::closeRoutingInstance()
@@ -59,6 +58,5 @@ void AvaAudioProcessorEditor::closeRoutingInstance()
     activeInstanceId = 0;
     updateSectionStates();
     resized();
-    refreshPinnedRoutingStrip();
-    if (controlSearchPanel != nullptr) controlSearchPanel->refreshMatches(true);
+    if (getNavigationHost()->getDisplayedUnitView() == this) getNavigationHost()->refreshNavigationView();
 }

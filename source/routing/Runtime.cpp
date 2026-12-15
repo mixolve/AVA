@@ -4,6 +4,7 @@
 #include "../modules/dyn/Processor.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <set>
 #include <thread>
 
@@ -460,7 +461,7 @@ unsigned Runtime::processGroup(const int firstId,
             for (uint32_t i = 0; i < activeJobCount; ++i)
             {
                 const auto& job = parallelJobs[i];
-                branchHistory[job.node - topology.nodes.data()].observe(job.elapsedNs, samples);
+                branchHistory[static_cast<std::size_t>(job.node - topology.nodes.data())].observe(job.elapsedNs, samples);
                 totalWorkNs += job.elapsedNs;
             }
             for (uint32_t i = 0; i < selectedWorkers; ++i)
@@ -485,7 +486,7 @@ unsigned Runtime::processGroup(const int firstId,
             const auto started = schedulerNowNs();
             branchMask = processBranch(*node, input, channels, samples, inputGain,
                                        maximumLatency, midi, soloListen);
-            branchHistory[node - topology.nodes.data()].observe(schedulerNowNs() - started, samples);
+            branchHistory[static_cast<std::size_t>(node - topology.nodes.data())].observe(schedulerNowNs() - started, samples);
         }
         if (soloListen != nullptr && soloListen->captured) return branchMask;
         branchMasks[index] = branchMask;

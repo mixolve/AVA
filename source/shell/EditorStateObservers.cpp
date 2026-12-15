@@ -56,10 +56,10 @@ void AvaAudioProcessorEditor::resyncEditorFromProcessorState()
 {
     const juce::ScopedValueSetter<bool> restoreGuard(restoringEditorUiState, true);
     const auto restoredInstance = static_cast<int>(valueTreeState.state.getProperty(shell_editor_ui::key("active_instance"), 0));
-    if (routingInstanceId == 0)
+    if (getNavigationHost() == this)
     {
         const juce::ScopedValueSetter<bool> sizeGuard(suppressEditorSizeStateSave, true);
-        const auto expandedHeight = expandedHeightForRows(shell_editor_ui::editorRows(getRootWindowState()));
+        const auto expandedHeight = expandedHeightForRows(shell_editor_ui::editorRows(getWindowGeometryState()));
         applyDockWindowSize(getEditorWidth(*this),
             isDockOnly() ? getMinimumEditorHeight() : expandedHeight);
         audioProcessor.setLastEditorSize(getEditorWidth(*this), expandedHeight);
@@ -148,6 +148,9 @@ void AvaAudioProcessorEditor::valueTreePropertyChanged(juce::ValueTree& treeWhos
             if (safe == nullptr) return;
             safe->resized();
             if (safe->activeInstanceEditor != nullptr) safe->activeInstanceEditor->resized();
+            if (safe->getNavigationHost() != safe.getComponent() &&
+                safe->getNavigationHost()->getDisplayedUnitView() == safe->getUnitView())
+                safe->getNavigationHost()->resized();
         });
     }
     if (!isEditorViewProperty(property)) scheduleHistorySnapshot();

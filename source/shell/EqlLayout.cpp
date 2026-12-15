@@ -430,27 +430,21 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
     // window or removing modules makes the previous position unreachable.
     filterViewport.setViewPosition(0, juce::jlimit(0, maxScrollY, scroll));
     updatePinnedSearchPosition();
-    if (routingInstanceId != 0)
-        if (auto* root = audioProcessor.getRoutingOwner().getContentEditor())
-            if (root != this) root->updatePinnedSearchPosition();
+    if (auto* host = getNavigationHost(); host != this && host->getVisibleEditor() == this)
+        host->updatePinnedSearchPosition();
     refreshQuickAccessControls();
 }
 
 ControlSearchPanel* AvaAudioProcessorEditor::getSharedSearchPanel() const noexcept
 {
-    if (routingInstanceId == 0) return controlSearchPanel.get();
-    if (auto* root = audioProcessor.getRoutingOwner().getContentEditor(); root != nullptr && root != this)
-        return root->controlSearchPanel.get();
-    return nullptr;
+    return getNavigationHost()->controlSearchPanel.get();
 }
 
 void AvaAudioProcessorEditor::refreshSharedSearchMatches()
 {
-    auto* root = audioProcessor.getRoutingOwner().getContentEditor();
-    if (root == nullptr) return;
-    auto* visible = root->activeInstanceEditor != nullptr ? root->activeInstanceEditor.get() : root;
-    if (visible == this && root->controlSearchPanel != nullptr)
-        root->controlSearchPanel->refreshMatches(true);
+    auto* host = getNavigationHost();
+    if (host->getVisibleEditor() == this && host->controlSearchPanel != nullptr)
+        host->controlSearchPanel->refreshMatches(true);
 }
 
 void AvaAudioProcessorEditor::updatePinnedSearchPosition()
@@ -458,16 +452,16 @@ void AvaAudioProcessorEditor::updatePinnedSearchPosition()
     auto* search = getSharedSearchPanel();
     if (search == nullptr || updatingPinnedSearchPosition) return;
     const juce::ScopedValueSetter<bool> guard(updatingPinnedSearchPosition, true);
-    auto* visibleEditor = activeInstanceEditor != nullptr ? activeInstanceEditor.get() : this;
+    auto* visibleEditor = getVisibleEditor();
     const bool showingEditor = !isDockOnly() && !visibleEditor->hasUnitPage()
         && visibleEditor->filterViewport.isVisible();
-    const bool showSearch = showingEditor && routingInstanceId == 0;
-    if (routingInstanceId == 0) search->setVisible(showSearch);
+    const bool showSearch = showingEditor && getNavigationHost() == this;
+    if (getNavigationHost() == this) search->setVisible(showSearch);
     const auto searchHeight = search->getDisplayedHeight();
 
     // Keep the permanent pinned INSTANCE strip on the root editor. Nested
     // editors reserve its height without painting a second strip.
-    const bool showRootRouting = showingEditor && routingInstanceId == 0;
+    const bool showRootRouting = showingEditor && getNavigationHost() == this;
     if (!showRootRouting)
     {
         pinnedRoutingViewport.setVisible(false);
@@ -518,9 +512,9 @@ void AvaAudioProcessorEditor::updatePinnedSearchPosition()
         pinnedRoutingScrollControl->setVisible(false);
     }
     if (!layingOutEditor) raisePinnedControls();
-    if (activeInstanceEditor != nullptr)
+    if (visibleEditor != this)
     {
-        activeInstanceEditor->updatePinnedSearchPosition();
+        visibleEditor->updatePinnedSearchPosition();
         return;
     }
     const auto top = getMainViewportTop(searchHeight);
@@ -535,5 +529,5 @@ void AvaAudioProcessorEditor::updatePinnedSearchPosition()
         const int maxScrollY = getVerticalScrollMaximum();
         filterViewport.setViewPosition(0, juce::jlimit(0, maxScrollY, savedScrollY));
     }
-    if (routingInstanceId == 0) syncVerticalScrollControl();
+    if (getNavigationHost() == this) syncVerticalScrollControl();
 }

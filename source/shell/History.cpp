@@ -68,7 +68,7 @@ void AvaAudioProcessorEditor::recordPresetHistoryChange(const juce::MemoryBlock&
 {
     if (audioProcessor.isRoutingInstance())
     {
-        if (auto* ownerEditor = audioProcessor.getRoutingOwner().getContentEditor())
+        if (auto* ownerEditor = getUnitView())
             ownerEditor->recordPresetHistoryChange(before, after, instanceId, eqlBefore, eqlAfter);
         return;
     }

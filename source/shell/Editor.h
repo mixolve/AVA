@@ -198,7 +198,12 @@ class AvaAudioProcessorEditor final : public juce::AudioProcessorEditor,
                                       private juce::ValueTree::Listener
 {
 public:
-    explicit AvaAudioProcessorEditor(AvaAudioProcessor&, int routingInstanceId = 0);
+    explicit AvaAudioProcessorEditor(AvaAudioProcessor&, int routingInstanceId = 0,
+                                     AvaAudioProcessorEditor* routingViewOwner = nullptr,
+                                     AvaAudioProcessorEditor* foreignViewHost = nullptr);
+    void releaseForeignUnitView();
+    juce::ValueTree& getWindowGeometryState() const;
+    int getDisplayedDockCount() const;
     ~AvaAudioProcessorEditor() override;
 
     void prepareForProcessorStateRestore() { detachModuleEditorBindings(); }
@@ -363,6 +368,14 @@ private:
     void updatePinnedSearchPosition();
     void raisePinnedControls();
     void refreshPinnedRoutingStrip();
+    void refreshPinnedUnitStrip();
+    void selectUnit(uint64_t session);
+    void toggleUnitNavigation();
+    void refreshNavigationView();
+    AvaAudioProcessorEditor* getUnitView() const noexcept;
+    AvaAudioProcessorEditor* getNavigationHost() const noexcept;
+    AvaAudioProcessorEditor* getDisplayedUnitView() const noexcept;
+    AvaAudioProcessorEditor* getVisibleEditor() const noexcept;
     void syncPinnedRoutingScrollControl();
     void switchPinnedRoutingInstance(int instanceId);
     void handlePinnedRoutingDrag(int sourceId, const juce::MouseEvent& event, bool released);
@@ -459,6 +472,7 @@ private:
         void resized() override;
         UnitConnectPad connect;
         InternalControlButton pause {"unit-sync-pause", InternalControlButton::Mode::toggle};
+        InternalControlButton mode {"unit-navigation-mode", InternalControlButton::Mode::toggle};
     } unitSyncControls;
     DockSortOverlay dockSortOverlay;
     int dockDragSource = -1;
@@ -538,6 +552,13 @@ private:
     std::unique_ptr<RoutingPanel> routingPanel;
     std::shared_ptr<AvaAudioProcessor> activeInstanceProcessor;
     std::unique_ptr<AvaAudioProcessorEditor> activeInstanceEditor;
+    // Only the host editor owns a foreign UNIT view. Its nested routing views
+    // use explicit owners rather than the processor's other open editor.
+    AvaAudioProcessorEditor* routingViewOwner = nullptr;
+    AvaAudioProcessorEditor* foreignViewHost = nullptr;
+    std::unique_ptr<AvaAudioProcessorEditor> foreignUnitEditor;
+    bool unitNavigation = false;
+    int unitNavigationScroll = 0, instanceNavigationScroll = 0;
     std::function<void()> returnToRoutingAction;
     int activeInstanceId = 0;
     int routingInstanceId = 0;

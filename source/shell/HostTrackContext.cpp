@@ -206,6 +206,97 @@ static FxContext findFx(const ReaperHostContext& host)
     return context;
 }
 
+static FxStatus readFxStatus(const ReaperHostContext& host, const FxContext& fx)
+{
+    FxStatus result;
+    if (fx.index < 0 || fx.guid.isEmpty()) return result;
+    if (fx.take != nullptr)
+    {
+        if (const auto read = api<bool (*)(MediaItem_Take*, int)>(host, "TakeFX_GetEnabled"))
+            result.bypass = read(fx.take, fx.index) ? 0 : 1;
+        if (const auto read = api<bool (*)(MediaItem_Take*, int)>(host, "TakeFX_GetOffline"))
+            result.offline = read(fx.take, fx.index) ? 1 : 0;
+        result.canSetBypass = api<void (*)(MediaItem_Take*, int, bool)>(host, "TakeFX_SetEnabled") != nullptr;
+    }
+    else if (fx.track != nullptr)
+    {
+        if (const auto read = api<bool (*)(MediaTrack*, int)>(host, "TrackFX_GetEnabled"))
+            result.bypass = read(fx.track, fx.index) ? 0 : 1;
+        if (const auto read = api<bool (*)(MediaTrack*, int)>(host, "TrackFX_GetOffline"))
+            result.offline = read(fx.track, fx.index) ? 1 : 0;
+        result.canSetBypass = api<void (*)(MediaTrack*, int, bool)>(host, "TrackFX_SetEnabled") != nullptr;
+    }
+    return result;
+}
+
+static FxContext resolveFx(const ReaperHostContext& host, const FxLocation& location)
+{
+    FxContext fx;
+    if (location.project == 0 || location.fxGuid.isEmpty()
+        || reinterpret_cast<uintptr_t>(host.getReaperParent(3)) != location.project) return fx;
+    fx.project = reinterpret_cast<ReaProject*>(location.project);
+    const auto validate = api<bool (*)(ReaProject*, void*, const char*)>(host, "ValidatePtr2");
+    if (validate == nullptr) return {};
+    if (location.take != 0)
+    {
+        fx.take = reinterpret_cast<MediaItem_Take*>(location.take);
+        if (!validate(fx.project, fx.take, "MediaItem_Take*")) return {};
+    }
+    else
+    {
+        fx.track = reinterpret_cast<MediaTrack*>(location.track);
+        if (fx.track == nullptr || !validate(fx.project, fx.track, "MediaTrack*")) return {};
+    }
+    const auto trackGuid = api<const void* (*)(MediaTrack*, int)>(host, "TrackFX_GetFXGUID");
+    const auto takeGuid = api<const void* (*)(MediaItem_Take*, int)>(host, "TakeFX_GetFXGUID");
+    const auto matches = [&](int index)
+    {
+        return index >= 0 && guidString(fx.take != nullptr
+            ? (takeGuid ? takeGuid(fx.take, index) : nullptr)
+            : (trackGuid ? trackGuid(fx.track, index) : nullptr)) == location.fxGuid;
+    };
+    if (matches(location.index)) fx.index = location.index;
+    else
+    {
+        std::vector<int> pending;
+        if (fx.take != nullptr)
+        {
+            if (const auto count = api<int (*)(MediaItem_Take*)>(host, "TakeFX_GetCount"))
+                for (int i = 0, n = count(fx.take); i < n; ++i) pending.push_back(i);
+        }
+        else
+        {
+            if (const auto count = api<int (*)(MediaTrack*)>(host, "TrackFX_GetCount"))
+                for (int i = 0, n = count(fx.track); i < n; ++i) pending.push_back(i);
+            if (const auto count = api<int (*)(MediaTrack*)>(host, "TrackFX_GetRecCount"))
+                for (int i = 0, n = count(fx.track); i < n; ++i) pending.push_back(recordFxOffset | i);
+        }
+        const auto trackConfig = api<bool (*)(MediaTrack*, int, const char*, char*, int)>(host, "TrackFX_GetNamedConfigParm");
+        const auto takeConfig = api<bool (*)(MediaItem_Take*, int, const char*, char*, int)>(host, "TakeFX_GetNamedConfigParm");
+        const auto config = [&](int index, const char* key, char* text, int size)
+        {
+            return fx.take != nullptr ? takeConfig && takeConfig(fx.take, index, key, text, size)
+                                      : trackConfig && trackConfig(fx.track, index, key, text, size);
+        };
+        for (size_t cursor = 0; cursor < pending.size() && cursor < 4096; ++cursor)
+        {
+            const auto index = pending[cursor];
+            if (matches(index)) { fx.index = index; break; }
+            std::array<char, 32> text {};
+            if (config(index, "container_count", text.data(), int(text.size())))
+                for (int child = 0, n = juce::jlimit(0, 4096, juce::String(text.data()).getIntValue()); child < n; ++child)
+                {
+                    const auto key = "container_item." + juce::String(child);
+                    std::array<char, 32> address {};
+                    if (config(index, key.toRawUTF8(), address.data(), int(address.size())))
+                        pending.push_back(juce::String(address.data()).getIntValue());
+                }
+        }
+    }
+    if (fx.index >= 0) fx.guid = location.fxGuid;
+    return fx;
+}
+
 static juce::String numberTrackName(juce::String name, const FxContext& fx)
 {
     if (fx.trackUnitOrdinal > 0 && name.isNotEmpty())
@@ -372,6 +463,10 @@ FxLocation TrackContext::getFxLocation() const
         const auto fx = findFx(*host);
         result.project = reinterpret_cast<uintptr_t>(fx.project);
         result.fxGuid = fx.guid;
+        result.track = reinterpret_cast<uintptr_t>(fx.track);
+        result.take = reinterpret_cast<uintptr_t>(fx.take);
+        result.index = fx.index;
+        result.status = readFxStatus(*host, fx);
         result.trackName = numberTrackName(fx.monitoring ? juce::String("Hardware Output") : ava::host::trackName(*host, fx.track), fx);
     }
 #endif
@@ -381,6 +476,38 @@ FxLocation TrackContext::getFxLocation() const
         result.trackName = trackName;
     }
     return result;
+}
+
+FxStatus TrackContext::getFxStatus(const FxLocation& location) const
+{
+#if JucePlugin_Build_VST3 || defined(HAS_CLAP_JUCE_EXTENSIONS)
+    if (const auto host = getReaperHost()) return readFxStatus(*host, resolveFx(*host, location));
+#else
+    juce::ignoreUnused(location);
+#endif
+    return {};
+}
+
+void TrackContext::setFxBypass(const FxLocation& location, bool bypass) const
+{
+#if JucePlugin_Build_VST3 || defined(HAS_CLAP_JUCE_EXTENSIONS)
+    if (const auto host = getReaperHost())
+    {
+        const auto fx = resolveFx(*host, location);
+        const auto status = readFxStatus(*host, fx);
+        if (status.offline != 0 || status.bypass < 0 || !status.canSetBypass) return;
+        if (fx.take != nullptr)
+        {
+            if (const auto write = api<void (*)(MediaItem_Take*, int, bool)>(*host, "TakeFX_SetEnabled"))
+                write(fx.take, fx.index, !bypass);
+        }
+        else if (fx.track != nullptr)
+            if (const auto write = api<void (*)(MediaTrack*, int, bool)>(*host, "TrackFX_SetEnabled"))
+                write(fx.track, fx.index, !bypass);
+    }
+#else
+    juce::ignoreUnused(location, bypass);
+#endif
 }
 
 juce::StringArray TrackContext::getSidechainLabels() const

@@ -74,11 +74,11 @@ int getEditorWidth(const juce::Component& component) noexcept
 {
     if (const auto* editor = dynamic_cast<const AvaAudioProcessorEditor*>(&component))
     {
-        const auto& state = editor->getRootWindowState();
+        const auto& state = editor->getWindowGeometryState();
         if (editor->isDockOnly())
             return bool(state.getProperty(shell_editor_ui::key("dock_vertical"), false))
                 ? squareControlSize + 2 * uiGap
-                : getDockLength(false, shell_editor_ui::dockControlCount(state));
+                : getDockLength(false, editor->getDisplayedDockCount());
         return getExpandedEditorWidth(shell_editor_ui::editorColumns(state));
     }
     return getExpandedEditorWidth();
@@ -98,7 +98,7 @@ int getEditorHeight(const juce::Component& component) noexcept
     if (const auto* editor = dynamic_cast<const AvaAudioProcessorEditor*>(&component))
     {
         if (editor->isDockOnly()) return editor->getMinimumEditorHeight();
-        return expandedHeightForRows(shell_editor_ui::editorRows(editor->getRootWindowState()));
+        return expandedHeightForRows(shell_editor_ui::editorRows(editor->getWindowGeometryState()));
     }
     return expandedHeightForRows(defaultEditorRows);
 }
@@ -108,8 +108,13 @@ ControlTextureSample resolveControlTextureSample(juce::Rectangle<int> bounds,
 {
     if (owner == nullptr) return {};
     AvaAudioProcessorEditor* root = nullptr;
+    AvaAudioProcessorEditor* unitView = nullptr;
     for (auto* node = owner; node != nullptr; node = node->getParentComponent())
-        if (auto* editor = dynamic_cast<AvaAudioProcessorEditor*>(node)) root = editor;
+        if (auto* editor = dynamic_cast<AvaAudioProcessorEditor*>(node))
+        {
+            if (unitView == nullptr) unitView = editor;
+            root = editor;
+        }
     if (root == nullptr) return {};
 
     // Use the logical, unscrolled position of the fill, never a component ID
@@ -125,7 +130,7 @@ ControlTextureSample resolveControlTextureSample(juce::Rectangle<int> bounds,
     // atlas crop/cache remains unchanged; tile indices must be non-negative.
     const auto x = juce::uint32(position.x);
     const auto y = juce::uint32(position.y);
-    const auto unitSeed = juce::uint32(int(root->getRootWindowState().getProperty(
+    const auto unitSeed = juce::uint32(int(unitView->getRootWindowState().getProperty(
         shell_editor_ui::controlTextureSeedKey, 0)));
     const auto index = (x * 0x9e3779b1u ^ y * 0x85ebca77u ^ unitSeed) & 0x7fffffffu;
     return { static_cast<int>(index), 1, 1 };

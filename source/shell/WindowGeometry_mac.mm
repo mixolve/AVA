@@ -207,9 +207,14 @@ BOOL nstPromisePerform(id view, SEL selector, id<NSDraggingInfo> sender)
         return NO;
     }
 
-    NSURL* destinationURL = [NSURL fileURLWithPath:
-        [NSString stringWithUTF8String:destination.getFullPathName().toRawUTF8()]
-        isDirectory:YES];
+    NSString* destinationPath = [NSString stringWithUTF8String:destination.getFullPathName().toRawUTF8()];
+    if (destinationPath == nil)
+    {
+        notifyNstPromise(handler, {}, "Cannot encode temporary destination path");
+        destination.deleteRecursively();
+        return NO;
+    }
+    NSURL* destinationURL = [NSURL fileURLWithPath:destinationPath isDirectory:YES];
     NSPasteboard* pasteboard = [sender draggingPasteboard];
     NSArray<NSFilePromiseReceiver*>* receivers =
         [pasteboard readObjectsForClasses:@[[NSFilePromiseReceiver class]] options:nil];

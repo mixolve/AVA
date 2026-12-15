@@ -228,7 +228,9 @@ void BoxTextButton::paintButton(juce::Graphics& graphics, const bool shouldDrawB
         caption.setBottom(action.getY() - controlInnerGap);
         juce::Colour captionColour;
         const auto face = paintControlTextButton(graphics, caption, false, active && !pick, false,
-            isEnabled() ? uiGreyLight : uiIndicatorDisabled, active && !pick, false, &captionColour, controlNameAccent(*this));
+            isEnabled() ? uiGreyLight : uiIndicatorDisabled, active && !pick, false, &captionColour,
+            !isEnabled() && bool(getProperties().getWithDefault("unitNavigationTile", false))
+                ? juce::Colours::transparentBlack : controlNameAccent(*this));
         const auto name = visibleControlCaption(text).replaceCharacters("\r\n", "  ").trim();
         if (drawLoopingText(graphics, name, face, makeUiFont(), textJustification,
                             marqueeClock.elapsedSeconds(name), 0.0f, false, true, captionColour))

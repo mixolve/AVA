@@ -309,7 +309,7 @@ constexpr Hint identities[] {
     {"dock-sort", "S. Enters or exits dock sort mode. Drag pinned tiles to rearrange them while sorting is enabled."},
     {"dock-collapse", "C. Collapses the editor to the compact dock or expands it back to the full editor."},
     {"dock-vertical", "V. Switches the compact dock between horizontal and vertical orientation. Available only while the dock is collapsed."},
-    {"unit-sync-pause", "LBP. Temporarily pauses sending and receiving synced edits without removing the existing links. Click again to resume."},
+    {"unit-sync-pause", "LB. Temporarily pauses sending and receiving synced edits without removing the existing links. Click again to resume."},
     {"routing-back", "BACK. Returns from ROUTING to the UNIT controls."},
     {"slots-back", "BACK. Returns from SLOTS to the UNIT controls."},
     {"about-back", "BACK. Returns from ABOUT to the UNIT controls."},
@@ -355,7 +355,7 @@ juce::String slotHint()
 juce::String scrollHint(const juce::String& id, const juce::String& title)
 {
     juce::String target = "Moves the controls in this row horizontally.";
-    if (id == "pinned-routing-scroll") target = "Moves the pinned instance list horizontally. LTO connects units by dragging; LBP pauses unit synchronization.";
+    if (id == "pinned-routing-scroll") target = "Moves the pinned INSTANCE or UNIT list horizontally. LT connects units by dragging; LB pauses unit synchronization. U shows UNITs; I returns to INSTANCEs.";
     else if (id == "quick-access-scroll") target = "Moves through the pinned dock controls along the dock orientation.";
     else if (id == "slots-vertical-scroll") target = "Moves through the automation slots vertically.";
     else if (id == "pinned-instance-vertical-scroll") target = "Moves the current page vertically through its full content.";

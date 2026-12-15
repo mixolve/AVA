@@ -1,4 +1,5 @@
 #include "Processor.h"
+#include "Editor.h"
 #include "UiSvg.h"
 #include "InstanceLink.h"
 #include "EditorStateSchema.h"
@@ -91,6 +92,12 @@ AvaAudioProcessor::AvaAudioProcessor(const bool routingInstanceIn)
         if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(parameter))
             parameters.addParameterListener(ranged->getParameterID(), this);
     parameters.state.addListener(this);
+    if (!routingInstance)
+    {
+        // Append after the existing APVTS parameters: do not shift their indices.
+        hostBypassParameter = new juce::AudioParameterBool(juce::ParameterID { "ava-host-bypass", 1 }, "Host Bypass", false);
+        addParameter(hostBypassParameter);
+    }
 
     if (! routingInstance)
         routingRuntime = std::make_shared<ava::routing::Runtime>(*this);
@@ -112,16 +119,56 @@ AvaAudioProcessor::AvaAudioProcessor(const bool routingInstanceIn)
     }
 }
 
+AvaAudioProcessorEditor* AvaAudioProcessor::getContentEditor() const
+{
+    const juce::ScopedLock lock(contentEditorsLock);
+    return contentEditors.empty() ? nullptr : contentEditors.front();
+}
+
+std::vector<AvaAudioProcessorEditor*> AvaAudioProcessor::getContentEditors() const
+{
+    const juce::ScopedLock lock(contentEditorsLock);
+    return contentEditors;
+}
+
+void AvaAudioProcessor::addContentEditor(AvaAudioProcessorEditor* editor, bool primary)
+{
+    const juce::ScopedLock lock(contentEditorsLock);
+    if (primary) contentEditors.insert(contentEditors.begin(), editor);
+    else contentEditors.push_back(editor);
+}
+
+void AvaAudioProcessor::removeContentEditor(AvaAudioProcessorEditor* editor)
+{
+    const juce::ScopedLock lock(contentEditorsLock);
+    std::erase(contentEditors, editor);
+}
+
 AvaAudioProcessor::~AvaAudioProcessor()
 {
-    if (linkSessionId != 0) InstanceLinkRegistry::instance().detach(linkSessionId);
+    if (linkSessionId != 0)
+    {
+        // Unpublish before closing borrowed views, so no new view can bind
+        // while this processor is being destroyed. All JUCE components must
+        // be released under the message-thread lock before APVTS teardown.
+        InstanceLinkRegistry::instance().detach(linkSessionId);
+        if (getContentEditor() != nullptr)
+        {
+            const juce::MessageManagerLock uiLock;
+            if (uiLock.lockWasGained())
+                for (auto* view : getContentEditors())
+                    view->releaseForeignUnitView();
+            else jassertfalse;
+        }
+    }
     cancelPendingUpdate();
     if (!routingInstance) invalidateHostSlotTargets();
     oscController.reset();
     parameters.state.removeListener(this);
     for (auto* parameter : getParameters())
-        if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(parameter))
-            parameters.removeParameterListener(ranged->getParameterID(), this);
+        if (parameter != hostBypassParameter)
+            if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(parameter))
+                parameters.removeParameterListener(ranged->getParameterID(), this);
 
     clearLoadedModuleStateListeners();
     activeRenderGraph.store(nullptr);
@@ -135,6 +182,16 @@ std::shared_ptr<AvaAudioProcessor> AvaAudioProcessor::getRoutingInstanceHandle(c
 {
     const juce::ScopedLock lock(processingLock);
     return routingRuntime == nullptr ? nullptr : routingRuntime->getInstanceHandle(instanceId);
+}
+
+void AvaAudioProcessor::setHostBypassed(bool bypass)
+{
+    if (auto* parameter = hostBypassParameter; parameter != nullptr && parameter->get() != bypass)
+    {
+        parameter->beginChangeGesture();
+        parameter->setValueNotifyingHost(bypass ? 1.0f : 0.0f);
+        parameter->endChangeGesture();
+    }
 }
 
 bool AvaAudioProcessor::isInstanceSoloBypassed() const

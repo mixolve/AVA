@@ -262,8 +262,8 @@ public:
         if (bool(getProperties().getWithDefault("multilineStatusText", false)))
         {
             auto remaining = bounds;
-            const auto rowHeight = juce::jmax(0, (bounds.getHeight() - controlInnerGap) / 2);
-            const auto first = remaining.removeFromTop(rowHeight);
+            const auto statusRowHeight = juce::jmax(0, (bounds.getHeight() - controlInnerGap) / 2);
+            const auto first = remaining.removeFromTop(statusRowHeight);
             remaining.removeFromTop(controlInnerGap);
             const auto lines = juce::StringArray::fromLines(text);
             const std::array<juce::Rectangle<int>, 3> rows { first, remaining,
@@ -322,6 +322,8 @@ public:
 
     static void paintRangeIndicators(juce::Graphics& g, juce::Component& root,
         const std::function<bool(const juce::Component&)>& include = {});
+    static void paintRangeActivityOverlays(juce::Graphics& g, juce::Component& root,
+        const std::function<bool(const juce::Component&)>& include = {});
     struct BottomIndicator
     {
         std::function<int()> read;
@@ -379,7 +381,7 @@ public:
     bool hasBottomInternalControls() const noexcept;
     int bottomIndicatorAt(juce::Point<int>) const;
     double getDisplayedValue() const;
-    // User input only: show the currently edited range on the tile frame.
+    // User input only: show the currently edited range above the tile frame.
     void showRangeActivity(bool committedInput = false);
     bool hitTest(int x,int y) override;
 

@@ -10,11 +10,21 @@ namespace ava::host
 {
 struct ReaperHostContext;
 
+struct FxStatus
+{
+    int bypass = -1; // -1: unavailable, 0: enabled, 1: bypassed
+    int offline = -1;
+    bool canSetBypass = false;
+};
+
 struct FxLocation
 {
     uintptr_t project = 0;
     juce::String trackName;
     juce::String fxGuid;
+    uintptr_t track = 0, take = 0;
+    int index = -1;
+    FxStatus status;
 };
 
 class TrackContext final : public juce::VST3ClientExtensions
@@ -27,6 +37,8 @@ public:
     void setTrackName(juce::String name);
     juce::String getDisplayName() const;
     FxLocation getFxLocation() const;
+    FxStatus getFxStatus(const FxLocation&) const;
+    void setFxBypass(const FxLocation&, bool bypass) const;
     juce::StringArray getSidechainLabels() const;
 
 private:

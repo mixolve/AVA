@@ -239,11 +239,17 @@ void AvaAudioProcessor::publishRenderGraph(bool newBuffers)
     const auto pathMaximum = graph->routing != nullptr ? juce::jmax(maximum, graph->routing->getMaximumLatencySamples()) : maximum;
     if (currentSampleRate > 0.0) tailLengthSeconds.store(2.0 * double(pathMaximum) / currentSampleRate, std::memory_order_relaxed);
     if (publishedRenderGraph != nullptr && !newBuffers && publishedRenderGraph->buffers != nullptr
-        && publishedRenderGraph->buffers->maximumLatency >= maximum)
+        && publishedRenderGraph->buffers->maximumLatency >= maximum
+        && (routingInstance || publishedRenderGraph->buffers->hostBypassDelay.getNumSamples() > pathMaximum))
         graph->buffers = publishedRenderGraph->buffers;
     else if (currentSampleRate > 0.0 && preparedBlockSize > 0) {
         graph->buffers = std::make_shared<AudioBuffers>();
         graph->buffers->prepare(currentSampleRate, preparedBlockSize, maximum);
+        if (!routingInstance)
+        {
+            graph->buffers->hostBypassDelay.setSize(2, juce::jmax(0, pathMaximum) + 1);
+            graph->buffers->hostBypassDelay.clear();
+        }
     }
     auto previous = std::move(publishedRenderGraph);
     publishedRenderGraph = std::move(graph);

@@ -31,6 +31,20 @@ public:
     uint64_t attach(AvaAudioProcessor& processor);
     void detach(uint64_t id);
     std::vector<Peer> peers(uint64_t source);
+    struct NavigationUnit
+    {
+        uint64_t id = 0;
+        int number = 1;
+        int bypass = -1;
+        bool offline = false;
+        bool canSetBypass = false;
+    };
+    std::vector<NavigationUnit> navigationUnits(uint64_t source);
+    bool isUnitOffline(uint64_t unit);
+    int unitHostBypass(uint64_t unit);
+    void setUnitHostBypass(AvaAudioProcessor& source, uint64_t target, bool bypass);
+    bool visitUnit(uint64_t source, uint64_t target,
+                   const std::function<void(AvaAudioProcessor&)>& visitor);
     bool isSendEnabled(uint64_t unit);
     void setSendEnabled(uint64_t unit, bool enabled);
     struct Activity { uint32_t sentAt = 0, receivedAt = 0; };

@@ -33,7 +33,7 @@ const EqlModuleProcessor* AvaAudioProcessorEditor::getActiveEqlProcessor() const
 void AvaAudioProcessorEditor::performHistoryStep(const HistoryAction action)
 {
     if (audioProcessor.isRoutingInstance()) {
-        if (auto* editor = audioProcessor.getRoutingOwner().getContentEditor())
+        if (auto* editor = getUnitView())
             juce::MessageManager::callAsync([safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(editor), action] {
                 if (safe != nullptr) safe->performHistoryStep(action);
             });
@@ -133,7 +133,7 @@ void AvaAudioProcessorEditor::storeEditorStateToValueTree() noexcept
 
     storeFilterDisplayOrderToValueTree();
 
-    if (!suppressEditorSizeStateSave && !isDockOnly() && getWidth() > 0 && getHeight() > 0)
+    if (getNavigationHost() == this && !suppressEditorSizeStateSave && !isDockOnly() && getWidth() > 0 && getHeight() > 0)
     {
         const juce::Point<int> size { getWidth(), getHeight() };
         audioProcessor.setLastEditorSize(size.x, size.y);

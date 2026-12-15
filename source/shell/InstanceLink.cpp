@@ -57,7 +57,7 @@ void appendParameters(Snapshot& result, juce::AudioProcessorValueTreeState& stat
     for (auto* base : state.processor.getParameters())
     {
         auto* parameter = dynamic_cast<juce::RangedAudioParameter*>(base);
-        if (parameter == nullptr) continue;
+        if (parameter == nullptr || base == state.processor.getBypassParameter()) continue;
         const auto id = parameter->getParameterID();
         // Host-slot *assignments* are private to each plugin instance. They
         // must not be linked as though they were ordinary audio parameters.
@@ -87,7 +87,7 @@ constexpr const char* unitSyncProperties[] {
     AvaAudioProcessor::linkUuidStateKey, AvaAudioProcessor::linkCountStateKey,
     AvaAudioProcessor::linkTargetsStateKey, AvaAudioProcessor::linkSendStateKey,
     AvaAudioProcessor::linkReceiveStateKey, AvaAudioProcessor::linkPausedStateKey,
-    AvaAudioProcessor::linkUnitNumberStateKey,
+    AvaAudioProcessor::linkUnitNumberStateKey, AvaAudioProcessor::hostBypassStateKey,
     "ava.editor.ui.collapsed.shell.unit.sync.sync",
     shell_editor_ui::controlTextureSeedProperty
 };
@@ -461,6 +461,13 @@ struct InstanceLinkRegistry::Impl
     uint64_t nextId = 1;
     uint64_t nextInternalId = uint64_t(1) << 62; // Never consume UNIT numbers.
     std::map<uint64_t, Entry> entries;
+    struct DetachedUnit
+    {
+        ava::host::FxLocation location;
+        int number = 1;
+        uint32_t detachedAt = 0;
+    };
+    std::map<uint64_t, DetachedUnit> detachedUnits;
 };
 
 InstanceLinkRegistry::InstanceLinkRegistry() : impl(std::make_unique<Impl>()) {}
@@ -484,10 +491,38 @@ void InstanceLinkRegistry::refreshHostLocations()
     {
         std::lock_guard lifetimeLock(root->mutex);
         if (root->processor == nullptr) continue;
-        auto location = root->processor->getHostTrackContext().getFxLocation();
-        std::lock_guard lock(impl->mutex);
-        if (const auto entry = impl->entries.find(id); entry != impl->entries.end())
-            entry->second.hostLocation = std::move(location);
+        const auto& context = root->processor->getHostTrackContext();
+        auto location = context.getFxLocation();
+        std::vector<std::pair<uint64_t, Impl::DetachedUnit>> detached;
+        {
+            std::lock_guard lock(impl->mutex);
+            if (const auto entry = impl->entries.find(id); entry != impl->entries.end())
+                entry->second.hostLocation = location;
+            for (auto it = impl->detachedUnits.begin(); it != impl->detachedUnits.end();)
+            {
+                const auto& saved = it->second.location;
+                if (location.project != 0 && location.project == saved.project
+                    && location.fxGuid.isNotEmpty() && location.fxGuid == saved.fxGuid)
+                    it = impl->detachedUnits.erase(it);
+                else
+                {
+                    if (location.project != 0 && location.project == saved.project)
+                        detached.emplace_back(it->first, it->second);
+                    ++it;
+                }
+            }
+        }
+        for (const auto& [detachedId, saved] : detached)
+        {
+            const auto status = context.getFxStatus(saved.location);
+            std::lock_guard lock(impl->mutex);
+            if (const auto it = impl->detachedUnits.find(detachedId); it != impl->detachedUnits.end())
+            {
+                it->second.location.status = status;
+                if (status.offline != 1 && juce::Time::getMillisecondCounter() - saved.detachedAt >= 2000)
+                    impl->detachedUnits.erase(it);
+            }
+        }
     }
     impl->lastHostRefresh = juce::Time::getMillisecondCounter();
 }
@@ -544,6 +579,11 @@ void InstanceLinkRegistry::detach(uint64_t id)
     std::unique_lock<std::mutex> lifetimeLock;
     if (lifetime) lifetimeLock = std::unique_lock(lifetime->mutex);
     std::lock_guard lock(impl->mutex);
+    if (const auto it = impl->entries.find(id); it != impl->entries.end()
+        && !it->second.internal && it->second.hostLocation.project != 0
+        && it->second.hostLocation.fxGuid.isNotEmpty())
+        impl->detachedUnits[id] = {it->second.hostLocation,
+            readUnitNumber(it->second.processor->getValueTreeState().state), juce::Time::getMillisecondCounter()};
     if (lifetime) lifetime->processor = nullptr;
     impl->entries.erase(id);
     ava::modules::sibil::forgetRouting(id);
@@ -556,7 +596,111 @@ void InstanceLinkRegistry::detach(uint64_t id)
         juce::ignoreUnused(peerId);
         peer.linked.erase(id);
     }
-    if (impl->entries.empty()) stopTimer();
+    if (impl->entries.empty())
+    {
+        impl->detachedUnits.clear();
+        stopTimer();
+    }
+}
+
+bool InstanceLinkRegistry::visitUnit(uint64_t source, uint64_t target,
+                                     const std::function<void(AvaAudioProcessor&)>& visitor)
+{
+    std::shared_ptr<Impl::RootLifetime> lifetime;
+    {
+        std::lock_guard lock(impl->mutex);
+        const auto from = impl->entries.find(source), to = impl->entries.find(target);
+        if (from == impl->entries.end() || to == impl->entries.end()
+            || !from->second.acceptsPeer(to->second) || !to->second.lifetime
+            || to->second.hostLocation.status.offline == 1) return false;
+        lifetime = to->second.lifetime;
+    }
+    std::lock_guard lock(lifetime->mutex);
+    if (lifetime->processor == nullptr) return false;
+    visitor(*lifetime->processor);
+    return true;
+}
+
+std::vector<InstanceLinkRegistry::NavigationUnit> InstanceLinkRegistry::navigationUnits(uint64_t source)
+{
+    std::vector<NavigationUnit> result;
+    std::lock_guard lock(impl->mutex);
+    const auto from = impl->entries.find(source);
+    if (from == impl->entries.end()) return result;
+    const auto append = [&](uint64_t id, const Impl::Entry& entry)
+    {
+        const auto& status = entry.hostLocation.status;
+        const bool fallback = entry.hostLocation.project == 0 && status.bypass < 0
+            && entry.processor->getBypassParameter() != nullptr;
+        result.push_back({id, readUnitNumber(entry.processor->getValueTreeState().state),
+            fallback ? int(entry.processor->isHostBypassed()) : status.bypass,
+            status.offline == 1, status.offline != 1 && (fallback || (status.canSetBypass && status.offline == 0))});
+    };
+    append(source, from->second);
+    for (const auto& [id, entry] : impl->entries)
+        if (id != source && from->second.acceptsPeer(entry)) append(id, entry);
+    const auto project = from->second.hostLocation.project;
+    if (project != 0)
+        for (const auto& [id, saved] : impl->detachedUnits)
+            if (saved.location.project == project && saved.location.status.offline == 1)
+            {
+                const auto duplicate = std::any_of(impl->entries.begin(), impl->entries.end(), [&](const auto& item)
+                {
+                    const auto& location = item.second.hostLocation;
+                    return location.project == project && location.fxGuid == saved.location.fxGuid;
+                });
+                if (!duplicate) result.push_back({id, saved.number, saved.location.status.bypass, true, false});
+            }
+    return result;
+}
+
+bool InstanceLinkRegistry::isUnitOffline(uint64_t unit)
+{
+    std::lock_guard lock(impl->mutex);
+    if (const auto it = impl->entries.find(unit); it != impl->entries.end())
+        return it->second.hostLocation.status.offline == 1;
+    return impl->detachedUnits.contains(unit);
+}
+
+int InstanceLinkRegistry::unitHostBypass(uint64_t unit)
+{
+    std::lock_guard lock(impl->mutex);
+    if (const auto it = impl->entries.find(unit); it != impl->entries.end())
+    {
+        const auto& location = it->second.hostLocation;
+        if (location.project == 0 && location.status.bypass < 0
+            && it->second.processor->getBypassParameter() != nullptr)
+            return int(it->second.processor->isHostBypassed());
+        return location.status.bypass;
+    }
+    if (const auto it = impl->detachedUnits.find(unit); it != impl->detachedUnits.end())
+        return it->second.location.status.bypass;
+    return -1;
+}
+
+void InstanceLinkRegistry::setUnitHostBypass(AvaAudioProcessor& source, uint64_t target, bool bypass)
+{
+    ava::host::FxLocation location;
+    {
+        std::lock_guard lock(impl->mutex);
+        const auto from = impl->entries.find(source.getLinkSessionId());
+        const auto to = impl->entries.find(target);
+        if (from == impl->entries.end() || to == impl->entries.end()
+            || !from->second.acceptsPeer(to->second) || to->second.hostLocation.status.offline == 1) return;
+        location = to->second.hostLocation;
+    }
+    if (location.project == 0 && location.status.bypass < 0)
+    {
+        // Standard parameter edits use the selected live processor, not the
+        // window owner's processor. visitUnit pins its lifetime during the edit.
+        visitUnit(source.getLinkSessionId(), target,
+                  [bypass](AvaAudioProcessor& processor) { processor.setHostBypassed(bypass); });
+        return;
+    }
+    // Native REAPER setters may synchronously change the plugin lifecycle.
+    // Never call them with the registry/lifetime mutex held.
+    if (location.status.offline == 0 && location.status.canSetBypass)
+        source.getHostTrackContext().setFxBypass(location, bypass);
 }
 
 std::vector<InstanceLinkRegistry::Peer> InstanceLinkRegistry::peers(uint64_t source)
@@ -1189,7 +1333,7 @@ void InstanceLinkRegistry::poll(uint64_t source)
                     ava::routing::renameInstance(tree, local.nextInstanceId, action.addedName, true);
                 }
                 target.synchronizeRouting();
-                if (auto* editor = target.getContentEditor()) editor->requestStructureRestoreResync();
+                for (auto* editor : target.getContentEditors()) editor->requestStructureRestoreResync();
             }
 
             if (previous.isValid())

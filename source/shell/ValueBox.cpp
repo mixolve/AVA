@@ -10,6 +10,24 @@
 
 namespace
 {
+constexpr int rangeActivityThickness = 4;
+constexpr int rangeActivityFrameGap = 2;
+constexpr int rangeActivityMinimumWidth = 4;
+
+juce::Rectangle<int> rangeActivityBounds(const ValueBoxComponent& tile, juce::Rectangle<int> bounds)
+{
+    const auto caption = getControlTextBounds(tile, bounds);
+    // The actual outer frame is inset by one pixel (ControlAppearance).
+    return {caption.getX(), bounds.getY() + 1 - rangeActivityFrameGap - rangeActivityThickness,
+            caption.getWidth(), rangeActivityThickness};
+}
+
+void repaintRangeActivity(ValueBoxComponent& tile)
+{
+    if (auto* editor = tile.findParentComponentOfClass<AvaAudioProcessorEditor>())
+        editor->repaint(editor->getLocalArea(&tile, rangeActivityBounds(tile, tile.getValueBounds())).expanded(1));
+}
+
 // Keep the existing caption spelling rules, but do not wrap a split tile's
 // name into the row reserved for its value.
 juce::String singleLineCaption(const juce::String& source)
@@ -384,6 +402,7 @@ void ValueBoxComponent::showRangeActivity(bool committedInput)
         if (!tile->rangeActivityFrame.isRunning()) tile->rangeActivityFrame.start();
         // The transient edge is drawn outside the static tile image cache.
         tile->repaint();
+        repaintRangeActivity(*tile);
     }
 }
 
@@ -395,7 +414,7 @@ void ValueBoxComponent::updateRangeActivity()
         rangeActivityFrame.stop();
         rangeActivitySource = nullptr;
         rangeActivityUntil = 0.0;
-        repaint();
+        repaintRangeActivity(*this);
     }
 }
 
@@ -406,13 +425,7 @@ void ValueBoxComponent::paintRangeActivity(juce::Graphics& g, juce::Rectangle<in
         || source->momentaryAction != nullptr
         || bool(source->getProperties().getWithDefault("persistentToggle", false))
         || juce::Time::getMillisecondCounterHiRes() >= rangeActivityUntil) return;
-    auto frame = bounds.reduced(1);
-    if (frame.isEmpty()) return;
-    // Preserve the upper frame's height, but align its horizontal span with
-    // the actual name face (including custom insets and wider tiles).
-    const auto caption = getControlTextBounds(*this, bounds);
-    auto edge = frame.removeFromTop(juce::jmin(frame.getHeight(), ava::ui_svg::controlBevelDepth))
-        .withX(caption.getX()).withWidth(caption.getWidth());
+    const auto edge = rangeActivityBounds(*this, bounds);
     if (edge.isEmpty()) return;
 
     auto& rangeSlider = source->slider;
@@ -447,11 +460,72 @@ void ValueBoxComponent::paintRangeActivity(juce::Graphics& g, juce::Rectangle<in
     const auto width = edge.getWidth();
     const auto start = juce::roundToInt(width * origin);
     const auto end = juce::roundToInt(width * position);
-    const auto left = juce::jlimit(0, width - 1, juce::jmin(start, end));
-    const auto right = juce::jlimit(left + 1, width, juce::jmax(start, end));
-    // A single pixel marks zero/minimum when there is no filled interval.
+    const auto minimumWidth = juce::jmin(rangeActivityMinimumWidth, width);
+    const auto fillWidth = juce::jmax(minimumWidth, std::abs(end - start));
+    // The minimum mark stays centred on a bipolar zero, and inside the
+    // caption span at either limit. Short non-zero fills grow directionally.
+    const auto anchor = end < start ? start - fillWidth
+        : end > start ? start : start - fillWidth / 2;
+    const auto left = juce::jlimit(0, width - fillWidth, anchor);
     g.setColour(uiWhite);
-    g.fillRect(edge.withX(edge.getX() + left).withWidth(right - left));
+    g.fillRect(edge.withX(edge.getX() + left).withWidth(fillWidth));
+}
+
+void ValueBoxComponent::paintRangeActivityOverlays(juce::Graphics& g, juce::Component& root,
+    const std::function<bool(const juce::Component&)>& include)
+{
+    // Paint at editor level: a tile's own graphics clip cannot contain a
+    // strip above its bounds. Unlike the internal indicators, this overlay
+    // must also be allowed into the gap immediately above a viewport row.
+    const auto dirty = g.getClipBounds();
+    const auto foreground = getForegroundOccluders(root);
+    std::vector<std::pair<const juce::Component*, juce::Rectangle<int>>> popupMasks;
+    const auto collectPopups = [&](const auto& self, juce::Component& item, bool inPrompt) -> void
+    {
+        if (!item.isVisible()) return;
+        inPrompt = inPrompt || dynamic_cast<PromptComponent*>(&item) != nullptr;
+        if (inPrompt && (item.isOpaque() || dynamic_cast<ValueBoxComponent*>(&item) != nullptr
+                         || dynamic_cast<BoxTextButton*>(&item) != nullptr))
+        {
+            popupMasks.emplace_back(&item, getVisibleControlBounds(item, root));
+            return;
+        }
+        for (auto* child : item.getChildren()) self(self, *child, inPrompt);
+    };
+    collectPopups(collectPopups, root, false);
+    const auto visit = [&](const auto& self, juce::Component& item) -> void
+    {
+        if (!item.isVisible() || (include && !include(item))) return;
+        const auto visible = getVisibleControlBounds(item, root);
+        if (visible.isEmpty() || !dirty.intersects(visible.expanded(1, rangeActivityThickness + rangeActivityFrameGap + 1))) return;
+        if (auto* value = dynamic_cast<ValueBoxComponent*>(&item))
+        {
+            if (value->rangeActivitySource == nullptr) return;
+            const auto bounds = root.getLocalArea(value, value->getValueBounds());
+            // Do not show a floating strip for a row whose upper edge has
+            // already scrolled out of view. Clip horizontally as usual.
+            if (visible.getY() > bounds.getY() + 1) return;
+            const auto edge = rangeActivityBounds(*value, bounds);
+            auto clip = edge.withX(juce::jmax(edge.getX(), visible.getX()));
+            clip.setRight(juce::jmin(edge.getRight(), visible.getRight()));
+            // Leave room for the existing fractional scroll correction.
+            clip = clip.expanded(0, 1).getIntersection(root.getLocalBounds().reduced(2));
+            if (clip.isEmpty()) return;
+            const juce::Graphics::ScopedSaveState saved(g);
+            if (!g.reduceClipRegion(clip)) return;
+            for (const auto* cover : foreground)
+                if (cover != value && !cover->isParentOf(value))
+                    g.excludeClipRegion(getVisibleControlBounds(*cover, root));
+            for (const auto& mask : popupMasks)
+                if (mask.first != value && !mask.first->isParentOf(value))
+                    g.excludeClipRegion(mask.second);
+            ava::ui_pixel_context::applyScrollOverlayCorrection(g, *value, root);
+            value->paintRangeActivity(g, bounds);
+            return;
+        }
+        for (auto* child : item.getChildren()) self(self, *child);
+    };
+    visit(visit, root);
 }
 
 void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
@@ -655,12 +729,10 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
         if (image.isValid())
         {
             ava::ui_paint_cache::draw(g, image, bounds, size);
-            paintRangeActivity(g, bounds);
             return;
         }
     }
     if (drawTile(g)) scheduleMarqueeRepaint(*this, marqueeRepaintPending);
-    paintRangeActivity(g, bounds);
 }
 
 int ValueBoxComponent::bottomIndicatorAt(juce::Point<int> point) const

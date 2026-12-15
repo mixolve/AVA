@@ -41,7 +41,14 @@ bool restoreBinaryModuleState(Processor* processor, const juce::String& stateBas
 
 void AvaAudioProcessor::setStateInformation(const void* data, int sizeInBytes)
 {
-    restoreStateInformation(data, sizeInBytes, true, true, true);
+    const auto xml = getXmlFromBinary(data, sizeInBytes);
+    if (!restoreStateInformation(data, sizeInBytes, true, true, true)) return;
+    if (hostBypassParameter != nullptr && xml != nullptr && xml->hasAttribute(hostBypassStateKey))
+    {
+        const auto value = xml->getStringAttribute(hostBypassStateKey);
+        if (value == "0" || value == "1")
+            hostBypassParameter->setValueNotifyingHost(value == "1" ? 1.0f : 0.0f);
+    }
 }
 
 bool AvaAudioProcessor::applyClipboardStateInformation(const void* data, const int sizeInBytes)
@@ -75,6 +82,8 @@ bool AvaAudioProcessor::restoreStateInformation(const void* data,
         return false;
 
     auto restoredState = juce::ValueTree::fromXml(*stateXml);
+    // Only the public host-state loader above may restore the host bypass.
+    restoredState.removeProperty(hostBypassStateKey, nullptr);
     // Discard the retired UI preference when loading older projects/presets.
     restoredState.removeProperty(shell_editor_ui::key("invert_show"), nullptr);
     // A project/host chunk restores its saved UNIT texture. Clipboard, A/B,
@@ -369,7 +378,7 @@ bool AvaAudioProcessor::restoreStateInformation(const void* data,
     if (graphChanged)
         publishRenderGraph(structuralChanged);
     if (structuralChanged || viewChanged)
-        if (auto* editor = getContentEditor())
+        for (auto* editor : getContentEditors())
             editor->requestStructureRestoreResync();
     if (!routingInstance) {
         // Restore may change values without emitting all parameter callbacks.

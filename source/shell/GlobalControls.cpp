@@ -67,11 +67,11 @@ void AvaAudioProcessorEditor::setupShellControls()
     refreshABCompareCopyAction(*abControl);
 
     unitZoomControl = std::make_unique<LocalChoiceControl>("ZOOM", shell_editor_ui::zoomChoices(),
-        shell_editor_ui::zoomChoiceIndex(shell_editor_ui::zoomStep(getRootWindowState())));
+        shell_editor_ui::zoomChoiceIndex(shell_editor_ui::zoomStep(getWindowGeometryState())));
     unitZoomControl->setBottomIndicatorsVisible(false, false);
     unitZoomControl->onValueChanged = [this]
     {
-        getRootWindowState().setProperty(shell_editor_ui::key("zoom_step"),
+        getWindowGeometryState().setProperty(shell_editor_ui::key("zoom_step"),
             shell_editor_ui::zoomStepForChoice(unitZoomControl->getSelectedChoiceIndex()), nullptr);
     };
     unitMainRow.content.addAndMakeVisible(*unitZoomControl);
@@ -79,20 +79,20 @@ void AvaAudioProcessorEditor::setupShellControls()
     for (int columns = shell_editor_ui::minEditorColumns; columns <= shell_editor_ui::maxEditorColumns; ++columns)
         widths.add(juce::String(columns));
     unitWidthControl = std::make_unique<LocalChoiceControl>("WINDOW", widths,
-        shell_editor_ui::editorColumns(getRootWindowState()) - shell_editor_ui::minEditorColumns);
+        shell_editor_ui::editorColumns(getWindowGeometryState()) - shell_editor_ui::minEditorColumns);
     unitWidthControl->getProperties().set("unitWideDockControl", true);
     unitWidthControl->setName("WINDOW\nWIDTH"); // Preserve existing dock pins.
     unitWidthControl->setBottomIndicatorsVisible(false, false);
     unitWidthControl->onValueChanged = [this]
     {
-        getRootWindowState().setProperty(shell_editor_ui::key("editor_columns"),
+        getWindowGeometryState().setProperty(shell_editor_ui::key("editor_columns"),
             unitWidthControl->getSelectedChoiceIndex() + shell_editor_ui::minEditorColumns, nullptr);
     };
 
     auto heightControl = std::make_unique<LocalChoiceControl>("HEIGHT",
         shell_editor_ui::windowHeightChoices(), defaultEditorRows - minEditorRows);
     heightControl->setSelectedChoiceIndex(
-        shell_editor_ui::editorRows(getRootWindowState()) - minEditorRows, false);
+        shell_editor_ui::editorRows(getWindowGeometryState()) - minEditorRows, false);
     heightControl->setName("WINDOW\nHEIGHT"); // Preserve existing dock pins.
     heightControl->setBottomIndicatorsVisible(false, false);
     heightControl->onValueChanged = [this, height = heightControl.get()]

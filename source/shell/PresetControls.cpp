@@ -23,7 +23,7 @@ void AvaAudioProcessorEditor::setupPresetControls()
         // complete host snapshots around the operation: individual parameter
         // listeners cannot be relied upon to see a replaceState() transaction.
         auto& owner = audioProcessor.getRoutingOwner();
-        auto* historyEditor = owner.getContentEditor();
+        auto* historyEditor = getUnitView();
         if (historyEditor != nullptr)
             historyEditor->commitPendingHistorySnapshot(true);
 

@@ -17,6 +17,9 @@
 
 AvaAudioProcessorEditor::~AvaAudioProcessorEditor()
 {
+    foreignUnitEditor.reset();
+    activeInstanceEditor.reset();
+    activeInstanceProcessor.reset();
     if (controlSearchPanel != nullptr)
         controlSearchPanel->onClipboardActionsChanged = {};
     // A deferred mouse-up may still be pending when the editor closes.
@@ -26,7 +29,7 @@ AvaAudioProcessorEditor::~AvaAudioProcessorEditor()
         hostStateActionTracker.reset();
     }
     cancelFilterDrag();
-    audioProcessor.setContentEditor(nullptr);
+    audioProcessor.removeContentEditor(this);
     commitPendingHistorySnapshot(true);
     unregisterParameterListeners();
     storeEditorStateToValueTree();
@@ -85,11 +88,11 @@ void AvaAudioProcessorEditor::timerCallback()
     }
     if (unitWidthControl != nullptr)
         unitWidthControl->setSelectedChoiceIndex(
-            shell_editor_ui::editorColumns(getRootWindowState()) - shell_editor_ui::minEditorColumns, false);
+            shell_editor_ui::editorColumns(getWindowGeometryState()) - shell_editor_ui::minEditorColumns, false);
     if (unitWidthControl != nullptr)
         if (auto* height = dynamic_cast<LocalChoiceControl*>(unitWidthControl->getBottomValue()))
         {
-            const auto index = shell_editor_ui::editorRows(getRootWindowState()) - minEditorRows;
+            const auto index = shell_editor_ui::editorRows(getWindowGeometryState()) - minEditorRows;
             if (height->getSelectedChoiceIndex() != index)
                 height->setSelectedChoiceIndex(index, false);
         }
@@ -97,7 +100,7 @@ void AvaAudioProcessorEditor::timerCallback()
         unitDockSizeControl->setSelectedChoiceIndex(shell_editor_ui::dockControlCount(getRootWindowState()) - 1, false);
     if (unitZoomControl != nullptr)
     {
-        const auto zoom = shell_editor_ui::zoomChoiceIndex(shell_editor_ui::zoomStep(getRootWindowState()));
+        const auto zoom = shell_editor_ui::zoomChoiceIndex(shell_editor_ui::zoomStep(getWindowGeometryState()));
         if (unitZoomControl->getSelectedChoiceIndex() != zoom)
             unitZoomControl->setSelectedChoiceIndex(zoom, false);
     }
@@ -112,7 +115,7 @@ void AvaAudioProcessorEditor::timerCallback()
         lastHistoryChangeTimeMs.store(juce::Time::getMillisecondCounter());
     }
     commitPendingHistorySnapshot();
-    if (audioProcessor.isRoutingInstance()) updateUndoRedoButtons();
+    updateUndoRedoButtons();
 
     const auto activeModule = audioProcessor.getActiveModule();
     const auto moduleStateChanged = displayedModule != activeModule;
@@ -129,7 +132,7 @@ void AvaAudioProcessorEditor::timerCallback()
         && now - lastHostTrackNameRefreshMs >= 250)
     {
         lastHostTrackNameRefreshMs = now;
-        controlSearchPanel->setEmptyFieldLabel(audioProcessor.getHostTrackName());
+        controlSearchPanel->setEmptyFieldLabel(getDisplayedUnitView()->audioProcessor.getHostTrackName());
     }
 
     {
@@ -197,7 +200,7 @@ void AvaAudioProcessorEditor::timerCallback()
 
 void AvaAudioProcessorEditor::updateNstHoverStatus()
 {
-    auto* visibleEditor = activeInstanceEditor != nullptr ? activeInstanceEditor.get() : this;
+    auto* visibleEditor = getVisibleEditor();
     auto* panel = getSharedSearchPanel();
     if (panel != nullptr && (!panel->isShowing() || isDockOnly())) panel = nullptr;
     if (nstStatusPanel != panel)
@@ -241,7 +244,7 @@ void AvaAudioProcessorEditor::updateControlHelp()
 {
     // The root owns the gesture even when the hovered control is in a nested
     // instance editor or a pinned row belonging to the unit.
-    if (routingInstanceId != 0) return;
+    if (getNavigationHost() != this) return;
     updateNstHoverStatus();
 
     const auto clearPanel = [this]
@@ -351,8 +354,8 @@ bool AvaAudioProcessorEditor::keyPressed(const juce::KeyPress& key)
         return true;
     }
 
-    if (activeInstanceEditor != nullptr && activeInstanceEditor->isShowing())
-        return activeInstanceEditor->keyPressed(key);
+    if (auto* visible = getVisibleEditor(); visible != this && visible->isShowing())
+        return visible->keyPressed(key);
 
     if (hasUnitPage()) return false;
     auto* search = getSharedSearchPanel();
