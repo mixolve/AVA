@@ -41,7 +41,7 @@ bool restoreBinaryModuleState(Processor* processor, const juce::String& stateBas
 
 void AvaAudioProcessor::setStateInformation(const void* data, int sizeInBytes)
 {
-    restoreStateInformation(data, sizeInBytes, true);
+    restoreStateInformation(data, sizeInBytes, true, true, true);
 }
 
 bool AvaAudioProcessor::applyClipboardStateInformation(const void* data, const int sizeInBytes)
@@ -57,7 +57,8 @@ bool AvaAudioProcessor::applyHistoryStateInformation(const void* data, const int
 bool AvaAudioProcessor::restoreStateInformation(const void* data,
                                                 const int sizeInBytes,
                                                 const bool includeABCompareState,
-                                                const bool restoreHostSlotValues)
+                                                const bool restoreHostSlotValues,
+                                                const bool restoreUnitTextureSeed)
 {
     // Offline freeze can restore a headless plugin from a render worker.
     // There are no GUI components to protect when no editor is attached, and
@@ -76,6 +77,17 @@ bool AvaAudioProcessor::restoreStateInformation(const void* data,
     auto restoredState = juce::ValueTree::fromXml(*stateXml);
     // Discard the retired UI preference when loading older projects/presets.
     restoredState.removeProperty(shell_editor_ui::key("invert_show"), nullptr);
+    // A project/host chunk restores its saved UNIT texture. Clipboard, A/B,
+    // history and UNIT sync retain the destination seed. Legacy chunks without
+    // a seed keep the one created by the processor until the next project save.
+    const auto& textureKey = shell_editor_ui::controlTextureSeedKey;
+    if (!routingInstance)
+    {
+        if (!restoreUnitTextureSeed || !shell_editor_ui::validControlTextureSeed(restoredState.getProperty(textureKey)))
+            restoredState.setProperty(textureKey, parameters.state.getProperty(textureKey), nullptr);
+    }
+    else
+        restoredState.removeProperty(textureKey, nullptr);
     // Repeated identical host chunks do not need a model or editor refresh.
     // Host chunks are also presets: their saved view is authoritative. Only
     // internal history/A-B explicitly merge the live view before calling here.

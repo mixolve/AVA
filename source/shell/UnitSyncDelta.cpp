@@ -32,7 +32,8 @@ namespace
 bool isLocalNavigation(const juce::Identifier& key)
 {
     const auto name = key.toString();
-    return key == shell_editor_ui::inactiveModulesOrderKey
+    return key == shell_editor_ui::controlTextureSeedKey
+        || key == shell_editor_ui::inactiveModulesOrderKey
         || key == module_colours::stateKey
         || name.startsWith("ava.editor.ui.scroll.")
         || name.startsWith("ava.editor.ui.collapsed.")

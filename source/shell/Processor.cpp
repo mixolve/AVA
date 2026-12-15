@@ -43,7 +43,12 @@ AvaAudioProcessor::AvaAudioProcessor(const bool routingInstanceIn)
 {
     // The expensive texture belongs to the shared UI cache, not the DSP.
     // Begin preparing it before any editor is requested by the host.
-    if (!routingInstance) ava::ui_svg::prepareControlTextureAsync();
+    if (!routingInstance)
+    {
+        parameters.state.setProperty(shell_editor_ui::controlTextureSeedKey,
+                                     shell_editor_ui::newControlTextureSeed(), nullptr);
+        ava::ui_svg::prepareControlTextureAsync();
+    }
     for (auto& mask : originalModuleBypassMasks)
         mask.store(module_order::defaultBypassMask, std::memory_order_relaxed);
     for (const auto& module : module_bypass::descriptions)

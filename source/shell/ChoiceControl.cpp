@@ -368,6 +368,7 @@ void LocalContinuousControl::mouseWheelMove(const juce::MouseEvent& event,
     // Keep the existing wheel direction. SCROLL pointer drags are reversed to
     // match it; setValue clamps both ends and never wraps around.
     setValue(getValue() + increment, true);
+    valueBox->showRangeActivity();
 }
 
 void LocalContinuousControl::resized()

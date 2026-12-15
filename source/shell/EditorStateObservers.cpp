@@ -113,6 +113,10 @@ void AvaAudioProcessorEditor::valueTreePropertyChanged(juce::ValueTree& treeWhos
         && ! suppressProcessorStateResync)
         scheduleProcessorStateResync();
 
+    if (treeWhosePropertyHasChanged == valueTreeState.state
+        && property == shell_editor_ui::controlTextureSeedKey)
+        scheduleProcessorStateResync();
+
     if (property == juce::Identifier(EqlModuleProcessor::filterPresetSelectedStateKey))
         scheduleModuleControlsRefresh(true);
 

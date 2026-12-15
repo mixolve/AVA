@@ -1,6 +1,7 @@
 #include "InstanceLink.h"
 #include "Processor.h"
 #include "Editor.h"
+#include "EditorStateSchema.h"
 #include "../routing/State.h"
 #include "ABCompareSerialization.h"
 #include "UnitSyncDelta.h"
@@ -87,7 +88,8 @@ constexpr const char* unitSyncProperties[] {
     AvaAudioProcessor::linkTargetsStateKey, AvaAudioProcessor::linkSendStateKey,
     AvaAudioProcessor::linkReceiveStateKey, AvaAudioProcessor::linkPausedStateKey,
     AvaAudioProcessor::linkUnitNumberStateKey,
-    "ava.editor.ui.collapsed.shell.unit.sync.sync"
+    "ava.editor.ui.collapsed.shell.unit.sync.sync",
+    shell_editor_ui::controlTextureSeedProperty
 };
 
 int readUnitNumber(const juce::ValueTree& state)
@@ -904,8 +906,14 @@ void InstanceLinkRegistry::reconcileSavedLinks()
         {
             // Host track duplication can clone the entire plugin state.
             // Never let two live AVAs share the same routing identity.
+            const bool clonedUnit = uuid.isNotEmpty();
             uuid = juce::Uuid().toString();
             state.setProperty(AvaAudioProcessor::linkUuidStateKey, uuid, nullptr);
+            // Host duplication copies the entire chunk. A detected new UNIT
+            // gets a new texture seed; repairing a missing UUID does not.
+            if (clonedUnit)
+                state.setProperty(shell_editor_ui::controlTextureSeedKey,
+                                  shell_editor_ui::newControlTextureSeed(), nullptr);
             state.removeProperty(AvaAudioProcessor::linkTargetsStateKey, nullptr);
         }
         byUuid[uuid] = id;

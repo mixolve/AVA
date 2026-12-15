@@ -44,6 +44,7 @@ ValueBoxComponent::ValueBoxComponent(juce::Slider& sliderToControl)
 ValueBoxComponent::~ValueBoxComponent()
 {
     valueFrame.stop();
+    rangeActivityFrame.stop();
     if (momentaryDragging) juce::Component::beginDragAutoRepeat(0);
     directIndicator->end();
     slider.removeListener(this);
@@ -320,7 +321,7 @@ bool ValueBoxComponent::canUseBottomIndicator(const int index) const
     return indicator.write != nullptr && indicator.state() >= 0;
 }
 
-bool ValueBoxComponent::canAdjustValue() const noexcept
+bool ValueBoxComponent::canAdjustValue(bool allowTextInput) const noexcept
 {
     // Read-only metering controls (CLIP) can still receive a Ctrl+click
     // selection gesture, but are not writable from the viewport or dock.
@@ -328,7 +329,7 @@ bool ValueBoxComponent::canAdjustValue() const noexcept
         field != nullptr && bool(field->getProperties().getWithDefault("readOnlyControl", false)))
         return false;
     return interactionEnabled && isEnabled() && (numericControlEnabled || choiceCount() > 1 || momentaryAction != nullptr)
-        && !textInputActive && isShowing();
+        && (allowTextInput || !textInputActive) && isShowing();
 }
 
 void ValueBoxComponent::finishIndicatorDrag()
@@ -355,6 +356,102 @@ void ValueBoxComponent::paintValueFrame(juce::Graphics& g, juce::Rectangle<int> 
     style.frameColour = isManualControlSelected(*this) ? uiWhite : uiGreyLight;
     style.frameVisible = !overlayOnly;
     style.paintFrame(g, bounds);
+}
+
+ValueBoxComponent* ValueBoxComponent::rangeActivityTarget()
+{
+    if (!bool(getProperties().getWithDefault("embeddedValueRow", false))) return this;
+    // An embedded value owns its range but not the outer tile frame.
+    auto* field = findParentComponentOfClass<ParameterField>();
+    auto* owner = field != nullptr ? field->findParentComponentOfClass<ParameterField>() : nullptr;
+    if (owner != nullptr && owner->getBottomValue() == field)
+        for (auto* child : owner->getChildren())
+            if (auto* box = dynamic_cast<ValueBoxComponent*>(child);
+                box != nullptr && !bool(box->getProperties().getWithDefault("embeddedValueRow", false)))
+                return box;
+    return nullptr;
+}
+
+void ValueBoxComponent::showRangeActivity(bool committedInput)
+{
+    if (!canAdjustValue(committedInput) || momentaryAction != nullptr
+        || bool(getProperties().getWithDefault("persistentToggle", false))
+        || (!numericControlEnabled && choiceCount() < 2)) return;
+    if (auto* tile = rangeActivityTarget())
+    {
+        tile->rangeActivitySource = this;
+        tile->rangeActivityUntil = juce::Time::getMillisecondCounterHiRes() + 1000.0;
+        if (!tile->rangeActivityFrame.isRunning()) tile->rangeActivityFrame.start();
+        // The transient edge is drawn outside the static tile image cache.
+        tile->repaint();
+    }
+}
+
+void ValueBoxComponent::updateRangeActivity()
+{
+    if (!isShowing() || rangeActivitySource == nullptr
+        || juce::Time::getMillisecondCounterHiRes() >= rangeActivityUntil)
+    {
+        rangeActivityFrame.stop();
+        rangeActivitySource = nullptr;
+        rangeActivityUntil = 0.0;
+        repaint();
+    }
+}
+
+void ValueBoxComponent::paintRangeActivity(juce::Graphics& g, juce::Rectangle<int> bounds)
+{
+    auto* source = rangeActivitySource.getComponent();
+    if (source == nullptr || !source->isShowing() || !source->isEnabled() || !source->interactionEnabled
+        || source->momentaryAction != nullptr
+        || bool(source->getProperties().getWithDefault("persistentToggle", false))
+        || juce::Time::getMillisecondCounterHiRes() >= rangeActivityUntil) return;
+    auto frame = bounds.reduced(1);
+    if (frame.isEmpty()) return;
+    // Preserve the upper frame's height, but align its horizontal span with
+    // the actual name face (including custom insets and wider tiles).
+    const auto caption = getControlTextBounds(*this, bounds);
+    auto edge = frame.removeFromTop(juce::jmin(frame.getHeight(), ava::ui_svg::controlBevelDepth))
+        .withX(caption.getX()).withWidth(caption.getWidth());
+    if (edge.isEmpty()) return;
+
+    auto& rangeSlider = source->slider;
+    if (rangeSlider.getMaximum() <= rangeSlider.getMinimum()) return;
+    const auto preview = source->getVisualPosition();
+    const auto position = juce::jlimit(0.0, 1.0,
+        preview >= 0.0 ? preview : RangeIndicator::rangePosition(rangeSlider));
+
+    // Bipolar values grow away from their neutral zero, not the left edge.
+    // Use the existing presentation so semitone-mapped rate controls also
+    // start from their displayed zero (a plain rate of 1.0).
+    double origin = 0.0;
+    if (source->choiceCount() == 0)
+    {
+        const auto minimum = rangeSlider.getMinimum();
+        const auto maximum = rangeSlider.getMaximum();
+        double zero = 0.0;
+        if (const auto* parameter = source->findParentComponentOfClass<ParameterControl>())
+        {
+            const auto& presentation = parameter->getValuePresentation();
+            const auto first = presentation.toDisplay(minimum);
+            const auto last = presentation.toDisplay(maximum);
+            if (juce::jmin(first, last) < 0.0 && juce::jmax(first, last) > 0.0)
+                zero = presentation.toPlain(0.0);
+            else
+                zero = minimum;
+        }
+        if (std::isfinite(zero) && minimum < zero && zero < maximum)
+            origin = RangeIndicator::rangePosition(rangeSlider, zero);
+    }
+
+    const auto width = edge.getWidth();
+    const auto start = juce::roundToInt(width * origin);
+    const auto end = juce::roundToInt(width * position);
+    const auto left = juce::jlimit(0, width - 1, juce::jmin(start, end));
+    const auto right = juce::jlimit(left + 1, width, juce::jmax(start, end));
+    // A single pixel marks zero/minimum when there is no filled interval.
+    g.setColour(uiWhite);
+    g.fillRect(edge.withX(edge.getX() + left).withWidth(right - left));
 }
 
 void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
@@ -558,10 +655,12 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
         if (image.isValid())
         {
             ava::ui_paint_cache::draw(g, image, bounds, size);
+            paintRangeActivity(g, bounds);
             return;
         }
     }
     if (drawTile(g)) scheduleMarqueeRepaint(*this, marqueeRepaintPending);
+    paintRangeActivity(g, bounds);
 }
 
 int ValueBoxComponent::bottomIndicatorAt(juce::Point<int> point) const

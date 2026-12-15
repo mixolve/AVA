@@ -17,6 +17,7 @@ int editorPropertyPolicy(const juce::Identifier& property)
         if (property == juce::Identifier(name)) { policy = preservedPreference; break; }
     for (const auto* name : { "zoom_step", "editor_columns", "editor_rows", "scroll.routing.x", "scroll.routing.y", "control_help_enabled" })
         if (property == shell_editor_ui::key(name)) { policy = preservedPreference; break; }
+    if (property == shell_editor_ui::controlTextureSeedKey) policy = preservedPreference;
     const auto name = property.toString();
     if (name.startsWith(shell_editor_ui::key("selected.").toString())
         || name.startsWith(shell_editor_ui::key("dock.meta.").toString())

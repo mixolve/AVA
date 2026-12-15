@@ -164,7 +164,11 @@ void ValueBoxComponent::mouseDrag(const juce::MouseEvent& event)
     if (directIndicator->isActive())
     {
         directIndicator->drag(event);
-        if (directIndicator->wasDragged()) revealValue();
+        if (directIndicator->wasDragged())
+        {
+            revealValue();
+            showRangeActivity();
+        }
         requestDragRepaint();
         return;
     }
@@ -183,7 +187,12 @@ void ValueBoxComponent::mouseUp(const juce::MouseEvent& event)
             && (field == nullptr || !bool(field->getProperties().getWithDefault("readOnlyControl", false))))
         {
             const auto reset = onResetRequested;
-            if (reset != nullptr) reset();
+            if (reset != nullptr)
+            {
+                const auto safe = juce::Component::SafePointer<ValueBoxComponent>(this);
+                reset();
+                if (safe != nullptr) safe->showRangeActivity();
+            }
         }
         return;
     }
@@ -226,6 +235,7 @@ void ValueBoxComponent::mouseUp(const juce::MouseEvent& event)
         finishIndicatorDrag();
         if (auto* scroll = findParentComponentOfClass<LocalContinuousControl>())
             scroll->finishScrollGesture();
+        if (dragged) showRangeActivity();
         // Use the same release-to-step gesture as discrete controls: a plain
         // click advances one tile/row; Shift+click steps back. The callback
         // belongs only to viewport scroll tiles, not numeric controls.
@@ -236,7 +246,9 @@ void ValueBoxComponent::mouseUp(const juce::MouseEvent& event)
         {
             if (auto* scroll = findParentComponentOfClass<LocalContinuousControl>())
             {
+                const auto safe = juce::Component::SafePointer<ValueBoxComponent>(this);
                 scroll->stepByClick(event.mods.isShiftDown() ? -1 : 1);
+                if (safe != nullptr) safe->showRangeActivity();
                 return;
             }
         }
@@ -250,7 +262,10 @@ void ValueBoxComponent::mouseUp(const juce::MouseEvent& event)
                 && choiceCount() == 0 && textInputEnabled)
                 if (const auto* field = findParentComponentOfClass<ParameterField>();
                     field != nullptr && field->getProperties().contains("quickAccessSelectionKey"))
+                {
+                    showRangeActivity();
                     showEditor();
+                }
             return;
         }
     }
@@ -272,6 +287,7 @@ void ValueBoxComponent::mouseUp(const juce::MouseEvent& event)
         // Two-item lists and true toggles are click-only. A drag must not
         // commit a different option, even when released inside the value row.
         if (!canAdjustValue() || !clicked || event.mouseWasDraggedSinceMouseDown()) return;
+        showRangeActivity();
         const auto selected = juce::roundToInt(RangeIndicator::rangePosition(slider));
         const auto direction = event.mods.isShiftDown() && !event.mods.isCtrlDown()
             && !event.mods.isAltDown() ? -1 : 1;
@@ -287,6 +303,7 @@ void ValueBoxComponent::mouseUp(const juce::MouseEvent& event)
 
     if (clicked)
     {
+        showRangeActivity();
         if (canAdjustValue() && choiceCount() > 1)
         {
             auto& source = slider;
@@ -420,6 +437,7 @@ void ValueBoxComponent::mouseWheelMove(const juce::MouseEvent& event,
         const juce::Slider::ScopedDragNotification gesture(slider);
         slider.setValue(value, juce::sendNotificationSync);
     }
+    showRangeActivity();
     if (stepWheelEnabled)
     {
         lastWheelValue = slider.getValue();
@@ -509,6 +527,9 @@ bool ValueBoxComponent::applyEnteredText(const juce::String& enteredText)
                                            enteredValue);
 
     applyValue(clampedValue);
+    // A successful numeric commit is a user gesture even while the inline
+    // editor is still active; cancellation and invalid input never get here.
+    showRangeActivity(true);
 
     if (auto* parent = getParentComponent())
         parent->repaint();

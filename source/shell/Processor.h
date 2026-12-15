@@ -361,7 +361,8 @@ private:
     void clearLoadedModuleStateListeners();
     void writeStateInformation(juce::MemoryBlock& destData, bool includeABCompareState);
     bool restoreStateInformation(const void* data, int sizeInBytes,
-                                 bool includeABCompareState, bool restoreHostSlotValues = true);
+                                 bool includeABCompareState, bool restoreHostSlotValues = true,
+                                 bool restoreUnitTextureSeed = false);
     void parameterChanged(const juce::String& parameterID, float newValue) override;
     void valueTreePropertyChanged(juce::ValueTree& treeWhosePropertyHasChanged,
                                   const juce::Identifier& property) override;

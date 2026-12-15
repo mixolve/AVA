@@ -379,6 +379,8 @@ public:
     bool hasBottomInternalControls() const noexcept;
     int bottomIndicatorAt(juce::Point<int>) const;
     double getDisplayedValue() const;
+    // User input only: show the currently edited range on the tile frame.
+    void showRangeActivity(bool committedInput = false);
     bool hitTest(int x,int y) override;
 
     void paint(juce::Graphics& g) override;
@@ -406,12 +408,18 @@ private:
     void updateDockInstanceHover(juce::Point<int> position);
     int pressedBottomIndicator = -1;
     bool canUseBottomIndicator(int index) const;
-    bool canAdjustValue() const noexcept;
+    bool canAdjustValue(bool allowTextInput = false) const noexcept;
     void cancelMomentaryPress();
     void setPressPreviewPosition(double position);
     double getVisualPosition() const;
     void paintValueFrame(juce::Graphics&, juce::Rectangle<int>, bool overlayOnly = false);
     void finishIndicatorDrag();
+    void paintRangeActivity(juce::Graphics&, juce::Rectangle<int>);
+    void updateRangeActivity();
+    ValueBoxComponent* rangeActivityTarget();
+    juce::Component::SafePointer<ValueBoxComponent> rangeActivitySource;
+    double rangeActivityUntil = 0.0;
+    ava::ui_frame::Task rangeActivityFrame{*this, [this] { updateRangeActivity(); }};
     std::function<juce::String()> idleTextProvider;
     bool valueVisible = false;
     void updateValueVisibility();

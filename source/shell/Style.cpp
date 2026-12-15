@@ -125,7 +125,9 @@ ControlTextureSample resolveControlTextureSample(juce::Rectangle<int> bounds,
     // atlas crop/cache remains unchanged; tile indices must be non-negative.
     const auto x = juce::uint32(position.x);
     const auto y = juce::uint32(position.y);
-    const auto index = (x * 0x9e3779b1u ^ y * 0x85ebca77u) & 0x7fffffffu;
+    const auto unitSeed = juce::uint32(int(root->getRootWindowState().getProperty(
+        shell_editor_ui::controlTextureSeedKey, 0)));
+    const auto index = (x * 0x9e3779b1u ^ y * 0x85ebca77u ^ unitSeed) & 0x7fffffffu;
     return { static_cast<int>(index), 1, 1 };
 }
 

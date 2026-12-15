@@ -11,6 +11,17 @@ namespace shell_editor_ui
 inline juce::Identifier key(const juce::String& name) { return juce::Identifier("ava.editor.ui." + name); }
 
 inline const juce::Identifier inactiveModulesOrderKey = key("modules_inactive_order");
+inline constexpr auto controlTextureSeedProperty = "ava.editor.ui.control_texture_seed";
+inline const juce::Identifier controlTextureSeedKey { controlTextureSeedProperty };
+inline int newControlTextureSeed()
+{
+    // A UNIT owns its seed; never generate one in an editor or during paint.
+    return juce::Random().nextInt(std::numeric_limits<int>::max()) + 1;
+}
+inline bool validControlTextureSeed(const juce::var& value)
+{
+    return crossover_ui::hasExactIntegerValue(value, 1, std::numeric_limits<int>::max());
+}
 
 inline constexpr int maxEditorColumns = 12;
 // Read legacy 2x2 layouts (including gaps), but store a dense catalog.
@@ -156,6 +167,7 @@ inline std::optional<bool> validate(const juce::Identifier& property, const juce
                 return false;
         return true;
     }
+    if (property == controlTextureSeedKey) return validControlTextureSeed(value);
     if (property == module_colours::stateKey) return module_colours::decode(value).has_value();
     if (property == inactiveModulesOrderKey)
     {

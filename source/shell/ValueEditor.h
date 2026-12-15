@@ -33,9 +33,14 @@ public:
     }
     static double rangePosition(juce::Slider& slider)
     {
+        return rangePosition(slider, slider.getValue());
+    }
+
+    static double rangePosition(juce::Slider& slider, double plainValue)
+    {
         const auto range = slider.getNormalisableRange();
         if (range.end <= range.start) return 0.0;
-        const auto value = juce::jlimit(range.start, range.end, slider.getValue());
+        const auto value = juce::jlimit(range.start, range.end, plainValue);
         if (range.start > 0.0 && range.skew < 1.0 && !range.symmetricSkew)
             return juce::jlimit(0.0, 1.0, std::log(value / range.start) / std::log(range.end / range.start));
         return juce::jlimit(0.0, 1.0, slider.valueToProportionOfLength(value));
