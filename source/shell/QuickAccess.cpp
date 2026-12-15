@@ -15,6 +15,7 @@
 #include "../crossover/ParameterIds.h"
 #include "../crossover/ModuleBindings.h"
 #include "../modules/dyn/Processor.h"
+#include "../modules/ana/Processor.h"
 #include "../routing/Panel.h"
 #include "PresetSection.h"
 #include "ParameterControl.h"
@@ -86,6 +87,35 @@ void removeObsoleteDockPins(juce::ValueTree& dockState)
         {
             return juce::String::toHexString(text.toRawUTF8(), int(text.getNumBytesAsUTF8()), 0);
         };
+        // Earlier ANA builds stored the BAND/UID in metadata but omitted
+        // them from original-module selection keys. Preserve such pins.
+        if (metadata.getProperty("state", {}).toString() == "ANA_PARAMETERS"
+            && int(metadata.getProperty("uid", -1)) == ava::module_stack::originalUid(module_order::ana)
+            && int(metadata.getProperty("band", -1)) >= 0 && parameterId.isNotEmpty())
+        {
+            const auto plain = juce::String("parameter:") + parameterId;
+            const auto qualified = juce::String("module-uid:") + metadata.getProperty("uid", -1).toString()
+                + ":band:" + metadata.getProperty("band", -1).toString() + ":" + plain;
+            const auto routingPrefix = juce::String("routing-instance:")
+                + metadata.getProperty("instance", 0).toString() + ":";
+            juce::String target;
+            if (id == hexIdentity(plain)) target = hexIdentity(qualified);
+            else if (id == hexIdentity(routingPrefix + plain)) target = hexIdentity(routingPrefix + qualified);
+            if (target.isNotEmpty() && target != id)
+            {
+                if (!ordered.contains(target))
+                {
+                    dockState.setProperty(shell_editor_ui::key("dock.meta." + target),
+                        juce::JSON::toString(metadata, false), nullptr);
+                    dockState.setProperty(shell_editor_ui::key("selected." + target), true, nullptr);
+                    ordered.set(index, target);
+                }
+                else ordered.remove(index);
+                dockState.removeProperty(shell_editor_ui::key("selected." + id), nullptr);
+                dockState.removeProperty(metadataKey, nullptr);
+                continue;
+            }
+        }
         juce::String combined;
         if (id.endsWithIgnoreCase(hexIdentity("shell:IN-PORT"))
             || id.endsWithIgnoreCase(hexIdentity("shell:OUT-PORT")))
@@ -227,6 +257,13 @@ DockModuleIdentity dockModuleIdentity(const juce::Component& control)
     return {};
 }
 
+bool isAnaDockControl(const juce::Component& control)
+{
+    for (auto* part = &control; part != nullptr; part = part->getParentComponent())
+        if (bool(part->getProperties().getWithDefault("anaDockControl", false))) return true;
+    return false;
+}
+
 // A saved dock tile must be reconstructable when the editor which originally
 // supplied it has been closed. All UI-only metadata lives in the owner's state;
 // the sound parameter itself remains in its owning routing instance.
@@ -247,6 +284,7 @@ juce::var dockMetadata(const juce::Component& source, int instanceId, int select
     auto* data = new juce::DynamicObject();
     data->setProperty("instance", instanceId);
     data->setProperty("unitWide", isUnitWideDockControl(source));
+    if (isAnaDockControl(source)) data->setProperty("anaControl", true);
     data->setProperty("uid", module.uid);
     data->setProperty("created", module.created);
     data->setProperty("band", module.band >= 0 ? module.band : selectedBand);
@@ -308,6 +346,16 @@ juce::var dockMetadata(const juce::Component& source, int instanceId, int select
     return juce::var(data);
 }
 
+std::shared_ptr<ava::modules::ana_module::Processor> dockAnaProcessor(
+    AvaAudioProcessor& processor, const juce::var& metadata)
+{
+    const auto band = int(metadata.getProperty("band", -1));
+    const auto uid = int(metadata.getProperty("uid", -1));
+    if (!juce::isPositiveAndBelow(band, int(ava::crossover::Splitter::numRanges)) || uid == -1)
+        return {};
+    return processor.getAnaProcessor(size_t(band), uid);
+}
+
 juce::AudioProcessorValueTreeState* dockParameterState(AvaAudioProcessor& processor,
                                                         const juce::var& metadata,
                                                         const juce::String& auxiliaryId = {},
@@ -325,6 +373,12 @@ juce::AudioProcessorValueTreeState* dockParameterState(AvaAudioProcessor& proces
         return state != nullptr && state->state.getType().toString() == stateType
             && state->getParameter(parameterId) != nullptr ? state : nullptr;
     };
+    if (stateType == "ANA_PARAMETERS")
+    {
+        if (auto ana = dockAnaProcessor(processor, metadata))
+            return matching(&ana->getParameters());
+        return nullptr;
+    }
     if (uid >= ava::module_stack::originalCount)
     {
         // An INSTANCE can reuse another INSTANCE's module UID: the owning
@@ -372,7 +426,16 @@ bool matchesDockSourceOwner(const juce::Component* source, const juce::var& meta
     // UI-only buttons cannot be bound through APVTS. A live callback must
     // belong to the editor that supplied it, not the currently selected peer.
     if (kind != "parameter" && kind != "choice" && kind != "accessory")
+    {
+        if (bool(metadata.getProperty("anaControl", false)))
+        {
+            const auto module = dockModuleIdentity(*source);
+            if (!isAnaDockControl(*source)
+                || module.uid != int(metadata.getProperty("uid", -1))
+                || module.band != int(metadata.getProperty("band", -1))) return false;
+        }
         return unitWide || ownerId == (editorInstanceId != 0 ? editorInstanceId : topology.rootInstanceId);
+    }
     auto* processor = &routingOwner;
     std::shared_ptr<AvaAudioProcessor> instanceHandle;
     if (ownerId != topology.rootInstanceId)
@@ -617,6 +680,7 @@ juce::Identifier AvaAudioProcessorEditor::controlSelectionStateKey(const juce::C
     // one marked control; a UID stays stable after reordering the stack.
     const auto module = dockModuleIdentity(*control);
     if (module.uid >= ava::module_stack::originalCount
+        || (module.uid != -1 && isAnaDockControl(*control))
         || (module.uid >= 0 && bool(control->getProperties().getWithDefault("informationalReadout", false))))
         identity = "module-uid:" + juce::String(module.uid)
             + ":band:" + juce::String(module.band) + ":" + identity;
@@ -879,7 +943,19 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
             const auto* found = source == sources.end()
                 || !matchesDockSourceOwner(source->second, metadata, audioProcessor.getRoutingOwner(), routingInstanceId)
                 ? nullptr : source->second;
-            if (found == nullptr && metadata.isVoid()) continue;
+            if (found == nullptr && (metadata.isVoid()
+                || (bool(metadata.getProperty("anaControl", false))
+                    && metadata.getProperty("kind", {}).toString() == "action"))) continue;
+            if (found == nullptr && metadata.getProperty("state", {}).toString() == "ANA_PARAMETERS")
+            {
+                auto& owner = audioProcessor.getRoutingOwner();
+                const auto topology = ava::routing::readState(owner.getValueTreeState().state);
+                const auto instanceId = int(metadata.getProperty("instance", topology.rootInstanceId));
+                auto instance = instanceId == topology.rootInstanceId
+                    ? nullptr : owner.getRoutingInstanceHandle(instanceId);
+                auto* processor = instanceId == topology.rootInstanceId ? &owner : instance.get();
+                if (processor == nullptr || dockAnaProcessor(*processor, metadata) == nullptr) continue;
+            }
             if (displayed >= quickAccessItems.size()
                 || quickAccessItems[displayed].key != id
                 || quickAccessItems[displayed].source.getComponent() != found)
@@ -923,6 +999,10 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
             if (instanceHandle == nullptr) continue; // The routing node was deleted.
             instanceProcessor = instanceHandle.get();
         }
+        // ANA controls bind to a slot-specific APVTS, which can disappear
+        // when a module is removed or its routing instance is replaced.
+        auto anaHandle = metadata.getProperty("state", {}).toString() == "ANA_PARAMETERS"
+            ? dockAnaProcessor(*instanceProcessor, metadata) : nullptr;
         std::unique_ptr<juce::Component> copy;
         // Mirrored parameter controls bind directly to their owning APVTS,
         // even while another routing INSTANCE is the currently open page.
@@ -981,11 +1061,33 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
                     for (const auto& rename : renamedCaptions)
                         if (title == rename[0]) { title = rename[1]; break; }
                 }
+                if (state->state.hasType("ANA_PARAMETERS"))
+                {
+                    static constexpr const char* renamedCaptions[][2] {
+                        {"FFT-SIZE", "FFT-SZ"},
+                        {"AVG-TIME", "AVG-TM"},
+                        {"1ST-TYPE", "1ST-TYP"},
+                        {"2ND-TYPE", "2ND-TYP"},
+                        {"CLR-PLAY", "CLR-PL"},
+                        {"RST-CLICK", "RST-CL"},
+                        {"CUR-NOTE", "CUR-NT"},
+                        {"TIMEBASE", "TIMEBAS"},
+                        {"TIME-OVR", "TM-OVR"},
+                        {"PEAK-HLD", "PK-HOLD"},
+                        {"PEAK/RMS", "PK/RMS"},
+                        {"LOUDNESS", "LDNESS"},
+                        {"BAND MON", "BAND-MN"},
+                    };
+                    for (const auto& rename : renamedCaptions)
+                        if (title == rename[0]) { title = rename[1]; break; }
+                }
                 if (state->state.hasType("dyn_state") && paramId.endsWith("_clip-qual")) title = "QL";
                 if (state->state.hasType("chain_state") && paramId.endsWith("_varispeed.units")) title = "RP";
                 if (kind == "parameter")
                     copy = std::make_unique<ParameterControl>(*state, paramId, title,
-                        (paramId.endsWith("_shift.freq") || paramId.endsWith("_adap-time"))
+                        (paramId.endsWith("_shift.freq") || paramId.endsWith("_adap-time")
+                            || (state->state.hasType("ANA_PARAMETERS") && paramId.startsWith("scop/cross-")
+                                && paramId != "scop/cross-count"))
                             ? 1 : int(metadata.getProperty("decimals", 2)));
                 else if (kind == "choice")
                     copy = std::make_unique<ChoiceControl>(*state, paramId, title);
@@ -1068,6 +1170,7 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
         else if (auto* push = dynamic_cast<PushControl*>(source))
         {
             auto control = std::make_unique<PushControl>(push->getTitleText(), push->hasTopInternalControls());
+            control->setRestingState(push->getRestingState());
             for (const auto* property : {"pageCornerArrow", "unitPageBack", "pushOpensWindow", "pushPicksItem"})
                 if (bool(push->getProperties().getWithDefault(property, false)))
                     control->getProperties().set(property, true);
@@ -1149,6 +1252,37 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
         }
         }
         if (copy == nullptr) continue;
+        if (anaHandle != nullptr)
+        {
+            using Ana = ava::modules::ana_module::Processor;
+            if (auto* choice = dynamic_cast<ChoiceControl*>(copy.get()))
+            {
+                const auto paramId = choice->getParameterId();
+                auto safe = juce::Component::SafePointer<juce::Component>(source);
+                // ChoiceControl attachments update the APVTS, but do not call
+                // the original tile's onValueChanged. DISPLAY and MODE need
+                // the extra ANA state changes, even with another BAND open.
+                choice->onValueChanged = [safe, ana = anaHandle, paramId, choice]
+                {
+                    if (auto* original = dynamic_cast<ChoiceControl*>(safe.getComponent()))
+                        if (original->onValueChanged) { original->onValueChanged(); return; }
+                    if (paramId == Ana::displayChoiceParameterId)
+                        ana->setDisplayChoice(choice->getSelectedChoiceIndex());
+                    else if (paramId == Ana::analysisModeParameterId)
+                    {
+                        if (ana->isOfflineMode()) ana->forceOfflineRefresh();
+                        else ana->cancelOfflineAnalysis();
+                    }
+                    else if (paramId == Ana::corrModeParameterId)
+                        ana->constrainCorrRangeForMode(choice->getSelectedChoiceIndex());
+                };
+                if (paramId == Ana::specFirstGraphTypeParameterId)
+                    choice->setBottomActions({{"AOF", [ana = anaHandle] {
+                        ana->setPlainParameter(Ana::specFirstGraphAofParameterId,
+                            ana->isParameterEnabled(Ana::specFirstGraphAofParameterId) ? 0.0f : 1.0f);
+                    }, [ana = anaHandle] { return ana->isParameterEnabled(Ana::specFirstGraphAofParameterId); }}});
+            }
+        }
         if (source != nullptr)
         {
             const auto identity = source->getComponentID().isNotEmpty() ? source->getComponentID() : source->getName();
@@ -1277,7 +1411,7 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
         copy->getProperties().set("quickAccessSelectionKey", prefix + id);
         quickAccessContent.addAndMakeVisible(*copy);
         quickAccessItems.push_back({ id, juce::Component::SafePointer<juce::Component>(source),
-                                     std::move(instanceHandle), std::move(copy),
+                                     std::move(instanceHandle), std::move(anaHandle), std::move(copy),
                                      std::move(accessoryCopy) });
     }
     layoutQuickAccessStrip();
@@ -1317,6 +1451,12 @@ void AvaAudioProcessorEditor::syncQuickAccessControls()
         auto* copy = item.control.get();
         auto* processor = item.instanceHandle != nullptr ? item.instanceHandle.get()
             : &audioProcessor.getRoutingOwner();
+        if (item.anaHandle != nullptr && dockAnaProcessor(*processor, metadata) != item.anaHandle)
+        {
+            quickAccessOrderCache.clear();
+            refreshQuickAccessControls();
+            return;
+        }
         if (auto* param = dynamic_cast<ParameterControl*>(copy))
         {
             if (dockParameterState(*processor, metadata) != param->getBoundState())
@@ -1395,6 +1535,19 @@ void AvaAudioProcessorEditor::syncQuickAccessControls()
         }
         if (auto* field = dynamic_cast<ChoiceControl*>(copy))
         {
+            using Ana = ava::modules::ana_module::Processor;
+            if (item.anaHandle != nullptr && field->getParameterId() == Ana::specFirstGraphTypeParameterId)
+            {
+                const auto forced = item.anaHandle->isOfflineMode()
+                    && item.anaHandle->isParameterEnabled(Ana::specFirstGraphAofParameterId);
+                field->setChoiceEnabled(1, !forced);
+                if (forced != bool(field->getProperties().getWithDefault("anaAofForced", false)))
+                {
+                    field->getProperties().set("anaAofForced", forced);
+                    if (forced) field->setOverrideText("AVG");
+                    else field->clearOverrideText();
+                }
+            }
             if (auto* bpm = dynamic_cast<ParameterControl*>(field->getBottomValue()))
                 bpm->setInteractionEnabled(module.enabled && field->getSelectedChoiceIndex() == 1);
             for (auto* child : field->getChildren())

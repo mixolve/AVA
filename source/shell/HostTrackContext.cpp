@@ -444,6 +444,12 @@ std::shared_ptr<const ReaperHostContext> TrackContext::getReaperHost() const
     return reaperHost;
 }
 
+void* TrackContext::getReaperApi(const char* name) const
+{
+    if (const auto host = getReaperHost()) return host->getReaperApi(name);
+    return nullptr;
+}
+
 juce::String TrackContext::getDisplayName() const
 {
 #if JucePlugin_Build_VST3 || defined(HAS_CLAP_JUCE_EXTENSIONS)

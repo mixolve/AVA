@@ -1,4 +1,5 @@
 #include "Processor.h"
+#include "../modules/ana/Processor.h"
 #include "Editor.h"
 #include "HostChangeDetails.h"
 #include "../modules/eql/RangeBank.h"
@@ -137,9 +138,11 @@ void AvaAudioProcessor::registerLoadedModuleStateListeners()
     };
     observeModule(getBlockChainProcessor());
     observeModule(getDynModuleProcessor());
+    for (const auto& ana : anaOriginals) observeModule(ana.get());
     for (const auto& [uid, copy] : moduleCopies) {
         observeModule(copy->blocks.get());
         observeModule(copy->dyn.get());
+        observeModule(copy->ana.get());
         if (copy->eql)
             for (size_t band = 0; band < copy->eql->getCreatedRangeCount(); ++band)
             {

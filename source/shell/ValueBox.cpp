@@ -597,12 +597,15 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
     const bool pickRow = pushRow && actionOwner != nullptr
         && bool(actionOwner->getProperties().getWithDefault("pushPicksItem", false));
     const bool picked = pickRow && selectionHighlighted;
+    const bool opensWindow = pushRow && actionOwner != nullptr
+        && bool(actionOwner->getProperties().getWithDefault("pushOpensWindow", false));
+    const bool windowOpen = opensWindow && momentaryRestingState;
     const auto customActionLabel = actionOwner != nullptr
         ? actionOwner->getProperties()["pushActionLabel"].toString() : juce::String();
     const auto actionLabel = customActionLabel.isNotEmpty() ? customActionLabel
         : juce::String(pickRow ? (picked ? "PICKED" : "PICK")
-        : actionOwner != nullptr && (bool(actionOwner->getProperties().getWithDefault("pageCornerArrow", false))
-            || bool(actionOwner->getProperties().getWithDefault("pushOpensWindow", false))) ? "OPEN" : "PUSH");
+        : opensWindow ? (windowOpen ? "CLOSE" : "OPEN")
+        : actionOwner != nullptr && bool(actionOwner->getProperties().getWithDefault("pageCornerArrow", false)) ? "OPEN" : "PUSH");
     const auto singleLineValue = pushRow ? juce::String(actionLabel)
         : toggleRow ? juce::String(latchedToggleOn ? "ON" : "OFF")
         : splitValue ? valueText.replaceCharacters("\r\n", "  ").trim() : juce::String();
@@ -643,10 +646,10 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
                 makeUiFont(), juce::Justification::centred, elapsed, 0.0f, false, true, cacheColour);
             juce::Colour valueColour;
             const auto valueTextBounds = paintControlTextButton(target, valueBounds,
-                captionHovered, picked || (toggleRow && captionActive && latchedToggleOn),
+                captionHovered, picked || windowOpen || (toggleRow && captionActive && latchedToggleOn),
                 actionRow ? (captionActive && (pushRow ? (momentaryPressed && pressPreviewPosition >= 0.0) || momentaryDragging : bodyHeld)) : captionPressed,
                 captionActive && !informationalReadout ? (actionRow ? uiGreyLight : juce::Colour(juce::uint32(juce::int64(base)))) : uiIndicatorDisabled,
-                picked || (toggleRow && latchedToggleOn), !actionRow, &valueColour);
+                picked || windowOpen || (toggleRow && latchedToggleOn), !actionRow, &valueColour);
             if (editingNumeric) return captionScrolling;
             if (fittedText)
             {
@@ -711,7 +714,7 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
             captionBounds.getWidth(), captionBounds.getHeight(), juce::int64(base), nameAccent.getARGB(),
             isManualControlSelected(*this), captionHovered, interactionEnabled && isEnabled() && (compactOn || latchedToggleOn),
             captionPressed, captionActive, latchedToggleOn, informationalReadout,
-            pushRow, toggleRow, pickRow, selectionHighlighted, momentaryPressed, momentaryDragging,
+            pushRow, toggleRow, pickRow, selectionHighlighted, windowOpen, momentaryPressed, momentaryDragging,
             pressPreviewPosition >= 0.0, bodyHeld,
             fittedText, compact, squareCaption, getUiGap(*this), idleTextProvider != nullptr && showIdleContent,
             splitValue, actualBottomControls, reservedBottom, valueBounds.getY(), valueBounds.getHeight(), text, singleLineValue);

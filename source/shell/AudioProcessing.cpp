@@ -1,4 +1,5 @@
 #include "Processor.h"
+#include "../modules/ana/Processor.h"
 #include "../modules/eql/RangeBank.h"
 #include "../modules/shared/BlockChainProcessor.h"
 #include "../modules/dyn/Processor.h"
@@ -107,8 +108,10 @@ void AvaAudioProcessor::prepareToPlay(const double sampleRate, const int samples
         blockChainModuleProcessor->prepareToPlay(sampleRate, preparedBlockSize);
     if (dynModuleProcessor != nullptr)
         dynModuleProcessor->prepareToPlay(sampleRate, preparedBlockSize);
+    for (auto& ana : anaOriginals) if (ana) ana->prepareToPlay(sampleRate, preparedBlockSize);
     for (auto& [uid, copy] : moduleCopies) {
         juce::ignoreUnused(uid);
+        if (copy->ana) copy->ana->prepareToPlay(sampleRate, preparedBlockSize);
         if (copy->blocks) copy->blocks->prepareToPlay(sampleRate, preparedBlockSize);
         if (copy->dyn) copy->dyn->prepareToPlay(sampleRate, preparedBlockSize);
         if (copy->eql) copy->eql->prepareToPlay(sampleRate, preparedBlockSize);
@@ -142,8 +145,10 @@ void AvaAudioProcessor::releaseResources()
         blockChainModuleProcessor->releaseResources();
     if (dynModuleProcessor != nullptr)
         dynModuleProcessor->releaseResources();
+    for (auto& ana : anaOriginals) if (ana) ana->releaseResources();
     for (auto& [uid, copy] : moduleCopies) {
         juce::ignoreUnused(uid);
+        if (copy->ana) copy->ana->releaseResources();
         if (copy->blocks) copy->blocks->releaseResources();
         if (copy->dyn) copy->dyn->releaseResources();
         if (copy->eql) copy->eql->releaseResources();
@@ -171,13 +176,16 @@ void AvaAudioProcessor::reset()
         processor->resetProcessingState();
     if (auto* processor = getDynModuleProcessor())
         processor->resetProcessingState();
-    if (renderingGraph != nullptr)
+    if (renderingGraph != nullptr) {
+        for (const auto& ana : renderingGraph->anaOriginals) if (ana) ana->resetRealtimeAnalysis();
         for (const auto& [uid, copy] : renderingGraph->moduleCopies) {
             juce::ignoreUnused(uid);
             if (copy->blocks) copy->blocks->resetProcessingState();
             if (copy->dyn) copy->dyn->resetProcessingState();
             if (copy->eql) copy->eql->resetProcessingState();
+            if (copy->ana) copy->ana->resetRealtimeAnalysis();
         }
+    }
 
     if (getRenderRouting() != nullptr)
         getRenderRouting()->reset();
@@ -196,6 +204,7 @@ bool AvaAudioProcessor::shouldProcessModuleSlot(size_t band, const ava::module_s
 {
     if (!ava::module_stack::processingActive(slot) || slot.type == module_order::nst)
         return false;
+    if (slot.type == module_order::ana) return true; // ANA has independent per-slot BP and no DSP bypass mask.
     if (module_order::isChain(slot.type)) return (bypassMask & 1u) == 0;
 
     const auto moduleMask = slot.type == module_order::eql ? 2u : 4u;
@@ -635,7 +644,14 @@ void AvaAudioProcessor::processOwnBlock(juce::AudioBuffer<float>& buffer,
             : currentParallelPool != nullptr ? currentParallelPool->workerCount() + 1 : 0;
     audioBuffers().crossoverRouter.setParallelScheduling(availableWorkers, hasHostPool);
 
-    audioBuffers().crossoverRouter.process(buffer, [this, routingInputs, bypassMask] (const size_t rangeIndex,
+    int anaTransport = -1;
+    double anaTempo = 0.0;
+    if (const auto* playHead = getRoutingOwner().getPlayHead())
+        if (const auto pos = playHead->getPosition()) {
+            anaTransport = pos->getIsPlaying() ? 1 : 0;
+            if (const auto bpm = pos->getBpm()) anaTempo = *bpm;
+        }
+    audioBuffers().crossoverRouter.process(buffer, [this, routingInputs, bypassMask, anaTransport, anaTempo] (const size_t rangeIndex,
                                                    juce::AudioBuffer<float>& rangeBuffer, const int blockStart)
     {
         // Each crossover BAND has its own chain: the selected editor band does
@@ -654,6 +670,11 @@ void AvaAudioProcessor::processOwnBlock(juce::AudioBuffer<float>& buffer,
             {
                 if (auto* chain = original ? getBlockChainProcessor() : found->second->blocks.get())
                     chain->processBlockRange(rangeIndex, ava::modules::chain::blocks::Id(module_order::chainIndex(id)), rangeBuffer);
+            }
+            else if (id == module_order::ana)
+            {
+                auto* ana = original ? renderingGraph->anaOriginals[rangeIndex].get() : found->second->ana.get();
+                if (ana != nullptr) { ana->setHostTempo(anaTempo); ana->analyse(rangeBuffer, anaTransport); }
             }
             else if (id == module_order::dyn)
             {

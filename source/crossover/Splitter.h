@@ -23,7 +23,8 @@ public:
     void prepare(double sampleRate);
     void reset();
     void setActiveSplitCount(size_t newActiveSplitCount);
-    void setSplitFrequencies(const SplitFrequencies& newFrequencies);
+    inline static constexpr SplitFrequencies defaultFrequencies { 134.0, 523.0, 2093.0, 5000.0, 10000.0 };
+    void setSplitFrequencies(const SplitFrequencies& newFrequencies, bool immediate = false);
     RangeArray processSample(double leftInput, double rightInput);
 
 private:
@@ -58,7 +59,7 @@ private:
 
     double currentSampleRate = 44100.0;
     int coefficientRampRemaining = 0;
-    SplitFrequencies frequencies { 134.0, 523.0, 2093.0, 5000.0, 10000.0 };
+    SplitFrequencies frequencies = defaultFrequencies;
     size_t activeSplitCount = numSplits;
     std::array<Cascade, numSplits> lowpassCoefficients {};
     std::array<Cascade, numSplits> highpassCoefficients {};

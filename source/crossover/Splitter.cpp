@@ -126,12 +126,18 @@ void Splitter::reset()
     compHpRight = {};
 }
 
-void Splitter::setSplitFrequencies(const SplitFrequencies& newFrequencies)
+void Splitter::setSplitFrequencies(const SplitFrequencies& newFrequencies, const bool immediate)
 {
     frequencies = constrainSplitFrequencies(newFrequencies, currentSampleRate);
     const auto previousLowpass = lowpassCoefficients, previousHighpass = highpassCoefficients;
     for (size_t split = 0; split < numSplits; ++split) updateSplit(split, frequencies[split]);
     targetLowpass = lowpassCoefficients; targetHighpass = highpassCoefficients;
+    if (immediate)
+    {
+        coefficientRampRemaining = 0;
+        reset();
+        return;
+    }
     lowpassCoefficients = previousLowpass; highpassCoefficients = previousHighpass;
     coefficientRampRemaining = std::max(1, int(currentSampleRate * 0.005));
 }

@@ -1,4 +1,5 @@
 #include "Processor.h"
+#include "../modules/ana/Processor.h"
 #include "InstanceLink.h"
 #include "EditorStateSchema.h"
 #include "EditorPreferences.h"
@@ -341,6 +342,7 @@ juce::RangedAudioParameter* AvaAudioProcessor::findLocalHostSlotTarget(const juc
         const auto& copy = *it->second;
         if (copy.blocks != nullptr) return copy.blocks->getValueTreeState().getParameter(local);
         if (copy.dyn != nullptr) return copy.dyn->getValueTreeState().getParameter(local);
+        if (copy.ana != nullptr) return copy.ana->getValueTreeState().getParameter(local);
         if (copy.eql != nullptr)
         {
             size_t band = 0;

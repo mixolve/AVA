@@ -496,7 +496,18 @@ private:
     static juce::Rectangle<int> editingBounds(const juce::Component& anchor)
     {
         if (const auto* value = dynamic_cast<const ValueBoxComponent*>(&anchor))
+        {
+            // Some native tiles (e.g. snapshots) rename their caption, not
+            // their middle action/value row. Reuse the same inline editor,
+            // including clipping, scroll tracking and clipboard controls.
+            if (bool(anchor.getProperties().getWithDefault("editControlCaption", false)))
+            {
+                auto caption = getControlTextBounds(anchor, anchor.getLocalBounds());
+                caption.setBottom(value->getValueEditBounds().getY() - controlInnerGap);
+                return caption;
+            }
             return value->getValueEditBounds();
+        }
         return getControlTextBounds(anchor, anchor.getLocalBounds());
     }
 

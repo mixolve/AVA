@@ -229,6 +229,9 @@ public:
     bool isControlManuallySelected(const juce::Component& component) const;
     void toggleControlManualSelection(juce::Component& component);
     void refreshQuickAccessControls();
+    void openAnaSnapshotsPage(juce::Component& panel);
+    void closeAnaSnapshotsPage();
+    void detachAnaSnapshotsPage(juce::Component* panel);
 
 private:
     using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
@@ -238,7 +241,7 @@ private:
     class EqlCopyEditor;
 
     juce::Identifier controlSelectionStateKey(const juce::Component& component) const;
-    enum class UnitPage { main, about, routing, slots, colours };
+    enum class UnitPage { main, about, routing, slots, colours, anaSnapshots };
     bool hasUnitPage() const noexcept { return unitPage != UnitPage::main; }
     void showUnitPage(UnitPage page);
     void layoutUnitPage(juce::Rectangle<int> bounds);
@@ -490,6 +493,9 @@ private:
         juce::Component::SafePointer<juce::Component> source;
         // Hold the routing processor alive until its APVTS attachments detach.
         std::shared_ptr<AvaAudioProcessor> instanceHandle;
+        // ANA owns a separate APVTS per BAND and slot. Keep it alive until
+        // mirrored controls and their attachments are destroyed.
+        std::shared_ptr<ava::modules::ana_module::Processor> anaHandle;
         std::unique_ptr<juce::Component> control;
         // Owned separately, but parented into the mirrored ParameterField.
         // Destruction order removes the accessory before its parent field.
@@ -547,6 +553,7 @@ private:
     std::unique_ptr<PushControl> slotsControl;
     std::unique_ptr<juce::Component> aboutPanel;
     std::unique_ptr<juce::Component> coloursPanel;
+    juce::Component::SafePointer<juce::Component> anaSnapshotsPanel;
     std::vector<std::unique_ptr<juce::Component>> suspendedPromptOverlays;
     std::unique_ptr<juce::Component> textPromptOverlay;
     std::unique_ptr<RoutingPanel> routingPanel;
@@ -566,6 +573,7 @@ private:
     std::unique_ptr<juce::Component> blockChainModuleEditor;
     std::unique_ptr<juce::Component> dynModuleEditor;
     std::map<int, std::unique_ptr<juce::Component>> copiedModuleEditors;
+    std::map<int, std::unique_ptr<juce::Component>> anaModuleEditors;
     std::map<int, std::unique_ptr<EqlCopyEditor>> eqlCopyEditors;
     // Newly added MODULES entries must also be shown on the underlying ALL page.
     // The popup obscures that page, so reveal the new entry when it closes.

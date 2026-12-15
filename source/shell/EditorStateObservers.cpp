@@ -284,6 +284,8 @@ void AvaAudioProcessorEditor::detachModuleEditorBindings()
     // Existing copied editors can still hold parameter attachments to the
     // previous processors. Destroy them before state restore replaces copies.
     copiedModuleEditors.clear();
+    detachAnaSnapshotsPage(anaSnapshotsPanel.getComponent());
+    anaModuleEditors.clear();
     eqlCopyEditors.clear();
 
     for (auto& section : filterSections)

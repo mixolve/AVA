@@ -1,5 +1,6 @@
 #include "ClipboardTransfer.h"
 #include "Processor.h"
+#include "../modules/ana/Processor.h"
 #include "../crossover/ParameterIds.h"
 #include "../modules/dyn/Processor.h"
 #include "../modules/shared/BlockChainProcessor.h"
@@ -40,6 +41,9 @@ ModuleSettingsTarget getModuleSettingsTarget(AvaAudioProcessor& processor, size_
         return {&chain->getValueTreeState(), chain, slot->type,
             block.name, block.hiddenSuffix};
     }
+    if (slot->type == module_order::ana)
+        if (auto ana = processor.getAnaProcessor(band, uid))
+            return {&ana->getValueTreeState(), nullptr, slot->type, {}, {}};
     if (slot->type == module_order::dyn)
     {
         auto* dyn = isCopy ? processor.getCopiedDynProcessor(uid) : processor.getDynModuleProcessor();
@@ -58,7 +62,13 @@ std::map<juce::String, juce::RangedAudioParameter*> getModuleParameters(
                 ava::crossover::parameters::makeRangeParameterId(band, suffix.toRawUTF8())))
             parameters.emplace(suffix, parameter);
     };
-    if (target.chain != nullptr)
+    if (target.type == module_order::ana)
+    {
+        for (auto* p : target.state->processor.getParameters())
+            if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(p))
+                parameters.emplace(ranged->getParameterID(), ranged);
+    }
+    else if (target.chain != nullptr)
     {
         using namespace ava::modules::chain::parameters;
         const auto blockName = juce::String(target.blockName);

@@ -26,6 +26,7 @@ class EqlModuleProcessor;
 class EqlProcessorBank;
 class BlockChainProcessor;
 class DynModuleProcessor;
+namespace ava::modules::ana_module { class Processor; }
 class OscController;
 struct FilterParameterDomain;
 class AvaAudioProcessorEditor;
@@ -185,6 +186,7 @@ public:
     int getSelectedModuleCopy() const noexcept { return selectedModuleCopy.load(); }
     BlockChainProcessor* getCopiedBlockChainProcessor(int uid) noexcept;
     DynModuleProcessor* getCopiedDynProcessor(int uid) noexcept;
+    std::shared_ptr<ava::modules::ana_module::Processor> getAnaProcessor(size_t band, int uid) const;
     EqlModuleProcessor* getCopiedEqlProcessor(int uid, size_t band) noexcept;
     bool isOriginalModuleBypassed(size_t rangeIndex, int moduleId) const noexcept;
     void setOriginalModuleBypassed(size_t rangeIndex, int moduleId, bool bypassed);
@@ -405,6 +407,7 @@ private:
         std::shared_ptr<BlockChainProcessor> blocks;
         std::shared_ptr<DynModuleProcessor> dyn;
         std::shared_ptr<EqlProcessorBank> eql;
+        std::shared_ptr<ava::modules::ana_module::Processor> ana;
     };
     struct RenderGraph {
         std::shared_ptr<BlockChainProcessor> blocks;
@@ -413,6 +416,7 @@ private:
         std::shared_ptr<ava::routing::Runtime> routing;
         std::array<ava::module_stack::Order, ava::crossover::BufferRouter::numRanges> moduleStacks;
         std::map<int, std::shared_ptr<ModuleCopy>> moduleCopies;
+        std::array<std::shared_ptr<ava::modules::ana_module::Processor>, ava::crossover::BufferRouter::numRanges> anaOriginals;
         std::shared_ptr<AudioBuffers> buffers;
         std::array<int, ava::crossover::BufferRouter::numRanges> filterLimits {};
         // Capture each EQL copy's active filter counts alongside the original.
@@ -523,6 +527,8 @@ private:
     std::shared_ptr<EqlProcessorBank> eqlProcessorBank;
     std::shared_ptr<BlockChainProcessor> blockChainModuleProcessor;
     std::shared_ptr<DynModuleProcessor> dynModuleProcessor;
+    std::array<std::shared_ptr<ava::modules::ana_module::Processor>, ava::crossover::BufferRouter::numRanges> anaOriginals;
+    std::shared_ptr<ava::modules::ana_module::Processor> createAnaProcessor();
     std::map<int, std::shared_ptr<ModuleCopy>> moduleCopies;
     std::array<ava::module_stack::Order, ava::crossover::BufferRouter::numRanges> moduleStacks;
     std::array<std::array<int, ava::module_stack::typeCount>, ava::crossover::BufferRouter::numRanges> lastCreatedModuleNumbers {};

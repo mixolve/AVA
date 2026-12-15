@@ -216,6 +216,7 @@ void AvaAudioProcessor::publishRenderGraph(bool newBuffers)
     graph->blocks = blockChainModuleProcessor; graph->dyn = dynModuleProcessor; graph->eql = eqlProcessorBank;
     graph->moduleStacks = moduleStacks;
     graph->moduleCopies = moduleCopies;
+    graph->anaOriginals = anaOriginals;
     if (routingRuntime != nullptr) {
         auto next = std::make_shared<ava::routing::Runtime>(*this, routingRuntime.get());
         next->synchronize(parameters.state);

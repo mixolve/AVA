@@ -1,4 +1,5 @@
 #include "Processor.h"
+#include "../modules/ana/Processor.h"
 #include "Editor.h"
 #include "../modules/shared/BlockChainProcessor.h"
 #include "../modules/dyn/Processor.h"
@@ -45,12 +46,30 @@ std::vector<Slot> AvaAudioProcessor::getModuleStackForRange(const size_t band) c
 void AvaAudioProcessor::resetModuleCopies()
 {
     moduleCopies.clear();
+    anaOriginals.fill(nullptr);
     for(size_t band=0;band<moduleStacks.size();++band) {
         moduleStacks[band]=ava::module_stack::initial();
         lastCreatedModuleNumbers[band].fill(1);
     }
     nextModuleCopyUid=ava::module_stack::originalCount;
     selectedModuleCopy.store(-1);
+}
+
+std::shared_ptr<ava::modules::ana_module::Processor> AvaAudioProcessor::createAnaProcessor()
+{
+    auto result = std::make_shared<ava::modules::ana_module::Processor>();
+    if (currentSampleRate > 0.0 && preparedBlockSize > 0)
+        result->prepareToPlay(currentSampleRate, preparedBlockSize);
+    return result;
+}
+
+std::shared_ptr<ava::modules::ana_module::Processor> AvaAudioProcessor::getAnaProcessor(size_t band, int uid) const
+{
+    const juce::ScopedLock lock(processingLock);
+    if (band >= anaOriginals.size()) return {};
+    if (uid == ava::module_stack::originalUid(module_order::ana)) return anaOriginals[band];
+    const auto it = moduleCopies.find(uid);
+    return it != moduleCopies.end() && it->second->range == int(band) ? it->second->ana : nullptr;
 }
 
 std::shared_ptr<AvaAudioProcessor::ModuleCopy> AvaAudioProcessor::makeModuleCopy(
@@ -75,6 +94,8 @@ std::shared_ptr<AvaAudioProcessor::ModuleCopy> AvaAudioProcessor::makeModuleCopy
         result->dyn=std::make_shared<DynModuleProcessor>(*this);
         result->dyn->ensureRangeCount(requiredCount);
         result->dyn->syncParameters(true);
+    } else if(type==module_order::ana) {
+        result->ana=createAnaProcessor();
     } else {
         result->eql=std::make_shared<EqlProcessorBank>();
         result->eql->ensureRangeCount(requiredCount);
@@ -173,6 +194,9 @@ bool AvaAudioProcessor::deleteModuleSlot(size_t band,int uid)
         clearLoadedModuleStateListeners();
         if(selectedModuleCopy.load()==uid)selectedModuleCopy.store(-1);
         moduleCopies.erase(uid);
+    } else if (type == module_order::ana) {
+        clearLoadedModuleStateListeners();
+        anaOriginals[band].reset();
     } else if (module_order::isChain(type) && blockChainModuleProcessor) {
         const auto& description=ava::modules::chain::blocks::descriptions[size_t(module_order::chainIndex(type))];
         auto& state=blockChainModuleProcessor->getValueTreeState();
@@ -222,6 +246,11 @@ bool AvaAudioProcessor::setModuleSlotShown(size_t band, int uid, bool shown)
     if (band >= moduleStacks.size()) return false;
     auto* slot = ava::module_stack::find(moduleStacks[band], uid);
     if (slot == nullptr || slot->shown == shown) return false;
+    if (shown && slot->type == module_order::ana && uid < ava::module_stack::originalCount && !anaOriginals[band])
+    {
+        anaOriginals[band] = createAnaProcessor();
+        registerLoadedModuleStateListeners();
+    }
     slot->shown = shown;
     publishRenderGraph();
     updateShellLatency();
@@ -312,6 +341,7 @@ juce::MemoryBlock AvaAudioProcessor::ModuleCopy::saveState() const
     if (blocks) blocks->getStateInformation(state);
     else if (dyn) dyn->getStateInformation(state);
     else if (eql) eql->getStateInformation(state);
+    else if (ana) ana->getStateInformation(state);
     return state;
 }
 
@@ -322,6 +352,7 @@ bool AvaAudioProcessor::ModuleCopy::restoreState(const juce::MemoryBlock& state)
     const auto size = int(state.getSize());
     if (blocks) return blocks->setStateInformation(bytes, size);
     if (dyn) return dyn->setStateInformation(bytes, size);
+    if (ana) return ana->setStateInformation(bytes, size);
     return eql != nullptr && eql->setStateInformation(bytes, size);
 }
 
@@ -347,6 +378,11 @@ void AvaAudioProcessor::saveModuleCopies(juce::ValueTree& state) const
             put(addedCreated, juce::Identifier(juce::String(type)),
                 lastCreatedModuleNumbers[band][size_t(type)]);
         put(range, "addedCreated", addedCreated);
+        if (anaOriginals[band]) {
+            juce::MemoryBlock bytes;
+            anaOriginals[band]->getStateInformation(bytes);
+            if (!bytes.isEmpty()) put(range, "anaState", bytes.toBase64Encoding());
+        }
         put(range, "slots", juce::var(slots));
         put(range, "lastCreated", juce::var(serials));
         bands.add(range);
@@ -372,7 +408,7 @@ bool AvaAudioProcessor::restoreModuleCopies(const juce::ValueTree& state)
     if (!state.hasProperty(moduleStackStateKey))
     {
         invalidateHostSlotTargets();
-        if (!moduleCopies.empty()) clearLoadedModuleStateListeners();
+        clearLoadedModuleStateListeners();
         moduleSlotBypassTargets.clear();
         resetModuleCopies();
         for (size_t band = 0; band < moduleStacks.size(); ++band)
@@ -456,6 +492,19 @@ bool AvaAudioProcessor::restoreModuleCopies(const juce::ValueTree& state)
             registerModuleSlotBypassTarget(band, slot.uid, slot.type);
     for (size_t band = 0; band < nextCreatedNumbers.size(); ++band)
         lastCreatedModuleNumbers[band] = nextCreatedNumbers[band];
+    clearLoadedModuleStateListeners();
+    for (size_t band = 0; band < nextStacks.size(); ++band) {
+        const auto* slot = ava::module_stack::find(nextStacks[band], ava::module_stack::originalUid(module_order::ana));
+        const auto& bytes = decoded->anaOriginalStates[band];
+        if (slot == nullptr || (!slot->shown && bytes.isEmpty())) { anaOriginals[band].reset(); continue; }
+        if (!anaOriginals[band]) anaOriginals[band] = createAnaProcessor();
+        if (!bytes.isEmpty()) {
+            juce::MemoryBlock previous;
+            anaOriginals[band]->getStateInformation(previous);
+            if (previous != bytes && !anaOriginals[band]->setStateInformation(bytes.getData(), int(bytes.getSize())))
+                juce::Logger::writeToLog("AVA: invalid original ANA state");
+        }
+    }
     moduleCopies = std::move(nextCopies);
     nextModuleCopyUid = nextId;
     if (selectedModuleCopy.load() >= ava::module_stack::originalCount

@@ -30,6 +30,7 @@ struct Decoded
     std::vector<Order> stacks;
     std::vector<std::array<int, typeCount>> lastCreated;
     std::map<int, Copy> copies;
+    std::vector<juce::MemoryBlock> anaOriginalStates;
 };
 
 inline int exactInteger(const juce::var& value, const char* name)
@@ -104,16 +105,17 @@ inline std::optional<Decoded> decode(const juce::String& serialized, size_t expe
                 return std::nullopt;
         }
 
-        // Older saved projects predate the DCL catalog entry. Make its original
-        // tile available without altering any existing UID, order or copy.
-        // A current project's explicit removal remains respected.
-        const auto dclType = typeCount - 1;
-        const auto dclKey = juce::Identifier(juce::String(dclType));
-        if ((addedSerials == nullptr || !addedSerials->hasProperty(dclKey))
+        constexpr int anaType = 18;
+        const auto anaKey = juce::Identifier(juce::String(anaType));
+        if ((addedSerials == nullptr || !addedSerials->hasProperty(anaKey))
             && order.size() < maximumSlotsPerBand
-            && find(order, originalUid(dclType)) == nullptr)
-            order.push_back({originalUid(dclType), dclType, 1, true, false});
-
+            && find(order, originalUid(anaType)) == nullptr)
+            order.push_back({originalUid(anaType), anaType, 1, true, false});
+        juce::MemoryBlock anaState;
+        const auto savedAna = object->getProperty("anaState");
+        if (!savedAna.isVoid() && (!savedAna.isString() || !anaState.fromBase64Encoding(savedAna.toString())))
+            return std::nullopt;
+        result.anaOriginalStates.push_back(std::move(anaState));
         std::array<int, typeCount> counters;
         counters.fill(1);
         for (const auto& slot : order)

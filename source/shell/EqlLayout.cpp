@@ -13,6 +13,7 @@
 #include "../crossover/Editor.h"
 #include "../crossover/ModuleBindings.h"
 #include "../modules/dyn/Processor.h"
+#include "../modules/ana/View.h"
 #include <array>
 #include <set>
 #include "../crossover/RangePage.h"
@@ -222,12 +223,34 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
     }
     originals[size_t(module_order::eql)] = &eqlContent;
 
+    // ANA views use shared ownership of the specific slot processor. Only active
+    // tiles create an editor/accessor session; changing bands detaches stale views.
+    std::set<int> requiredAnaEditors;
+    for (const auto& slot : slots) {
+        if (slot.type != module_order::ana || !slot.shown) continue;
+        auto processor = audioProcessor.getAnaProcessor(activeBand, slot.uid);
+        if (!processor) continue;
+        requiredAnaEditors.insert(slot.uid);
+        auto found = anaModuleEditors.find(slot.uid);
+        if (found != anaModuleEditors.end() && static_cast<ava::modules::ana_module::View*>(found->second.get())->identity() != processor.get())
+            found = anaModuleEditors.erase(found);
+        if (found == anaModuleEditors.end()) {
+            auto editor = std::make_unique<ava::modules::ana_module::View>(processor, audioProcessor.getHostTrackContext());
+            instanceContent.addChildComponent(*editor);
+            found = anaModuleEditors.emplace(slot.uid, std::move(editor)).first;
+        }
+        auto* editor = static_cast<ava::modules::ana_module::View*>(found->second.get());
+        editor->setSize(innerBlockWidth, editor->preferredHeight(innerBlockWidth));
+        if (slot.uid < ava::module_stack::originalCount) originals[size_t(module_order::ana)] = editor;
+        else copies.emplace(slot.uid, editor);
+    }
+    std::erase_if(anaModuleEditors, [&](const auto& entry) { return !requiredAnaEditors.contains(entry.first); });
     // Reuse CrossoverModuleComponent, including parameter binding, for every
     // copied CHAIN/DYN instance. No surrogate controls or custom rendering.
     std::set<int> requiredEditors;
     for (const auto& slot : slots)
     {
-        if (slot.uid < ava::module_stack::originalCount || slot.type == module_order::eql) continue;
+        if (slot.uid < ava::module_stack::originalCount || slot.type == module_order::eql || slot.type == module_order::ana) continue;
         requiredEditors.insert(slot.uid);
         auto found = copiedModuleEditors.find(slot.uid);
         // DYN's controls depend on both its domain and processing mode.
@@ -410,7 +433,9 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
                 safe->scheduleHistorySnapshot();
                 safe->audioProcessor.notifyHostOfStateChange();
             };
-            if (auto* dyn = dynamic_cast<CrossoverModuleComponent*>(block))
+            if (auto* ana = dynamic_cast<ava::modules::ana_module::View*>(block))
+                ana->configure(caption, readBypass, toggleBypass, copySettings, pasteSettings);
+            else if (auto* dyn = dynamic_cast<CrossoverModuleComponent*>(block))
                 dyn->configureModuleScrollTile(caption, readBypass, toggleBypass, copySettings, pasteSettings);
             else
                 CrossoverRangePage::configureModuleScrollTile(*block, caption, readBypass, toggleBypass,

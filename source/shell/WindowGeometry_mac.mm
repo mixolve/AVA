@@ -1,8 +1,13 @@
-#include <juce_gui_basics/juce_gui_basics.h>
-#import <AppKit/AppKit.h>
-
+// JUCE OpenGL must be included before AppKit imports native GL types.
+// Do not inject the JUCE namespace into Apple SDK headers: Carbon declares
+// its own Point and Component types. Keep this setting local to this TU.
+#ifndef DONT_SET_USING_JUCE_NAMESPACE
+ #define DONT_SET_USING_JUCE_NAMESPACE 1
+#endif
 #include "WindowGeometry.h"
 #include "DragCursor.h"
+
+#import <AppKit/AppKit.h>
 
 namespace window_geometry
 {

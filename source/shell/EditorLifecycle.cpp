@@ -17,6 +17,7 @@
 
 AvaAudioProcessorEditor::~AvaAudioProcessorEditor()
 {
+    detachAnaSnapshotsPage(anaSnapshotsPanel.getComponent());
     foreignUnitEditor.reset();
     activeInstanceEditor.reset();
     activeInstanceProcessor.reset();

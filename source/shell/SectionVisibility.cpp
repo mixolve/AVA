@@ -140,12 +140,14 @@ void AvaAudioProcessorEditor::updateInstanceScrollLabel()
 void AvaAudioProcessorEditor::updateSectionStates()
 {
     const juce::ScopeGuard promptVisibility {[this] { applyPromptVisibility(); applyDockVisibility(); }};
+    if (unitPage == UnitPage::anaSnapshots && anaSnapshotsPanel == nullptr) unitPage = UnitPage::main;
     const auto activeFilterCount = getActiveFilterCount();
     if (hasUnitPage()) cancelFilterDrag();
 
     const auto showPage = !isDockOnly();
     setComponentVisible(aboutPanel.get(), showPage && unitPage == UnitPage::about);
     setComponentVisible(coloursPanel.get(), showPage && unitPage == UnitPage::colours);
+    setComponentVisible(anaSnapshotsPanel.getComponent(), showPage && unitPage == UnitPage::anaSnapshots);
     setComponentVisible(routingPanel.get(), showPage && unitPage == UnitPage::routing);
     const auto showSlots = showPage && unitPage == UnitPage::slots;
     slotsViewport.setVisible(showSlots);
@@ -187,4 +189,33 @@ void AvaAudioProcessorEditor::showUnitPage(UnitPage page)
         host->updatePinnedSearchPosition();
     }
     grabKeyboardFocus();
+}
+
+void AvaAudioProcessorEditor::openAnaSnapshotsPage(juce::Component& panel)
+{
+    if (isDockOnly()) setDockOnly(false);
+    if (anaSnapshotsPanel.getComponent() != &panel)
+    {
+        if (auto* old = anaSnapshotsPanel.getComponent()) { old->setVisible(false); removeChildComponent(old); }
+        anaSnapshotsPanel = &panel;
+        addChildComponent(panel);
+    }
+    if (unitPage == UnitPage::anaSnapshots) { updateSectionStates(); resized(); }
+    else showUnitPage(UnitPage::anaSnapshots);
+}
+
+void AvaAudioProcessorEditor::closeAnaSnapshotsPage()
+{
+    if (unitPage == UnitPage::anaSnapshots) showUnitPage(UnitPage::main);
+}
+
+void AvaAudioProcessorEditor::detachAnaSnapshotsPage(juce::Component* panel)
+{
+    if (panel == nullptr || anaSnapshotsPanel.getComponent() != panel) return;
+    panel->setVisible(false);
+    removeChildComponent(panel);
+    anaSnapshotsPanel = nullptr;
+    // May be called while module editors are being destroyed/rebound. Do not
+    // re-enter their layout; the caller's normal state/layout pass will run.
+    if (unitPage == UnitPage::anaSnapshots) unitPage = UnitPage::main;
 }

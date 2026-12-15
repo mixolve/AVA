@@ -37,6 +37,8 @@ public:
     void setTrackName(juce::String name);
     juce::String getDisplayName() const;
     FxLocation getFxLocation() const;
+    // REAPER extensions are resolved only on the message thread.
+    void* getReaperApi(const char* name) const;
     FxStatus getFxStatus(const FxLocation&) const;
     void setFxBypass(const FxLocation&, bool bypass) const;
     juce::StringArray getSidechainLabels() const;

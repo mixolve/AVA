@@ -444,6 +444,11 @@ void AvaAudioProcessorEditor::layoutUnitPage(juce::Rectangle<int> bounds)
         coloursPanel->setBounds(bounds);
         return;
     }
+    if (unitPage == UnitPage::anaSnapshots)
+    {
+        if (auto* panel = anaSnapshotsPanel.getComponent()) panel->setBounds(bounds);
+        return;
+    }
     if (unitPage == UnitPage::routing)
     {
         routingPanel->setLayoutBounds(bounds,
@@ -797,6 +802,7 @@ void AvaAudioProcessorEditor::applyDockVisibility()
     if (pinnedVerticalScrollControl != nullptr) pinnedVerticalScrollControl->setVisible(false);
     if (aboutPanel != nullptr) aboutPanel->setVisible(false);
     if (coloursPanel != nullptr) coloursPanel->setVisible(false);
+    if (anaSnapshotsPanel != nullptr) anaSnapshotsPanel->setVisible(false);
     if (routingPanel != nullptr) routingPanel->setVisible(false);
     slotsViewport.setVisible(false);
     if (slotsBackControl != nullptr) slotsBackControl->setVisible(false);

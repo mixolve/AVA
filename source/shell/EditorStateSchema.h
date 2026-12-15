@@ -30,7 +30,7 @@ using CatalogLayout = module_order::CatalogOrder;
 
 inline bool parseCatalogLayout(juce::String text, CatalogLayout& layout)
 {
-    const juce::String symbols("0123456789ABCDEFGH");
+    const juce::String symbols("0123456789ABCDEFGHI");
     if (text.isEmpty() || text.length() > legacyCatalogCells) return false;
 
     CatalogLayout decoded {};
@@ -53,7 +53,7 @@ inline bool parseCatalogLayout(juce::String text, CatalogLayout& layout)
 inline juce::String serialiseCatalogLayout(const CatalogLayout& layout)
 {
     juce::String result;
-    const juce::String symbols("0123456789ABCDEFGH");
+    const juce::String symbols("0123456789ABCDEFGHI");
     for (const int type : layout) result += symbols[type];
     return result;
 }
