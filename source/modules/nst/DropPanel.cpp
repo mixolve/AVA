@@ -612,12 +612,11 @@ public:
     explicit RenderProgress(std::shared_ptr<Session> sessionIn) : session(std::move(sessionIn))
     {
         addAndMakeVisible(tile);
-        tile.getProperties().set("disableDockSelection", true);
+        tile.setComponentID("nst-render-progress");
         tile.getProperties().set("threeLineStatusText", true);
         tile.getProperties().set("informationalReadout", true);
         tile.setClickOnRelease(BoxTextButton::ClickOnRelease::none);
         tile.setInteractionOutlineEnabled(false);
-        tile.setInterceptsMouseClicks(false, false); // Read-only progress, no body hover.
         timerCallback();
         startTimerHz(8);
     }
@@ -627,10 +626,7 @@ public:
 private:
     void timerCallback() override
     {
-        const auto percent = session->isBusy() ? juce::jlimit(0, 99, session->progress()) : 0;
-        const auto progress = juce::String(percent).paddedLeft('0', 2);
-        const auto elapsed = formatRenderElapsed(session->elapsedSeconds());
-        const auto text = juce::String("SA3 MED\n") + progress + "\n" + elapsed;
+        const auto text = getProgressText(*session);
         if (tile.getButtonText() != text) tile.setButtonText(text);
     }
 
@@ -642,6 +638,13 @@ std::unique_ptr<juce::Component> makeStartControl(std::shared_ptr<Session> sessi
     juce::AudioProcessorValueTreeState& state, size_t band)
 {
     return std::make_unique<StartAction>(std::move(session), state, band);
+}
+
+juce::String getProgressText(Session& session)
+{
+    const auto percent = session.isBusy() ? juce::jlimit(0, 99, session.progress()) : 0;
+    const auto progress = juce::String(percent).paddedLeft('0', 2);
+    return juce::String("SA3 MED\n") + progress + "\n" + formatRenderElapsed(session.elapsedSeconds());
 }
 
 std::unique_ptr<juce::Component> makeProgressControl(std::shared_ptr<Session> session)

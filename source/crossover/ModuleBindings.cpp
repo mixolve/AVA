@@ -123,7 +123,7 @@ CrossoverModuleComponent::Config makeCrossoverConfig(AvaAudioProcessor& processo
     config.outputMuteParameterId = AvaAudioProcessor::paramOutputMuteId;
     config.soloChannelParameterId = AvaAudioProcessor::paramSoloChannelId;
     config.isProcessingInputAvailable = [&processor] (int choice) { return processor.isProcessingInputAvailable(choice); };
-    config.crossoverDecimals = 2;
+    config.crossoverDecimals = 1;
     return config;
 }
 
@@ -141,14 +141,14 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
     };
 
     addBlock(Id::listen, {
-        toggleControl("lc", "LEFT\nCENTER", false),
-        toggleControl("rc", "RIGHT\nCENTER"),
-        toggleControl("mc", "MID\nCENTER"),
-        toggleControl("sc", "SIDE\nCENTER"),
+        toggleControl("lc", "L TO C", false),
+        toggleControl("rc", "R TO C"),
+        toggleControl("mc", "M TO C"),
+        toggleControl("sc", "S TO C"),
         toggleControl("ms+3", "MS+3"),
-        toggleControl("ll", "LEFT\nLEFT"),
-        toggleControl("rr", "RIGHT\nRIGHT"),
-        toggleControl("ss", "SIDE\nSIDE"),
+        toggleControl("ll", "L TO L"),
+        toggleControl("rr", "R TO R"),
+        toggleControl("ss", "S TO S"),
     });
     addBlock(Id::gain, {
         []
@@ -261,9 +261,9 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
         parameterControl("sat.drive", "IN\nGAIN", 2),
         parameterControl("sat.even", "EVEN", 2),
         parameterControl("sat.odd", "ODD", 2),
-        parameterControl("sat.make-side-lr", "MAKE\nSIDE LR", 2),
-        parameterControl("sat.make-side-ms", "MAKE\nSIDE MS", 2),
-        choiceControl("sat.oversample", "OVER\nSAMPLE"),
+        parameterControl("sat.make-side-lr", "SIDE LR", 2),
+        parameterControl("sat.make-side-ms", "SIDE MS", 2),
+        choiceControl("sat.oversample", "OVERSMP"),
         parameterControl("sat.mix", "MIX", 2),
         parameterControl("sat.output", "OUTPUT", 2),
         startControlRow(parameterControl("sat.dynamics", "IMPACT", 2)),
@@ -360,46 +360,46 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeDynRangeControls
         choiceControl("domain", "DOMAIN", -1, true),
         choiceControl("mode", "MODE"),
         parameterControl("ratio", "RATIO", 2, 0, true),
-        parameterControl(correlationMode ? "corr-knee" : "comp-knee", "COMP-KNEE", 2, 0, true),
-        choiceControl("sc-channel", "SC-CHANNEL", -1, false),
+        parameterControl(correlationMode ? "corr-knee" : "comp-knee", "CP-KNEE", 2, 0, true),
+        choiceControl("sc-channel", "SC-CH", -1, false),
 
         startControlRow(parameterControl("morph", "MORPH", 2, 0, true)),
         parameterControl("feedback", "FWD/FB", 2, 0, true),
-        parameterControl("clip-knee", "CLIP-KNEE", 2, 0, true),
-        startControlRow(choiceControl("fft-size", "WIN-SIZE")),
+        parameterControl("clip-knee", "CL-KNEE", 2, 0, true),
+        startControlRow(choiceControl("fft-size", "SIZE-W")),
         choiceControl("fft-overlap", "OVERLAP"),
         parameterControl(correlationMode ? "corr-slope" : "spectral-slope", "SLOPE", 2),
-        startControlRow(parameterControl("trans-gain", "TRANS-GAIN", 2)),
-        parameterControl("sust-gain", "SUST-GAIN", 2),
+        startControlRow(parameterControl("trans-gain", "TRANS-G", 2)),
+        parameterControl("sust-gain", "SUST-G", 2),
         parameterControl("retrigger", "RETRIG", 2),
         parameterControl("corr-smoothing", "SMOOTH", 0),
         parameterControl("corr-impact", "IMPACT", 2),
 
-        startControlRow(parameterControl("peak-rms", "PEAK/RMS", 2, -1, true)),
-        parameterControl(correlationMode ? "corr-peak-crest" : "peak-crest", "PEAK-CREST", 2, -1, true),
-        parameterControl("rms-time", "RMS-TIME", 2, -1, true),
+        startControlRow(parameterControl("peak-rms", "PK/RMS", 2, -1, true)),
+        parameterControl(correlationMode ? "corr-peak-crest" : "peak-crest", "P-CREST", 2, -1, true),
+        parameterControl("rms-time", "RMS-TM", 2, -1, true),
         parameterControl("tension", "TENSION", 2, -1, true),
-        parameterControl(correlationMode ? "corr-tension-floor" : "tension-floor", "TENSION-FLOOR", 2, 0),
-        parameterControl("tension-hyst", "TENSION-HYST", 2, 0),
+        parameterControl(correlationMode ? "corr-tension-floor" : "tension-floor", "TEN-FL", 2, 0),
+        parameterControl("tension-hyst", "TEN-HYST", 2, 0),
 
         startControlRow(parameterControl(correlationMode ? "corr-threshold" : "threshold", "THRESH", 2, -1, true)),
-        parameterControl(correlationMode ? "corr-thresh-hyst" : "thresh-hyst", "THRESH-HYST", 2),
+        parameterControl(correlationMode ? "corr-thresh-hyst" : "thresh-hyst", "TH-HYST", 2),
         parameterControl("range", "RANGE", 2),
-        parameterControl("adaptive", "ADAP THRESH", 2),
-        parameterControl("adap-time", "ADAP-TIME", 2, 0, true),
-        parameterControl(correlationMode ? "corr-offset" : "offset", "ADAP-OFFSET", 2, -1, true),
+        parameterControl("adaptive", "ADAP-TH", 2),
+        parameterControl("adap-time", "ADAP-TM", 2, 0, true),
+        parameterControl(correlationMode ? "corr-offset" : "offset", "ADAP-OFS", 2, -1, true),
 
-        startControlRow(parameterControl("lookahead", "LOOK AHEAD", 2, 0, true)),
-        parameterControl("lookahead-curve", "LOOK-CURVE", 2, 0, true),
+        startControlRow(parameterControl("lookahead", "LA", 2, 0, true)),
+        parameterControl("lookahead-curve", "LA-CRV", 2, 0, true),
         timeControl("processor-attack", "ATTACK"),
-        parameterControl("attack-curve", "ATTACK-CURVE", 2, 0, true),
+        parameterControl("attack-curve", "AT-CRV", 2, 0, true),
         startControlRow(timeControl("processor-hold", "HOLD", true)),
-        timeControl("processor-release-peak", "RELEASE-PEAK"),
-        timeControl("processor-release-rms", "RELEASE-RMS"),
-        parameterControl("release-curve", "RELEASE-CURVE", 2, 0),
-        startControlRow(parameterControl("auto-rel", "AUTO RELEASE", 2, 1)),
-        parameterControl("rel-memory", "REL-MEMORY", 2, 0),
-        parameterControl("rel-depth", "REL-DEPTH", 2, 0),
+        timeControl("processor-release-peak", "REL-PK"),
+        timeControl("processor-release-rms", "REL-RMS"),
+        parameterControl("release-curve", "REL-CRV", 2, 0),
+        startControlRow(parameterControl("auto-rel", "REL-AT", 2, 1)),
+        parameterControl("rel-memory", "REL-MEM", 2, 0),
+        parameterControl("rel-depth", "REL-DEP", 2, 0),
         parameterControl("make-up", "MAKE-UP", 2, -1, true),
         parameterControl("mix", "MIX", 2),
         parameterControl("output", "OUTPUT", 2),
@@ -416,7 +416,7 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeDynRangeControls
             return juce::String(control.suffix) == rowEnd;
         });
         if (position != controls.end())
-            controls.insert(std::next(position), toggleControl("true-peak", "TRUE\nPEAK"));
+            controls.insert(std::next(position), toggleControl("true-peak", "TRUE-P"));
     }
     // DYN: arrange the three horizontal rows by function, not by the old
     // nine-group presentation. Keep mode-specific parameters in the main row,

@@ -12,7 +12,7 @@ public:
         : processor(processorIn), band(bandIn)
     {
         addAndMakeVisible(tile);
-        tile.getProperties().set("disableDockSelection", true);
+        tile.setComponentID("dcl-repaired-count");
         tile.getProperties().set("informationalReadout", true);
         tile.setClickOnRelease(BoxTextButton::ClickOnRelease::none);
         tile.setInteractionOutlineEnabled(false);

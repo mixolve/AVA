@@ -25,10 +25,7 @@ void AvaAudioProcessorEditor::setPresetsVisible(const bool shouldShow)
         return;
 
     setComponentVisible(&presetsSection->presetChoice, shouldShow);
-    for (auto* button : { presetsSection->addButton.get(), presetsSection->saveButton.get(),
-            presetsSection->renameButton.get(), presetsSection->defaultButton.get(), presetsSection->deleteButton.get(),
-            sortFiltersButton.get() })
-        setComponentVisible(button, shouldShow);
+    setComponentVisible(sortFiltersButton.get(), shouldShow);
 }
 
 void AvaAudioProcessorEditor::updateEqlSectionStates(const int activeFilterCount)

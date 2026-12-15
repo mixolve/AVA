@@ -42,7 +42,7 @@ AvaAudioProcessorEditor::EqlCopyEditor::EqlCopyEditor(
     }
     scrollRows[1]->setScrollActions(
         {"CP", "eql-filter-copy", [this] { copyFilter(); }},
-        {"PST", "eql-filter-paste", [this] { pasteFilter(); }});
+        {"PT", "eql-filter-paste", [this] { pasteFilter(); }});
     scrollRows[2]->setScrollActions(
         {"ADD", "eql-filter-add", [this] { addFilter(); }},
         {"DEL", "eql-filter-delete", [this] { deleteFilter(); }});
@@ -56,21 +56,16 @@ void AvaAudioProcessorEditor::EqlCopyEditor::initializeControls()
     auto& state = processor.getValueTreeState();
     presets = std::make_unique<PresetsSection>();
     addAndMakeVisible(presets->presetChoice);
-    for (auto* button : {presets->addButton.get(), presets->saveButton.get(),
-            presets->renameButton.get(), presets->defaultButton.get(),
-            presets->deleteButton.get()})
-        addAndMakeVisible(*button);
 
     presets->onPresetSelected = [this] { loadFilterPreset(); };
-    presets->addButton->onTrigger = [this] { addFilterPreset(); };
-    presets->saveButton->onTrigger = [this] { saveFilterPreset(); };
-    presets->renameButton->getProperties().set("pushOpensWindow", true);
-    presets->renameButton->onTrigger = [this] { renameFilterPreset(); };
-    presets->defaultButton->onTrigger = [this] {
+    presets->addButton->onClick = [this] { addFilterPreset(); };
+    presets->saveButton->onClick = [this] { saveFilterPreset(); };
+    presets->renameButton->onClick = [this] { renameFilterPreset(); };
+    presets->defaultButton->onClick = [this] {
         if (processor.setDefaultFilterPreset(presets->getSelectedPresetName()))
         { refreshPresets(); notifyChange(); }
     };
-    presets->deleteButton->onTrigger = [this] { deleteFilterPreset(); };
+    presets->deleteButton->onClick = [this] { deleteFilterPreset(); };
 
     const auto makeButton = [this](std::unique_ptr<PushControl>& target,
                                     const juce::String& label, const juce::String& id, std::function<void()> action)
@@ -210,7 +205,7 @@ void AvaAudioProcessorEditor::EqlCopyEditor::refreshFilterControls()
     if (scrollRows[1] != nullptr)
     {
         scrollRows[1]->setScrollActionEnabled("CP", count > 0);
-        scrollRows[1]->setScrollActionEnabled("PST", count > 0);
+        scrollRows[1]->setScrollActionEnabled("PT", count > 0);
     }
     sortButton->setInteractionEnabled(count > 1);
     if (lastActiveCount != count)
@@ -227,9 +222,7 @@ void AvaAudioProcessorEditor::EqlCopyEditor::updateLayout(int width)
 {
     refreshFilterControls();
     std::array<std::vector<juce::Component*>, eqlScrollLabels.size()> rows;
-    rows[0] = {&presets->presetChoice, presets->addButton.get(), presets->saveButton.get(),
-        presets->renameButton.get(), presets->defaultButton.get(), presets->deleteButton.get(),
-        sortButton.get()};
+    rows[0] = {&presets->presetChoice, sortButton.get()};
     if (auto* selected = filters[size_t(currentFilter)].get())
         rows[1] = {selected->typeControl.get(), selected->orderControl.get(),
             selected->frequencyControl.get(), selected->bandwidthControl.get(), selected->gainControl.get()};
@@ -473,10 +466,10 @@ void AvaAudioProcessorEditor::EqlCopyEditor::refreshPresets()
     presets->setPresetNames(names, selected);
     const auto hasSelected = presets->getSelectedPresetName().isNotEmpty();
     const auto isNone = presets->getSelectedPresetName().equalsIgnoreCase(eql_presets::nonePresetName);
-    presets->renameButton->setInteractionEnabled(hasSelected && !isNone);
-    presets->deleteButton->setInteractionEnabled(names.size() > 1 && hasSelected && !isNone);
-    presets->defaultButton->setInteractionEnabled(hasSelected);
-    presets->defaultButton->setRestingState(hasSelected
+    presets->renameButton->setEnabled(hasSelected && !isNone);
+    presets->deleteButton->setEnabled(names.size() > 1 && hasSelected && !isNone);
+    presets->defaultButton->setEnabled(hasSelected);
+    presets->defaultButton->setActive(hasSelected
         && selected.equalsIgnoreCase(processor.getDefaultFilterPresetName()));
 }
 

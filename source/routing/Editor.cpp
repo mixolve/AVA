@@ -49,6 +49,7 @@ void AvaAudioProcessorEditor::openRoutingInstance(const int instanceId)
     updateSectionStates();
     resized();
     refreshPinnedRoutingStrip();
+    if (controlSearchPanel != nullptr) controlSearchPanel->refreshMatches(true);
 }
 
 void AvaAudioProcessorEditor::closeRoutingInstance()
@@ -59,4 +60,5 @@ void AvaAudioProcessorEditor::closeRoutingInstance()
     updateSectionStates();
     resized();
     refreshPinnedRoutingStrip();
+    if (controlSearchPanel != nullptr) controlSearchPanel->refreshMatches(true);
 }

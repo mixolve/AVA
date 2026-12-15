@@ -38,7 +38,8 @@ struct FrameShadowTarget
 };
 
 void paintControlFrameShadows(juce::Graphics& graphics, juce::Component& root,
-                              const juce::Component* prompt)
+                              const juce::Component* prompt,
+                              const std::function<bool(const juce::Component&)>& include = {})
 {
     const auto foreground = getForegroundOccluders(root);
     const auto editorBounds = root.getLocalBounds().reduced(2);
@@ -54,7 +55,8 @@ void paintControlFrameShadows(juce::Graphics& graphics, juce::Component& root,
     // adjacent controls when tight gaps or partially scrolled tiles overlap.
     const auto visit = [&](const auto& self, juce::Component& item) -> void
     {
-        if (!item.isVisible()) return;
+        if (!item.isVisible() || (include && !include(item))) return;
+        if (bool(item.getProperties().getWithDefault("embeddedValueRow", false))) return;
         const auto visible = getVisibleControlBounds(item, root);
         if (visible.isEmpty()) return;
 
@@ -200,6 +202,16 @@ void AvaAudioProcessorEditor::paintOverChildren(juce::Graphics& g)
     };
     if (activeInstanceEditor != nullptr)
     {
+        // The nested editor paints its own page shadows. The fixed INSTS
+        // row belongs to this editor, so it still needs its own overlay pass.
+        paintControlFrameShadows(g, *this, textPromptOverlay.get(), [this](const juce::Component& item)
+        {
+            if (&item == this) return true;
+            for (auto* pin : std::array<const juce::Component*, 3>{
+                     &pinnedRoutingViewport, pinnedRoutingScrollControl.get(), pinnedVerticalScrollControl.get()})
+                if (pin != nullptr && (&item == pin || pin->isParentOf(&item))) return true;
+            return false;
+        });
         paintOuterFrame();
         paintControlHelpOverlay(g);
         return;
@@ -345,12 +357,9 @@ void AvaAudioProcessorEditor::resized()
     if (presetsSection == nullptr
         || globalBypassButton == nullptr
         || oscPanel == nullptr
-        || undoButton == nullptr
-        || redoButton == nullptr
+        || historyControl == nullptr
         || abControl == nullptr
-        || abCopyButton == nullptr
         || sortFiltersButton == nullptr
-        || aboutControl == nullptr
         || coloursControl == nullptr
         || routingControl == nullptr
         || slotsControl == nullptr)
@@ -371,7 +380,7 @@ void AvaAudioProcessorEditor::resized()
     const juce::ScopedValueSetter<bool> layoutGuard(layingOutEditor, true);
     auto bounds = getLocalBounds();
 
-    const auto editorInsetTop = 2 * getUiGap(*this);
+    const auto editorInsetTop = getUiGap(*this);
     const auto editorInsetBottom = getEditorContentInset(*this);
 
     bounds.removeFromLeft(getUiGap(*this));
@@ -588,14 +597,14 @@ void HeaderControlRow::setModuleActions(const std::function<bool()>& isBypassed,
 {
     if (scrollControl == nullptr) return;
     if (toggle)
-        scrollControl->setBottomActions({{"BP", toggle, isBypassed}, {"CP", copy, {}}, {"PST", paste, {}}});
+        scrollControl->setBottomActions({{"BP", toggle, isBypassed}, {"CP", copy, {}}, {"PT", paste, {}}});
     else
-        scrollControl->setBottomActions({{"CP", copy, {}}, {"PST", paste, {}}});
+        scrollControl->setBottomActions({{"CP", copy, {}}, {"PT", paste, {}}});
     for (auto* child : scrollControl->getChildren())
         if (auto* button = dynamic_cast<juce::Button*>(child))
         {
             if (button->getButtonText() == "CP") button->setComponentID(copyId);
-            else if (button->getButtonText() == "PST") button->setComponentID(pasteId);
+            else if (button->getButtonText() == "PT") button->setComponentID(pasteId);
         }
 }
 
@@ -709,7 +718,7 @@ bool AvaAudioProcessorEditor::isDockOnly() const
 int AvaAudioProcessorEditor::getMainViewportTop(int searchHeight) const noexcept
 {
     // Search, then the fixed INSTS row, each followed by the standard gap.
-    return searchHeight + getSquareControlSize(*this) + 4 * getUiGap(*this);
+    return searchHeight + getSquareControlSize(*this) + 3 * getUiGap(*this);
 }
 
 int AvaAudioProcessorEditor::getDockStripHeight() const noexcept
@@ -719,8 +728,8 @@ int AvaAudioProcessorEditor::getDockStripHeight() const noexcept
 
 int AvaAudioProcessorEditor::getExpandedMinimumEditorHeight() const
 {
-    // The content viewport scrolls; it does not impose a minimum number of
-    // visible MAIN rows. Three rows still leave one full scrollable tile row.
+    // Expanded windows reserve at least six tile rows. The compact DOCK
+    // retains its independent minimum height.
     return expandedHeightForRows(minEditorRows);
 }
 

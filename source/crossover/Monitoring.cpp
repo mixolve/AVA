@@ -40,12 +40,10 @@ void CrossoverModuleComponent::toggleManualSolo(const size_t rangeIndex)
     if (autoSoloEnabled || getActiveRangeCount() <= 1 || rangeIndex >= getActiveRangeCount())
         return;
 
-    visibleRangeIndex = juce::jmin(rangeIndex, numRanges - 1);
-    if (auto* parameter = soloParameters[visibleRangeIndex])
+    // SOLO changes the monitor mask, not the independently picked band.
+    if (auto* parameter = soloParameters[rangeIndex])
         setParameterNormalisedValue(*parameter, parameter->getValue() >= 0.5f ? 0.0f : 1.0f);
     synchroniseManualSoloMaskFromParameters();
-    updateRangeNavigation();
-    updatePageVisibility();
     syncMonitorParameters();
     saveUiState();
     clearFocus();
@@ -176,8 +174,7 @@ void CrossoverModuleComponent::updateRangeNavigation()
             control->setInteractionEnabled(selectable);
             // Keep Ctrl+click docking available even when navigation is inactive.
             control->setInterceptsMouseClicks(true, true);
-            control->getProperties().set("textButtonBaseColour", juce::int64(range == visibleRangeIndex ? 0xffffffff : 0xffbbbbbb));
-            control->repaint();
+            control->setSelectionHighlighted(range == visibleRangeIndex && range < activeRangeCount);
         }
         if (auto* page = rangePages[range].get()) page->refreshExternalState();
     }

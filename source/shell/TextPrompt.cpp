@@ -52,21 +52,10 @@ public:
             const auto enabled = index == 0 ? canCopy : canPaste;
             const auto colour = paintInternalControl(g, zone, enabled, false, pressed == index, hovered == index);
 
-            const juce::String caption = index == 0 ? "CP" : "PST";
-            juce::GlyphArrangement letters;
-            letters.addLineOfText(makeUiFont(), caption, 0.0f, 0.0f);
-            juce::Path outline;
-            letters.createPath(outline);
-            const auto ink = outline.getBounds();
-            const auto interior = zone.toFloat().reduced(2.5f);
-            if (ink.isEmpty() || interior.isEmpty()) continue;
-            const auto metrics = getUiTextVerticalMetrics();
-            const auto scale = juce::jmin(interior.getWidth() / ink.getWidth(),
-                                         interior.getHeight() / metrics.capHeight);
-            const auto x = interior.getCentreX() - ink.getCentreX() * scale;
-            const auto y = interior.getCentreY() - metrics.capCentreY * scale;
-            g.setColour(colour);
-            paintControlTextInk(g, outline, juce::AffineTransform::scale(scale).translated(x, y));
+            const juce::String caption = index == 0 ? "CP" : "PT";
+            if (drawEmbeddedButtonText(g, caption, zone, colour,
+                                       marqueeClocks[static_cast<size_t>(index)].elapsedSeconds(caption)))
+                scheduleMarqueeRepaint(*this, marqueePending);
         }
     }
 
@@ -118,6 +107,8 @@ private:
         return -1;
     }
 
+    std::array<MarqueeClock, 2> marqueeClocks;
+    bool marqueePending = false;
     std::function<void(bool)> onSelect;
     bool canCopy = false, canPaste = false;
     int hovered = -1, pressed = -1;
@@ -222,14 +213,6 @@ public:
 
     void followAnchor(juce::Component& component) override
     {
-        const auto area = component.getLocalBounds();
-        const auto text = getControlTextBounds(component, area);
-        textEditor.getProperties().set("textTopInset", text.getY() - area.getY());
-        textEditor.getProperties().set("textBottomInset", area.getBottom() - text.getBottom());
-        textEditor.getProperties().set("textSideInset", text.getX() - area.getX());
-        textEditor.setBorder(juce::BorderSize<int>(
-            text.getY() - area.getY(), text.getX() - area.getX(),
-            area.getBottom() - text.getBottom(), area.getRight() - text.getRight()));
         for (auto& previous : anchorAncestors)
             if (previous) previous->removeComponentListener(this);
         anchorAncestors.clear();
@@ -263,19 +246,6 @@ public:
         }
     }
 
-    void paintOverChildren(juce::Graphics& g) override
-    {
-        if (!editorClip.isVisible()) return;
-        const juce::Graphics::ScopedSaveState saved(g);
-        g.reduceClipRegion(editorClip.getBounds());
-        g.addTransform(juce::AffineTransform::translation(float(editorClip.getX()), float(editorClip.getY())));
-        // Inline editor clipping is restricted to the caption face. The
-        // underlying ValueBox keeps its native slider rail visible while
-        // editing, so never paint a second one over the text field here.
-        if (anchorBounds.isEmpty())
-            textEditor.paintIndicator(g, textEditor.getBounds());
-    }
-
     void resized() override
     {
         if (inlineClipboard.isVisible()) inlineClipboard.setBounds(embeddedClipboardBounds());
@@ -295,7 +265,7 @@ public:
                     for (const auto region : regions)
                         if (region.getWidth() * region.getHeight() > visible.getWidth() * visible.getHeight()) visible = region;
                 }
-            // The floating editor only covers the value and its upper rail.
+            // The floating editor covers only the editable face.
             // Keep the bottom indicator strip of the original ParameterField
             // visible, so HOST/BYPASS and embedded actions can still paint and
             // receive hover/click events during text editing.
@@ -314,11 +284,9 @@ public:
             auto* anchor = anchorComponent.getComponent();
             // A full-size transparent TextEditor can still paint its inner
             // TextHolder child beyond the caption. Clip the entire overlay to
-            // the caption itself (not the outer bevel or textured rail).
-            // This also prevents the white outline shown on the tile edges.
+            // the editable face itself, not the name or frame.
             if (anchor != nullptr)
-                visible = visible.getIntersection(getLocalArea(
-                    anchor, getControlTextBounds(*anchor, anchor->getLocalBounds())));
+                visible = visible.getIntersection(getLocalArea(anchor, editingBounds(*anchor)));
             // Empty clipping is enough to hide an offscreen field. setVisible(false)
             // would give away keyboard focus and dim its selection on return.
             editorClip.setVisible(anchorComponent == nullptr || anchorComponent->isShowing());
@@ -383,7 +351,7 @@ public:
                 return;
 
         // The global mouse listener receives the same event as the text editor.
-        // On macOS it can run AFTER the editor opens CP/PST. Never treat that
+        // On macOS it can run AFTER the editor opens CP/PT. Never treat that
         // popup gesture as an outside click and close the menu immediately.
         const auto position = getLocalPoint(nullptr, event.getScreenPosition());
         const auto editArea = anchorBounds.isEmpty()
@@ -397,7 +365,7 @@ public:
                 textEditor.showClipboardActions(event.getEventRelativeTo(&textEditor));
             return;
         }
-        // The temporary CP/PST row is part of the current edit. Clicking it
+        // The temporary CP/PT row is part of the current edit. Clicking it
         // must not dismiss the text prompt before the button receives mouseUp.
         if (inlineClipboard.isVisible())
         {
@@ -411,8 +379,6 @@ public:
             return;
         }
 
-        if (textEditor.isRangeIndicatorAt(event.getEventRelativeTo(&textEditor).getPosition()))
-            return;
         if (source != &textEditor && !textEditor.isParentOf(source))
             textEditor.grabKeyboardFocus();
     }
@@ -527,12 +493,40 @@ private:
     juce::Component::SafePointer<juce::Component> mouseListenerRoot;
     ValueEditor textEditor;
     CommitCallback onCommit;
+    static juce::Rectangle<int> editingBounds(const juce::Component& anchor)
+    {
+        if (const auto* value = dynamic_cast<const ValueBoxComponent*>(&anchor))
+            return value->getValueEditBounds();
+        return getControlTextBounds(anchor, anchor.getLocalBounds());
+    }
+
     void updateAnchor()
     {
         if (anchorComponent && getParentComponent())
         {
             const auto previous = editorClip.getBounds();
-            anchorBounds = getLocalArea(anchorComponent, anchorComponent->getLocalBounds());
+            const auto area = anchorComponent->getLocalBounds();
+            const auto text = editingBounds(*anchorComponent);
+            // Recalculate the face and native TextEditor border together when
+            // the original tile moves, resizes or is scrolled in a viewport.
+            const auto top = text.getY() - area.getY();
+            const auto bottom = area.getBottom() - text.getBottom();
+            const auto left = text.getX() - area.getX();
+            const auto right = area.getRight() - text.getRight();
+            auto& properties = textEditor.getProperties();
+            properties.set("embeddedValueRow", bool(anchorComponent->getProperties().getWithDefault("embeddedValueRow", false)));
+            if (int(properties.getWithDefault("textTopInset", -1)) != top
+                || int(properties.getWithDefault("textBottomInset", -1)) != bottom
+                || int(properties.getWithDefault("textSideInset", -1)) != left
+                || int(properties.getWithDefault("textRightInset", -1)) != right)
+            {
+                properties.set("textTopInset", top);
+                properties.set("textBottomInset", bottom);
+                properties.set("textSideInset", left);
+                properties.set("textRightInset", right);
+                textEditor.setBorder(juce::BorderSize<int>(top, left, bottom, right));
+            }
+            anchorBounds = getLocalArea(anchorComponent, area);
             ControlAppearance::setGroupRangeAccent(textEditor, ControlAppearance::inheritedRangeAccent(*anchorComponent));
             resized();
             repaint(previous.getUnion(editorClip.getBounds()).expanded(2));

@@ -46,7 +46,7 @@ void AvaAudioProcessorEditor::scheduleModuleControlsRefresh(const bool rebind)
                 safe->rebindActiveModuleEditors();
             safe->updateSectionStates();
             safe->resized();
-            if (safe->controlSearchPanel != nullptr) safe->controlSearchPanel->refreshMatches();
+            safe->refreshSharedSearchMatches();
         });
     if (! scheduled)
         moduleControlsRefreshPending.store(false, std::memory_order_release);
@@ -125,21 +125,6 @@ void AvaAudioProcessorEditor::valueTreePropertyChanged(juce::ValueTree& treeWhos
     {
         refreshHostSlotButtons();
         if (activeInstanceEditor != nullptr) activeInstanceEditor->refreshHostSlotButtons();
-    }
-    if (treeWhosePropertyHasChanged == valueTreeState.state
-        && property == shell_editor_ui::key("invert_show"))
-    {
-        // The IS button in the pinned vertical scroll reflects the persisted
-        // root preference. Repaint it and every affected value-bearing field,
-        // including nested INSTANCE editors.
-        const auto refresh = [] (auto&& self, juce::Component& component) -> void
-        {
-            if (component.getComponentID() == "vertical-scroll-invert-show")
-                component.repaint();
-            if (auto* box = dynamic_cast<ValueBoxComponent*>(&component)) box->repaint();
-            for (auto* child : component.getChildren()) self(self, *child);
-        };
-        refresh(refresh, *this);
     }
     if (treeWhosePropertyHasChanged == valueTreeState.state
         && property == shell_editor_ui::key("control_help_enabled"))

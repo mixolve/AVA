@@ -22,9 +22,9 @@ void AvaAudioProcessorEditor::layoutEqlModuleSections(juce::Rectangle<int>& view
 {
     const auto gap = getUiGap(*this);
     viewportBounds = viewportBounds.withX(0).withWidth(getWidth());
-    if (controlSearchPanel != nullptr)
+    if (auto* search = getSharedSearchPanel())
     {
-        const auto top = getMainViewportTop(controlSearchPanel->getDisplayedHeight());
+        const auto top = getMainViewportTop(search->getDisplayedHeight());
         // Fill the available space down to the pinned dock. A fixed-height
         // viewport would clip module rows while leaving a large empty gap.
         const auto bottom = quickAccessStrip.getY();
@@ -48,10 +48,7 @@ void AvaAudioProcessorEditor::layoutEqlModuleSections(juce::Rectangle<int>& view
 
     std::array<std::vector<juce::Component*>, eqlScrollLabels.size()> rows;
     if (presetsSection != nullptr)
-        rows[0] = {&presetsSection->presetChoice, presetsSection->addButton.get(),
-            presetsSection->saveButton.get(), presetsSection->renameButton.get(),
-            presetsSection->defaultButton.get(), presetsSection->deleteButton.get(),
-            sortFiltersButton.get()};
+        rows[0] = {&presetsSection->presetChoice, sortFiltersButton.get()};
 
     FilterSection* selectedFilter = nullptr;
     for (auto& section : filterSections)
@@ -113,7 +110,13 @@ int AvaAudioProcessorEditor::layoutEqlControlRows(
     {
         for (auto* control : rows[index])
             if (control != nullptr) control->setVisible(true);
-        scrollRows[index]->layoutInline(grid, rows[index]);
+        std::vector<int> spans;
+        spans.reserve(rows[index].size());
+        for (auto* control : rows[index])
+            if (const auto* field = dynamic_cast<const ParameterField*>(control))
+                spans.push_back(field->getLayoutCellSpan());
+            else spans.push_back(1);
+        scrollRows[index]->layoutInline(grid, rows[index], true, spans);
         grid.translate(0, grid.getHeight() + gap);
     }
     return grid.getY() - gap;
@@ -146,18 +149,18 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
     // UNIT is a single headerless, frameless row. Its scroll tile stays fixed
     // at the left; MAIN / OSC / SYNC controls all share one horizontal canvas.
     std::vector<juce::Component*> unitControls {
-        routingControl.get(), slotsControl.get(), undoButton.get(), redoButton.get(),
-        abControl.get(), abCopyButton.get(), globalBypassButton.get(),
-        bypassCompensationControl.get(), unitZoomControl.get(), unitWidthControl.get(), unitHeightControl.get(), unitDockSizeControl.get(),
-        unitSampleRateLabel.get(), coloursControl.get(), aboutControl.get()
+        routingControl.get(), slotsControl.get(), historyControl.get(),
+        abControl.get(), globalBypassButton.get(),
+        unitZoomControl.get(), unitWidthControl.get(), unitDockSizeControl.get(),
+        unitSampleRateLabel.get(), clipCountControl.get(), coloursControl.get()
     };
     std::vector<int> unitSpans(unitControls.size(), 1);
     const auto oscControls = oscPanel->getControls();
     unitControls.insert(unitControls.end(), oscControls.begin(), oscControls.end());
     // HOST retains the two-column width from the former OSC row.
-    unitSpans.insert(unitSpans.end(), {1, 1, 1, 1, 2});
-    for (auto* control : std::array<juce::Component*, 4> {
-             unitNumberControl.get(), receiveControl.get(), sendControl.get(), linksCountControl.get() })
+    unitSpans.insert(unitSpans.end(), {1, 1, 2});
+    for (auto* control : std::array<juce::Component*, 3> {
+             unitNumberControl.get(), linkStatusControl.get(), linksCountControl.get() })
     {
         unitControls.push_back(control);
         unitSpans.push_back(1);
@@ -175,8 +178,7 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
     const auto instanceY = squareSize + unitGap;
 
     std::vector<juce::Component*> instanceControls {
-        linkInstanceControl.get(), settings.secondary[0], settings.secondary[1],
-        sync[0], sync[1], settings.secondary[2]
+        linkInstanceControl.get(), settings.secondary[0], sync[0]
     };
     instanceControls.insert(instanceControls.end(), settings.splits.begin(), settings.splits.end());
     instanceControls.insert(instanceControls.end(), bands.begin(), bands.end());
@@ -434,18 +436,34 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
     refreshQuickAccessControls();
 }
 
+ControlSearchPanel* AvaAudioProcessorEditor::getSharedSearchPanel() const noexcept
+{
+    if (routingInstanceId == 0) return controlSearchPanel.get();
+    if (auto* root = audioProcessor.getRoutingOwner().getContentEditor(); root != nullptr && root != this)
+        return root->controlSearchPanel.get();
+    return nullptr;
+}
+
+void AvaAudioProcessorEditor::refreshSharedSearchMatches()
+{
+    auto* root = audioProcessor.getRoutingOwner().getContentEditor();
+    if (root == nullptr) return;
+    auto* visible = root->activeInstanceEditor != nullptr ? root->activeInstanceEditor.get() : root;
+    if (visible == this && root->controlSearchPanel != nullptr)
+        root->controlSearchPanel->refreshMatches(true);
+}
+
 void AvaAudioProcessorEditor::updatePinnedSearchPosition()
 {
-    if (controlSearchPanel == nullptr || updatingPinnedSearchPosition) return;
+    auto* search = getSharedSearchPanel();
+    if (search == nullptr || updatingPinnedSearchPosition) return;
     const juce::ScopedValueSetter<bool> guard(updatingPinnedSearchPosition, true);
-    const auto* visibleEditor = activeInstanceEditor != nullptr ? activeInstanceEditor.get() : this;
+    auto* visibleEditor = activeInstanceEditor != nullptr ? activeInstanceEditor.get() : this;
     const bool showingEditor = !isDockOnly() && !visibleEditor->hasUnitPage()
-        && filterViewport.isVisible();
-    const bool showSearch = showingEditor && activeInstanceEditor == nullptr;
-    controlSearchPanel->setVisible(showSearch);
-    const auto searchHeight = visibleEditor->controlSearchPanel != nullptr
-        ? visibleEditor->controlSearchPanel->getDisplayedHeight()
-        : controlSearchPanel->getDisplayedHeight();
+        && visibleEditor->filterViewport.isVisible();
+    const bool showSearch = showingEditor && routingInstanceId == 0;
+    if (routingInstanceId == 0) search->setVisible(showSearch);
+    const auto searchHeight = search->getDisplayedHeight();
 
     // Keep the permanent pinned INSTANCE strip on the root editor. Nested
     // editors reserve its height without painting a second strip.
@@ -463,8 +481,8 @@ void AvaAudioProcessorEditor::updatePinnedSearchPosition()
     if (!showingEditor) return;
 
     const auto gap = getUiGap(*this);
-    const auto searchTop = 2 * gap;
-    const auto width = visibleEditor->getWidth();
+    const auto searchTop = gap;
+    const auto width = getWidth();
     const auto x = gap;
     const auto unitWidth = juce::jmax(0, width - 2 * gap);
     const auto routingTop = searchTop + searchHeight + gap;
@@ -478,7 +496,7 @@ void AvaAudioProcessorEditor::updatePinnedSearchPosition()
         syncVerticalScrollControl();
     }
     if (showSearch)
-        controlSearchPanel->setBounds(x, searchTop, unitWidth, searchHeight);
+        search->setBounds(x, searchTop, unitWidth, searchHeight);
     if (showRootRouting)
     {
         const auto scrollX = x;
@@ -500,7 +518,11 @@ void AvaAudioProcessorEditor::updatePinnedSearchPosition()
         pinnedRoutingScrollControl->setVisible(false);
     }
     if (!layingOutEditor) raisePinnedControls();
-    if (activeInstanceEditor != nullptr) return;
+    if (activeInstanceEditor != nullptr)
+    {
+        activeInstanceEditor->updatePinnedSearchPosition();
+        return;
+    }
     const auto top = getMainViewportTop(searchHeight);
     // Fill the area above the dock, but don't extend the virtual content to
     // preserve an offset that lies past the last real row.

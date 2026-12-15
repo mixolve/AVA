@@ -74,6 +74,25 @@ std::vector<ControlSearchEntry> AvaAudioProcessorEditor::findControls(const juce
             auto path = ancestors;
             path.add(title);
             append(title, path.joinIntoString(" / "), component);
+            if (title == "OSC")
+                append("FREE/BUSY", path.joinIntoString(" / ") + " / FREE/BUSY", component);
+            if (title == "UNIT N")
+            {
+                append("RCV", path.joinIntoString(" / ") + " / RCV", component);
+                append("SND", path.joinIntoString(" / ") + " / SND", component);
+            }
+            if (title == "WINDOW")
+                for (auto alias : {"WIDTH", "HEIGHT"}) append(alias, path.joinIntoString(" / ") + " / " + alias, component);
+            if (title == "HISTORY")
+                for (auto alias : {"UNDO", "REDO"}) append(alias, path.joinIntoString(" / ") + " / " + alias, component);
+            if (title == "PORTS")
+                for (auto alias : {"INPORT", "OUTPORT"}) append(alias, path.joinIntoString(" / ") + " / " + alias, component);
+            if (title == "CH IN")
+                for (auto alias : {"MUT", "SOL"}) append(alias, path.joinIntoString(" / ") + " / " + alias, component);
+            if (title == "BYPASS" && control->getBottomValue() != nullptr)
+                append("COMPENS", path.joinIntoString(" / ") + " / COMPENS", component);
+            if (title == "NOTE S") append("BPM", path.joinIntoString(" / ") + " / BPM", component);
+            if (title == "MODE S") append("AUTO S", path.joinIntoString(" / ") + " / AUTO S", component);
             return;
         }
         if (auto* button = dynamic_cast<BoxTextButton*>(&component))
@@ -86,10 +105,18 @@ std::vector<ControlSearchEntry> AvaAudioProcessorEditor::findControls(const juce
         }
         if (auto* label = dynamic_cast<SquareTextLabel*>(&component))
         {
-            const auto title = component.getName() == "status" ? juce::String("FREE/BUSY") : visibleControlCaption(label->getText()).replaceCharacter('\n', ' ');
+            const auto title = label->getStatusTitle().isNotEmpty() ? label->getStatusTitle()
+                : component.getName() == "sample-rate" ? juce::String("INFO")
+                : visibleControlCaption(label->getText()).replaceCharacter('\n', ' ');
             auto path = ancestors;
             path.add(title);
             append(title, path.joinIntoString(" / "), component);
+            if (component.getName() == "sample-rate")
+                append("SAMPLE RATE / LATENCY", path.joinIntoString(" / ") + " / SAMPLE RATE / LATENCY", component);
+            else if (component.getName() == "unit-clippn")
+                append("CLIPPING / CLEAR", path.joinIntoString(" / ") + " / CLIPPING / CLEAR", component);
+            else if (component.getName() == "unit-link-status")
+                append("LINK ACTIVITY / RCVED / SENT", path.joinIntoString(" / ") + " / LINK ACTIVITY / RCVED / SENT", component);
             return;
         }
         const auto searchVisibleOnly = bool(component.getProperties().getWithDefault("searchVisibleChildrenOnly", false));
@@ -117,6 +144,8 @@ std::vector<ControlSearchEntry> AvaAudioProcessorEditor::findControls(const juce
     if (commandMatches({"COLLAPSE", "COLLAPSE ALL", "FOLD", "CLOSE ALL"}))
         matches.insert(matches.begin(), {"COLLAPSE", "ACTION / COLLAPSE ALL BLOCKS", {}, {},
             ControlSearchEntry::Action::collapseAll});
+    if (commandMatches({"ABT", "ABOUT"}))
+        matches.insert(matches.begin(), {"ABT", "VSCR / ABT", {}, {}, ControlSearchEntry::Action::about});
     if (commandMatches({"UP", "TOP"}))
         matches.insert(matches.begin(), {"UP", "ACTION / TOP", {}, {},
             ControlSearchEntry::Action::scrollTop});
@@ -125,6 +154,11 @@ std::vector<ControlSearchEntry> AvaAudioProcessorEditor::findControls(const juce
 
 void AvaAudioProcessorEditor::navigateToSearchResult(ControlSearchEntry result)
 {
+    if (result.action == ControlSearchEntry::Action::about)
+    {
+        showUnitPage(UnitPage::about);
+        return;
+    }
     if (result.action == ControlSearchEntry::Action::scrollTop)
     {
         filterViewport.setViewPosition(0, 0);

@@ -12,12 +12,12 @@ struct AvaAudioProcessorEditor::PresetsSection
     juce::String getSelectedPresetName() const;
     void setPresetNames(const juce::StringArray& names, const juce::String& preferredSelection);
 
-    LocalChoiceControl presetChoice { "PRESET\nSELECT", juce::StringArray { "DEFAULT" }, 0 };
-    std::unique_ptr<PushControl> addButton;
-    std::unique_ptr<PushControl> saveButton;
-    std::unique_ptr<PushControl> renameButton;
-    std::unique_ptr<PushControl> defaultButton;
-    std::unique_ptr<PushControl> deleteButton;
+    LocalChoiceControl presetChoice { "PRESET", juce::StringArray { "DEFAULT" }, 0 };
+    InternalControlButton* addButton = nullptr;
+    InternalControlButton* saveButton = nullptr;
+    InternalControlButton* renameButton = nullptr;
+    InternalControlButton* defaultButton = nullptr;
+    InternalControlButton* deleteButton = nullptr;
     bool ignorePresetCallbacks = false;
     juce::StringArray presetNames;
     juce::String selectedPresetName;

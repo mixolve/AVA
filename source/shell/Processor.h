@@ -278,6 +278,16 @@ public:
     {
         return globalClipEventCount.load(std::memory_order_relaxed);
     }
+    // The UI counter can be cleared without disturbing the monotonic event
+    // sequence used by the short clipping indicator.
+    uint64_t getGlobalClipCount() const noexcept
+    {
+        return globalClipCount.load(std::memory_order_relaxed);
+    }
+    void clearGlobalClipCount() noexcept
+    {
+        globalClipCount.exchange(0, std::memory_order_relaxed);
+    }
 private:
     struct RenderGraph;
     friend class ava::routing::Runtime;
@@ -497,6 +507,7 @@ private:
     std::map<int, std::unique_ptr<juce::RangedAudioParameter>> routingBypassTargets;
     std::map<int, std::unique_ptr<juce::RangedAudioParameter>> routingCompensationTargets;
     std::atomic<uint32_t> globalClipEventCount { 0 };
+    std::atomic<uint64_t> globalClipCount { 0 };
     std::shared_ptr<EqlProcessorBank> eqlProcessorBank;
     std::shared_ptr<BlockChainProcessor> blockChainModuleProcessor;
     std::shared_ptr<DynModuleProcessor> dynModuleProcessor;

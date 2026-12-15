@@ -136,7 +136,8 @@ void ParameterField::paintOverChildren(juce::Graphics& graphics)
 {
     const auto drawHover = [this, &graphics] (const juce::Button* button)
     {
-        if (button == nullptr || !button->isVisible() || !button->isEnabled()) return;
+        if (button == nullptr || !button->isVisible() || !button->isEnabled()
+            || bool(button->getProperties().getWithDefault("passiveBottomAction", false))) return;
         const auto fieldBounds = getLocalArea(button, button->getLocalBounds());
         RangeIndicator::paintHover(graphics, *button, *this, fieldBounds, true);
     };
@@ -168,6 +169,49 @@ void ParameterField::setBottomComponent(juce::Component& component)
     repaint();
 }
 
+void ParameterField::setBottomValue(std::unique_ptr<ParameterField> component)
+{
+    ownedBottomValue = std::move(component);
+    if (ownedBottomValue == nullptr) return;
+    ownedBottomValue->getProperties().set("embeddedValueRow", true);
+    ownedBottomValue->setBottomIndicatorsVisible(false, false);
+    for (auto* child : ownedBottomValue->getChildren())
+        if (auto* box = dynamic_cast<ValueBoxComponent*>(child))
+            box->getProperties().set("embeddedValueRow", true);
+    setBottomComponent(*ownedBottomValue);
+}
+
+void ParameterField::mirrorBottomActions(const ParameterField& source)
+{
+    // Copy the existing callbacks and active-state readers, not a new action.
+    // Safe pointers keep a pinned tile from invoking a destroyed source editor.
+    if (bottomActions.size() != source.bottomActions.size())
+    {
+        bottomActions.clear();
+        for (const auto& original : source.bottomActions)
+        {
+            auto button = std::make_unique<InternalControlButton>(original->getButtonText());
+            button->setButtonText(original->getButtonText());
+            button->setComponentID(original->getComponentID());
+            button->getProperties().set("actionSlot", original->getProperties()["actionSlot"]);
+            addAndMakeVisible(*button);
+            bottomActions.push_back(std::move(button));
+        }
+        resized();
+    }
+    for (size_t i = 0; i < bottomActions.size(); ++i)
+    {
+        auto& button = static_cast<InternalControlButton&>(*bottomActions[i]);
+        auto* original = static_cast<InternalControlButton*>(source.bottomActions[i].get());
+        auto safe = juce::Component::SafePointer<InternalControlButton>(original);
+        button.onClick = [safe] { if (safe != nullptr && safe->isEnabled() && safe->onClick) safe->onClick(); };
+        button.readActive = [safe] { return safe != nullptr && (safe->readActive ? safe->readActive() : safe->getToggleState()); };
+        button.setEnabled(original->isEnabled());
+        const bool active = button.readActive();
+        if (button.getToggleState() != active) button.setActive(active);
+    }
+}
+
 bool ParameterField::hasTopInternalControls() const noexcept
 {
     for (auto* child : getChildren())
@@ -197,6 +241,21 @@ int ParameterField::getBottomComponentCount() const noexcept
     return int(actions.size()) + int(bottomAccessory != nullptr) + int(bottomComponent != nullptr);
 }
 
+namespace
+{
+juce::Rectangle<int> bottomFieldCell(const ParameterField& field, juce::Rectangle<int> strip, int slot, int columns)
+{
+    if (columns == 2 && bool(field.getProperties().getWithDefault("wideBandSolo", false)))
+    {
+        const auto slWidth = juce::jmin(strip.getWidth() / 2, controlContentRowHeight(field.getHeight()));
+        const auto sl = strip.removeFromLeft(slWidth);
+        strip.removeFromLeft(juce::jmin(controlInnerGap, strip.getWidth()));
+        return slot == 0 ? sl : strip;
+    }
+    return controlStripCell(strip, slot, columns);
+}
+}
+
 juce::Rectangle<int> ParameterField::getBottomTextZone(juce::Rectangle<int> bounds, int index, int count) const
 {
     const auto strip = getInternalControlStrip(*this, bounds);
@@ -216,7 +275,7 @@ juce::Rectangle<int> ParameterField::getBottomTextZone(juce::Rectangle<int> boun
     const auto rightCount = indicatorShown(1) ? 1 : 0;
     const auto columns = juce::jmax(1, count + leftCount + rightCount);
     const auto slot = juce::jlimit(0, columns - 1, index + leftCount);
-    return controlStripCell(strip, slot, columns);
+    return bottomFieldCell(*this, strip, slot, columns);
 }
 
 juce::Rectangle<int> ParameterField::getBottomSideZone(juce::Rectangle<int> bounds, int side) const
@@ -229,7 +288,7 @@ juce::Rectangle<int> ParameterField::getBottomSideZone(juce::Rectangle<int> boun
     const auto columns = juce::jmax(1, count + int(left) + int(right));
     const auto strip = getInternalControlStrip(*this, bounds);
     const auto slot = side == 0 ? 0 : columns - 1;
-    return controlStripCell(strip, slot, columns);
+    return bottomFieldCell(*this, strip, slot, columns);
 }
 
 void ParameterField::layoutBottomAccessory(juce::Rectangle<int> bounds)
@@ -256,7 +315,8 @@ void ParameterField::setBottomActions(std::initializer_list<BottomAction> action
 {
     if (bottomActions.size() == actions.size()
         && std::equal(actions.begin(), actions.end(), bottomActions.begin(),
-            [](const auto& action, const auto& button) { return action.label == button->getButtonText(); }))
+            [](const auto& action, const auto& button) { return action.label == button->getButtonText()
+                && action.passive == bool(button->getProperties().getWithDefault("passiveBottomAction", false)); }))
     {
         size_t index = 0;
         for (const auto& action : actions)
@@ -274,9 +334,12 @@ void ParameterField::setBottomActions(std::initializer_list<BottomAction> action
     bottomActions.clear();
     for (const auto& action : actions)
     {
-        auto button = std::make_unique<InternalControlButton>(action.label);
+        auto button = std::make_unique<InternalControlButton>(action.label,
+            action.passive ? InternalControlButton::Mode::indicator : InternalControlButton::Mode::action);
         button->setButtonText(action.label);
+        button->getProperties().set("passiveBottomAction", action.passive);
         button->setComponentID("sort-" + action.label);
+        if (action.passive) button->getProperties().set("embeddedControlButton", true);
         button->getProperties().set("actionSlot", action.slot >= 0 ? action.slot : int(bottomActions.size()));
         button->onClick = action.action;
         button->readActive = action.isActive;
@@ -288,7 +351,7 @@ void ParameterField::setBottomActions(std::initializer_list<BottomAction> action
 
 void ParameterField::setTemporaryBottomActions(std::initializer_list<BottomAction> actions)
 {
-    // Keep the permanent IS/? buttons intact while temporary SEARCH CP/PST actions are visible.
+    // Keep the permanent help button intact while temporary SEARCH CP/PT actions are visible.
     temporaryBottomActions.clear();
     if (actions.size() == 0)
     {
@@ -304,7 +367,7 @@ void ParameterField::setTemporaryBottomActions(std::initializer_list<BottomActio
             button->setComponentID("search-clipboard-" + action.label);
             button->getProperties().set("controlHelp", action.label == "CP"
                 ? "CP. Copies the selected SEARCH text."
-                : "PST. Pastes clipboard text into SEARCH.");
+                : "PT. Pastes clipboard text into SEARCH.");
             button->onClick = action.action;
             button->readActive = action.isActive;
             addAndMakeVisible(*button);

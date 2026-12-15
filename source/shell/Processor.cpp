@@ -406,7 +406,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout AvaAudioProcessor::createPar
             "CROSSOVER / SPLIT-" + juce::String(static_cast<int>(index + 1)),
             juce::NormalisableRange<float> { 20.0f, 20000.0f, 0.01f }, splitFrequencyDefaults[index],
             [] (float value) -> ava::modules::parameters::ValueText
-                { return ava::modules::parameters::formatFixedDecimalValue(value, 2); }, {}, false,
+                { return ava::modules::parameters::formatFixedDecimalValue(value, 1); }, {}, false,
             juce::AudioParameterFloatAttributes().withAutomatable(false).withMeta(true)));
     }
 

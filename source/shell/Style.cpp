@@ -103,138 +103,30 @@ int getEditorHeight(const juce::Component& component) noexcept
     return expandedHeightForRows(defaultEditorRows);
 }
 
-namespace
-{
-// Stable per-component atlas slots are independent of on-screen coordinates.
-// Unlike assigning a crop by a tile's X/Y, this does not change its artwork
-// when a viewport scrolls, a dock rearranges, or the window is resized.
-const juce::Identifier textureIndexKey("__avaTextureIndex");
-const juce::Identifier textureTotalKey("__avaTextureTotal");
-const juce::Identifier textureColumnsKey("__avaTextureColumns");
-const juce::Identifier catalogTextureGroupsKey("__avaCatalogTextureGroups");
-
-juce::Identifier textureKey(int subIndex)
-{
-    return subIndex < 0 ? textureIndexKey
-                        : juce::Identifier(juce::String("__avaTextureSlot_") + juce::String(subIndex));
-}
-
-struct TextureAddress
-{
-    int index = 0;
-    int columns = 1;
-    int rows = 1;
-};
-
-std::optional<TextureAddress> getTextureAddress(juce::Component& component, int subIndex)
-{
-    AvaAudioProcessorEditor* editor = nullptr;
-    for (auto* node = &component; node != nullptr; node = node->getParentComponent())
-        if (auto* current = dynamic_cast<AvaAudioProcessorEditor*>(node))
-            editor = current; // outermost editor, even for an embedded instance
-    if (editor == nullptr) return {};
-
-    auto& editorProperties = editor->getProperties();
-    if (!editorProperties.contains(textureTotalKey))
-    {
-        // Allocate indices once in tree order. Hidden controls are included,
-        // so exposing a different page does not renumber the existing atlas.
-        int count = 0;
-        const auto allocate = [&count](juce::Component& target, int slot)
-        {
-            auto& properties = target.getProperties();
-            const auto key = textureKey(slot);
-            if (!properties.contains(key)) properties.set(key, count++);
-        };
-        const auto collect = [&](const auto& self, juce::Component& item) -> void
-        {
-            const auto isTile = dynamic_cast<BoxTextButton*>(&item) != nullptr
-                || dynamic_cast<ValueBoxComponent*>(&item) != nullptr
-                || dynamic_cast<SquareTextLabel*>(&item) != nullptr;
-            // CAT tiles are quarters of their 80px parent cell. Their atlas
-            // address belongs to the grid, never to the individual module.
-            const auto* parent = item.getParentComponent();
-            const auto isCatalogTile = parent != nullptr
-                && int(parent->getProperties().getWithDefault(catalogTextureGroupsKey, 0)) > 0;
-            if (isTile && !isCatalogTile) allocate(item, -1);
-            if (auto* slots = dynamic_cast<DockSlotContent*>(&item))
-            {
-                const auto catalogGroups = int(slots->getProperties().getWithDefault(catalogTextureGroupsKey, 0));
-                const auto slotCount = catalogGroups > 0 ? catalogGroups : int(slots->getEmptySlots().size());
-                for (int slot = 0; slot < slotCount; ++slot)
-                    allocate(item, slot);
-            }
-            for (auto* child : item.getChildren()) self(self, *child);
-        };
-        collect(collect, *editor);
-        const auto columns = juce::jmax(1, juce::roundToInt(std::ceil(std::sqrt(double(count)))));
-        editorProperties.set(textureColumnsKey, columns);
-        editorProperties.set(textureTotalKey, count);
-    }
-
-    auto& properties = component.getProperties();
-    const auto key = textureKey(subIndex);
-    if (!properties.contains(key))
-    {
-        // New quick-access tiles and placeholders can appear after editor
-        // construction. Give them new slots without changing older indices.
-        const auto next = int(editorProperties.getWithDefault(textureTotalKey, 0));
-        properties.set(key, next);
-        editorProperties.set(textureTotalKey, next + 1);
-    }
-    const auto index = int(properties.getWithDefault(key, 0));
-    const auto count = int(editorProperties.getWithDefault(textureTotalKey, 1));
-    const auto columns = juce::jmax(1, int(editorProperties.getWithDefault(textureColumnsKey, 1)));
-    const auto rows = juce::jmax(1, (count + columns - 1) / columns);
-    return TextureAddress { index, columns, rows };
-}
-}
-
 ControlTextureSample resolveControlTextureSample(juce::Rectangle<int> bounds,
-                                                   juce::Component* owner, int subIndex)
+                                                   juce::Component* owner, int /*subIndex*/)
 {
-    if (owner != nullptr)
-    {
-        // CAT: 4 compact modules make up ONE 80x80 texture. Use the grid's
-        // permanent atlas address, and crop by the on-grid position of this
-        // fill (including its one-pixel frame inset). An empty placeholder
-        // uses exactly the same mapping as an occupied CAT tile.
-        juce::Component* catalogGrid = nullptr;
-        auto gridBounds = bounds;
-        if (int(owner->getProperties().getWithDefault(catalogTextureGroupsKey, 0)) > 0)
-            catalogGrid = owner;
-        else if (auto* parent = owner->getParentComponent(); parent != nullptr
-            && int(parent->getProperties().getWithDefault(catalogTextureGroupsKey, 0)) > 0)
-        {
-            catalogGrid = parent;
-            gridBounds = parent->getLocalArea(owner, bounds);
-        }
+    if (owner == nullptr) return {};
+    AvaAudioProcessorEditor* root = nullptr;
+    for (auto* node = owner; node != nullptr; node = node->getParentComponent())
+        if (auto* editor = dynamic_cast<AvaAudioProcessorEditor*>(node)) root = editor;
+    if (root == nullptr) return {};
 
-        if (catalogGrid != nullptr)
-        {
-            const int square = getSquareControlSize(*catalogGrid);
-            const int step = square + getUiGap(*catalogGrid);
-            const int groups = int(catalogGrid->getProperties().getWithDefault(catalogTextureGroupsKey, 1));
-            const int group = juce::jlimit(0, groups - 1, gridBounds.getX() / step);
-            if (const auto address = getTextureAddress(*catalogGrid, group))
-            {
-                const auto invSide = 1.0f / float(square);
-                const juce::Rectangle<float> region {
-                    float(gridBounds.getX() - group * step) * invSide,
-                    float(gridBounds.getY()) * invSide,
-                    float(gridBounds.getWidth()) * invSide,
-                    float(gridBounds.getHeight()) * invSide
-                };
-                return { address->index, address->columns, address->rows, region };
-            }
-        }
-        if (const auto address = getTextureAddress(*owner, subIndex))
-        {
-            return { address->index, address->columns, address->rows };
-        }
-    }
-    // Standalone tiles use the same cached high-resolution texture.
-    return {};
+    // Use the logical, unscrolled position of the fill, never a component ID
+    // or the order in which an instance allocated its controls. An empty slot
+    // and a control placed in that slot have exactly the same address.
+    auto position = root->getLocalPoint(owner, bounds.getPosition());
+    for (auto* parent = owner->getParentComponent(); parent != nullptr && parent != root;
+         parent = parent->getParentComponent())
+        if (auto* viewport = dynamic_cast<juce::Viewport*>(parent))
+            position += viewport->getViewPosition();
+
+    // Hash both signed coordinates using unsigned arithmetic. The existing
+    // atlas crop/cache remains unchanged; tile indices must be non-negative.
+    const auto x = juce::uint32(position.x);
+    const auto y = juce::uint32(position.y);
+    const auto index = (x * 0x9e3779b1u ^ y * 0x85ebca77u) & 0x7fffffffu;
+    return { static_cast<int>(index), 1, 1 };
 }
 
 void paintControlFill(juce::Graphics& graphics, juce::Rectangle<int> bounds,
@@ -251,6 +143,11 @@ juce::Colour ControlAppearance::inheritedRangeAccent(const juce::Component& comp
         if (current->isColourSpecified(rangeAccentColourId))
             return current->findColour(rangeAccentColourId);
     return juce::Colours::transparentBlack;
+}
+
+juce::Colour controlNameAccent(const juce::Component& component)
+{
+    return ControlAppearance::inheritedRangeAccent(component);
 }
 
 void ControlAppearance::setGroupRangeAccent(juce::Component& component, juce::Colour colour)
@@ -419,8 +316,22 @@ bool isHoverInversionReady(juce::Component& component, const bool hovering, cons
     return bool(properties.getWithDefault(shown, false));
 }
 
+bool reservesInternalControlRow(const juce::Component& component, juce::Rectangle<int> bounds) noexcept
+{
+    // Compact catalog cells and dedicated three-line status displays are
+    // not standard parameter/action tiles.
+    if (bounds.getHeight() < getSquareControlSize(component) - 1
+        || bounds.getWidth() <= getCompactControlSize(component) + 2
+        || bool(component.getProperties().getWithDefault("threeLineStatusText", false))) return false;
+    return dynamic_cast<const ValueBoxComponent*>(&component) != nullptr
+        || dynamic_cast<const ParameterField*>(&component) != nullptr
+        || dynamic_cast<const BoxTextButton*>(&component) != nullptr
+        || dynamic_cast<const SquareTextLabel*>(&component) != nullptr;
+}
+
 juce::Rectangle<int> getControlTextBounds(const juce::Component& component, juce::Rectangle<int> bounds) noexcept
 {
+    if (bool(component.getProperties().getWithDefault("embeddedValueRow", false))) return bounds;
     bool top = true, bottom = true, known = false;
     int innerSize = RangeIndicator::bottomControlSize(component, bounds);
     if (bool(component.getProperties().getWithDefault("passiveTextControl", false)))
@@ -432,7 +343,9 @@ juce::Rectangle<int> getControlTextBounds(const juce::Component& component, juce
             top = field->hasTopInternalControls(); bottom = field->hasBottomInternalControls();
             innerSize = field->getBottomIndicatorSize();
         }
-        else { top = value->hasTopInternalControls(); bottom = value->hasBottomInternalControls(); }
+        else {
+            top = false; bottom = value->hasBottomInternalControls();
+        }
         known = true;
     }
     else if (const auto* field = dynamic_cast<const ParameterField*>(&component))
@@ -445,6 +358,12 @@ juce::Rectangle<int> getControlTextBounds(const juce::Component& component, juce
     const auto compact = bounds.getHeight() <= getCompactControlSize(component) + 2
         && bounds.getWidth() <= getCompactControlSize(component) + 2;
     if (compact && !known) top = bottom = false;
+    if (reservesInternalControlRow(component, bounds))
+    {
+        top = false;
+        bottom = true;
+        innerSize = controlContentRowHeight(bounds.getHeight());
+    }
     constexpr int side = controlEdgeInset;
     const auto topInset = top ? controlEdgeInset + innerSize + controlInnerGap : controlEdgeInset;
     const auto bottomInset = bottom ? controlEdgeInset + innerSize + controlInnerGap : controlEdgeInset;

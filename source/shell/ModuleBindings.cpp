@@ -35,7 +35,7 @@ void AvaAudioProcessorEditor::rebindActiveModuleEditors()
             refreshHostSlotButtons();
             updateSectionStates();
             resized();
-            if (controlSearchPanel != nullptr) controlSearchPanel->refreshMatches();
+            refreshSharedSearchMatches();
         };
         crossoverEditor = std::make_unique<CrossoverModuleComponent>(std::move(config));
         addAndMakeVisible(*crossoverEditor);

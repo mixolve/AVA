@@ -74,6 +74,8 @@ bool AvaAudioProcessor::restoreStateInformation(const void* data,
         return false;
 
     auto restoredState = juce::ValueTree::fromXml(*stateXml);
+    // Discard the retired UI preference when loading older projects/presets.
+    restoredState.removeProperty(shell_editor_ui::key("invert_show"), nullptr);
     // Repeated identical host chunks do not need a model or editor refresh.
     // Host chunks are also presets: their saved view is authoritative. Only
     // internal history/A-B explicitly merge the live view before calling here.

@@ -7,29 +7,30 @@ AvaAudioProcessorEditor::FilterSection::FilterSection(juce::AudioProcessorValueT
     : header(std::make_unique<PushControl>("", false)),
       typeControl(std::make_unique<ChoiceControl>(state,
                                                   EqlModuleProcessor::getFilterTypeParamId(filterIndexIn),
-                                                  "FILTER\nTYPE")),
+                                                  "TYPE")),
       orderControl(std::make_unique<ChoiceControl>(state,
                                                    EqlModuleProcessor::getFilterOrderParamId(filterIndexIn),
-                                                   "FILTER\nORDER")),
+                                                   "ORDER")),
       frequencyControl(std::make_unique<ParameterControl>(state,
                                                           EqlModuleProcessor::getFilterFrequencyParamId(filterIndexIn),
-                                                          "FILTER\nFREQ",
+                                                          "FREQ",
                                                           0)),
       bandwidthControl(std::make_unique<ParameterControl>(state,
                                                           EqlModuleProcessor::getFilterBandwidthParamId(filterIndexIn),
-                                                          "FILTER\nBW",
+                                                          "BW",
                                                           2)),
       gainControl(std::make_unique<ParameterControl>(state,
                                                      EqlModuleProcessor::getFilterGainParamId(filterIndexIn),
-                                                     "FILTER\nGAIN",
+                                                     "GAIN",
                                                      2)),
       filterIndex(filterIndexIn)
 {
     // An EQL filter belongs to its selected band and can change identity when
     // filters are added, removed or reordered. Never allow any of its UI
     // controls (including its header and phase accessory) into the dock.
+    header->getProperties().set("pushPicksItem", true);
     header->setBottomIndicatorsVisible(false, false);
-    // BP belongs to the filter tile in FILTERS, not to FILTER GAIN.
+    // BP belongs to the filter tile in FILTERS, not to GAIN.
     // The same FilterSection is used by original and copied EQL modules.
     header->setBottomActions({{"BP",
         [this]
@@ -43,7 +44,7 @@ AvaAudioProcessorEditor::FilterSection::FilterSection(juce::AudioProcessorValueT
             if (safeHeader != nullptr) safeHeader->repaint();
         },
         [this] { return bypassParameter != nullptr && bypassParameter->get(); }}});
-    header->getProperties().set("controlHelp", "FILTER TILE. Click to select this filter for editing. Drag to move it in the filter list. BP bypasses this filter.");
+    header->getProperties().set("controlHelp", "FILTER TILE. PICK selects this filter for editing. PICKED marks the current filter. Drag to move it in the filter list. BP bypasses this filter.");
     body.getProperties().set("disableDockSelection", true);
     for (auto* control : std::array<juce::Component*, 6> {
             header.get(), typeControl.get(), orderControl.get(),
@@ -63,16 +64,6 @@ AvaAudioProcessorEditor::FilterSection::FilterSection(juce::AudioProcessorValueT
 
 void AvaAudioProcessorEditor::FilterSection::setSelected(bool selected)
 {
-    // Both primary and additional EQL editors must highlight the same way.
-    // The selected state alone is only painted on compact tiles; full-size
-    // filter headers additionally need the active text-zone background.
-    const auto colour = juce::int64(selected ? 0xffffffff : 0xffbbbbbb);
-    auto& properties = header->getProperties();
-    if (properties.getWithDefault("textButtonBaseColour", juce::int64(0xffbbbbbb)) != juce::var(colour))
-    {
-        properties.set("textButtonBaseColour", colour);
-        header->repaint();
-    }
     header->setSelectionHighlighted(selected);
 }
 
@@ -173,7 +164,7 @@ void AvaAudioProcessorEditor::FilterSection::setGainDisplaysDegrees(const bool s
 
     if (gainDisplaysDegrees)
     {
-        gainControl->setTitleText("FILTER\nDEG");
+        gainControl->setTitleText("DEG");
         gainControl->setValuePresentation(gainPresentation(true));
 
         if (gainControl->getValue() > 24.0)
@@ -183,7 +174,7 @@ void AvaAudioProcessorEditor::FilterSection::setGainDisplaysDegrees(const bool s
     }
     else
     {
-        gainControl->setTitleText("FILTER\nGAIN");
+        gainControl->setTitleText("GAIN");
         gainControl->setValuePresentation(gainPresentation(false));
     }
 }

@@ -39,9 +39,9 @@ void InternalControlButton::paintButton(juce::Graphics& graphics, bool hovered, 
     pressed = pressed || (!passive && isMouseButtonDown()
         && juce::ModifierKeys::getCurrentModifiers().isLeftButtonDown());
     const auto active = readActive ? readActive() : getToggleState();
-    const auto hover = isHoverInversionReady(*this, hovered && isEnabled() && !pressed, "indicator");
-    const auto textColour = paintInternalControl(graphics, getLocalBounds(), isEnabled(), active,
-                                                 pressed, hover, passive, !passive);
+    const auto hover = isHoverInversionReady(*this, !passive && hovered && isEnabled() && !pressed, "indicator");
+    const auto textColour = paintInternalControl(graphics, getLocalBounds(), isEnabled() && !passive, !passive && active,
+                                                 !passive && pressed, hover, passive, !passive);
     const auto& label = getButtonText();
     if (label.isNotEmpty() && drawEmbeddedButtonText(graphics, label, getLocalBounds(), textColour,
                                                      marqueeClock.elapsedSeconds(label)))
@@ -185,6 +185,24 @@ bool ControlSelectionGesture::begin(juce::Component& source, const juce::MouseEv
     auto* control = &source;
     if (!bool(source.getProperties().getWithDefault("independentDockSelection", false)))
         if (auto* field = source.findParentComponentOfClass<ParameterField>()) control = field;
+    if (bool(control->getProperties().getWithDefault("embeddedValueRow", false)))
+        if (auto* field = control->findParentComponentOfClass<ParameterField>()) control = field;
+    auto region = source.getLocalBounds();
+    if (auto* box = dynamic_cast<ValueBoxComponent*>(&source); box != nullptr && box->hasSeparateValueZone())
+    {
+        region = getControlTextBounds(source, region);
+        region.setBottom(box->getValueEditBounds().getY() - controlInnerGap);
+    }
+    else if (dynamic_cast<SquareTextLabel*>(&source) != nullptr
+        && bool(source.getProperties().getWithDefault("multilineStatusText", false)))
+    {
+        region = getControlTextBounds(source, region);
+        region.setHeight(controlContentRowHeight(source.getHeight()));
+    }
+    else if (auto* button = dynamic_cast<BoxTextButton*>(&source))
+        region = button->getDockNameBounds();
+    if (!region.contains(event.getEventRelativeTo(&source).getPosition())) return false;
+    clickBounds = control->getLocalArea(&source, region);
     target = control;
     return true;
 }
@@ -194,7 +212,8 @@ bool ControlSelectionGesture::finish(const juce::MouseEvent& event)
     auto* control = target.getComponent();
     if (control == nullptr) return false;
     target = nullptr;
-    if (control->getLocalBounds().contains(event.getEventRelativeTo(control).getPosition()))
+    if (!event.mouseWasDraggedSinceMouseDown()
+        && clickBounds.contains(event.getEventRelativeTo(control).getPosition()))
     {
         if (auto* editor = control->findParentComponentOfClass<AvaAudioProcessorEditor>())
         {
@@ -235,20 +254,8 @@ juce::Rectangle<int> ReliefTextEditor::getEditingFace() const
 
 juce::Rectangle<int> ReliefTextEditor::getEditingBand(juce::Rectangle<int> nativeLine) const
 {
-    juce::GlyphArrangement reference;
-    reference.addLineOfText(getFont(), "H", 0.0f, 0.0f);
-    juce::Path ink;
-    reference.createPath(ink);
-    const auto inkHeight = juce::jmax(1, juce::roundToInt(ink.getBounds().getHeight()));
-    const auto face = getEditingFace();
-    // The control's recessed caption uses a 2px top trim when pressed,
-    // shifting its text centre down by 1px. Preserve that same offset while
-    // its inline numeric/name editor is open.
-    const auto inlineEdit = bool(getProperties().getWithDefault("inlineControlEdit", false));
-    const auto centre = isMultiLine() ? nativeLine.getCentreY()
-        : face.getCentreY() + (inlineEdit ? ava::ui_svg::controlBevelDepth / 2 : 0);
-    const auto height = juce::jmin(face.getHeight(), inkHeight + 3);
-    return nativeLine.withY(centre - (height - 1) / 2).withHeight(height);
+    return getUiEditingTextBand(getFont(), getEditingFace(), nativeLine, isMultiLine(),
+        bool(getProperties().getWithDefault("inlineControlEdit", false)));
 }
 
 juce::RectangleList<int> ReliefTextEditor::getEditingBands(juce::Range<int> range) const
@@ -305,18 +312,12 @@ void ReliefTextEditor::paintEditingLine(juce::Graphics& graphics, const juce::St
 {
     if (text.isEmpty() || nativeLine.isEmpty()) return;
 
-    juce::GlyphArrangement glyphs;
-    glyphs.addLineOfText(getFont(), text, 0.0f, 0.0f);
-    juce::Path ink;
-    glyphs.createPath(ink);
+    const auto line = makeUiTextLine(getFont(), text, nativeLine.toFloat(),
+        juce::Justification::centred, float(getEditingBand(nativeLine).getCentreY()) - 0.5f);
+    const auto& ink = line.ink;
+    const auto& transform = line.transform;
     const auto bounds = ink.getBounds();
     if (bounds.isEmpty()) return;
-
-    const auto advance = glyphs.getBoundingBox(0, -1, true);
-    const auto transform = juce::AffineTransform::translation(
-        nativeLine.toFloat().getCentreX() - advance.getCentreX(),
-        float(getEditingBand(nativeLine).getCentreY())
-            - getUiTextVerticalMetrics().capCentreY - 0.5f);
     {
         const juce::Graphics::ScopedSaveState clip(graphics);
         for (const auto band : selection) graphics.excludeClipRegion(band);

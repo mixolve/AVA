@@ -13,35 +13,28 @@ inline juce::Identifier key(const juce::String& name) { return juce::Identifier(
 inline const juce::Identifier inactiveModulesOrderKey = key("modules_inactive_order");
 
 inline constexpr int maxEditorColumns = 12;
-inline constexpr int catalogGroups = maxEditorColumns - 1; // One column for MODULES.
-inline constexpr int emptyCatalogCell = -1;
-using CatalogLayout = std::array<int, catalogGroups * 4>;
-static_assert(module_order::descriptions.size() <= CatalogLayout{}.size());
+// Read legacy 2x2 layouts (including gaps), but store a dense catalog.
+inline constexpr int legacyCatalogCells = (maxEditorColumns - 1) * 4;
+using CatalogLayout = module_order::CatalogOrder;
 
 inline bool parseCatalogLayout(juce::String text, CatalogLayout& layout)
 {
     const juce::String symbols("0123456789ABCDEFGH");
-    if (text.isEmpty() || text.length() > int(layout.size()))
-        return false;
+    if (text.isEmpty() || text.length() > legacyCatalogCells) return false;
 
-    CatalogLayout decoded;
-    decoded.fill(emptyCatalogCell);
+    CatalogLayout decoded {};
     std::array<bool, module_order::descriptions.size()> seen {};
-    int cell = 0;
+    size_t cell = 0;
     for (const auto symbol : text)
     {
-        if (symbol != '.')
-        {
-            const auto type = symbols.indexOfChar(symbol);
-            if (!juce::isPositiveAndBelow(type, int(seen.size())) || seen[size_t(type)]) return false;
-            decoded[size_t(cell)] = type;
-            seen[size_t(type)] = true;
-        }
-        ++cell;
+        if (symbol == '.') continue;
+        const auto type = symbols.indexOfChar(symbol);
+        if (!juce::isPositiveAndBelow(type, int(seen.size())) || seen[size_t(type)]) return false;
+        decoded[cell++] = type;
+        seen[size_t(type)] = true;
     }
     for (const int type : module_order::defaultCatalogOrder)
-        if (!seen[size_t(type)])
-            *std::find(decoded.begin(), decoded.end(), emptyCatalogCell) = type;
+        if (!seen[size_t(type)]) decoded[cell++] = type;
     layout = decoded;
     return true;
 }
@@ -50,36 +43,15 @@ inline juce::String serialiseCatalogLayout(const CatalogLayout& layout)
 {
     juce::String result;
     const juce::String symbols("0123456789ABCDEFGH");
-    for (const int type : layout)
-        result += type == emptyCatalogCell ? juce::juce_wchar('.') : symbols[type];
+    for (const int type : layout) result += symbols[type];
     return result;
 }
 
 inline CatalogLayout inactiveModulesOrder(const juce::ValueTree& state)
 {
-    CatalogLayout layout;
-    const bool restored = parseCatalogLayout(state.getProperty(inactiveModulesOrderKey).toString(), layout);
-    if (!restored)
-    {
-        layout.fill(emptyCatalogCell);
-        std::copy(module_order::defaultCatalogOrder.begin(), module_order::defaultCatalogOrder.end() - 1,
-                  layout.begin());
-        layout[18] = module_order::declick; // Second row, directly below NST (cell 16).
-    }
-    else
-    {
-        // Update an uncustomised catalog saved by the preceding DCL build.
-        // Preserve manually arranged module positions.
-        const bool oldDefault = std::equal(module_order::defaultCatalogOrder.begin(),
-                                           module_order::defaultCatalogOrder.end(), layout.begin())
-            && std::all_of(layout.begin() + 18, layout.end(),
-                           [](int type) { return type == emptyCatalogCell; });
-        if (oldDefault)
-        {
-            layout[17] = emptyCatalogCell;
-            layout[18] = module_order::declick;
-        }
-    }
+    CatalogLayout layout {};
+    if (!parseCatalogLayout(state.getProperty(inactiveModulesOrderKey).toString(), layout))
+        layout = module_order::defaultCatalogOrder;
     return layout;
 }
 
@@ -109,7 +81,7 @@ inline juce::StringArray zoomChoices()
     return choices;
 }
 
-inline constexpr int minEditorColumns = 3;
+inline constexpr int minEditorColumns = 6;
 inline int editorColumns(const juce::ValueTree& state)
 {
     return juce::jlimit(minEditorColumns, maxEditorColumns,
@@ -207,7 +179,7 @@ inline std::optional<bool> validate(const juce::Identifier& property, const juce
         }
         return order.joinIntoString("|") == raw;
     }
-    if (property == key("invert_show") || property == key("control_help_enabled"))
+    if (property == key("control_help_enabled"))
         return crossover_ui::hasExactBooleanValue(value);
     if (property == key("editor_columns"))
         return crossover_ui::hasExactIntegerValue(value, minEditorColumns, maxEditorColumns);

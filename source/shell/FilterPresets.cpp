@@ -89,12 +89,12 @@ void AvaAudioProcessorEditor::refreshFilterPresetList()
         && presetsSection->getSelectedPresetName().isNotEmpty();
     const auto isNonePreset = presetsSection->getSelectedPresetName().equalsIgnoreCase(eql_presets::nonePresetName);
     const auto canDeletePreset = presetNames.size() > 1 && hasPresetSelection && !isNonePreset;
-    presetsSection->deleteButton->setInteractionEnabled(canDeletePreset);
+    presetsSection->deleteButton->setEnabled(canDeletePreset);
     presetsSection->deleteButton->setAlpha(1.0f);
-    presetsSection->renameButton->setInteractionEnabled(hasPresetSelection && !isNonePreset);
+    presetsSection->renameButton->setEnabled(hasPresetSelection && !isNonePreset);
     presetsSection->renameButton->setAlpha(1.0f);
-    presetsSection->defaultButton->setInteractionEnabled(hasPresetSelection);
-    presetsSection->defaultButton->setRestingState(hasPresetSelection && eqlProcessor != nullptr
+    presetsSection->defaultButton->setEnabled(hasPresetSelection);
+    presetsSection->defaultButton->setActive(hasPresetSelection && eqlProcessor != nullptr
         && presetsSection->getSelectedPresetName().equalsIgnoreCase(eqlProcessor->getDefaultFilterPresetName()));
     presetsSection->defaultButton->setAlpha(1.0f);
 }

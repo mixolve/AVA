@@ -65,7 +65,10 @@ ParameterControl::ParameterControl(juce::AudioProcessorValueTreeState& state,
         if (!interactionEnabled || !isEnabled()) return;
         if (onResetRequested != nullptr) onResetRequested();
         else if (parameter != nullptr)
+        {
+            juce::Slider::ScopedDragNotification gesture(slider);
             slider.setValue(parameter->convertFrom0to1(parameter->getDefaultValue()), juce::sendNotificationSync);
+        }
         clearKeyboardFocus(*this);
     };
     valueBox->setIdleTextProvider([this] { return titleText; });
@@ -366,9 +369,8 @@ void AccessoryButton::bindParameter(juce::RangedAudioParameter& target, bool cyc
         {
             const auto& range = parameter->getNormalisableRange();
             const auto current = parameter->convertFrom0to1(parameter->getValue());
-            next = reverseCycleOnClick
-                ? (current <= range.start ? range.end : current - 1.0f)
-                : (current >= range.end ? range.start : current + 1.0f);
+            next = juce::jlimit(range.start, range.end, current + (reverseCycleOnClick ? -1.0f : 1.0f));
+            if (juce::exactlyEqual(next, current)) return;
         }
         else next = parameter->getValue() >= 0.5f ? 0.0f : 1.0f;
         attachment->setValueAsCompleteGesture(next);
@@ -411,39 +413,7 @@ void AccessoryButton::paintButton(juce::Graphics& graphics, bool hovered, bool p
     const auto textColour = paintInternalControl(graphics, textBounds, isEnabled(), isActive(),
                                                  pressed, hover, false, persistentToggle);
     const auto text = getButtonText();
-    if (text == "PHASE")
-    {
-        // PHASE uses a narrow internal cell alongside SL. Fit its complete
-        // caption rather than scrolling a clipped word through the button.
-        juce::GlyphArrangement glyphs;
-        glyphs.addLineOfText(makeUiFont(), text, 0.0f, 0.0f);
-        juce::Path ink;
-        glyphs.createPath(ink);
-        const auto shape = ink.getBounds();
-        const auto zone = textBounds.toFloat().reduced(2.5f);
-        if (!shape.isEmpty() && !zone.isEmpty())
-        {
-            const auto metrics = getUiTextVerticalMetrics();
-            const auto trackingWidth = float(juce::jmax(0, glyphs.getNumGlyphs() - 1))
-                * internalControlLetterSpacing;
-            // PHASE fits rather than scrolls. Reserve the full extra 1 px
-            // between glyphs before deciding the final rendered scale.
-            const auto scale = juce::jmin(juce::jmax(0.0f, zone.getWidth() - trackingWidth) / shape.getWidth(),
-                                          zone.getHeight() / metrics.capHeight);
-            if (scale > 0.0f)
-            {
-                applyInternalControlLetterSpacing(glyphs, scale);
-                ink.clear();
-                glyphs.createPath(ink);
-                const auto trackedShape = ink.getBounds();
-                graphics.setColour(textColour);
-                paintInternalControlTextInk(graphics, ink, juce::AffineTransform::scale(scale).translated(
-                    zone.getCentreX() - scale * trackedShape.getCentreX(),
-                    zone.getCentreY() - scale * metrics.capCentreY), scale);
-            }
-        }
-    }
-    else if (drawEmbeddedButtonText(graphics, text, textBounds, textColour, marqueeClock.elapsedSeconds(text)))
+    if (drawEmbeddedButtonText(graphics, text, textBounds, textColour, marqueeClock.elapsedSeconds(text)))
         scheduleMarqueeRepaint(*this, marqueeRepaintPending);
     if (isManualControlSelected(*this))
         paintUiFrame(graphics, textBounds.toFloat(), uiWhite,
@@ -461,6 +431,10 @@ void AccessoryButton::mouseMove(const juce::MouseEvent& event)
 
 void AccessoryButton::mouseDown(const juce::MouseEvent& event)
 {
+    // A mirrored auxiliary button is not the dock tile's name row.
+    if (!bool(getProperties().getWithDefault("independentDockSelection", true))
+        && event.mods.isCtrlDown() && !event.mods.isShiftDown()
+        && !event.mods.isAltDown() && !event.mods.isCommandDown()) return;
     if (!selectionGesture.begin(*this, event)) juce::Button::mouseDown(event);
 }
 

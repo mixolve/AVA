@@ -785,8 +785,8 @@ void paintControlTextureTile(juce::Graphics& graphics, juce::Rectangle<int> boun
     const auto raster = controlTextureCache().snapshot();
     if (!raster.isValid() || tileIndex < 0 || fallback.isTransparent()) return;
 
-    // Fixed 4x crop of the shared atlas; keep the stable random tile address
-    // and the existing CAT 2x2 region mapping.
+    // Fixed 4x crop of the shared atlas; the caller supplies a stable
+    // logical slot address.
     const float side = float(juce::jmin(raster.getWidth(), raster.getHeight())) / controlTextureZoom;
     constexpr double inverseMax = 1.0 / 4294967295.0;
     const auto seed = textureHash(juce::uint32(tileIndex) + 0x1234fba9u);

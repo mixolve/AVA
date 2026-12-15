@@ -47,7 +47,8 @@ void AvaAudioProcessorEditor::UnitConnectPad::paint(juce::Graphics& g)
 {
     const auto hover = isHoverInversionReady(*this, isMouseHovering(*this), "indicator");
     const auto colour = paintInternalControl(g, getLocalBounds(), isEnabled(), false, dragging, hover);
-    drawEmbeddedButtonText(g, "DR", getLocalBounds(), colour);
+    if (drawEmbeddedButtonText(g, "LTO", getLocalBounds(), colour, marqueeClock.elapsedSeconds("LTO")))
+        scheduleMarqueeRepaint(*this, marqueePending);
 }
 
 void AvaAudioProcessorEditor::UnitConnectPad::mouseDown(const juce::MouseEvent&)
@@ -71,23 +72,17 @@ void AvaAudioProcessorEditor::UnitConnectPad::mouseUp(const juce::MouseEvent& ev
 
 AvaAudioProcessorEditor::UnitSyncControls::UnitSyncControls()
 {
-    receive.setName("unit-receive");
-    send.setName("unit-send");
     pause.setTitle("Pause unit sync");
-    pause.setButtonText("BP");
-    receive.getProperties().set("controlHelp", "RECEIVE INDICATOR. Flashes when this unit receives a sync edit. To allow incoming edits, enable RECEIVE.");
-    send.getProperties().set("controlHelp", "SEND INDICATOR. Flashes when this unit sends an edit. Configure destinations with LINK TO.");
-    connect.getProperties().set("controlHelp", "DR. Drag this pad onto a different AVA window to connect the units. The source enables SEND and adds the destination to LINK TO; the destination enables RECEIVE.");
-    pause.getProperties().set("controlHelp", "BP. Pauses outgoing and incoming synchronized edits without deleting the links. Click again to resume with the same link settings.");
-    addAndMakeVisible(receive);
-    addAndMakeVisible(send);
+    pause.setButtonText("LBP");
+    connect.getProperties().set("controlHelp", "LTO. Drag this pad onto a different AVA window to connect the units. The source enables SND and adds the destination to LINK TO; the destination enables RCV.");
+    pause.getProperties().set("controlHelp", "LBP. Pauses outgoing and incoming synchronized edits without deleting the links. Click again to resume with the same link settings.");
     addAndMakeVisible(connect);
     addAndMakeVisible(pause);
 }
 
 void AvaAudioProcessorEditor::UnitSyncControls::resized()
 {
-    const std::array<juce::Component*, 4> pads {&receive, &send, &connect, &pause};
+    const std::array<juce::Component*, 2> pads {&connect, &pause};
     for (int index = 0; index < int(pads.size()); ++index)
         pads[size_t(index)]->setBounds(controlStripCell(getLocalBounds(), index, int(pads.size())));
 }

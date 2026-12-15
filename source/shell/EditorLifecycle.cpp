@@ -70,7 +70,6 @@ void AvaAudioProcessorEditor::timerCallback()
     refreshInstanceLinkControls();
     refreshReaperSidechainControls();
     refreshPinnedRoutingStrip();
-    syncQuickAccessControls();
     if (unitSampleRateLabel != nullptr)
     {
         const auto sampleRate = audioProcessor.getRoutingOwner().getSampleRate();
@@ -87,12 +86,13 @@ void AvaAudioProcessorEditor::timerCallback()
     if (unitWidthControl != nullptr)
         unitWidthControl->setSelectedChoiceIndex(
             shell_editor_ui::editorColumns(getRootWindowState()) - shell_editor_ui::minEditorColumns, false);
-    if (unitHeightControl != nullptr)
-    {
-        const auto index = shell_editor_ui::editorRows(getRootWindowState()) - minEditorRows;
-        if (unitHeightControl->getSelectedChoiceIndex() != index)
-            unitHeightControl->setSelectedChoiceIndex(index, false);
-    }
+    if (unitWidthControl != nullptr)
+        if (auto* height = dynamic_cast<LocalChoiceControl*>(unitWidthControl->getBottomValue()))
+        {
+            const auto index = shell_editor_ui::editorRows(getRootWindowState()) - minEditorRows;
+            if (height->getSelectedChoiceIndex() != index)
+                height->setSelectedChoiceIndex(index, false);
+        }
     if (unitDockSizeControl != nullptr)
         unitDockSizeControl->setSelectedChoiceIndex(shell_editor_ui::dockControlCount(getRootWindowState()) - 1, false);
     if (unitZoomControl != nullptr)
@@ -123,7 +123,7 @@ void AvaAudioProcessorEditor::timerCallback()
     updateInstanceScrollLabel();
     if (moduleList != nullptr && filterViewport.isVisible())
         moduleList->refreshItemsIfChanged();
-    const auto clipEventCount = audioProcessor.getGlobalClipEventCount();
+    const auto clipEventCount = audioProcessor.getRoutingOwner().getGlobalClipEventCount();
     const auto now = juce::Time::getMillisecondCounter();
     if (controlSearchPanel != nullptr && controlSearchPanel->isShowing()
         && now - lastHostTrackNameRefreshMs >= 250)
@@ -145,12 +145,16 @@ void AvaAudioProcessorEditor::timerCallback()
         const auto showClipIndicator = lastClipIndicatorTimeMs != 0
             && now - lastClipIndicatorTimeMs < clipIndicatorReleaseMs;
 
-        if (showClipIndicator != clipIndicatorShown)
+        clipIndicatorShown = showClipIndicator;
+        if (clipCountControl != nullptr)
         {
-            clipIndicatorShown = showClipIndicator;
-            dockControls.clip.setActive(showClipIndicator);
+            const auto count = juce::String(static_cast<juce::int64>(audioProcessor.getRoutingOwner().getGlobalClipCount()));
+            if (clipCountControl->getText() != count)
+                clipCountControl->setText(count, juce::dontSendNotification);
+            clipCountControl->setStatusActivity(showClipIndicator);
         }
     }
+    syncQuickAccessControls();
 
     if (auto* blockChainEditor = dynamic_cast<CrossoverModuleComponent*>(blockChainModuleEditor.get()); blockChainEditor != nullptr && filterViewport.isVisible())
         blockChainEditor->refreshExternalState();
@@ -194,7 +198,7 @@ void AvaAudioProcessorEditor::timerCallback()
 void AvaAudioProcessorEditor::updateNstHoverStatus()
 {
     auto* visibleEditor = activeInstanceEditor != nullptr ? activeInstanceEditor.get() : this;
-    auto* panel = visibleEditor->controlSearchPanel.get();
+    auto* panel = getSharedSearchPanel();
     if (panel != nullptr && (!panel->isShowing() || isDockOnly())) panel = nullptr;
     if (nstStatusPanel != panel)
     {
@@ -266,8 +270,7 @@ void AvaAudioProcessorEditor::updateControlHelp()
     if (juce::ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown()) return;
 
     const auto screen = juce::Desktop::getInstance().getMainMouseSource().getScreenPosition().roundToInt();
-    auto* visibleEditor = activeInstanceEditor != nullptr ? activeInstanceEditor.get() : this;
-    auto* panel = visibleEditor->controlSearchPanel.get();
+    auto* panel = getSharedSearchPanel();
     if (panel != nullptr && !panel->isShowing()) panel = nullptr;
     const bool destinationChanged = controlHelpPanel != panel
         || (panel == nullptr && !controlHelpOverlayVisible);
@@ -326,7 +329,7 @@ void AvaAudioProcessorEditor::paintControlHelpOverlay(juce::Graphics& graphics)
 {
     if (isDockOnly() || !controlHelpOverlayVisible || controlHelpText.isEmpty()) return;
     const auto gap = getUiGap(*this);
-    const auto bounds = getLocalBounds().reduced(gap, 0).withTrimmedTop(2 * gap)
+    const auto bounds = getLocalBounds().reduced(gap, 0).withTrimmedTop(gap)
         .withHeight(controlBlockHeaderHeight);
     if (control_help::paint(graphics, controlHelpText, bounds, controlHelpStartedAtMs))
         scheduleMarqueeRepaint(*this, controlHelpMarqueePending);
@@ -352,10 +355,10 @@ bool AvaAudioProcessorEditor::keyPressed(const juce::KeyPress& key)
         return activeInstanceEditor->keyPressed(key);
 
     if (hasUnitPage()) return false;
-    if (controlSearchPanel != nullptr && controlSearchPanel->isShowing()
-        && !controlSearchPanel->hasKeyboardFocus(true))
+    auto* search = getSharedSearchPanel();
+    if (search != nullptr && search->isShowing() && !search->hasKeyboardFocus(true))
     {
-        controlSearchPanel->focusSearch();
+        search->focusSearch();
         return true;
     }
     return false;

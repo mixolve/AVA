@@ -31,7 +31,9 @@ public:
     // Only the top margin moves the window; the other margins pass through.
     bool hitTest(int, int y) override
     {
-        return y >= 0 && y < 2 * getUiGap(*this);
+        const auto* editor = findParentComponentOfClass<AvaAudioProcessorEditor>();
+        const auto margin = getUiGap(*this) * (editor != nullptr && editor->isDockOnly() ? 2 : 1);
+        return y >= 0 && y < margin;
     }
     void mouseDown(const juce::MouseEvent&) override
     {
@@ -207,7 +209,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     unitMainRow.setScrollActions(
         {"CP", "unit-copy-settings", [this]
             { ava::clipboard::copyPlugin(audioProcessor.getRoutingOwner()); }},
-        {"PST", "unit-paste-settings", [safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this)]
+        {"PT", "unit-paste-settings", [safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this)]
             {
                 // A paste can replace the editor: defer until the button callback exits.
                 juce::MessageManager::callAsync([safe]
@@ -267,30 +269,30 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     instanceMainRow.setScrollActions(
         {"CP", "instance-copy-all", [this]
             { ava::clipboard::copyInstanceAll(audioProcessor); }},
-        {"PST", "instance-paste-all", [safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this)]
+        {"PT", "instance-paste-all", [safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this)]
             {
                 // Clipboard state restoration may reconstruct the active instance.
                 juce::MessageManager::callAsync([safe]
                     { if (safe != nullptr) ava::clipboard::pasteInstanceAll(safe->audioProcessor); });
             }});
     instanceContent.addAndMakeVisible(eqlContent);
-    controlSearchPanel = std::make_unique<ControlSearchPanel>();
-    controlSearchPanel->setEmptyFieldLabel(audioProcessor.getHostTrackName());
-    // Range indicators are painted in the editor's final overlay pass; mark
-    // this fixed panel as an occluder or sliders scrolling beneath it will
-    // draw their handles on top of the search header.
-    controlSearchPanel->getProperties().set("foregroundOccluder", true);
-    controlSearchPanel->findMatches = [this](const juce::String& query) { return findControls(query); };
-    controlSearchPanel->onChoose = [this](ControlSearchEntry result) { navigateToSearchResult(std::move(result)); };
-    controlSearchPanel->onDisplayChanged = [this]
+    if (routingInstanceId == 0)
     {
-        updatePinnedSearchPosition();
-        // The UNIT-owned PIN ROUTING strip sits in the root editor, so a
-        // nested search field expanding must move that overlay as well.
-        if (routingInstanceId != 0)
-            if (auto* root = audioProcessor.getRoutingOwner().getContentEditor())
-                root->updatePinnedSearchPosition();
-    };
+        controlSearchPanel = std::make_unique<ControlSearchPanel>();
+        controlSearchPanel->setEmptyFieldLabel(audioProcessor.getHostTrackName());
+        controlSearchPanel->getProperties().set("foregroundOccluder", true);
+        controlSearchPanel->findMatches = [this](const juce::String& query)
+        {
+            auto* target = activeInstanceEditor != nullptr ? activeInstanceEditor.get() : this;
+            return target->findControls(query);
+        };
+        controlSearchPanel->onChoose = [this](ControlSearchEntry result)
+        {
+            auto* target = activeInstanceEditor != nullptr ? activeInstanceEditor.get() : this;
+            target->navigateToSearchResult(std::move(result));
+        };
+        controlSearchPanel->onDisplayChanged = [this] { updatePinnedSearchPosition(); };
+    }
     pinnedRoutingViewport.setOpaque(false);
     pinnedRoutingViewport.setViewedComponent(&pinnedRoutingContent, false);
     pinnedRoutingViewport.setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::never);
@@ -320,55 +322,43 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     pinnedVerticalScrollControl->setComponentID("pinned-instance-vertical-scroll");
     pinnedVerticalScrollControl->getProperties().set("disableDockSelection", true);
     pinnedVerticalScrollControl->getProperties().set("foregroundOccluder", true);
-    // SEARCH can belong to a nested instance, but the visible pinned
-    // VSCR always belongs to the root editor. Route the temporary
-    // internal buttons to that visible tile in both cases.
-    auto* clipboardScrollHost = pinnedVerticalScrollControl.get();
-    if (routingInstanceId != 0)
-        if (auto* root = audioProcessor.getRoutingOwner().getContentEditor())
-            clipboardScrollHost = root->pinnedVerticalScrollControl.get();
-    controlSearchPanel->setClipboardActionHost(clipboardScrollHost);
-    const auto safeSearch = juce::Component::SafePointer<ControlSearchPanel>(controlSearchPanel.get());
-    const auto safeScroll = juce::Component::SafePointer<LocalContinuousControl>(clipboardScrollHost);
-    controlSearchPanel->onClipboardActionsChanged = [safeSearch, safeScroll](bool open, bool canCopy, bool canPaste)
+    if (controlSearchPanel != nullptr)
     {
-        if (safeScroll == nullptr) return;
-        if (!open)
+        controlSearchPanel->setClipboardActionHost(pinnedVerticalScrollControl.get());
+        const auto safeSearch = juce::Component::SafePointer<ControlSearchPanel>(controlSearchPanel.get());
+        const auto safeScroll = juce::Component::SafePointer<LocalContinuousControl>(pinnedVerticalScrollControl.get());
+        controlSearchPanel->onClipboardActionsChanged = [safeSearch, safeScroll](bool open, bool canCopy, bool canPaste)
         {
-            safeScroll->clearTemporaryBottomActions();
-            return;
-        }
-        // Perform actions on the following message-loop turn, after button
-        // mouseUp/onClick returns. Closing the menu destroys its temporary
-        // buttons, which must not be deleted during their own callback.
-        safeScroll->setTemporaryBottomActions({
-            {"CP", [safeSearch]
-                {
-                    juce::MessageManager::callAsync([safeSearch]
+            if (safeScroll == nullptr) return;
+            if (!open)
+            {
+                safeScroll->clearTemporaryBottomActions();
+                return;
+            }
+            // Perform actions on the following message-loop turn, after button
+            // mouseUp/onClick returns. Closing the menu destroys its temporary
+            // buttons, which must not be deleted during their own callback.
+            safeScroll->setTemporaryBottomActions({
+                {"CP", [safeSearch]
                     {
-                        if (safeSearch != nullptr) safeSearch->performClipboardAction(false);
-                    });
-                }},
-            {"PST", [safeSearch]
-                {
-                    juce::MessageManager::callAsync([safeSearch]
+                        juce::MessageManager::callAsync([safeSearch]
+                        {
+                            if (safeSearch != nullptr) safeSearch->performClipboardAction(false);
+                        });
+                    }},
+                {"PT", [safeSearch]
                     {
-                        if (safeSearch != nullptr) safeSearch->performClipboardAction(true);
-                    });
-                }}
-        });
-        safeScroll->setBottomActionEnabled("CP", canCopy);
-        safeScroll->setBottomActionEnabled("PST", canPaste);
-    };
+                        juce::MessageManager::callAsync([safeSearch]
+                        {
+                            if (safeSearch != nullptr) safeSearch->performClipboardAction(true);
+                        });
+                    }}
+            });
+            safeScroll->setBottomActionEnabled("CP", canCopy);
+            safeScroll->setBottomActionEnabled("PT", canPaste);
+        };
+    }
     pinnedVerticalScrollControl->setBottomActions({
-        {"IS", [this]
-                  {
-                      auto& state = getRootWindowState();
-                      const auto key = shell_editor_ui::key("invert_show");
-                      state.setProperty(key, !bool(state.getProperty(key, false)), nullptr);
-                  },
-                  [this] { return bool(getRootWindowState().getProperty(
-                      shell_editor_ui::key("invert_show"), false)); }},
         {"?", [this]
                   {
                       auto& state = getRootWindowState();
@@ -378,12 +368,16 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
                       updateControlHelp();
                   },
                   [this] { return bool(getRootWindowState().getProperty(
-                      shell_editor_ui::key("control_help_enabled"), false)); }}
+                      shell_editor_ui::key("control_help_enabled"), false)); }},
+        {"ABT", [this]
+                  {
+                      auto* visibleEditor = activeInstanceEditor != nullptr ? activeInstanceEditor.get() : this;
+                      visibleEditor->showUnitPage(UnitPage::about);
+                  }}
     });
     for (auto* child : pinnedVerticalScrollControl->getChildren())
         if (auto* button = dynamic_cast<juce::Button*>(child))
         {
-            if (button->getButtonText() == "IS") button->setComponentID("vertical-scroll-invert-show");
             if (button->getButtonText() == "?") button->setComponentID("vertical-scroll-help-toggle");
         }
     pinnedVerticalScrollControl->onValueChanged = [this]
@@ -495,7 +489,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     addChildComponent(dockSortOverlay);
     // The search is a fixed overlay, not a child of the scrolling canvas.
     // Its space is still reserved by layoutUnifiedBlocks().
-    addAndMakeVisible(*controlSearchPanel);
+    if (controlSearchPanel != nullptr) addAndMakeVisible(*controlSearchPanel);
     filterViewport.setViewedComponent(&moduleContent, false);
     filterViewport.onViewChanged = [this]
     {
@@ -525,7 +519,10 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     juce::StringArray unitNumbers;
     for (int number = 1; number <= InstanceLinkRegistry::maxUnitNumber; ++number)
         unitNumbers.add(InstanceLinkRegistry::formatUnitNumber(number));
-    unitNumberControl = std::make_unique<LocalChoiceControl>("UNIT\nNUMBER", unitNumbers, 0);
+    unitNumberControl = std::make_unique<LocalChoiceControl>("UNIT N", unitNumbers, 0);
+    // Retain the previous dock identity when changing the visible caption.
+    unitNumberControl->setName("UNIT\nNUMBER");
+    unitNumberControl->getProperties().set("unitWideDockControl", true);
     unitNumberControl->setBottomIndicatorsVisible(false, false);
     unitNumberControl->onValueChanged = [this]
     {
@@ -534,29 +531,17 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
         refreshInstanceLinkControls();
     };
 
-    sendControl = std::make_unique<LocalChoiceControl>(
-        "SEND", juce::StringArray { "OFF", "ON" }, 0);
-    sendControl->setToggleAppearance(true);
-    sendControl->setBottomIndicatorsVisible(false, false);
-    sendControl->onValueChanged = [this]
-    {
-        auto& root = audioProcessor.getRoutingOwner();
-        InstanceLinkRegistry::instance().setSendEnabled(root.getLinkSessionId(),
-            sendControl->getSelectedChoiceIndex() == 1);
-        root.notifyHostOfStateChange();
-    };
+    configureUnitLinkActions(*unitNumberControl);
 
-    receiveControl = std::make_unique<LocalChoiceControl>(
-        "RECEIVE", juce::StringArray { "OFF", "ON" }, 0);
-    receiveControl->setToggleAppearance(true);
-    receiveControl->setBottomIndicatorsVisible(false, false);
-    receiveControl->onValueChanged = [this]
-    {
-        const auto source = audioProcessor.getRoutingOwner().getLinkSessionId();
-        InstanceLinkRegistry::instance().setReceiveEnabled(
-            source, receiveControl->getSelectedChoiceIndex() == 1);
-        audioProcessor.getRoutingOwner().notifyHostOfStateChange();
-    };
+    linkStatusControl = std::make_unique<SquareTextLabel>();
+    linkStatusControl->setName("unit-link-status");
+    linkStatusControl->setStatusTitle("LSTATE");
+    linkStatusControl->setText("RCVED\nSENT", juce::dontSendNotification);
+    linkStatusControl->getProperties().set("unitWideDockControl", true);
+    linkStatusControl->setColour(juce::Label::outlineColourId, uiGreyLight);
+    linkStatusControl->setJustificationType(juce::Justification::centred);
+    linkStatusControl->setWantsKeyboardFocus(false);
+    unitMainRow.content.addAndMakeVisible(*linkStatusControl);
 
     juce::StringArray linkCounts;
     for (int count = 1; count <= InstanceLinkRegistry::maxUnitLinks; ++count)
@@ -583,7 +568,8 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     // Internal ROUTING nodes are different from host UNITs. This independent
     // selector always addresses other INSTANCEs inside the same root AVA.
     linkInstanceControl = std::make_unique<LocalChoiceControl>(
-        "INSTANCE\nLINK", juce::StringArray { "NONE" }, 0);
+        "INSLINK", juce::StringArray { "NONE" }, 0);
+    linkInstanceControl->setComponentID("INSTANCE\nLINK");
     linkInstanceControl->setBottomIndicatorsVisible(false, false);
     linkInstanceControl->setAlwaysUseChoiceList(true);
     linkInstanceControl->onValueChanged = [this] { changeRoutingLinkDestination(); };
@@ -613,7 +599,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     // than occupying four additional cells of the filter parameter row.
     eqlScrollRows[1]->setScrollActions(
         {"CP", "eql-filter-copy", [this] { if (copyFilterButton && copyFilterButton->onTrigger) copyFilterButton->onTrigger(); }},
-        {"PST", "eql-filter-paste", [this] { if (pasteFilterButton && pasteFilterButton->onTrigger) pasteFilterButton->onTrigger(); }});
+        {"PT", "eql-filter-paste", [this] { if (pasteFilterButton && pasteFilterButton->onTrigger) pasteFilterButton->onTrigger(); }});
     eqlScrollRows[2]->setScrollActions(
         {"ADD", "eql-filter-add", [this] { if (addFilterButton && addFilterButton->onTrigger) addFilterButton->onTrigger(); }},
         {"DEL", "eql-filter-delete", [this] { if (deleteFilterButton && deleteFilterButton->onTrigger) deleteFilterButton->onTrigger(); }});
@@ -653,12 +639,17 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
         showUnitPage(UnitPage::colours);
     };
 
-    aboutControl = makePageControl("ABOUT", "info", UnitPage::about);
-    aboutControl->getProperties().set("pageCornerArrow", true);
-
     // Native UNIT MAIN controls use the same Ctrl-click quick-access marking
     // as all module controls (no special treatment for action/toggle controls).
 
+    // A newly opened editor must not flash for clips that occurred before it
+    // existed. A nested editor inherits the current UNIT indicator hold.
+    lastClipEventCount = audioProcessor.getRoutingOwner().getGlobalClipEventCount();
+    if (auto* owner = audioProcessor.getRoutingOwner().getContentEditor(); owner != nullptr && owner != this)
+    {
+        lastClipEventCount = owner->lastClipEventCount;
+        lastClipIndicatorTimeMs = owner->lastClipIndicatorTimeMs;
+    }
     startTimerHz(60);
     registerParameterListeners();
 
@@ -737,9 +728,31 @@ juce::ValueTree& AvaAudioProcessorEditor::getRootWindowState() const
     return root->valueTreeState.state;
 }
 
+void AvaAudioProcessorEditor::configureUnitLinkActions(ChoiceField& field)
+{
+    const auto isActive = [this](bool receive)
+    {
+        const auto source = audioProcessor.getRoutingOwner().getLinkSessionId();
+        auto& registry = InstanceLinkRegistry::instance();
+        return receive ? registry.isReceiveEnabled(source) : registry.isSendEnabled(source);
+    };
+    const auto toggle = [this, isActive](bool receive)
+    {
+        auto& root = audioProcessor.getRoutingOwner();
+        auto& registry = InstanceLinkRegistry::instance();
+        const auto source = root.getLinkSessionId();
+        if (receive) registry.setReceiveEnabled(source, !isActive(true));
+        else registry.setSendEnabled(source, !isActive(false));
+        root.notifyHostOfStateChange();
+        refreshInstanceLinkControls();
+    };
+    field.setBottomActions({{"RCV", [toggle] { toggle(true); }, [isActive] { return isActive(true); }},
+                            {"SND", [toggle] { toggle(false); }, [isActive] { return isActive(false); }}});
+}
+
 void AvaAudioProcessorEditor::refreshInstanceLinkControls()
 {
-    if (unitNumberControl == nullptr || sendControl == nullptr || receiveControl == nullptr || linksCountControl == nullptr) return;
+    if (unitNumberControl == nullptr || linksCountControl == nullptr) return;
     auto& registry = InstanceLinkRegistry::instance();
     const auto source = audioProcessor.getRoutingOwner().getLinkSessionId();
     const auto number = registry.unitNumber(source);
@@ -747,15 +760,20 @@ void AvaAudioProcessorEditor::refreshInstanceLinkControls()
     const auto unitNumber = InstanceLinkRegistry::formatUnitNumber(number);
     unitMainRow.setScrollLabel("UNIT " + unitNumber);
     unitSyncControls.pause.setToggleState(registry.isPaused(source), juce::dontSendNotification);
-    const bool sending = registry.isSendEnabled(source);
-    const bool receiving = registry.isReceiveEnabled(source);
-    sendControl->setSelectedChoiceIndex(int(sending), false);
-    receiveControl->setSelectedChoiceIndex(int(receiving), false);
+    // Repaint only when the state of an embedded toggle actually changes.
+    for (auto* child : unitNumberControl->getChildren())
+        if (auto* button = dynamic_cast<InternalControlButton*>(child))
+        {
+            const bool receiving = button->getButtonText() == "RCV";
+            const bool active = receiving ? registry.isReceiveEnabled(source) : registry.isSendEnabled(source);
+            if (button->getToggleState() != active) button->setActive(active);
+        }
     const auto traffic = registry.activity(source);
     const auto now = juce::Time::getMillisecondCounter();
     constexpr uint32_t activityReleaseMs = 100;
-    unitSyncControls.send.setActive(traffic.sentAt != 0 && now - traffic.sentAt < activityReleaseMs);
-    unitSyncControls.receive.setActive(traffic.receivedAt != 0 && now - traffic.receivedAt < activityReleaseMs);
+    if (linkStatusControl != nullptr)
+        linkStatusControl->setStatusActivity(traffic.receivedAt != 0 && now - traffic.receivedAt < activityReleaseMs,
+                                             traffic.sentAt != 0 && now - traffic.sentAt < activityReleaseMs);
     const auto peers = registry.peers(source);
     const auto targets = registry.unitLinkTargets(source);
     const auto count = registry.unitLinkCount(source);

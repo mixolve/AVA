@@ -47,98 +47,33 @@ public:
     {
         return bounds.reduced(edgeInset);
     }
-    static juce::Rectangle<int> potentiometerBounds(const juce::Component& component, juce::Rectangle<int> bounds)
+    static juce::Rectangle<int> valueGestureBounds(const juce::Component& component, juce::Rectangle<int> bounds)
     {
-        const auto size = bottomControlSize(component, bounds);
-        const auto text = getControlTextBounds(component, bounds);
-        return { bounds.getX() + edgeInset, text.getY() - controlInnerGap - size,
-                 juce::jmax(0, bounds.getWidth() - 2 * edgeInset), size };
+        // Preserve the pre-layout-change gesture travel. The old 11px
+        // reference is no longer the height of any full-size internal strip.
+        const bool embeddedValue = bool(component.getProperties().getWithDefault("embeddedValueRow", false));
+        const auto size = !embeddedValue && bounds.getHeight() <= getCompactControlSize(component) + 2
+            ? compactMarkerSize
+            : juce::jmax(1, (getSquareControlSize(component) - standardControlTextZoneHeight) / 2
+                              - edgeInset - controlInnerGap);
+        // Keep the original gesture travel, independent of the visible layout.
+        const auto inset = embeddedValue ? 0 : edgeInset;
+        return { bounds.getX() + inset, bounds.getY(),
+                 juce::jmax(0, bounds.getWidth() - 2 * inset), size };
     }
-    static juce::Rectangle<float> continuousMarker(juce::Rectangle<int> bounds, double position)
-    {
-        // Keep the moving marker on the same integer-pixel grid as the rail.
-        // Subpixel X positions produced antialiased edges during a drag.
-        const auto travel = juce::jmax(0, bounds.getWidth() - bounds.getHeight());
-        const auto x = bounds.getX() + juce::roundToInt(
-            double(travel) * juce::jlimit(0.0, 1.0, position));
-        return { static_cast<float>(x), static_cast<float>(bounds.getY()),
-                 float(bounds.getHeight()), float(bounds.getHeight()) };
-    }
-
-    // Keep the glyph clear of the bevel and centred on the reset face.
-    static void paintResetGlyph(juce::Graphics& g, juce::Rectangle<int> marker, juce::Colour colour)
-    {
-        if (marker.getHeight() < 5) return;
-        const juce::Graphics::ScopedSaveState clip(g);
-        g.reduceClipRegion(marker.reduced(ava::ui_svg::controlBevelDepth));
-        drawEmbeddedButtonText(g, "R", marker, colour);
-    }
-
-    static void paintResetState(juce::Graphics& g, juce::Rectangle<int> marker, bool held)
-    {
-        const auto face = marker.reduced(ava::ui_svg::controlBevelDepth);
-        if (face.isEmpty()) return;
-        const auto source = ava::ui_svg::controlFaceSource(false, held, true);
-        g.setColour(ava::ui_svg::colourFor(ava::ui_svg::Element::rangeThumb, uiGreyLight, source));
-        g.fillRect(face);
-        paintResetGlyph(g, marker, ava::ui_svg::textColourFor(source));
-    }
-
     template <typename Coordinate>
     static bool paintHover(juce::Graphics& g, const juce::Component& source,
                            const juce::Component& canvas, juce::Rectangle<Coordinate> bounds, bool enabled,
-                           bool held = false, const char* region = "indicator", bool insideBorder = false,
-                           bool latched = false)
+                           bool held = false, const char* region = "indicator", bool latched = false)
     {
         if (bool(source.getProperties().getWithDefault("embeddedControlButton", false))) return false;
         const bool hovering = enabled && isMouseHovering(source,
             source.getLocalArea(&canvas, bounds.toFloat()).getSmallestIntegerContainer());
         const auto ready = isHoverInversionReady(const_cast<juce::Component&>(source), hovering, region);
         if (!enabled || (!held && !ready)) return false;
-        if (insideBorder)
-            paintResetState(g, bounds.toFloat().getSmallestIntegerContainer(), held);
-        else
-        {
-            const auto faceSource = ava::ui_svg::controlFaceSource(latched, held, true);
-            paintInternalControlShape(g, bounds.toFloat(), uiGreyLight,
-                                      false, faceSource, latched);
-        }
+        const auto faceSource = ava::ui_svg::controlFaceSource(latched, held, true);
+        paintInternalControlShape(g, bounds.toFloat(), uiGreyLight, false, faceSource, latched);
         return true;
-    }
-
-    static void paint(juce::Graphics& g, juce::Rectangle<int> bounds,
-                      juce::Slider& slider, juce::Colour accent,
-                      double visualPosition = -1.0, const juce::Component* source = nullptr)
-    {
-        if (bounds.getWidth() < bounds.getHeight() || slider.getMaximum() <= slider.getMinimum()) return;
-        const auto thickness = ControlAppearance::pixelThickness(g, 1.0f);
-        const juce::Rectangle<float> rail(static_cast<float>(bounds.getX()),
-            static_cast<float>(bounds.getY()) + float(bounds.getHeight()) * 0.5f - thickness * 0.5f,
-            static_cast<float>(bounds.getWidth()), thickness);
-        const auto marker = continuousMarker(bounds, visualPosition >= 0.0 ? visualPosition : rangePosition(slider));
-        const bool manuallySelected = source != nullptr && isManualControlSelected(*source);
-        const auto track = manuallySelected
-            ? juce::Rectangle<int>(bounds.getX(), bounds.getY() + bounds.getHeight() / 2 - 1,
-                                  bounds.getWidth(), 2).toFloat() : rail;
-        const auto trackColour = manuallySelected ? uiWhite : accent.isTransparent() ? uiGreyLight : accent;
-        ava::ui_svg::fill(g, ava::ui_svg::Element::rangeTrackRecess,
-                          track.expanded(0.0f, 1.0f), uiGreyDark);
-        ava::ui_svg::fill(g, ava::ui_svg::Element::rangeTrack, track, trackColour,
-                          manuallySelected ? ava::ui_svg::ColourSource::state : ava::ui_svg::ColourSource::artwork);
-        const auto markerColour = accent.isTransparent() ? uiIndicatorActive : accent;
-        const auto scrollHandleDisabled = source != nullptr
-            && bool(source->getProperties().getWithDefault("scrollHandleDisabled", false));
-        ava::ui_svg::fill(g, ava::ui_svg::Element::rangeThumb, marker,
-                          scrollHandleDisabled ? uiDisabledColour() : manuallySelected ? uiWhite : markerColour,
-                          scrollHandleDisabled || manuallySelected
-                              ? ava::ui_svg::ColourSource::state : ava::ui_svg::ColourSource::artwork);
-        ava::ui_svg::paintControlRelief(g, marker.getSmallestIntegerContainer(), false);
-        // This shared painter is used for locally painted sliders and the
-        // editor's cached overlay. The reset glyph must be present in both.
-        if (const auto* value = dynamic_cast<const ValueBoxComponent*>(source);
-            value != nullptr && value->canResetUsingHandle())
-            paintResetGlyph(g, marker.getSmallestIntegerContainer(),
-                            ava::ui_svg::textColourFor(ava::ui_svg::ColourSource::artwork));
     }
 
     static double discreteValueAt(juce::Slider& slider, double position, int count)
@@ -151,7 +86,7 @@ public:
                                  int fallback = compactMarkerSize)
     {
         if (bounds.getHeight() <= getCompactControlSize(component) + 2) return fallback;
-        return juce::jmax(1, (getSquareControlSize(component) - standardControlTextZoneHeight) / 2 - edgeInset - controlInnerGap);
+        return juce::jmax(1, controlContentRowHeight(bounds.getHeight()));
     }
 
     static juce::Rectangle<int> bottomMarker(juce::Rectangle<int> bounds, int index, int size = compactMarkerSize)
@@ -222,30 +157,6 @@ public:
         return double(choice) / double(discreteChoices - 1);
     }
 
-    // Paint the handle at the accumulated fractional drag position without
-    // committing a fractional parameter value. The existing visualPosition()
-    // still supplies the discrete preview caption and release-to-commit value.
-    // When the indicator has a compact rail for available options, draw in
-    // that compact coordinate system; otherwise interpolate between the
-    // actual indices of the enabled choices.
-    double dragHandlePosition(bool compactAvailableChoices) const
-    {
-        if (!isDragging() || discreteChoices <= 2) return -1.0;
-        const auto fraction = juce::jlimit(0.0, 1.0, position);
-        // One available choice cannot be dragged to another position.
-        if (enabledChoices.size() == 1)
-            return compactAvailableChoices ? 0.0
-                : double(enabledChoices.front()) / double(discreteChoices - 1);
-        if (compactAvailableChoices || enabledChoices.empty()) return fraction;
-
-        const auto segments = int(enabledChoices.size()) - 1;
-        const auto scaled = fraction * double(segments);
-        const auto lower = juce::jlimit(0, segments, int(std::floor(scaled)));
-        const auto upper = juce::jmin(segments, lower + 1);
-        const auto first = double(enabledChoices[size_t(lower)]);
-        const auto second = double(enabledChoices[size_t(upper)]);
-        return (first + (second - first) * (scaled - double(lower))) / double(discreteChoices - 1);
-    }
     void drag(const juce::MouseEvent& event)
     {
         if (target == nullptr || (!moved && !event.mouseWasDraggedSinceMouseDown())) return;
@@ -293,18 +204,7 @@ public:
         // and discrete choices retain the established direction.
         const auto movement = reversedContinuousDirection && discreteChoices == 0 ? -delta : delta;
         const auto increment = normalizedDragDelta(movement, travel, event.mods.isShiftDown());
-        if (discreteChoices > 1)
-        {
-            const auto count = gestureChoiceCount();
-            if (count > 2)
-            {
-                const auto period = double(count) / double(count - 1);
-                position = std::fmod(position + increment, period);
-                if (position < 0.0) position += period;
-            }
-            else position = juce::jlimit(0.0, 1.0, position + increment);
-        }
-        else position = juce::jlimit(0.0, 1.0, position + increment);
+        position = juce::jlimit(0.0, 1.0, position + increment);
 
         if (discreteChoices == 0)
             target->setValue(valueAt(*target, position), juce::sendNotificationSync);
@@ -329,7 +229,7 @@ private:
     static int discreteIndexAt(double position, int count)
     {
         const auto index = juce::roundToInt(position * double(count - 1));
-        return count > 2 ? (index % count + count) % count : juce::jlimit(0, count - 1, index);
+        return juce::jlimit(0, count - 1, index);
     }
 
     int gestureChoiceCount() const
@@ -362,26 +262,6 @@ public:
         if (target != nullptr) target->removeListener(this);
     }
 
-    void paintIndicator(juce::Graphics& g, juce::Rectangle<int> bounds)
-    {
-        if (target == nullptr) return;
-        const auto area = RangeIndicator::potentiometerBounds(*this, bounds);
-        // Editing has an ordinary rail. The control's manual-selection state
-        // remains saved and is drawn again when the value editor closes.
-        RangeIndicator::paint(g, area, *target, ControlAppearance::inheritedRangeAccent(*this));
-        const auto marker = getResetHandleBounds();
-        if (!marker.isEmpty())
-        {
-            const auto painted = marker.translated(bounds.getX(), bounds.getY());
-            const auto hovered = isMouseHovering(*this, marker);
-            const auto ready = isHoverInversionReady(*this, hovered, "value.reset");
-            if (resetHandlePressed || ready)
-                RangeIndicator::paintResetState(g, painted, resetHandlePressed);
-            else
-                RangeIndicator::paintResetGlyph(g, painted, ava::ui_svg::textColourFor(ava::ui_svg::ColourSource::artwork));
-        }
-    }
-
     void refreshPresentationFor(juce::Slider& control)
     {
         if (target == &control) refreshNumericTextPreservingSelection();
@@ -398,100 +278,7 @@ public:
         formatText = std::move(formatter);
     }
 
-    bool isRangeIndicatorAt(juce::Point<int> point) const
-    {
-        return target != nullptr
-            && RangeIndicator::potentiometerBounds(*this, getLocalBounds()).contains(point);
-    }
-
-    juce::Rectangle<int> getResetHandleBounds() const
-    {
-        if (onResetRequested == nullptr || target == nullptr) return {};
-        // Match ValueBox: a two-position stepped parameter has no R button,
-        // including while its numeric text editor is temporarily open.
-        const auto range = target->getNormalisableRange();
-        if (range.interval > 0.0 && range.end > range.start
-            && range.end - range.start <= range.interval * (1.0 + 1.0e-6))
-            return {};
-        const auto rail = RangeIndicator::potentiometerBounds(*this, getLocalBounds());
-        return RangeIndicator::continuousMarker(rail, RangeIndicator::rangePosition(*target))
-            .getSmallestIntegerContainer();
-    }
-
-    void mouseMove(const juce::MouseEvent& event) override
-    {
-        CopyPasteTextEditor::mouseMove(event);
-        updateResetHover(event.getPosition());
-    }
-
-    void mouseExit(const juce::MouseEvent& event) override
-    {
-        updateResetHover({ -1, -1 });
-        CopyPasteTextEditor::mouseExit(event);
-    }
-
-    void mouseDown(const juce::MouseEvent& event) override
-    {
-        resetDoubleClickConsumed = false;
-        resetHandlePressed = false;
-        if (isRangeIndicatorAt(event.getPosition()))
-        {
-            if (onResetRequested != nullptr && event.mods.isLeftButtonDown() && !event.mods.isPopupMenu()
-                && !event.mods.isAnyModifierKeyDown() && getResetHandleBounds().contains(event.getPosition()))
-            {
-                resetHandlePressed = true;
-                repaintValueOverlay(*this);
-            }
-            return;
-        }
-        CopyPasteTextEditor::mouseDown(event);
-    }
-
-    void mouseDoubleClick(const juce::MouseEvent& event) override
-    {
-        CopyPasteTextEditor::mouseDoubleClick(event);
-    }
-
-    void mouseDrag(const juce::MouseEvent& event) override
-    {
-        if (resetHandlePressed) return;
-        if (!resetDoubleClickConsumed) CopyPasteTextEditor::mouseDrag(event);
-    }
-
-    void mouseUp(const juce::MouseEvent& event) override
-    {
-        if (std::exchange(resetDoubleClickConsumed, false)) return;
-        if (std::exchange(resetHandlePressed, false))
-        {
-            repaintValueOverlay(*this);
-            if (onResetRequested != nullptr && getResetHandleBounds().contains(event.getPosition())
-                && !event.mods.isPopupMenu()
-                && !event.mods.isAnyModifierKeyDown())
-            {
-                juce::Component::SafePointer<ValueEditor> safeThis(this);
-                const auto reset = onResetRequested;
-                reset();
-                if (safeThis != nullptr && (formatText != nullptr || target != nullptr))
-                    refreshNumericTextPreservingSelection();
-            }
-            return;
-        }
-        CopyPasteTextEditor::mouseUp(event);
-    }
-
 private:
-    bool resetDoubleClickConsumed = false;
-    bool resetHandlePressed = false;
-    bool resetHandleHovered = false;
-
-    void updateResetHover(juce::Point<int> point)
-    {
-        const auto hovering = getResetHandleBounds().contains(point);
-        if (hovering == resetHandleHovered) return;
-        resetHandleHovered = hovering;
-        repaintValueOverlay(*this);
-    }
-
     void refreshNumericTextPreservingSelection()
     {
         const auto next = formatText ? formatText() : target->getTextFromValue(target->getValue());

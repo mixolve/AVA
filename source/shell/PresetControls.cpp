@@ -71,35 +71,32 @@ void AvaAudioProcessorEditor::setupPresetControls()
                 historyEditor->observedStateRevision = owner.getStateRevision();
         }
     };
-    presetsSection->addButton->onTrigger = [this]
+    presetsSection->addButton->onClick = [this]
     {
         addFilterPreset();
         clearKeyboardFocus(*this);
     };
-    presetsSection->saveButton->onTrigger = [this]
+    presetsSection->saveButton->onClick = [this]
     {
         saveFilterPreset();
         clearKeyboardFocus(*this);
     };
-    presetsSection->renameButton->onTrigger = [this]
+    presetsSection->renameButton->onClick = [this]
     {
         if (presetsSection != nullptr)
             presetsSection->beginRename();
     };
-    presetsSection->defaultButton->onTrigger = [this]
+    presetsSection->defaultButton->onClick = [this]
     {
         setDefaultFilterPreset();
         clearKeyboardFocus(*this);
     };
-    presetsSection->deleteButton->onTrigger = [this]
+    presetsSection->deleteButton->onClick = [this]
     {
         deleteSelectedFilterPreset();
         clearKeyboardFocus(*this);
     };
     eqlContent.addAndMakeVisible(presetsSection->presetChoice);
-    for (auto* button : { presetsSection->addButton.get(), presetsSection->saveButton.get(),
-            presetsSection->renameButton.get(), presetsSection->defaultButton.get(), presetsSection->deleteButton.get() })
-        eqlContent.addAndMakeVisible(*button);
     presetsSection->onRenameRequested = [this] (const juce::String& currentName)
     {
         const auto promptBounds = getLocalArea(&presetsSection->presetChoice, presetsSection->presetChoice.getLocalBounds());

@@ -26,8 +26,8 @@ constexpr int minimumSignalLeg = 8;
 constexpr int serialGap = minimumSignalLeg + 2 * signalClearance;
 constexpr int busInset = minimumSignalLeg + signalClearance + 1;
 constexpr int groupPadding = busInset + minimumSignalLeg + signalClearance;
-// Matches the 13px height of inner-button-fill in resources/ui.svg.
-constexpr int compensationButtonSide = 13;
+// Match the standard internal row so the common 22px font fits.
+constexpr int compensationButtonSide = controlContentRowHeight(squareControlSize);
 void configureContainerButton(BoxTextButton& button)
 {
     button.setTextJustification(juce::Justification::centred);
@@ -438,6 +438,7 @@ public:
             instance.appearance->onUpdate = [this, id] { updateInstanceAppearance(id); repaint(); scheduleRetiredCleanup(); };
             instance.name = makeButton(label);
             instance.name->setComponentID("routing.instance." + juce::String(id));
+            instance.name->getProperties().set("pageCornerArrow", true);
             // Ctrl+click must reach the routing deletion action, not manual selection.
             instance.name->getProperties().set("preserveCtrlClick", true);
             instance.name->setDragRequiresControl(false);
@@ -1244,7 +1245,7 @@ private:
                     petal->setBounds(bounds[static_cast<size_t>(physicalSide)].translated(
                         -buttons->second.fullBounds.getX(), -buttons->second.fullBounds.getY()));
                 }
-                // 13x13 frameless C button in the upper-right inner corner.
+                // Standard-size frameless C button in the upper-right inner corner.
                 // Keep the frameless C button 2 px away from the inner corner;
                 // the header's height and the click area stay unchanged.
                 constexpr int cSize = compensationButtonSide;

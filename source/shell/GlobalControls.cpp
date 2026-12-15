@@ -19,16 +19,13 @@ void AvaAudioProcessorEditor::setupShellControls()
         audioProcessor.getRoutingOwner().getValueTreeState(),
         AvaAudioProcessor::paramGlobalBypassId, "BYPASS", 0);
     globalBypassButton->getProperties().set(juce::Identifier("oscParameterId"), AvaAudioProcessor::paramGlobalBypassId);
-    globalBypassButton->setBottomIndicatorsVisible(true, false);
-    bypassCompensationControl = std::make_unique<ParameterControl>(
+    globalBypassButton->setBottomIndicatorsVisible(false, false);
+    auto compensation = std::make_unique<ParameterControl>(
         audioProcessor.getRoutingOwner().getValueTreeState(),
-        AvaAudioProcessor::paramBypassCompensationId, "COMPEN\nSATION", 2);
-    bypassCompensationControl->getProperties().set(juce::Identifier("oscParameterId"),
+        AvaAudioProcessor::paramBypassCompensationId, "COMPENS", 2);
+    compensation->getProperties().set(juce::Identifier("oscParameterId"),
         AvaAudioProcessor::paramBypassCompensationId);
-    // COMPENSATION is not assignable to an SL slot from UNIT / MAIN.
-    // Keep all other control behaviour and indicator policies unchanged.
-    bypassCompensationControl->setBottomIndicatorsVisible(false, true);
-    unitMainRow.content.addAndMakeVisible(*bypassCompensationControl);
+    globalBypassButton->setBottomValue(std::move(compensation));
 
     globalBypassButton->onValueChanged = [this] {
         const auto bypassActive = globalBypassButton->getValue() >= 0.5;
@@ -37,28 +34,28 @@ void AvaAudioProcessorEditor::setupShellControls()
     globalBypassButton->onValueChanged();
     unitMainRow.content.addAndMakeVisible(*globalBypassButton);
 
-    undoButton = std::make_unique<PushControl>("UNDO");
-    undoButton->setBottomIndicatorsVisible(false, false);
-    undoButton->onTrigger = [this]
+    historyControl = std::make_unique<PushControl>("HISTORY", false);
+    historyControl->getProperties().set("unitWideDockControl", true);
+    historyControl->setName("UNDO"); // Preserve the former undo dock identity.
+    historyControl->getProperties().set("pushActionLabel", "UNDO");
+    historyControl->setBottomIndicatorsVisible(false, false);
+    historyControl->onTrigger = [this]
     {
         performHistoryStep(HistoryAction::undo);
         clearKeyboardFocus(*this);
     };
-    unitMainRow.content.addAndMakeVisible(*undoButton);
-
-    redoButton = std::make_unique<PushControl>("REDO");
-    redoButton->setBottomIndicatorsVisible(false, false);
-    redoButton->onTrigger = [this]
+    historyControl->setBottomActions({{"REDO", [this]
     {
         performHistoryStep(HistoryAction::redo);
         clearKeyboardFocus(*this);
-    };
-    unitMainRow.content.addAndMakeVisible(*redoButton);
+    }}});
+    unitMainRow.content.addAndMakeVisible(*historyControl);
 
-    // A/B is a persistent two-state choice, not a momentary action button.
-    abControl = std::make_unique<LocalChoiceControl>("A/B", juce::StringArray { "OFF", "ON" },
+    // COMPARE is an ordinary two-position discrete choice.
+    abControl = std::make_unique<LocalChoiceControl>("COMPARE", juce::StringArray { "A", "B" },
         audioProcessor.getABCompareActiveSlot());
-    abControl->setName("ab");
+    abControl->setName("ab"); // Preserve existing dock identity.
+    abControl->setToggleAppearance(false);
     abControl->setBottomIndicatorsVisible(false, false);
     abControl->onValueChanged = [this]
     {
@@ -67,19 +64,7 @@ void AvaAudioProcessorEditor::setupShellControls()
     };
     unitMainRow.content.addAndMakeVisible(*abControl);
 
-    // Copy the current live A/B state into the opposite snapshot. This is a
-    // momentary action (commit on release), not a second A/B selection toggle.
-    abCopyButton = std::make_unique<PushControl>("COPY\nA TO B");
-    abCopyButton->setBottomIndicatorsVisible(false, false);
-    abCopyButton->onTrigger = [this]
-    {
-        captureCurrentABState();
-        const auto activeSlot = audioProcessor.getABCompareActiveSlot();
-        audioProcessor.setABCompareSnapshot(1 - activeSlot,
-                                            audioProcessor.getABCompareSnapshot(activeSlot));
-        clearKeyboardFocus(*this);
-    };
-    unitMainRow.content.addAndMakeVisible(*abCopyButton);
+    refreshABCompareCopyAction(*abControl);
 
     unitZoomControl = std::make_unique<LocalChoiceControl>("ZOOM", shell_editor_ui::zoomChoices(),
         shell_editor_ui::zoomChoiceIndex(shell_editor_ui::zoomStep(getRootWindowState())));
@@ -93,31 +78,35 @@ void AvaAudioProcessorEditor::setupShellControls()
     juce::StringArray widths;
     for (int columns = shell_editor_ui::minEditorColumns; columns <= shell_editor_ui::maxEditorColumns; ++columns)
         widths.add(juce::String(columns));
-    unitWidthControl = std::make_unique<LocalChoiceControl>("WINDOW\nWIDTH", widths,
+    unitWidthControl = std::make_unique<LocalChoiceControl>("WINDOW", widths,
         shell_editor_ui::editorColumns(getRootWindowState()) - shell_editor_ui::minEditorColumns);
+    unitWidthControl->getProperties().set("unitWideDockControl", true);
+    unitWidthControl->setName("WINDOW\nWIDTH"); // Preserve existing dock pins.
     unitWidthControl->setBottomIndicatorsVisible(false, false);
     unitWidthControl->onValueChanged = [this]
     {
         getRootWindowState().setProperty(shell_editor_ui::key("editor_columns"),
             unitWidthControl->getSelectedChoiceIndex() + shell_editor_ui::minEditorColumns, nullptr);
     };
-    unitMainRow.content.addAndMakeVisible(*unitWidthControl);
 
-    unitHeightControl = std::make_unique<LocalChoiceControl>("WINDOW\nHEIGHT",
+    auto heightControl = std::make_unique<LocalChoiceControl>("HEIGHT",
         shell_editor_ui::windowHeightChoices(), defaultEditorRows - minEditorRows);
-    unitHeightControl->setSelectedChoiceIndex(
+    heightControl->setSelectedChoiceIndex(
         shell_editor_ui::editorRows(getRootWindowState()) - minEditorRows, false);
-    unitHeightControl->setBottomIndicatorsVisible(false, false);
-    unitHeightControl->onValueChanged = [this]
+    heightControl->setName("WINDOW\nHEIGHT"); // Preserve existing dock pins.
+    heightControl->setBottomIndicatorsVisible(false, false);
+    heightControl->onValueChanged = [this, height = heightControl.get()]
     {
-        setExpandedWindowRows(unitHeightControl->getSelectedChoiceIndex() + minEditorRows);
+        setExpandedWindowRows(height->getSelectedChoiceIndex() + minEditorRows);
     };
-    unitMainRow.content.addAndMakeVisible(*unitHeightControl);
+    unitWidthControl->setBottomValue(std::move(heightControl));
+    unitMainRow.content.addAndMakeVisible(*unitWidthControl);
 
     juce::StringArray dockSizes;
     for (int size = 1; size <= 12; ++size) dockSizes.add(juce::String(size));
-    unitDockSizeControl = std::make_unique<LocalChoiceControl>("DOCK\nSIZE", dockSizes,
+    unitDockSizeControl = std::make_unique<LocalChoiceControl>("DOCK S", dockSizes,
         shell_editor_ui::dockControlCount(getRootWindowState()) - 1);
+    unitDockSizeControl->setName("DOCK\nSIZE"); // Preserve existing dock pins.
     unitDockSizeControl->setBottomIndicatorsVisible(false, false);
     unitDockSizeControl->onValueChanged = [this]
     {
@@ -128,14 +117,27 @@ void AvaAudioProcessorEditor::setupShellControls()
 
     unitSampleRateLabel = std::make_unique<SquareTextLabel>();
     unitSampleRateLabel->setName("sample-rate");
+    unitSampleRateLabel->getProperties().set("unitWideDockControl", true);
     unitSampleRateLabel->setColour(juce::Label::outlineColourId, uiGreyLight);
     unitSampleRateLabel->getProperties().set("multilineStatusText", true);
     unitSampleRateLabel->setJustificationType(juce::Justification::centred);
     unitSampleRateLabel->setText("—", juce::dontSendNotification);
-    unitSampleRateLabel->getProperties().set("disableDockSelection", true);
     unitSampleRateLabel->setWantsKeyboardFocus(false);
-    unitSampleRateLabel->setInterceptsMouseClicks(false, false);
     unitMainRow.content.addAndMakeVisible(*unitSampleRateLabel);
+
+    clipCountControl = std::make_unique<SquareTextLabel>();
+    clipCountControl->setName("unit-clippn");
+    clipCountControl->setStatusTitle("CLIPPN");
+    clipCountControl->getProperties().set("unitWideDockControl", true);
+    clipCountControl->setColour(juce::Label::outlineColourId, uiGreyLight);
+    clipCountControl->setJustificationType(juce::Justification::centred);
+    clipCountControl->setWantsKeyboardFocus(false);
+    clipCountControl->setText(juce::String(static_cast<juce::int64>(audioProcessor.getRoutingOwner().getGlobalClipCount())), juce::dontSendNotification);
+    clipCountControl->setStatusClearAction([this]
+    {
+        audioProcessor.getRoutingOwner().clearGlobalClipCount();
+    });
+    unitMainRow.content.addAndMakeVisible(*clipCountControl);
 
     for (int slotIndex = 0; slotIndex < static_cast<int>(hostSlotButtons.size()); ++slotIndex)
     {

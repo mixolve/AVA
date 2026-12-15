@@ -1,4 +1,5 @@
 #include "Editor.h"
+#include "InstanceLink.h"
 #include "ValueEditor.h"
 #include "EditorStateSchema.h"
 #include "../routing/State.h"
@@ -18,6 +19,9 @@
 #include "PresetSection.h"
 #include "ParameterControl.h"
 #include "TextControl.h"
+#include "OscPanel.h"
+#include "../modules/nst/DropPanel.h"
+#include "../crossover/UiSupport.h"
 #include <map>
 
 namespace
@@ -43,30 +47,159 @@ bool isUnitWideDockControl(const juce::Component& control)
 {
     if (auto* parameter = dynamic_cast<const ParameterControl*>(&control))
         return isUnitWideDockParameter(parameter->getParameterId());
-    return false;
+    return bool(control.getProperties().getWithDefault("unitWideDockControl", false));
 }
 
 bool isUnitWideDockMetadata(const juce::var& metadata)
 {
-    return isUnitWideDockParameter(metadata.getProperty("id", {}).toString());
+    return isUnitWideDockParameter(metadata.getProperty("id", {}).toString())
+        || bool(metadata.getProperty("unitWide", false));
 }
 
 // Filter-parameter IDs are EQL-specific and remain the same for original
 // filters, copied EQL modules and routing instances. Remove any stale filter
-// pins to prevent them from reappearing after an editor refresh.
-void removeEqlFilterDockPins(juce::ValueTree& dockState)
+// pins and the retired standalone compare-copy and preset action tiles.
+void removeObsoleteDockPins(juce::ValueTree& dockState)
 {
     const auto orderKey = shell_editor_ui::key("quick_access");
     const auto raw = dockState.getProperty(orderKey).toString();
     auto ordered = juce::StringArray::fromTokens(raw, "|", "");
     for (int index = ordered.size(); --index >= 0;)
     {
-        const auto& id = ordered[index];
+        const auto id = ordered[index];
         const auto metadataKey = shell_editor_ui::key("dock.meta." + id);
         const auto metadata = juce::JSON::parse(dockState.getProperty(metadataKey).toString());
         const auto parameterId = metadata.getProperty("id", {}).toString();
         const auto auxiliaryId = metadata.getProperty("auxiliaryId", {}).toString();
-        if (!parameterId.startsWith("filter-") && !auxiliaryId.startsWith("filter-"))
+        const auto copyA = juce::String("shell:COPY\nA TO B");
+        const auto copyB = juce::String("shell:COPY\nB TO A");
+        const bool removedCompareCopy = id.endsWithIgnoreCase(juce::String::toHexString(copyA.toRawUTF8(), int(copyA.getNumBytesAsUTF8()), 0))
+            || id.endsWithIgnoreCase(juce::String::toHexString(copyB.toRawUTF8(), int(copyB.getNumBytesAsUTF8()), 0));
+        bool removedPresetAction = false;
+        for (const auto* action : {"ADD", "SAVE", "RENAME", "DEFAULT", "DELETE"})
+        {
+            const auto suffix = juce::String(":PRESET\n") + action;
+            removedPresetAction |= id.endsWithIgnoreCase(juce::String::toHexString(
+                suffix.toRawUTF8(), int(suffix.getNumBytesAsUTF8()), 0));
+        }
+        const auto hexIdentity = [](const juce::String& text)
+        {
+            return juce::String::toHexString(text.toRawUTF8(), int(text.getNumBytesAsUTF8()), 0);
+        };
+        juce::String combined;
+        if (id.endsWithIgnoreCase(hexIdentity("shell:IN-PORT"))
+            || id.endsWithIgnoreCase(hexIdentity("shell:OUT-PORT")))
+            combined = hexIdentity("shell:IN-PORT");
+        else if (id.endsWithIgnoreCase(hexIdentity("shell:SEND"))
+            || id.endsWithIgnoreCase(hexIdentity("shell:RECEIVE"))
+            || id.endsWithIgnoreCase(hexIdentity("shell:UNIT\nNUMBER")))
+            combined = hexIdentity("shell:UNIT\nNUMBER");
+        else if (id.endsWithIgnoreCase(hexIdentity("shell:WINDOW\nWIDTH"))
+            || id.endsWithIgnoreCase(hexIdentity("shell:WINDOW\nHEIGHT")))
+            combined = hexIdentity("shell:WINDOW\nWIDTH");
+        else if (id.endsWithIgnoreCase(hexIdentity("shell:UNDO"))
+            || id.endsWithIgnoreCase(hexIdentity("shell:REDO")))
+            combined = hexIdentity("shell:UNDO");
+        else if (id.endsWithIgnoreCase(hexIdentity("shell:status"))
+            || id.endsWithIgnoreCase(hexIdentity("shell:OSC")))
+            combined = hexIdentity("shell:OSC");
+        if (combined.isNotEmpty())
+        {
+            // The former independent toggles/indicator and any per-instance
+            // aliases now share one root UNIT tile. Retain one pin and its order.
+            const auto targetKey = shell_editor_ui::key("dock.meta." + combined);
+            if (id != combined && ordered.contains(combined))
+            {
+                dockState.removeProperty(shell_editor_ui::key("selected." + id), nullptr);
+                dockState.removeProperty(metadataKey, nullptr);
+                ordered.remove(index);
+            }
+            else if (id != combined || !bool(metadata.getProperty("unitWide", false)))
+            {
+                auto* data = new juce::DynamicObject();
+                data->setProperty("kind", "action");
+                data->setProperty("unitWide", true);
+                data->setProperty("instance", ava::routing::readState(dockState).rootInstanceId);
+                data->setProperty("uid", -1);
+                data->setProperty("band", -1);
+                dockState.setProperty(targetKey, juce::JSON::toString(juce::var(data), false), nullptr);
+                dockState.setProperty(shell_editor_ui::key("selected." + combined), true, nullptr);
+                if (id != combined)
+                {
+                    dockState.removeProperty(shell_editor_ui::key("selected." + id), nullptr);
+                    dockState.removeProperty(metadataKey, nullptr);
+                    ordered.set(index, combined);
+                }
+            }
+            continue;
+        }
+        // Fold retired standalone INSTANCE controls into their new parent.
+        juce::String targetParameter, targetTitle;
+        if (parameterId == AvaAudioProcessor::paramOutputMuteId || parameterId == AvaAudioProcessor::paramSoloChannelId)
+        {
+            targetParameter = AvaAudioProcessor::paramProcessingInputId;
+            targetTitle = "CH IN";
+        }
+        else if (parameterId == AvaAudioProcessor::paramBpmId)
+        {
+            targetParameter = AvaAudioProcessor::paramSyncTypeId;
+            targetTitle = "NOTE S";
+        }
+        const bool autoSolo = parameterId == AvaAudioProcessor::getCrossoverParameterId("auto-solo");
+        if (targetParameter.isNotEmpty() || autoSolo)
+        {
+            const auto oldSuffix = hexIdentity("parameter:" + parameterId);
+            if (id.endsWithIgnoreCase(oldSuffix))
+            {
+                const auto target = id.dropLastCharacters(oldSuffix.length())
+                    + hexIdentity(autoSolo ? juce::String("shell:SOLO-MODE") : "parameter:" + targetParameter);
+                if (!ordered.contains(target))
+                {
+                    auto* data = new juce::DynamicObject();
+                    data->setProperty("kind", autoSolo ? "action" : "choice");
+                    data->setProperty("id", targetParameter);
+                    data->setProperty("title", autoSolo ? juce::String("MODE S") : targetTitle);
+                    for (const auto* property : {"instance", "unitWide", "uid", "created", "band", "state"})
+                        data->setProperty(property, metadata.getProperty(property, {}));
+                    data->setProperty("bottom0", false);
+                    data->setProperty("bottom1", false);
+                    dockState.setProperty(shell_editor_ui::key("dock.meta." + target), juce::JSON::toString(juce::var(data), false), nullptr);
+                    dockState.setProperty(shell_editor_ui::key("selected." + target), true, nullptr);
+                    ordered.set(index, target);
+                }
+                else ordered.remove(index);
+                dockState.removeProperty(shell_editor_ui::key("selected." + id), nullptr);
+                dockState.removeProperty(metadataKey, nullptr);
+                continue;
+            }
+        }
+        if (parameterId == AvaAudioProcessor::paramBypassCompensationId)
+        {
+            const auto target = hexIdentity(juce::String("parameter:") + AvaAudioProcessor::paramGlobalBypassId);
+            if (!ordered.contains(target))
+            {
+                auto* data = new juce::DynamicObject();
+                data->setProperty("kind", "parameter");
+                data->setProperty("id", AvaAudioProcessor::paramGlobalBypassId);
+                data->setProperty("title", "BYPASS");
+                data->setProperty("decimals", 0);
+                data->setProperty("unitWide", true);
+                for (const auto* property : {"instance", "uid", "created", "band", "state"})
+                    data->setProperty(property, metadata.getProperty(property, {}));
+                data->setProperty("bottom0", false);
+                data->setProperty("bottom1", false);
+                dockState.setProperty(shell_editor_ui::key("dock.meta." + target), juce::JSON::toString(juce::var(data), false), nullptr);
+                dockState.setProperty(shell_editor_ui::key("selected." + target), true, nullptr);
+                ordered.set(index, target);
+            }
+            else ordered.remove(index);
+            dockState.removeProperty(shell_editor_ui::key("selected." + id), nullptr);
+            dockState.removeProperty(metadataKey, nullptr);
+            continue;
+        }
+        const bool removedAbout = id.endsWithIgnoreCase(hexIdentity("shell:info"));
+        if (!parameterId.startsWith("filter-") && !auxiliaryId.startsWith("filter-")
+            && !removedCompareCopy && !removedPresetAction && !removedAbout)
             continue;
         dockState.removeProperty(shell_editor_ui::key("selected." + id), nullptr);
         dockState.removeProperty(metadataKey, nullptr);
@@ -113,6 +246,7 @@ juce::var dockMetadata(const juce::Component& source, int instanceId, int select
     const auto module = dockModuleIdentity(source);
     auto* data = new juce::DynamicObject();
     data->setProperty("instance", instanceId);
+    data->setProperty("unitWide", isUnitWideDockControl(source));
     data->setProperty("uid", module.uid);
     data->setProperty("created", module.created);
     data->setProperty("band", module.band >= 0 ? module.band : selectedBand);
@@ -140,6 +274,22 @@ juce::var dockMetadata(const juce::Component& source, int instanceId, int select
         data->setProperty("title", accessory->getButtonText());
         if (auto* state = accessory->getBoundState())
             data->setProperty("state", state->state.getType().toString());
+    }
+    else if (const auto* label = dynamic_cast<const SquareTextLabel*>(&source))
+    {
+        data->setProperty("kind", "readout");
+        const auto name = label->getName();
+        data->setProperty("id", name == "sample-rate" || name == "unit-clippn" || name == "unit-link-status"
+            ? name : juce::String("position-readout"));
+        data->setProperty("readoutParam", label->getProperties()["oscParameterId"].toString());
+        data->setProperty("readoutFlip", label->getProperties()["oscParameterId2"].toString());
+        data->setProperty("state", label->getProperties()["readoutStateType"].toString());
+    }
+    else if (const auto* button = dynamic_cast<const BoxTextButton*>(&source);
+             button != nullptr && bool(button->getProperties().getWithDefault("informationalReadout", false)))
+    {
+        data->setProperty("kind", "readout");
+        data->setProperty("id", button->getComponentID());
     }
     else data->setProperty("kind", "action");
     if (const auto* field = dynamic_cast<const ParameterField*>(&source))
@@ -257,6 +407,113 @@ std::unique_ptr<juce::Component> makeDockAccessoryControl(
     return std::make_unique<ParameterControl>(state, parameterId, title, 0);
 }
 
+BlockChainProcessor* dockReadoutChain(AvaAudioProcessor& processor, const juce::var& metadata)
+{
+    const auto uid = int(metadata.getProperty("uid", -1));
+    const auto band = int(metadata.getProperty("band", -1));
+    if (!juce::isPositiveAndBelow(band, int(ava::crossover::Splitter::numRanges))) return nullptr;
+    if (uid >= 0)
+    {
+        const auto slots = processor.getModuleStackForRange(size_t(band));
+        const auto* slot = ava::module_stack::find(slots, uid);
+        if (slot == nullptr || (int(metadata.getProperty("created", -1)) >= 0
+            && int(metadata.getProperty("created", -1)) != slot->created)) return nullptr;
+    }
+    return uid >= ava::module_stack::originalCount ? processor.getCopiedBlockChainProcessor(uid)
+                                                  : processor.getBlockChainProcessor();
+}
+
+juce::String dockReadoutText(AvaAudioProcessor& processor, const juce::var& metadata)
+{
+    const auto id = metadata.getProperty("id", {}).toString();
+    if (id == "unit-clippn")
+        return juce::String(static_cast<juce::int64>(processor.getRoutingOwner().getGlobalClipCount()));
+    if (id == "unit-link-status") return "RCVED\nSENT";
+    if (id == "sample-rate")
+    {
+        const auto rate = processor.getRoutingOwner().getSampleRate();
+        if (rate <= 0.0 || !std::isfinite(rate)) return "—";
+        return juce::String(juce::roundToInt(rate)) + "\n"
+            + juce::String(processor.getRoutingOwner().getLatencySamples());
+    }
+    if (id == "position-readout")
+    {
+        const auto degreeId = metadata.getProperty("readoutParam", {}).toString();
+        const auto flipId = metadata.getProperty("readoutFlip", {}).toString();
+        if (auto* state = dockParameterState(processor, metadata, degreeId))
+        {
+            const auto degree = crossover_ui::readRawParameter(*state, degreeId, 0.0f);
+            const auto flip = crossover_ui::readRawParameter(*state, flipId, 0.0f) >= 0.5f
+                && crossover_ui::readRawParameter(*state, flipId + ".bypass", 0.0f) < 0.5f;
+            return crossover_ui::getOrthogonalPositionDescription(degree, flip);
+        }
+        return "—";
+    }
+    const auto band = int(metadata.getProperty("band", -1));
+    if (!juce::isPositiveAndBelow(band, int(ava::crossover::Splitter::numRanges))) return "—";
+    if (auto* chain = dockReadoutChain(processor, metadata))
+    {
+        if (id == "dcl-repaired-count")
+            return juce::String(static_cast<juce::int64>(chain->getDclRepairedClickCount(size_t(band))));
+        if (id == "nst-render-progress")
+            if (auto session = chain->getNstSession(size_t(band)))
+                return ava::modules::nst_drop::getProgressText(*session);
+    }
+    return "—";
+}
+
+std::unique_ptr<juce::Component> makeDockReadout(AvaAudioProcessor& processor, const juce::var& metadata)
+{
+    const auto id = metadata.getProperty("id", {}).toString();
+    if (id == "sample-rate" || id == "position-readout" || id == "unit-clippn" || id == "unit-link-status")
+    {
+        auto control = std::make_unique<SquareTextLabel>();
+        control->setText(dockReadoutText(processor, metadata), juce::dontSendNotification);
+        control->setFont(makeUiFont());
+        control->setJustificationType(juce::Justification::centred);
+        control->setColour(juce::Label::outlineColourId, uiGreyLight);
+        control->setWantsKeyboardFocus(false);
+        if (id == "sample-rate")
+        {
+            control->getProperties().set("multilineStatusText", true);
+            control->getProperties().set("controlHelpIdentity", "sample-rate");
+        }
+        else if (id == "unit-clippn" || id == "unit-link-status")
+        {
+            control->setName(id);
+            control->setStatusTitle(id == "unit-clippn" ? "CLIPPN" : "LSTATE");
+            control->getProperties().set("unitWideDockControl", true);
+            if (id == "unit-clippn")
+                control->setStatusClearAction([root = &processor.getRoutingOwner()] { root->clearGlobalClipCount(); });
+        }
+        return control;
+    }
+    if (id != "dcl-repaired-count" && id != "nst-render-progress") return {};
+    auto control = std::make_unique<BoxTextButton>();
+    control->setButtonText(dockReadoutText(processor, metadata));
+    control->getProperties().set("informationalReadout", true);
+    control->setClickOnRelease(BoxTextButton::ClickOnRelease::none);
+    control->setInteractionOutlineEnabled(false);
+    if (id == "nst-render-progress") control->getProperties().set("threeLineStatusText", true);
+    else
+    {
+        const auto band = int(metadata.getProperty("band", -1));
+        control->setBottomIndicator(0, {
+            [&processor, metadata, band]
+            {
+                return juce::isPositiveAndBelow(band, int(ava::crossover::Splitter::numRanges))
+                    && dockReadoutChain(processor, metadata) != nullptr ? 0 : -1;
+            },
+            [&processor, metadata, band](bool)
+            {
+                if (!juce::isPositiveAndBelow(band, int(ava::crossover::Splitter::numRanges))) return;
+                if (auto* chain = dockReadoutChain(processor, metadata)) chain->clearDclRepairedClickCount(size_t(band));
+            }
+        }, "CLEAR");
+    }
+    return control;
+}
+
 struct DockModuleStatus
 {
     bool identified = false;
@@ -319,6 +576,8 @@ juce::Identifier AvaAudioProcessorEditor::controlSelectionStateKey(const juce::C
     const juce::Component* control = &source;
     if (!bool(source.getProperties().getWithDefault(independentKey, false)))
         if (const auto* field = source.findParentComponentOfClass<ParameterField>()) control = field;
+    if (bool(control->getProperties().getWithDefault("embeddedValueRow", false)))
+        if (const auto* parent = control->findParentComponentOfClass<ParameterField>()) control = parent;
     const auto explicitKey = control->getProperties()[explicitSelectionKey].toString();
     if (explicitKey.isNotEmpty()) return juce::Identifier(explicitKey);
     juce::String identity;
@@ -328,7 +587,7 @@ juce::Identifier AvaAudioProcessorEditor::controlSelectionStateKey(const juce::C
     if (identity.startsWith("filter-")) return {}; // EQL filter parameters cannot be docked.
     if (identity.isNotEmpty())
     {
-        identity = "parameter:" + identity;
+        identity = (dynamic_cast<const SquareTextLabel*>(control) != nullptr ? "readout:" : "parameter:") + identity;
     }
     else
     {
@@ -350,7 +609,8 @@ juce::Identifier AvaAudioProcessorEditor::controlSelectionStateKey(const juce::C
     // Copies of CHAIN/DYN/EQL in the same BAND otherwise collapse into
     // one marked control; a UID stays stable after reordering the stack.
     const auto module = dockModuleIdentity(*control);
-    if (module.uid >= ava::module_stack::originalCount)
+    if (module.uid >= ava::module_stack::originalCount
+        || (module.uid >= 0 && bool(control->getProperties().getWithDefault("informationalReadout", false))))
         identity = "module-uid:" + juce::String(module.uid)
             + ":band:" + juce::String(module.band) + ":" + identity;
     // Routing instances have their own processors and repeat parameter IDs
@@ -435,14 +695,12 @@ void AvaAudioProcessorEditor::syncQuickAccessScrollControl()
 
 AvaAudioProcessorEditor::DockControls::DockControls()
 {
-    clip.setName("dock-clip");
     sort.setTitle("Sort dock");
     sort.setButtonText("S");
     collapse.setTitle("Collapse or expand dock");
     collapse.setButtonText("C");
     vertical.setTitle("Vertical dock");
     vertical.setButtonText("V");
-    addAndMakeVisible(clip);
     addAndMakeVisible(sort);
     addAndMakeVisible(collapse);
     addAndMakeVisible(vertical);
@@ -451,10 +709,9 @@ AvaAudioProcessorEditor::DockControls::DockControls()
 void AvaAudioProcessorEditor::DockControls::resized()
 {
     const auto bounds = getLocalBounds();
-    clip.setBounds(controlStripCell(bounds, 0, 4));
-    sort.setBounds(controlStripCell(bounds, 1, 4));
-    vertical.setBounds(controlStripCell(bounds, 2, 4));
-    collapse.setBounds(controlStripCell(bounds, 3, 4));
+    sort.setBounds(controlStripCell(bounds, 0, 3));
+    vertical.setBounds(controlStripCell(bounds, 1, 3));
+    collapse.setBounds(controlStripCell(bounds, 2, 3));
 }
 
 void AvaAudioProcessorEditor::layoutQuickAccessStrip()
@@ -536,7 +793,7 @@ void AvaAudioProcessorEditor::layoutQuickAccessStrip()
 void AvaAudioProcessorEditor::refreshQuickAccessControls()
 {
     auto& dockState = audioProcessor.getRoutingOwner().getValueTreeState().state;
-    removeEqlFilterDockPins(dockState);
+    removeObsoleteDockPins(dockState);
     const auto rawOrder = dockState.getProperty(
         shell_editor_ui::key("quick_access")).toString();
     auto ordered = juce::StringArray::fromTokens(rawOrder, "|", "");
@@ -662,7 +919,9 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
         std::unique_ptr<juce::Component> copy;
         // Mirrored parameter controls bind directly to their owning APVTS,
         // even while another routing INSTANCE is the currently open page.
-        if (source == nullptr || metadata.getProperty("kind", {}).toString() == "parameter"
+        if (metadata.getProperty("kind", {}).toString() == "readout")
+            copy = makeDockReadout(*instanceProcessor, metadata);
+        else if (source == nullptr || metadata.getProperty("kind", {}).toString() == "parameter"
             || metadata.getProperty("kind", {}).toString() == "choice"
             || metadata.getProperty("kind", {}).toString() == "accessory")
         {
@@ -671,11 +930,47 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
                 const auto kind = metadata.getProperty("kind", {}).toString();
                 const auto paramId = metadata.getProperty("id", {}).toString();
                 auto title = metadata.getProperty("title", {}).toString();
+                // Older dock metadata stores the pre-rename caption.
+                if (paramId == AvaAudioProcessor::paramGlobalBypassId) title = "BYPASS";
                 if (state->state.hasType("chain_state"))
                 {
                     const auto suffix = paramId.fromFirstOccurrenceOf("_", false, false);
                     for (const auto& spec : crossover_configs::makeBlockRangeControls())
                         if (suffix == spec.suffix) { title = spec.label; break; }
+                }
+                if (state->state.hasType("dyn_state"))
+                {
+                    static constexpr const char* renamedCaptions[][2] {
+                        {"COMP-KNEE", "CP-KNEE"},
+                        {"CLIP-KNEE", "CL-KNEE"},
+                        {"TRUE PEAK", "TRUE-P"},
+                        {"TRANS-GAIN", "TRANS-G"},
+                        {"SUST-GAIN", "SUST-G"},
+                        {"WIN-SIZE", "SIZE-W"},
+                        {"SC-CHANNEL", "SC-CH"},
+                        {"THRESH-HYST", "TH-HYST"},
+                        {"ADAP THRESH", "ADAP-TH"},
+                        {"ADAP-TIME", "ADAP-TM"},
+                        {"ADAP-OFFSET", "ADAP-OFS"},
+                        {"PEAK/RMS", "PK/RMS"},
+                        {"PEAK-CREST", "P-CREST"},
+                        {"RMS-TIME", "RMS-TM"},
+                        {"TENSION-FLOOR", "TEN-FL"},
+                        {"TENSION-HYST", "TEN-HYST"},
+                        {"LOOK AHEAD", "LA"},
+                        {"LOOK-CURVE", "LA-CRV"},
+                        {"ATTACK-CURVE", "AT-CRV"},
+                        {"RELEASE-PEAK", "REL-PK"},
+                        {"RELEASE-RMS", "REL-RMS"},
+                        {"RELEASE-CURVE", "REL-CRV"},
+                        {"AUTO RELEASE", "REL-AT"},
+                        {"REL-MEMORY", "REL-MEM"},
+                        {"REL-DEPTH", "REL-DEP"},
+                        {"TRUE\nPEAK", "TRUE-P"},
+                        {"ONE", "1"}
+                    };
+                    for (const auto& rename : renamedCaptions)
+                        if (title == rename[0]) { title = rename[1]; break; }
                 }
                 if (kind == "parameter")
                     copy = std::make_unique<ParameterControl>(*state, paramId, title,
@@ -731,6 +1026,23 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
                 local->getChoiceItems(), local->getSelectedChoiceIndex());
             control->setAlwaysUseChoiceList(local->usesChoiceListWithTwoOptions());
             control->setToggleAppearance(local->hasToggleAppearance());
+            if (local == abControl.get()) refreshABCompareCopyAction(*control);
+            if (local == unitWidthControl.get())
+                if (auto* height = dynamic_cast<LocalChoiceControl*>(local->getBottomValue()))
+                {
+                    auto lower = std::make_unique<LocalChoiceControl>(height->getTitleText(),
+                        height->getChoiceItems(), height->getSelectedChoiceIndex());
+                    auto safeHeight = juce::Component::SafePointer<LocalChoiceControl>(height);
+                    auto* proxyHeight = lower.get();
+                    lower->onValueChanged = [safeHeight, proxyHeight]
+                    {
+                        if (safeHeight != nullptr)
+                            safeHeight->setSelectedChoiceIndex(proxyHeight->getSelectedChoiceIndex(), true);
+                    };
+                    control->setBottomValue(std::move(lower));
+                }
+            if (local == unitNumberControl.get()) configureUnitLinkActions(*control);
+            if (local->getTitleText() == "OSC" && oscPanel != nullptr) oscPanel->refreshStatusRow(*control);
             auto safe = juce::Component::SafePointer<juce::Component>(source);
             auto* proxy = control.get();
             control->onValueChanged = [safe, proxy]
@@ -744,9 +1056,17 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
         else if (auto* push = dynamic_cast<PushControl*>(source))
         {
             auto control = std::make_unique<PushControl>(push->getTitleText(), push->hasTopInternalControls());
-            for (const auto* property : {"pageCornerArrow", "unitPageBack", "pushOpensWindow"})
+            for (const auto* property : {"pageCornerArrow", "unitPageBack", "pushOpensWindow", "pushPicksItem"})
                 if (bool(push->getProperties().getWithDefault(property, false)))
                     control->getProperties().set(property, true);
+            if (bool(control->getProperties().getWithDefault("pushPicksItem", false)))
+                control->setSelectionHighlighted(push->isSelectionHighlighted());
+            if (push == historyControl.get())
+            {
+                control->getProperties().set("pushActionLabel", "UNDO");
+                control->mirrorBottomActions(*push);
+                control->setInteractionEnabled(push->isInteractionEnabled());
+            }
             auto safe = juce::Component::SafePointer<juce::Component>(source);
             control->onTrigger = [safe]
             {
@@ -770,14 +1090,39 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
         }
         else if (auto* readout = dynamic_cast<SquareTextLabel*>(source))
         {
-            auto control = std::make_unique<TextControl>(readout->getText(), readout->getText(), false);
-            control->setBottomIndicatorsVisible(false, false);
-            control->setRangeIndicatorsVisible(false);
+            auto control = std::make_unique<SquareTextLabel>();
+            control->setText(readout->getText(), juce::dontSendNotification);
+            control->setFont(readout->getFont());
+            control->setJustificationType(readout->getJustificationType());
+            control->setColour(juce::Label::outlineColourId, readout->findColour(juce::Label::outlineColourId));
+            control->setColour(juce::Label::backgroundColourId, readout->findColour(juce::Label::backgroundColourId));
+            if (bool(readout->getProperties().getWithDefault("multilineStatusText", false)))
+                control->getProperties().set("multilineStatusText", true);
+            copy = std::move(control);
+        }
+        else if (auto* button = dynamic_cast<BoxTextButton*>(source); button != nullptr
+            && bool(button->getProperties().getWithDefault("informationalReadout", false)))
+        {
+            auto control = std::make_unique<BoxTextButton>();
+            control->setButtonText(button->getButtonText());
+            control->getProperties().set("informationalReadout", true);
+            if (bool(button->getProperties().getWithDefault("threeLineStatusText", false)))
+                control->getProperties().set("threeLineStatusText", true);
+            control->setClickOnRelease(BoxTextButton::ClickOnRelease::none);
+            control->setInteractionOutlineEnabled(false);
+            control->mirrorReadoutIndicators(*button);
             copy = std::move(control);
         }
         else if (auto* button = dynamic_cast<BoxTextButton*>(source))
         {
             auto control = std::make_unique<PushControl>(button->getButtonText(), false);
+            for (const auto* property : {"pageCornerArrow", "pushOpensWindow", "pushPicksItem"})
+                if (bool(button->getProperties().getWithDefault(property, false)))
+                    control->getProperties().set(property, true);
+            if (bool(button->getProperties().getWithDefault("routingPinnedTile", false)))
+                control->getProperties().set("pushPicksItem", true);
+            if (bool(control->getProperties().getWithDefault("pushPicksItem", false)))
+                control->setSelectionHighlighted(button->hasActiveHighlight());
             auto safe = juce::Component::SafePointer<juce::Component>(source);
             control->onTrigger = [safe]
             {
@@ -807,6 +1152,38 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
         if (auto* mirror = dynamic_cast<ChoiceControl*>(copy.get());
             mirror != nullptr && mirror->getParameterId().endsWith("_sc-channel"))
             configureReaperSidechainControl(*mirror);
+        if (auto* field = dynamic_cast<ParameterControl*>(copy.get()); field != nullptr
+            && field->getParameterId() == AvaAudioProcessor::paramGlobalBypassId)
+        {
+            auto& state = audioProcessor.getRoutingOwner().getValueTreeState();
+            field->setBottomIndicatorsVisible(false, false);
+            field->setBottomValue(std::make_unique<ParameterControl>(state,
+                AvaAudioProcessor::paramBypassCompensationId, "COMPENS", 2));
+        }
+        if (auto* field = dynamic_cast<ChoiceControl*>(copy.get()); field != nullptr && field->getBoundState() != nullptr)
+        {
+            auto& state = *field->getBoundState();
+            if (field->getParameterId() == AvaAudioProcessor::paramSyncTypeId && state.getParameter(AvaAudioProcessor::paramBpmId) != nullptr)
+            {
+                auto bpm = std::make_unique<ParameterControl>(state, AvaAudioProcessor::paramBpmId, "BPM", 2);
+                bpm->setInteractionEnabled(field->getSelectedChoiceIndex() == 1);
+                field->setBottomValue(std::move(bpm));
+            }
+            if (field->getParameterId() == AvaAudioProcessor::paramProcessingInputId)
+            {
+                const auto active = [&state](const char* id) { auto* p = state.getParameter(id); return p != nullptr && p->getValue() >= 0.5f; };
+                const auto toggle = [&state, active](const char* id) { if (auto* p = state.getParameter(id)) { p->beginChangeGesture(); p->setValueNotifyingHost(active(id) ? 0.0f : 1.0f); p->endChangeGesture(); } };
+                field->setBottomActions({{"MUT", [toggle] { toggle(AvaAudioProcessor::paramOutputMuteId); }, [active] { return active(AvaAudioProcessor::paramOutputMuteId); }},
+                    {"SOL", [toggle] { toggle(AvaAudioProcessor::paramSoloChannelId); }, [active] { return active(AvaAudioProcessor::paramSoloChannelId); }}});
+            }
+        }
+        if (auto* field = dynamic_cast<TextControl*>(copy.get()); field != nullptr && field->getTitleText() == "PORTS" && oscPanel != nullptr)
+        {
+            field->setBottomIndicatorsVisible(false, false);
+            oscPanel->configureOutputPort(*field);
+        }
+        if (auto* field = dynamic_cast<LocalChoiceControl*>(copy.get()); field != nullptr && field->getTitleText() == "MODE S")
+            if (auto* original = dynamic_cast<ParameterField*>(source)) field->mirrorBottomActions(*original);
         std::unique_ptr<AccessoryButton> accessoryCopy;
         if (auto* mirror = dynamic_cast<ParameterField*>(copy.get()))
         {
@@ -826,12 +1203,13 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
                 if (auto* state = dockParameterState(*instanceProcessor, metadata, auxiliaryId, auxiliaryState))
                     if (auto* parameter = state->getParameter(auxiliaryId))
                     {
+                        if (state->state.hasType("dyn_state") && auxiliaryId.endsWith("_one-shot"))
+                            auxiliaryTitle = "1";
                         accessoryCopy = std::make_unique<AccessoryButton>(auxiliaryTitle);
                         accessoryCopy->bindParameter(*state, auxiliaryId,
                             dynamic_cast<juce::AudioParameterChoice*>(parameter) != nullptr);
-                        // A Ctrl+click on a mirrored accessory unpins the
-                        // containing tile; independently pin it from its
-                        // original button to preserve the owning INSTANCE.
+                        // Unpin the mirror from its name row, not its accessory.
+                        // Independently pin a named auxiliary parameter from its original button.
                         accessoryCopy->getProperties().set("independentDockSelection", false);
                         // Reuse the original action when available. This also
                         // preserves auxiliary behaviour such as GAIN's mute
@@ -859,8 +1237,9 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
         // mirrored tile only; the original control is unchanged.
         if (dynamic_cast<ParameterField*>(copy.get()) != nullptr)
         {
-            copy->getProperties().set("dockInstanceNumber",
-                unitWide ? juce::String("00")
+            const auto* field = dynamic_cast<const ParameterField*>(copy.get());
+            copy->getProperties().set("dockInstanceNumber", (field->getBottomValue() != nullptr || field->getTitleText() == "HISTORY") ? juce::String()
+                : unitWide ? juce::String("00")
                          : dockBadgeNumber(dockModuleStatus(*instanceProcessor, metadata), instanceId));
             copy->getProperties().set("dockInstanceName",
                 unitWide ? juce::String("UNIT") : ava::routing::getDisplayName(topology, instanceId));
@@ -940,10 +1319,12 @@ void AvaAudioProcessorEditor::syncQuickAccessControls()
         if (copy == nullptr) continue;
         const auto module = dockModuleStatus(*processor, metadata);
         const auto sourceAccent = unitWide ? palette.groupAccent(module_colours::Group::unit)
-            : source != nullptr ? ControlAppearance::inheritedRangeAccent(*source) : juce::Colours::transparentBlack;
+            : source != nullptr ? ControlAppearance::inheritedRangeAccent(*source) : palette.groupAccent(module_colours::Group::instance);
         ControlAppearance::setGroupRangeAccent(*copy, module.type >= 0
             ? palette.accent(module.type, module.position) : sourceAccent);
-        const auto badge = unitWide ? juce::String("00") : dockBadgeNumber(module, instanceId);
+        const auto* dockField = dynamic_cast<const ParameterField*>(copy);
+        const auto badge = dockField != nullptr && (dockField->getBottomValue() != nullptr || dockField->getTitleText() == "HISTORY") ? juce::String()
+            : unitWide ? juce::String("00") : dockBadgeNumber(module, instanceId);
         if (copy->getProperties()["dockInstanceNumber"].toString() != badge)
         {
             copy->getProperties().set("dockInstanceNumber", badge);
@@ -955,7 +1336,32 @@ void AvaAudioProcessorEditor::syncQuickAccessControls()
         // Use the normal control-interaction policy rather than disabling the
         // entire Component: an inactive tile still needs Ctrl+click to unpin
         // it and mouse hover to reveal its routing INSTANCE name.
-        copy->setEnabled(source == nullptr || source->isEnabled());
+        const bool readout = metadata.getProperty("kind", {}).toString() == "readout";
+        copy->setEnabled(readout || source == nullptr || source->isEnabled());
+        if (readout)
+        {
+            const auto text = dockReadoutText(*processor, metadata);
+            if (auto* label = dynamic_cast<SquareTextLabel*>(copy))
+            {
+                if (label->getText() != text) label->setText(text, juce::dontSendNotification);
+                const auto id = metadata.getProperty("id", {}).toString();
+                if (id == "unit-clippn") label->setStatusActivity(clipIndicatorShown);
+                else if (id == "unit-link-status")
+                {
+                    const auto traffic = InstanceLinkRegistry::instance().activity(processor->getRoutingOwner().getLinkSessionId());
+                    const auto now = juce::Time::getMillisecondCounter();
+                    constexpr uint32_t activityReleaseMs = 100;
+                    label->setStatusActivity(traffic.receivedAt != 0 && now - traffic.receivedAt < activityReleaseMs,
+                                             traffic.sentAt != 0 && now - traffic.sentAt < activityReleaseMs);
+                }
+            }
+            else if (auto* button = dynamic_cast<BoxTextButton*>(copy))
+            {
+                if (button->getButtonText() != text) button->setButtonText(text);
+                button->refreshBottomIndicatorStates();
+            }
+            continue;
+        }
         if (auto* parameter = dynamic_cast<ParameterControl*>(copy))
             parameter->setInteractionEnabled(module.enabled);
         else if (auto* choice = dynamic_cast<ChoiceField*>(copy))
@@ -968,6 +1374,19 @@ void AvaAudioProcessorEditor::syncQuickAccessControls()
             item.accessory->setEnabled(module.enabled
                 && (original == nullptr || original->isEnabled()));
         }
+        if (auto* field = dynamic_cast<ChoiceControl*>(copy))
+        {
+            if (auto* bpm = dynamic_cast<ParameterControl*>(field->getBottomValue()))
+                bpm->setInteractionEnabled(module.enabled && field->getSelectedChoiceIndex() == 1);
+            for (auto* child : field->getChildren())
+                if (auto* button = dynamic_cast<InternalControlButton*>(child); button != nullptr && button->readActive)
+                {
+                    const auto active = button->readActive();
+                    if (button->getToggleState() != active) button->setActive(active);
+                }
+        }
+        if (auto* field = dynamic_cast<TextControl*>(copy); field != nullptr && field->getTitleText() == "PORTS" && oscPanel != nullptr)
+            oscPanel->refreshPorts(*field);
         const auto name = unitWide ? juce::String("UNIT")
             : ava::routing::getDisplayName(topology, instanceId);
         if (copy->getProperties()["dockInstanceName"].toString() != name)
@@ -986,14 +1405,23 @@ void AvaAudioProcessorEditor::syncQuickAccessControls()
             copy->repaint();
         }
         if (auto* original = dynamic_cast<SquareTextLabel*>(source))
-            if (auto* mirror = dynamic_cast<TextControl*>(copy))
-            {
-                mirror->setTitleText(original->getText());
-                if (mirror->getValue() != original->getText()) mirror->setValue(original->getText());
-            }
+            if (auto* mirror = dynamic_cast<SquareTextLabel*>(copy))
+                if (mirror->getText() != original->getText())
+                    mirror->setText(original->getText(), juce::dontSendNotification);
         if (auto* original = dynamic_cast<BoxTextButton*>(source))
-            if (auto* mirror = dynamic_cast<PushControl*>(copy))
+        {
+            if (auto* mirror = dynamic_cast<BoxTextButton*>(copy))
+            {
+                if (mirror->getButtonText() != original->getButtonText()) mirror->setButtonText(original->getButtonText());
+                mirror->refreshBottomIndicatorStates();
+            }
+            else if (auto* mirror = dynamic_cast<PushControl*>(copy))
+            {
                 mirror->setTitleText(original->getButtonText());
+                if (bool(mirror->getProperties().getWithDefault("pushPicksItem", false)))
+                    mirror->setSelectionHighlighted(original->hasActiveHighlight());
+            }
+        }
         if (auto* original = dynamic_cast<ParameterControl*>(source))
             if (auto* mirror = dynamic_cast<ParameterControl*>(copy))
             {
@@ -1011,6 +1439,21 @@ void AvaAudioProcessorEditor::syncQuickAccessControls()
         if (auto* original = dynamic_cast<LocalChoiceControl*>(source))
             if (auto* mirror = dynamic_cast<LocalChoiceControl*>(copy))
             {
+                if (original == abControl.get()) refreshABCompareCopyAction(*mirror);
+                if (original == unitWidthControl.get())
+                    if (auto* height = dynamic_cast<LocalChoiceControl*>(original->getBottomValue()))
+                        if (auto* lower = dynamic_cast<LocalChoiceControl*>(mirror->getBottomValue()))
+                            if (lower->getSelectedChoiceIndex() != height->getSelectedChoiceIndex())
+                                lower->setSelectedChoiceIndex(height->getSelectedChoiceIndex(), false);
+                if (original->getTitleText() == "MODE S") mirror->mirrorBottomActions(*original);
+                if (original->getTitleText() == "OSC" && oscPanel != nullptr) oscPanel->refreshStatusRow(*mirror);
+                if (original == unitNumberControl.get())
+                    for (auto* child : mirror->getChildren())
+                        if (auto* button = dynamic_cast<InternalControlButton*>(child); button != nullptr && button->readActive)
+                        {
+                            const auto active = button->readActive();
+                            if (button->getToggleState() != active) button->setActive(active);
+                        }
                 if (mirror->getChoiceItems() != original->getChoiceItems())
                     mirror->setChoices(original->getChoiceItems());
                 mirror->setInteractionEnabled(module.enabled && original->isInteractionEnabled());
@@ -1023,6 +1466,9 @@ void AvaAudioProcessorEditor::syncQuickAccessControls()
             {
                 mirror->setInteractionEnabled(module.enabled && original->isInteractionEnabled());
                 mirror->setTitleText(original->getTitleText());
+                if (original == historyControl.get()) mirror->mirrorBottomActions(*original);
+                if (bool(mirror->getProperties().getWithDefault("pushPicksItem", false)))
+                    mirror->setSelectionHighlighted(original->isSelectionHighlighted());
                 if (mirror->getRestingState() != original->getRestingState())
                     mirror->setRestingState(original->getRestingState());
             }

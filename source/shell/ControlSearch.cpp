@@ -67,7 +67,7 @@ void ControlSearchPanel::SearchTextEditor::focusGained(FocusChangeType cause)
 void ControlSearchPanel::SearchTextEditor::focusLost(FocusChangeType cause)
 {
     juce::TextEditor::focusLost(cause);
-    // Do not dismiss CP/PST here. JUCE can move keyboard focus while handling
+    // Do not dismiss CP/PT here. JUCE can move keyboard focus while handling
     // a secondary click, and clicking an embedded button also moves focus.
     // OutsideEditClickListener owns dismissal on an actual outside click.
     if (!owner.clipboardActionsOpen) owner.endSearchEdit();
@@ -106,10 +106,7 @@ void ControlSearchPanel::SearchTextEditor::paintOverChildren(juce::Graphics& g)
     const auto font = getFont();
     const auto drawCentredLabel = [&](const juce::String& label, double elapsedSeconds, bool& pending)
     {
-        g.setColour(ava::ui_svg::textColourFor(ava::ui_svg::ColourSource::artwork));
-        g.setFont(font);
-        if (drawLoopingText(g, label, getLocalBounds().reduced(ava::ui_svg::controlBevelDepth, 0), font,
-                            juce::Justification::centred, elapsedSeconds, 0.0f, false, true))
+        if (drawSearchDisplayText(g, label, getLocalBounds(), font, elapsedSeconds))
             scheduleMarqueeRepaint(*this, pending);
     };
     if (owner.hoverStatus.isNotEmpty())
@@ -306,7 +303,7 @@ void ControlSearchPanel::closeClipboardActions()
 void ControlSearchPanel::performClipboardAction(bool paste)
 {
     if (!clipboardActionsOpen) return;
-    // Focus may have moved to CP/PST since opening. Restore the snapshot
+    // Focus may have moved to CP/PT since opening. Restore the snapshot
     // AFTER regaining focus, as focusGained() selects the whole query.
     if (input.isShowing()) input.grabKeyboardFocus();
     input.setHighlightedRegion(clipboardSelection);
@@ -363,10 +360,13 @@ void ControlSearchPanel::OutsideEditClickListener::mouseDown(const juce::MouseEv
 void ControlSearchPanel::handleOutsideEditClick(const juce::MouseEvent& event)
 {
     if (!input.hasKeyboardFocus(false) && !clipboardActionsOpen) return;
+    // Switching instances is not a cancellation of the global SEARCH edit.
+    for (auto* item = event.originalComponent; item != nullptr; item = item->getParentComponent())
+        if (bool(item->getProperties().getWithDefault("routingPinnedTile", false))) return;
     const auto screen = event.getScreenPosition();
     if (clipboardActionsOpen && clipboardActionHost != nullptr
         && clipboardActionHost->getScreenBounds().contains(screen))
-        return; // CP/PST click: leave their buttons in place until mouseUp.
+        return; // CP/PT click: leave their buttons in place until mouseUp.
     if (clipboardActionsOpen) closeClipboardActions();
     if (input.getScreenBounds().contains(screen)
         || (listViewport.isShowing() && listViewport.getScreenBounds().contains(screen)))
@@ -426,16 +426,29 @@ void ControlSearchPanel::updateQuery()
     refreshMatches();
 }
 
-void ControlSearchPanel::refreshMatches()
+void ControlSearchPanel::refreshMatches(bool preservePosition)
 {
+    const auto oldPosition = listViewport.getViewPosition();
+    const auto oldRow = selectedRow;
+    const auto oldName = juce::isPositiveAndBelow(oldRow, int(results.size()))
+        ? results[size_t(oldRow)].name : juce::String();
+    const auto oldLocation = juce::isPositiveAndBelow(oldRow, int(results.size()))
+        ? results[size_t(oldRow)].location : juce::String();
     results.clear();
     selectedRow = -1;
     resultsCanvas.resetHover();
     const auto query = uppercaseText(input.getText().trim());
     if (query.isNotEmpty() && findMatches)
         results = findMatches(query);
+    if (preservePosition && oldRow >= 0 && !oldName.isEmpty())
+        for (size_t i = 0; i < results.size(); ++i)
+            if (results[i].name == oldName && results[i].location == oldLocation)
+            {
+                selectedRow = int(i);
+                break;
+            }
     resized();
-    listViewport.setViewPosition(0, 0);
+    listViewport.setViewPosition(preservePosition ? oldPosition : juce::Point<int>{});
     resultsCanvas.repaint();
     if (onDisplayChanged) onDisplayChanged();
     repaint();
@@ -555,6 +568,7 @@ void ControlSearchPanel::ResultCanvas::mouseUp(const juce::MouseEvent& e)
 void ControlSearchPanel::ResultCanvas::paint(juce::Graphics& g)
 {
     const auto count = static_cast<int>(owner.results.size());
+    marqueeClocks.resize(static_cast<size_t>(count));
     for (int i = 0; i < count; ++i)
     {
         const auto bounds = juce::Rectangle<int>(0, i * (controlBlockHeaderHeight + rowGap),
@@ -572,32 +586,13 @@ void ControlSearchPanel::ResultCanvas::paint(juce::Graphics& g)
         const auto label = bounds.reduced(uiGap, 0);
         if (label.isEmpty()) continue;
         const auto& caption = owner.results[static_cast<size_t>(i)].location;
-        juce::GlyphArrangement glyphs;
-        glyphs.addFittedText(makeUiFont(), caption, float(label.getX()), float(label.getY()),
-                             float(label.getWidth()), float(label.getHeight()), juce::Justification::centred,
-                             1, 0.55f);
-        juce::Path ink;
-        glyphs.createPath(ink);
-        // Preserve JUCE's fitted/ellipsised horizontal layout but correct its
-        // per-string vertical ink centring to the shared H-cap baseline.
-        juce::GlyphArrangement unscaled;
-        unscaled.addLineOfText(makeUiFont(), caption, 0.0f, 0.0f);
-        juce::Path originalInk;
-        unscaled.createPath(originalInk);
-        const auto fittedBounds = ink.getBounds();
-        const auto originalBounds = originalInk.getBounds();
-        float yCorrection = 0.0f;
-        if (!fittedBounds.isEmpty() && !originalBounds.isEmpty())
-        {
-            const auto scale = fittedBounds.getHeight() / originalBounds.getHeight();
-            const auto cap = getUiTextVerticalMetrics().capCentreY;
-            const auto desiredCentreY = label.toFloat().getCentreY()
-                + (originalBounds.getCentreY() - cap) * scale;
-            yCorrection = desiredCentreY - fittedBounds.getCentreY();
-        }
+        const auto colour = ava::ui_svg::textColourFor(source);
         const juce::Graphics::ScopedSaveState clip(g);
-        g.reduceClipRegion(bounds.reduced(ava::ui_svg::controlBevelDepth));
-        g.setColour(ava::ui_svg::textColourFor(source));
-        paintControlTextInk(g, ink, juce::AffineTransform::translation(0.0f, yCorrection));
+        g.reduceClipRegion(bounds);
+        g.setColour(colour);
+        if (drawLoopingText(g, caption, label, makeUiFont(), juce::Justification::centred,
+                            marqueeClocks[static_cast<size_t>(i)].elapsedSeconds(caption),
+                            0.0f, false, true, colour))
+            scheduleMarqueeRepaint(*this, marqueePending);
     }
 }

@@ -30,6 +30,8 @@ bool BoxTextButton::hasActiveHighlight() const noexcept
 void BoxTextButton::paintOutline(juce::Graphics& graphics,const juce::Rectangle<int> bounds) const
 {
     ControlAppearance style;
+    if (bool(getProperties().getWithDefault("informationalReadout", false)) && isManualControlSelected(*this))
+        style.frameColour = uiWhite;
     const juce::Graphics::ScopedSaveState saved(graphics);
     graphics.reduceClipRegion(bounds);
     style.paintFrame(graphics, bounds);
@@ -57,6 +59,25 @@ void BoxTextButton::setBottomIndicator(int index, ValueBoxComponent::BottomIndic
     bottomIndicators[static_cast<size_t>(index)] = std::move(indicator);
     bottomIndicatorVisible[static_cast<size_t>(index)] = true;
     repaint();
+}
+
+void BoxTextButton::mirrorReadoutIndicators(BoxTextButton& source)
+{
+    auto safe = juce::Component::SafePointer<BoxTextButton>(&source);
+    for (int index = 0; index < int(bottomIndicators.size()); ++index)
+    {
+        const auto slot = static_cast<size_t>(index);
+        if (!source.bottomIndicatorVisible[slot]) continue;
+        ValueBoxComponent::BottomIndicator indicator;
+        indicator.read = [safe, slot] { return safe != nullptr ? safe->bottomIndicators[slot].state() : -1; };
+        if (source.bottomIndicators[slot].write)
+            indicator.write = [safe, slot](bool active)
+            {
+                if (safe != nullptr)
+                    if (const auto action = safe->bottomIndicators[slot].write) action(active);
+            };
+        setBottomIndicator(index, std::move(indicator), source.bottomIndicatorLabels[slot]);
+    }
 }
 
 juce::Rectangle<int> BoxTextButton::getBottomIndicatorBounds(int index) const
@@ -133,7 +154,9 @@ void BoxTextButton::refreshBottomIndicatorStates()
 
 void BoxTextButton::paintBottomIndicators(juce::Graphics& graphics)
 {
-        for (int index = 0; index < int(bottomIndicators.size()); ++index)
+    if (!hasBottomInternalControls())
+        paintEmptyInternalControlStrip(graphics, *this, getLocalBounds());
+    for (int index = 0; index < int(bottomIndicators.size()); ++index)
             if (bottomIndicatorVisible[static_cast<size_t>(index)])
             {
                 const auto& indicator = bottomIndicators[static_cast<size_t>(index)];
@@ -142,7 +165,7 @@ void BoxTextButton::paintBottomIndicators(juce::Graphics& graphics)
                 const auto* region = index == 0 ? "box.bottom0" : index == 1 ? "box.bottom1" : "box.bottom2";
                 RangeIndicator::paintHover(graphics, *this, *this, bounds,
                     isEnabled() && indicator.write != nullptr && indicator.state() >= 0,
-                    pressedBottomIndicator == index, region, false,
+                    pressedBottomIndicator == index, region,
                     indicator.write != nullptr && indicator.state() == 1);
                 const auto canHover = isEnabled() && indicator.write != nullptr && indicator.state() >= 0;
                 const auto inverted = pressedBottomIndicator != index
@@ -158,35 +181,81 @@ void BoxTextButton::paintBottomIndicators(juce::Graphics& graphics)
             }
 }
 
+bool BoxTextButton::hasActionRow() const
+{
+    if (!reservesInternalControlRow(*this, getLocalBounds())) return false;
+    // Routing instance tiles are push controls. Host slot fields and NST
+    // status/drag surfaces are not ordinary action buttons.
+    return bool(getProperties().getWithDefault("moduleChainTile", false))
+        || bool(getProperties().getWithDefault("routingPinnedTile", false))
+        || bool(getProperties().getWithDefault("pageCornerArrow", false))
+        || (onClick != nullptr && clickOnRelease != ClickOnRelease::none
+            && !getComponentID().startsWith("host-slot-")
+            && !bool(getProperties().getWithDefault("passiveIndicator", false)));
+}
+
+juce::Rectangle<int> BoxTextButton::getDockNameBounds() const
+{
+    auto area = getControlTextBounds(*this, getLocalBounds());
+    if (hasActionRow()) area.setBottom(getActionBounds().getY() - controlInnerGap);
+    return area;
+}
+
+juce::Rectangle<int> BoxTextButton::getActionBounds() const
+{
+    auto area = getControlTextBounds(*this, getLocalBounds());
+    return area.removeFromBottom(juce::jmin(juce::jmax(0, area.getHeight() - controlInnerGap),
+                                            controlContentRowHeight(getHeight())));
+}
+
 void BoxTextButton::paintButton(juce::Graphics& graphics, const bool shouldDrawButtonAsHighlighted, const bool shouldDrawButtonAsDown)
 {
-    const auto active=hasActiveHighlight();
+    const auto active = hasActiveHighlight();
+    juce::ignoreUnused(shouldDrawButtonAsHighlighted);
     const auto text = getButtonText();
-    const auto elapsed = marqueeClock.elapsedSeconds(text);
-    if (bool(getProperties().getWithDefault("routingPinnedTile", false)))
+    const bool pinned = bool(getProperties().getWithDefault("routingPinnedTile", false));
+    if (hasActionRow())
     {
-        ControlAppearance tileAppearance;
-        tileAppearance.frameColour = uiWhite;
-        tileAppearance.fillColour = uiGreyDark;
-        tileAppearance.paint(graphics, getLocalBounds(), this);
-
-        const auto caption = getControlTextBounds(*this, getLocalBounds());
-        const auto hover = isHoverInversionReady(*this,
-            isEnabled() && isMouseHovering(*this, caption), "routing.pinned.caption");
-        const bool moving = bool(getProperties().getWithDefault("routing.instance.dragging", false));
+        const bool pick = pinned || bool(getProperties().getWithDefault("pushPicksItem", false));
+        const bool picked = pick && selectionHighlighted;
+        ControlAppearance style;
+        style.fillColour = pinned ? uiGreyDark : fillColour;
+        if (pinned) style.frameColour = uiWhite;
+        style.paint(graphics, getLocalBounds(), this);
+        auto caption = getControlTextBounds(*this, getLocalBounds());
+        const auto action = getActionBounds();
+        caption.setBottom(action.getY() - controlInnerGap);
         juce::Colour captionColour;
-        const auto face = paintControlTextButton(graphics, caption, hover, isEnabled() && active,
-                               isEnabled() && (moving || pointerDown || shouldDrawButtonAsDown),
-                               isEnabled() ? uiGreyLight : uiIndicatorDisabled,
-                               isEnabled() && selectionHighlighted, false, &captionColour);
-        if (drawSquareControlText(graphics, text, face, textJustification, elapsed, true, captionColour))
+        const auto face = paintControlTextButton(graphics, caption, false, active && !pick, false,
+            isEnabled() ? uiGreyLight : uiIndicatorDisabled, active && !pick, false, &captionColour, controlNameAccent(*this));
+        const auto name = visibleControlCaption(text).replaceCharacters("\r\n", "  ").trim();
+        if (drawLoopingText(graphics, name, face, makeUiFont(), textJustification,
+                            marqueeClock.elapsedSeconds(name), 0.0f, false, true, captionColour))
+            scheduleMarqueeRepaint(*this, marqueeRepaintPending);
+        const bool pressed = isEnabled() && pressedBottomIndicator < 0
+            && (pointerDown || shouldDrawButtonAsDown || confirmationFlashActive
+                || bool(getProperties().getWithDefault("routing.instance.dragging", false)));
+        const bool hovered = isHoverInversionReady(*this,
+            isEnabled() && interactionOutlineEnabled && isMouseHovering(*this, action), "box.body")
+            || (isEnabled() && bool(getProperties().getWithDefault("osc.move.highlighted", false)));
+        juce::Colour actionColour;
+        const auto actionFace = paintControlTextButton(graphics, action, hovered, picked, pressed,
+            isEnabled() ? uiGreyLight : uiIndicatorDisabled, picked, false, &actionColour);
+        const auto label = bool(getProperties().getWithDefault("moduleCatalogTile", false)) ? "ADD"
+            : bool(getProperties().getWithDefault("moduleChainTile", false)) ? "MOVE"
+            : pick ? (picked ? "PICKED" : "PICK")
+            : bool(getProperties().getWithDefault("pageCornerArrow", false))
+                || bool(getProperties().getWithDefault("pushOpensWindow", false)) ? "OPEN" : "PUSH";
+        if (drawEmbeddedButtonText(graphics, label, actionFace, actionColour,
+                                   actionMarqueeClock.elapsedSeconds(label)))
             scheduleMarqueeRepaint(*this, marqueeRepaintPending);
         paintBottomIndicators(graphics);
         return;
     }
+    const auto elapsed = marqueeClock.elapsedSeconds(text);
     if (bool(getProperties().getWithDefault("routingCompensationButton", false)))
     {
-        // C is a genuine internal-control face (13x13 in routing), not a
+        // C is a genuine internal-control face, not a
         // reduced BoxTextButton tile. No background or outer frame is painted.
         const bool pressed = isEnabled() && (pointerDown || shouldDrawButtonAsDown
             || confirmationFlashActive);
@@ -199,7 +268,6 @@ void BoxTextButton::paintButton(juce::Graphics& graphics, const bool shouldDrawB
         return;
     }
     ControlAppearance style;
-    juce::ignoreUnused(shouldDrawButtonAsHighlighted);
     style.fillColour=fillColour;
     style.paintBackground(graphics,getLocalBounds(), this);
 
@@ -221,22 +289,21 @@ void BoxTextButton::paintButton(juce::Graphics& graphics, const bool shouldDrawB
     const bool bodyPressed = isEnabled() && (pointerDown || shouldDrawButtonAsDown || confirmationFlashActive
         || bool(getProperties().getWithDefault("routing.instance.dragging", false)));
     juce::Colour captionColour;
-    const auto face = paintControlTextButton(graphics, textBounds, bodyHover, isEnabled() && active,
-                                              bodyPressed, isEnabled() ? uiGreyLight : uiIndicatorDisabled,
-                                              getToggleState(),
-                                              bool(getProperties().getWithDefault("informationalReadout", false)), &captionColour);
+    const bool readout = bool(getProperties().getWithDefault("informationalReadout", false));
+    const auto face = paintControlTextButton(graphics, textBounds, !readout && bodyHover, !readout && isEnabled() && active,
+                                              !readout && bodyPressed, isEnabled() && !readout ? uiGreyLight : uiIndicatorDisabled,
+                                              !readout && getToggleState(), readout, &captionColour,
+                                              readout ? juce::Colours::transparentBlack : controlNameAccent(*this));
     const auto textInkBounds = face.reduced(int(getProperties().getWithDefault("textContentInset", 0)), 0);
     graphics.setFont(font);
     bool scrolling = false;
     if (bool(getProperties().getWithDefault("threeLineStatusText", false)))
-        drawMultilineStatusText(graphics, text, textInkBounds);
+        scrolling = drawMultilineStatusText(graphics, text, textInkBounds, elapsed);
     else if (getHeight() <= getCompactControlSize(*this) + 2
         && getWidth() <= getCompactControlSize(*this) + 2)
     {
-        const auto fixedFontHeight = static_cast<float>(double(
-            getProperties().getWithDefault("compactFontHeight", double(uiFontSize))));
         scrolling = drawCompactControlText(graphics, text, textInkBounds,
-                                           textJustification, fixedFontHeight, captionColour);
+                                           textJustification, captionColour);
     }
     else if (bool(getProperties().getWithDefault("singleLineText", false)))
         scrolling = drawLoopingText(graphics, text, textInkBounds, font, textJustification, elapsed, 0.0f, false, true, captionColour);

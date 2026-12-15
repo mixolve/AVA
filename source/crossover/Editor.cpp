@@ -75,6 +75,7 @@ CrossoverModuleComponent::CrossoverModuleComponent(Config configIn)
         for (size_t range = 0; range < numRanges; ++range)
         {
             auto button = std::make_unique<PushControl>("BAND-" + juce::String(int(range + 1)), false);
+            button->getProperties().set("pushPicksItem", true);
             button->setRangeIndicatorsVisible(false);
             button->setBottomIndicatorsVisible(config.showCrossoverSolo, false);
             button->onTrigger = [this, range] { if (range < getActiveRangeCount()) selectCrossoverRange(range); };
@@ -85,6 +86,7 @@ CrossoverModuleComponent::CrossoverModuleComponent(Config configIn)
                 auto indicator = std::make_unique<AccessoryButton>("SOLO");
                 indicator->bindParameter(valueTreeState, id);
                 indicator->onClick = [this, range] { toggleManualSolo(range); };
+                button->getProperties().set("wideBandSolo", true);
                 button->setBottomAccessory(indicator.get());
                 bandSoloIndicators[range] = std::move(indicator);
             }

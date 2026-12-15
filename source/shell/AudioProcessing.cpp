@@ -652,6 +652,13 @@ void AvaAudioProcessor::recordClippedBlock(const juce::AudioBuffer<float>& buffe
     for (int channel = 0; channel < juce::jmin(buffer.getNumChannels(), preparedNumChannels); ++channel)
         if (buffer.getMagnitude(channel, 0, buffer.getNumSamples()) >= 1.0f)
         {
+            // Keep the stored count within seven decimal digits. A concurrent
+            // CLEAR must not be overwritten by a stale audio-thread increment.
+            constexpr uint64_t maxClipCount = 9999999;
+            auto count = globalClipCount.load(std::memory_order_relaxed);
+            while (!globalClipCount.compare_exchange_weak(count,
+                count >= maxClipCount ? uint64_t{0} : count + 1,
+                std::memory_order_relaxed, std::memory_order_relaxed)) {}
             globalClipEventCount.fetch_add(1, std::memory_order_relaxed);
             return;
         }

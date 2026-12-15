@@ -7,26 +7,32 @@
 
 void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
 {
-    resetDoubleClickConsumed = false;
-    resetHandlePressed = false;
     const auto point = event.getEventRelativeTo(this).getPosition();
-    // Two-option lists are click-only switches, including clicks on the
-    // rail. Never start the draggable RangeIndicator for those controls.
-    if (hasTopInternalControls() && !isTwoPositionChoice())
+    resetClickPending = false;
+    const bool ctrlClick = (event.mods.isLeftButtonDown() || event.mods.isRightButtonDown())
+        && event.mods.isCtrlDown() && !event.mods.isShiftDown()
+        && !event.mods.isAltDown() && !event.mods.isCommandDown();
+    const bool embedded = bool(getProperties().getWithDefault("embeddedValueRow", false));
+    if (ctrlClick && (hasSeparateValueZone() || embedded))
     {
-        const auto rail = RangeIndicator::potentiometerBounds(*this, getValueBounds());
-        if (rail.contains(point))
+        pointerDown = false;
+        if (getValueEditBounds().contains(point))
         {
-            if (event.mods.isLeftButtonDown() && !event.mods.isPopupMenu()
-                && !event.mods.isAnyModifierKeyDown() && getResetHandleBounds().contains(point))
-            {
-                resetHandlePressed = true;
-                repaintValueOverlay(*this);
-            }
+            resetClickPending = onResetRequested != nullptr && momentaryAction == nullptr;
             return;
         }
+        // Only the name row can start a dock selection. Gaps and the internal
+        // control row are not alternative reset or dock targets.
+        auto name = getControlTextBounds(*this, getValueBounds());
+        name.setBottom(getValueEditBounds().getY() - controlInnerGap);
+        if (!embedded && name.contains(point)) selectionGesture.begin(*this, event);
+        return;
     }
-
+    const auto* fieldForStrip = findParentComponentOfClass<ParameterField>();
+    const auto emptyStrip = !hasBottomInternalControls()
+        && (fieldForStrip == nullptr || fieldForStrip->getBottomComponentCount() == 0);
+    if (emptyStrip && reservesInternalControlRow(*this, getValueBounds())
+        && getInternalControlStrip(*this, getValueBounds()).contains(point)) return;
     if (selectionGesture.begin(*this, event))
     {
         pointerDown = false;
@@ -56,7 +62,8 @@ void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
         repaintValueOverlay(*this);
         return;
     }
-    if (!event.mods.isLeftButtonDown() || event.originalComponent != this)
+    if (!event.mods.isLeftButtonDown() || event.originalComponent != this
+        || !isValueInteractionAt(point))
         return;
 
     if (momentaryAction != nullptr)
@@ -86,7 +93,7 @@ void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
         const auto* continuous = findParentComponentOfClass<LocalContinuousControl>();
         const bool isScroll = continuous != nullptr;
         directIndicator->beginFromValue(event.getEventRelativeTo(this),
-            RangeIndicator::potentiometerBounds(*this, getValueBounds()),
+            RangeIndicator::valueGestureBounds(*this, getValueBounds()),
             slider, choiceCount(), liveDiscreteDrag, hideCursorOnDrag, isDiscreteChoiceEnabled, isScroll);
         repaint();
     }
@@ -134,8 +141,7 @@ void ValueBoxComponent::cancelMomentaryPress()
 
 void ValueBoxComponent::mouseDrag(const juce::MouseEvent& event)
 {
-    if (selectionGesture.isActive() || resetDoubleClickConsumed) return;
-    if (resetHandlePressed) return;
+    if (resetClickPending || selectionGesture.isActive()) return;
     if (onMomentaryDrag && momentaryPressed && (momentaryDragging || event.getDistanceFromDragStart() >= 4)) {
         if (!momentaryDragging) {
             momentaryDragging = true;
@@ -151,7 +157,7 @@ void ValueBoxComponent::mouseDrag(const juce::MouseEvent& event)
     {
         // A push control remains pressed while held inside, even if the
         // pointer moved. Leaving cancels the preview; re-entering restores it.
-        const auto inside = getValueBounds().contains(event.getEventRelativeTo(this).getPosition());
+        const auto inside = isValueInteractionAt(event.getEventRelativeTo(this).getPosition());
         setPressPreviewPosition(inside ? 1.0 : -1.0);
     }
 
@@ -167,17 +173,17 @@ void ValueBoxComponent::mouseDrag(const juce::MouseEvent& event)
 
 void ValueBoxComponent::mouseUp(const juce::MouseEvent& event)
 {
-    if (std::exchange(resetDoubleClickConsumed, false)) return;
     if (selectionGesture.finish(event)) return;
-    if (std::exchange(resetHandlePressed, false))
+    if (std::exchange(resetClickPending, false))
     {
-        repaintValueOverlay(*this);
-        const auto point = event.getEventRelativeTo(this).getPosition();
-        if (getResetHandleBounds().contains(point) && !event.mods.isPopupMenu()
-            && !event.mods.isAnyModifierKeyDown())
+        const auto* field = findParentComponentOfClass<ParameterField>();
+        if (interactionEnabled && isEnabled() && !textInputActive
+            && !event.mouseWasDraggedSinceMouseDown()
+            && getValueEditBounds().contains(event.getEventRelativeTo(this).getPosition())
+            && (field == nullptr || !bool(field->getProperties().getWithDefault("readOnlyControl", false))))
         {
             const auto reset = onResetRequested;
-            reset();
+            if (reset != nullptr) reset();
         }
         return;
     }
@@ -191,7 +197,7 @@ void ValueBoxComponent::mouseUp(const juce::MouseEvent& event)
     }
     if (momentaryPressed)
     {
-        const auto clicked = getValueBounds().contains(event.getEventRelativeTo(this).getPosition())
+        const auto clicked = isValueInteractionAt(event.getEventRelativeTo(this).getPosition())
             && !event.mods.isPopupMenu() && interactionEnabled && isEnabled();
         const auto action = momentaryAction;
         cancelMomentaryPress();
@@ -226,7 +232,7 @@ void ValueBoxComponent::mouseUp(const juce::MouseEvent& event)
         if (!dragged && bodyWasHeld && !event.mouseWasDraggedSinceMouseDown()
             && !event.mods.isPopupMenu() && !event.mods.isCtrlDown()
             && !event.mods.isAltDown() && canAdjustValue()
-            && getValueBounds().contains(event.getEventRelativeTo(this).getPosition()))
+            && isValueInteractionAt(event.getEventRelativeTo(this).getPosition()))
         {
             if (auto* scroll = findParentComponentOfClass<LocalContinuousControl>())
             {
@@ -236,10 +242,9 @@ void ValueBoxComponent::mouseUp(const juce::MouseEvent& event)
         }
         if (dragged || !bodyWasHeld)
         {
-            // In the fixed dock the rail covers much of the small tile.
-            // A click without dragging must still open the native numeric
-            // editor; dragging keeps the ordinary potentiometer behaviour.
-            if (!dragged && !event.mouseWasDraggedSinceMouseDown()
+            // A compact dock click without dragging can open the native
+            // numeric editor; dragging retains the value gesture.
+            if (!hasSeparateValueZone() && !dragged && !event.mouseWasDraggedSinceMouseDown()
                 && !event.mods.isPopupMenu() && !event.mods.isCtrlDown()
                 && !event.mods.isAltDown() && canAdjustValue()
                 && choiceCount() == 0 && textInputEnabled)
@@ -252,21 +257,27 @@ void ValueBoxComponent::mouseUp(const juce::MouseEvent& event)
     if (!bodyWasHeld)
         return;
 
-    // Discrete and toggle actions commit on mouse release inside the tile,
-    // regardless of movement during the hold. Continuous drag stays handled
+    // Discrete and toggle actions commit on mouse release inside their
+    // interaction region. Continuous drag stays handled
     // above by directIndicator and never reaches this branch when dragged.
-    const auto clicked = getValueBounds().contains(event.getEventRelativeTo(this).getPosition())
+    const auto clicked = isValueInteractionAt(event.getEventRelativeTo(this).getPosition())
         && !event.mods.isPopupMenu();
 
     setPressPreviewPosition(-1.0);
 
     // Both toggle-style controls and two-item discrete choices commit only
     // when released inside; a release outside cancels either kind of click.
-    if (canAdjustValue() && isTwoPositionChoice() && clicked)
+    if (isTwoPositionChoice())
     {
+        // Two-item lists and true toggles are click-only. A drag must not
+        // commit a different option, even when released inside the value row.
+        if (!canAdjustValue() || !clicked || event.mouseWasDraggedSinceMouseDown()) return;
         const auto selected = juce::roundToInt(RangeIndicator::rangePosition(slider));
-        const auto next = 1 - selected;
-        if (isDiscreteChoiceEnabled == nullptr || isDiscreteChoiceEnabled(next))
+        const auto direction = event.mods.isShiftDown() && !event.mods.isCtrlDown()
+            && !event.mods.isAltDown() ? -1 : 1;
+        const auto next = isBinaryToggle() ? 1 - selected : selected + direction;
+        if (juce::isPositiveAndBelow(next, 2)
+            && (isDiscreteChoiceEnabled == nullptr || isDiscreteChoiceEnabled(next)))
         {
             juce::Slider::ScopedDragNotification gesture(slider);
             slider.setValue(slider.proportionOfLengthToValue(double(next)), juce::sendNotificationSync);
@@ -283,14 +294,11 @@ void ValueBoxComponent::mouseUp(const juce::MouseEvent& event)
             const auto selected = juce::roundToInt(RangeIndicator::rangePosition(source) * (count - 1));
             const auto direction = event.mods.isShiftDown() && !event.mods.isCtrlDown()
                 && !event.mods.isAltDown() ? -1 : 1;
-            auto next = selected;
-            for (int attempt = 0; attempt < count; ++attempt)
-            {
-                next = (next + direction + count) % count;
-                if (isDiscreteChoiceEnabled == nullptr || isDiscreteChoiceEnabled(next))
-                    break;
-            }
-            if (next != selected && (isDiscreteChoiceEnabled == nullptr || isDiscreteChoiceEnabled(next)))
+            auto next = selected + direction;
+            while (juce::isPositiveAndBelow(next, count)
+                && isDiscreteChoiceEnabled != nullptr && !isDiscreteChoiceEnabled(next))
+                next += direction;
+            if (juce::isPositiveAndBelow(next, count))
             {
                 juce::Slider::ScopedDragNotification gesture(source);
                 source.setValue(source.proportionOfLengthToValue(double(next) / double(count - 1)), juce::sendNotificationSync);
@@ -334,19 +342,9 @@ void ValueBoxComponent::updateDockInstanceHover(juce::Point<int> position)
         });
 }
 
-bool ValueBoxComponent::updateResetHandleHover(juce::Point<int> position)
-{
-    const auto hovered = getResetHandleBounds().contains(position);
-    if (hovered == resetHandleHovered) return false;
-    resetHandleHovered = hovered;
-    repaintValueOverlay(*this);
-    return true;
-}
-
 void ValueBoxComponent::mouseExit(const juce::MouseEvent&)
 {
     updateDockInstanceHover({ -1, -1 });
-    const auto resetHoverChanged = updateResetHandleHover({ -1, -1 });
     if (valueVisible && !directIndicator->isActive())
         valueTransitionAt = juce::Time::getMillisecondCounterHiRes() + valueTransitionDelayMs;
     else if (!valueVisible && !directIndicator->isActive() && !textInputActive)
@@ -355,7 +353,7 @@ void ValueBoxComponent::mouseExit(const juce::MouseEvent&)
         valueFrame.stop();
     }
     if (isManualControlSelected(*this)) repaintValueOverlay(*this);
-    else if (!resetHoverChanged) repaint();
+    else repaint();
 
     if (auto* parent = getParentComponent()) parent->repaint();
 }
@@ -369,6 +367,8 @@ void ValueBoxComponent::modifierKeysChanged(const juce::ModifierKeys& modifiers)
 void ValueBoxComponent::mouseWheelMove(const juce::MouseEvent& event,
                                        const juce::MouseWheelDetails& wheel)
 {
+    const auto point = event.getEventRelativeTo(this).getPosition();
+    if (!isValueInteractionAt(point)) return;
     // The scroll tiles already implement wheel and trackpad navigation.
     if (auto* scroll = findParentComponentOfClass<LocalContinuousControl>(); scroll != nullptr)
     {
@@ -394,7 +394,7 @@ void ValueBoxComponent::mouseWheelMove(const juce::MouseEvent& event,
         ? wheel.deltaX : wheel.deltaY;
     if (delta == 0.0f) return;
 
-    const auto rail = RangeIndicator::potentiometerBounds(*this, getValueBounds());
+    const auto rail = RangeIndicator::valueGestureBounds(*this, getValueBounds());
     const auto increment = RangeIndicator::normalizedWheelDelta(delta, *this, rail,
                                                                  event.mods.isShiftDown());
     if (increment == 0.0) return;
@@ -430,19 +430,17 @@ void ValueBoxComponent::mouseWheelMove(const juce::MouseEvent& event,
 void ValueBoxComponent::mouseMove(const juce::MouseEvent& event)
 {
     updateDockInstanceHover(event.getPosition());
-    const auto resetHoverChanged = updateResetHandleHover(event.getPosition());
     if (interactionEnabled && isEnabled() && !valueFrame.isRunning()) valueFrame.start();
     // The thumb is drawn in the editor's overlay, not in this component.
     // Refresh that overlay while hovering a manually marked control, even
     // when the cursor moves within the same ValueBox.
     if (isManualControlSelected(*this)) repaintValueOverlay(*this);
-    else if (!resetHoverChanged) repaint();
+    else repaint();
 }
 
 void ValueBoxComponent::mouseEnter(const juce::MouseEvent& event)
 {
     updateDockInstanceHover(event.getPosition());
-    const auto resetHoverChanged = updateResetHandleHover(event.getPosition());
     if (interactionEnabled && isEnabled()
         && (numericControlEnabled || choiceCount() > 0 || momentaryAction != nullptr || textInputEnabled))
     {
@@ -450,13 +448,14 @@ void ValueBoxComponent::mouseEnter(const juce::MouseEvent& event)
         if (!valueFrame.isRunning()) valueFrame.start();
     }
     if (isManualControlSelected(*this)) repaintValueOverlay(*this);
-    else if (!resetHoverChanged) repaint();
+    else repaint();
     if (auto* parent = getParentComponent()) parent->repaint();
 }
 
 void ValueBoxComponent::showEditor()
 {
-    if (!textInputEnabled || textInputActive || choiceCount() > 0) return;
+    if (!textInputEnabled || textInputActive || choiceCount() > 0
+        || !interactionEnabled || !isEnabled()) return;
     auto* owner = findParentComponentOfClass<AvaAudioProcessorEditor>();
     if (owner == nullptr) return;
     const auto editorText = editorTextProvider != nullptr ? editorTextProvider()

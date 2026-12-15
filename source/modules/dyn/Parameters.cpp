@@ -28,71 +28,71 @@ struct ParameterOrderEntry
 inline constexpr auto parameterOrder = std::to_array<ParameterOrderEntry>({
     { ParameterSlot::domain, "DOMAIN" },
     { ParameterSlot::mode, "MODE" },
-    { ParameterSlot::corrPeakCrest, "CORR / PEAK-CREST" },
+    { ParameterSlot::corrPeakCrest, "CORR / P-CREST" },
     { ParameterSlot::corrThreshold, "CORR / THRESHOLD" },
-    { ParameterSlot::corrThresholdHysteresis, "CORR / THRESH-HYST" },
-    { ParameterSlot::corrKnee, "CORR / COMP-KNEE" },
+    { ParameterSlot::corrThresholdHysteresis, "CORR / TH-HYST" },
+    { ParameterSlot::corrKnee, "CORR / CP-KNEE" },
     { ParameterSlot::corrSlope, "CORR / SLOPE" },
-    { ParameterSlot::corrOffset, "CORR / ADAP-OFFSET" },
+    { ParameterSlot::corrOffset, "CORR / ADAP-OFS" },
     { ParameterSlot::corrSmoothing, "CORR / SMOOTH" },
     { ParameterSlot::corrImpact, "CORR / IMPACT" },
-    { ParameterSlot::corrTensionFloor, "CORR / TENSION-FLOOR" },
-    { ParameterSlot::transientGain, "TRANS SUST / TRANS-GAIN" },
-    { ParameterSlot::sustainGain, "TRANS SUST / SUST-GAIN" },
-    { ParameterSlot::transientMute, "TRANS SUST / TRANS-MUTE" },
-    { ParameterSlot::sustainMute, "TRANS SUST / SUST-MUTE" },
-    { ParameterSlot::retrigger, "TRANS SUST / RETRIG" },
-    { ParameterSlot::oneShot, "TRANS SUST / ONE" },
-    { ParameterSlot::fftSize, "SPECTRAL / WIN-SIZE" },
-    { ParameterSlot::fftOverlap, "SPECTRAL / OVERLAP" },
-    { ParameterSlot::spectralSlope, "SPECTRAL / SLOPE" },
+    { ParameterSlot::corrTensionFloor, "CORR / TEN-FL" },
+    { ParameterSlot::transientGain, "TRS/SUS / TRANS-G" },
+    { ParameterSlot::sustainGain, "TRS/SUS / SUST-G" },
+    { ParameterSlot::transientMute, "TRS/SUS / TRANS-MUTE" },
+    { ParameterSlot::sustainMute, "TRS/SUS / SUST-MUTE" },
+    { ParameterSlot::retrigger, "TRS/SUS / RETRIG" },
+    { ParameterSlot::oneShot, "TRS/SUS / 1" },
+    { ParameterSlot::fftSize, "SPEC / SIZE-W" },
+    { ParameterSlot::fftOverlap, "SPEC / OVERLAP" },
+    { ParameterSlot::spectralSlope, "SPEC / SLOPE" },
     { ParameterSlot::morph, "PROCESSOR / MORPH" },
     { ParameterSlot::ratio, "PROCESSOR / RATIO" },
-    { ParameterSlot::compKnee, "PROCESSOR / COMP-KNEE" },
-    { ParameterSlot::lookahead, "PROCESSOR / LOOKAHEAD" },
-    { ParameterSlot::tensionFloor, "PROCESSOR / TENSION-FLOOR" },
-    { ParameterSlot::tensionHysteresis, "PROCESSOR / TENSION-HYST" },
-    { ParameterSlot::autoRelease, "PROCESSOR / AUTO-REL" },
-    { ParameterSlot::releaseMemory, "PROCESSOR / REL-MEMORY" },
-    { ParameterSlot::releaseDepth, "PROCESSOR / REL-DEPTH" },
-    { ParameterSlot::releaseCurve, "PROCESSOR / RELEASE-CURVE" },
+    { ParameterSlot::compKnee, "PROCESSOR / CP-KNEE" },
+    { ParameterSlot::lookahead, "PROCESSOR / LA" },
+    { ParameterSlot::tensionFloor, "PROCESSOR / TEN-FL" },
+    { ParameterSlot::tensionHysteresis, "PROCESSOR / TEN-HYST" },
+    { ParameterSlot::autoRelease, "PROCESSOR / REL-AT" },
+    { ParameterSlot::releaseMemory, "PROCESSOR / REL-MEM" },
+    { ParameterSlot::releaseDepth, "PROCESSOR / REL-DEP" },
+    { ParameterSlot::releaseCurve, "PROCESSOR / REL-CRV" },
     { ParameterSlot::threshold, "PROCESSOR / THRESHOLD" },
-    { ParameterSlot::thresholdHysteresis, "PROCESSOR / THRESH-HYST" },
-    { ParameterSlot::adaptive, "PROCESSOR / THRESHOLD-ADAP" },
+    { ParameterSlot::thresholdHysteresis, "PROCESSOR / TH-HYST" },
+    { ParameterSlot::adaptive, "PROCESSOR / ADAP-TH" },
     { ParameterSlot::tension, "PROCESSOR / TENSION" },
-    { ParameterSlot::processorReleasePeak, "PROCESSOR / RELEASE-PEAK" },
-    { ParameterSlot::processorReleaseRms, "PROCESSOR / RELEASE-RMS" },
+    { ParameterSlot::processorReleasePeak, "PROCESSOR / REL-PK" },
+    { ParameterSlot::processorReleaseRms, "PROCESSOR / REL-RMS" },
     { ParameterSlot::makeUp, "PROCESSOR / MAKE-UP" },
-    { ParameterSlot::adaptiveOffset, "ADAPTIVE / ADAP-OFFSET" },
+    { ParameterSlot::adaptiveOffset, "ADAPTIVE / ADAP-OFS" },
     { ParameterSlot::delta, "PROCESSOR / DELTA" },
     { ParameterSlot::processorHold, "PROCESSOR / HOLD" },
     { ParameterSlot::processorAttack, "PROCESSOR / ATTACK" },
-    { ParameterSlot::attackCurve, "PROCESSOR / ATTACK-CURVE" },
+    { ParameterSlot::attackCurve, "PROCESSOR / AT-CRV" },
     { ParameterSlot::inputGain, "PROCESSOR / INPUT" },
-    { ParameterSlot::adaptiveTime, "ADAPTIVE / ADAP-TIME" },
+    { ParameterSlot::adaptiveTime, "ADAPTIVE / ADAP-TM" },
     { ParameterSlot::mix, "PROCESSOR / MIX" },
     { ParameterSlot::output, "PROCESSOR / OUTPUT" },
     { ParameterSlot::range, "PROCESSOR / RANGE" },
-    { ParameterSlot::sidechainChannel, "SIDE CHAIN / SC-CHANNEL" },
+    { ParameterSlot::sidechainChannel, "SIDE CHAIN / SC-CH" },
     { ParameterSlot::sidechainListen, "SIDE CHAIN / SC-LISTEN" },
-    { ParameterSlot::peakRms, "PROCESSOR / PEAK/RMS" },
-    { ParameterSlot::peakCrest, "PROCESSOR / PEAK-CREST" },
-    { ParameterSlot::rmsTime, "PROCESSOR / RMS-TIME" },
+    { ParameterSlot::peakRms, "PROCESSOR / PK/RMS" },
+    { ParameterSlot::peakCrest, "PROCESSOR / P-CREST" },
+    { ParameterSlot::rmsTime, "PROCESSOR / RMS-TM" },
     { ParameterSlot::rangeCurve, "PROCESSOR / RANGE-CURVE" },
     { ParameterSlot::attackMode, "PROCESSOR / ATTACK MODE" },
     { ParameterSlot::attackNote, "PROCESSOR / ATTACK NOTE" },
     { ParameterSlot::holdMode, "PROCESSOR / HOLD MODE" },
     { ParameterSlot::holdNote, "PROCESSOR / HOLD NOTE" },
-    { ParameterSlot::releasePeakMode, "PROCESSOR / RELEASE-PEAK MODE" },
-    { ParameterSlot::releasePeakNote, "PROCESSOR / RELEASE-PEAK NOTE" },
-    { ParameterSlot::releaseRmsMode, "PROCESSOR / RELEASE-RMS MODE" },
-    { ParameterSlot::releaseRmsNote, "PROCESSOR / RELEASE-RMS NOTE" },
+    { ParameterSlot::releasePeakMode, "PROCESSOR / REL-PK MODE" },
+    { ParameterSlot::releasePeakNote, "PROCESSOR / REL-PK NOTE" },
+    { ParameterSlot::releaseRmsMode, "PROCESSOR / REL-RMS MODE" },
+    { ParameterSlot::releaseRmsNote, "PROCESSOR / REL-RMS NOTE" },
     { ParameterSlot::feedback, "PROCESSOR / FWD/FB" },
-    { ParameterSlot::clipKnee, "PROCESSOR / CLIP-KNEE" },
-    { ParameterSlot::lookaheadCurve, "PROCESSOR / LOOKAHEAD-CURVE" },
+    { ParameterSlot::clipKnee, "PROCESSOR / CL-KNEE" },
+    { ParameterSlot::lookaheadCurve, "PROCESSOR / LA-CRV" },
     { ParameterSlot::clipEql, "PROCESSOR / CLIP-EQL" },
-    { ParameterSlot::truePeak, "PROCESSOR / TRUE PEAK" },
-    { ParameterSlot::truePeakRate, "PROCESSOR / TRUE PEAK RATE" },
+    { ParameterSlot::truePeak, "PROCESSOR / TRUE-P" },
+    { ParameterSlot::truePeakRate, "PROCESSOR / TRUE-P RATE" },
 });
 
 static_assert(parameterOrder.size() == numParameterSlots);
@@ -138,9 +138,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
                 group->addChild(makeBoolParameter(parameterId, parameterName, spec.defaultValue >= 0.5f));
             else if (spec.type == ParameterType::choice)
                 group->addChild(makeChoiceParameter(parameterId, parameterName,
-                                                     entry.slot == ParameterSlot::mode ? juce::StringArray { "COMP CLIP / FREQ", "TRANS SUST / CORR" }
+                                                     entry.slot == ParameterSlot::mode ? juce::StringArray { "CMP/CLP / FREQ", "TRS/SUS / CORR" }
                                                          : entry.slot == ParameterSlot::sidechainChannel ? ava::channels::choices()
-                                                         : entry.slot == ParameterSlot::domain ? juce::StringArray { "TIME", "SPECTRAL" }
+                                                         : entry.slot == ParameterSlot::domain ? juce::StringArray { "TIME", "SPEC" }
                                                          : entry.slot == ParameterSlot::fftSize ? juce::StringArray { "1024", "2048", "4096", "8192", "16384" }
                                                          : entry.slot == ParameterSlot::fftOverlap ? juce::StringArray { "8", "16", "32" }
                                                          : entry.slot == ParameterSlot::truePeakRate ? juce::StringArray { "04", "08", "16" }
@@ -179,7 +179,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
                         if (isMorph && value == 0.0f)
                             return ValueText::named("CLIPPER");
                         if (isMorph && value == 100.0f)
-                            return ValueText::named("COMPRESS");
+                            return ValueText::named("COMPRES");
 
                         if (isFeedback && value == 0.0f) return ValueText::named("FWD");
                         if (isFeedback && value == 100.0f) return ValueText::named("FB");
@@ -273,7 +273,7 @@ ControlPolicy getControlPolicy(const juce::AudioProcessorValueTreeState& state, 
         result.cellSpan = 1;
         result.title = "MODE";
         result.choices = spectral ? juce::StringArray { "FREQ", "CORR" }
-                                  : juce::StringArray { "COMP CLIP", "TRANS SUST" };
+                                  : juce::StringArray { "CMP/CLP", "TRS/SUS" };
     }
     const auto finish = [&] (bool enabled) { result.enabled = result.enabled && enabled; return result; };
     {

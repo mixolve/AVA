@@ -182,7 +182,7 @@ inline constexpr auto parameterSpecs = std::to_array<ParameterSpec>({
     { "sust-gain", ParameterType::floating, float(ava::modules::dsp::gainMinimumDb), float(ava::modules::dsp::gainMaximumDb), 0.01f, 0.0f, "dB", { "mute-sust", "MT", true } },
     { "mute-trans", ParameterType::boolean, 0.0f, 1.0f, 1.0f, 0.0f, "" },
     { "mute-sust", ParameterType::boolean, 0.0f, 1.0f, 1.0f, 0.0f, "" },
-    { "retrigger", ParameterType::floating, 0.0f, 5000.0f, 0.01f, 60.0f, "ms", { "one-shot", "ONE" } },
+    { "retrigger", ParameterType::floating, 0.0f, 5000.0f, 0.01f, 60.0f, "ms", { "one-shot", "1" } },
     { "one-shot", ParameterType::boolean, 0.0f, 1.0f, 1.0f, 0.0f, "" },
     { "corr-threshold", ParameterType::floating, -1.0f, 1.0f, 0.01f, 0.0f, "" },
     { "corr-thresh-hyst", ParameterType::floating, 0.0f, 2.0f, 0.01f, 0.0f, "" },

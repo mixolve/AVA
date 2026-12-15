@@ -254,16 +254,10 @@ void AvaAudioProcessorEditor::refreshEqlFilterSectionsFromProcessor()
 
 void AvaAudioProcessorEditor::updateUndoRedoButtons()
 {
-    if (undoButton != nullptr)
+    if (historyControl != nullptr)
     {
-        const auto canUndo = ! undoHistory.empty();
-        undoButton->setInteractionEnabled(canUndo);
-    }
-
-    if (redoButton != nullptr)
-    {
-        const auto canRedo = ! redoHistory.empty();
-        redoButton->setInteractionEnabled(canRedo);
+        historyControl->setInteractionEnabled(!undoHistory.empty());
+        historyControl->setBottomActionEnabled("REDO", !redoHistory.empty());
     }
 
     refreshABCompareButton();

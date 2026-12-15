@@ -22,6 +22,7 @@ public:
     bool isActive() const noexcept { return target != nullptr; }
 private:
     juce::Component::SafePointer<juce::Component> target;
+    juce::Rectangle<int> clickBounds;
 };
 
 class UiScrollViewport : public juce::Viewport
@@ -203,7 +204,46 @@ class SquareTextLabel final : public juce::Label
 {
 public:
     SquareTextLabel() { getProperties().set("passiveTextControl", true); }
-    void mouseDown(const juce::MouseEvent& event) override { selectionGesture.begin(*this, event); }
+    void setStatusTitle(const juce::String& title)
+    {
+        statusTitle = title;
+        getProperties().set("multilineStatusText", true);
+        repaint();
+    }
+    juce::String getStatusTitle() const { return statusTitle; }
+    void setStatusActivity(bool middle, bool bottom = false)
+    {
+        if (statusActivity[0] == middle && statusActivity[1] == bottom) return;
+        statusActivity = {middle, bottom};
+        repaint();
+    }
+    void setStatusClearAction(std::function<void()> action)
+    {
+        clearButton = std::make_unique<InternalControlButton>("clip-clear");
+        clearButton->setButtonText("CLEAR");
+        clearButton->getProperties().set("controlHelp", "CLEAR. Resets the CLIPPN counter to zero.");
+        clearButton->onClick = std::move(action);
+        addAndMakeVisible(*clearButton);
+        resized();
+    }
+    void resized() override
+    {
+        juce::Label::resized();
+        if (clearButton != nullptr)
+            clearButton->setBounds(getInternalControlStrip(*this, getLocalBounds()));
+    }
+    void mouseDown(const juce::MouseEvent& event) override
+    {
+        if (bool(getProperties().getWithDefault("multilineStatusText", false)))
+        {
+            auto name = getControlTextBounds(*this, getLocalBounds());
+            name.setHeight(controlContentRowHeight(getHeight()));
+            if (!name.contains(event.getPosition())) return;
+        }
+        else if (reservesInternalControlRow(*this, getLocalBounds())
+            && getInternalControlStrip(*this, getLocalBounds()).contains(event.getPosition())) return;
+        selectionGesture.begin(*this, event);
+    }
     void mouseUp(const juce::MouseEvent& event) override { selectionGesture.finish(event); }
     void paint(juce::Graphics& g) override
     {
@@ -212,25 +252,47 @@ public:
         style.fillColour = background.isTransparent() ? uiGreyDark : background;
         style.frameColour = isManualControlSelected(*this) ? uiWhite : findColour(outlineColourId);
         style.paint(g, getLocalBounds(), this);
-        const auto textBounds = paintControlTextButton(g, getControlTextBounds(*this, getLocalBounds()),
-                                                       false, false, false, isEnabled() ? uiGreyLight : uiIndicatorDisabled, false, true);
+        if (!bool(getProperties().getWithDefault("multilineStatusText", false)))
+            paintEmptyInternalControlStrip(g, *this, getLocalBounds());
+        const auto bounds = getControlTextBounds(*this, getLocalBounds());
+        const auto text = getText();
+        const auto elapsed = marqueeClock.elapsedSeconds(text);
         const auto compact = getWidth() <= getCompactControlSize(*this) + 2
             && getHeight() <= getCompactControlSize(*this) + 2;
         if (bool(getProperties().getWithDefault("multilineStatusText", false)))
         {
-            // Keep both lines centred in the same text zone used by the
-            // ordinary square controls, not across the whole 80px tile.
-            const auto zoneHeight = juce::jmin(textBounds.getHeight(),
-                standardControlTextZoneHeight);
-            drawMultilineStatusText(g, getText(),
-                textBounds.withSizeKeepingCentre(textBounds.getWidth(), zoneHeight));
+            auto remaining = bounds;
+            const auto rowHeight = juce::jmax(0, (bounds.getHeight() - controlInnerGap) / 2);
+            const auto first = remaining.removeFromTop(rowHeight);
+            remaining.removeFromTop(controlInnerGap);
+            const auto lines = juce::StringArray::fromLines(text);
+            const std::array<juce::Rectangle<int>, 3> rows { first, remaining,
+                getInternalControlStrip(*this, getLocalBounds()) };
+            bool scrolling = false;
+            for (int i = 0; i < 3; ++i)
+            {
+                if (i == 2 && clearButton != nullptr) continue;
+                juce::Colour ink;
+                const bool active = i != 0 && statusActivity[static_cast<size_t>(i - 1)];
+                const auto face = paintControlTextButton(g, rows[static_cast<size_t>(i)],
+                    false, active, false, i == 0 ? uiGreyLight : uiIndicatorDisabled,
+                    false, i != 0, &ink,
+                    i == 0 ? controlNameAccent(*this) : juce::Colours::transparentBlack);
+                const auto line = i == 0 ? (statusTitle.isEmpty() ? juce::String("INFO") : statusTitle)
+                    : i - 1 < lines.size() ? lines[i - 1]
+                    : statusTitle.isEmpty() ? juce::String::charToString(0x2014) : juce::String();
+                scrolling = drawLoopingText(g, line, face, makeUiFont(), getJustificationType(),
+                    elapsed, 0.0f, false, true, ink) || scrolling;
+            }
+            if (scrolling) scheduleMarqueeRepaint(*this, marqueeRepaintPending);
         }
         else
         {
-            const auto text = getText();
-            const auto elapsed = marqueeClock.elapsedSeconds(text);
-            const auto scrolling = compact ? drawCompactControlText(g, text, textBounds, getJustificationType())
-                : drawSquareControlText(g, text, textBounds, getJustificationType(), elapsed, true);
+            juce::Colour ink;
+            const auto textBounds = paintControlTextButton(g, bounds, false, false, false,
+                uiIndicatorDisabled, false, true, &ink);
+            const auto scrolling = compact ? drawCompactControlText(g, text, textBounds, getJustificationType(), ink)
+                : drawSquareControlText(g, text, textBounds, getJustificationType(), elapsed, true, ink);
             if (scrolling) scheduleMarqueeRepaint(*this, marqueeRepaintPending);
         }
     }
@@ -238,6 +300,9 @@ private:
     ControlSelectionGesture selectionGesture;
     MarqueeClock marqueeClock;
     bool marqueeRepaintPending = false;
+    juce::String statusTitle;
+    std::array<bool, 2> statusActivity {false, false};
+    std::unique_ptr<InternalControlButton> clearButton;
 };
 
 class RangeIndicator;
@@ -296,6 +361,7 @@ public:
     void showPassiveRangeIndicator() { passiveRangeIndicator = true; repaint(); }
     bool hasPassiveRangeIndicator() const noexcept { return passiveRangeIndicator; }
     void setSelectionHighlighted(bool selected) { if (selectionHighlighted != selected) { selectionHighlighted = selected; repaint(); } }
+    bool isSelectionHighlighted() const noexcept { return selectionHighlighted; }
     void setTextInputEnabled(bool enabled) { textInputEnabled = enabled; }
     void enablementChanged() override;
     void setDiscreteChoiceIndicator(int count, int selected = -1);
@@ -303,10 +369,12 @@ public:
     void setLiveDiscreteDrag(bool enabled) noexcept { liveDiscreteDrag = enabled; }
     void setHideCursorOnDrag(bool enabled) noexcept { hideCursorOnDrag = enabled; }
     std::function<void()> onResetRequested;
-    bool canResetUsingHandle() const;
-    juce::Rectangle<int> getResetHandleBounds() const;
     void setIdleTextProvider(std::function<juce::String()> provider);
     juce::Rectangle<int> getValueBounds() const;
+    bool hasSeparateValueZone() const;
+    // The full tile remains the anchor for the frame and SL/BP strip.
+    // Only this rectangle is covered by the inline editor.
+    juce::Rectangle<int> getValueEditBounds() const;
     bool hasTopInternalControls() const noexcept;
     bool hasBottomInternalControls() const noexcept;
     int bottomIndicatorAt(juce::Point<int>) const;
@@ -334,15 +402,14 @@ public:
 private:
     static constexpr double valueTransitionDelayMs = 50.0;
     ControlSelectionGesture selectionGesture;
+    bool resetClickPending = false;
     void updateDockInstanceHover(juce::Point<int> position);
-    bool updateResetHandleHover(juce::Point<int> position);
     int pressedBottomIndicator = -1;
     bool canUseBottomIndicator(int index) const;
     bool canAdjustValue() const noexcept;
     void cancelMomentaryPress();
     void setPressPreviewPosition(double position);
     double getVisualPosition() const;
-    double getIndicatorPosition() const;
     void paintValueFrame(juce::Graphics&, juce::Rectangle<int>, bool overlayOnly = false);
     void finishIndicatorDrag();
     std::function<juce::String()> idleTextProvider;
@@ -353,11 +420,13 @@ private:
     ava::ui_frame::Task valueFrame{*this, [this] { updateValueVisibility(); }};
     void revealValue();
     bool pointerOnValue() const;
+    bool isValueInteractionAt(juce::Point<int>) const;
     int choiceCount() const noexcept { return discreteChoiceCount; }
-    // A two-option list behaves like a switch for pointer input,
-    // even when its presentation explicitly stays in choice-list style.
+    // Two-option lists and true toggles are click-only. Only a true toggle
+    // alternates on repeated clicks; a list stops at either endpoint.
     bool isTwoPositionChoice() const noexcept { return choiceCount() == 2 && momentaryAction == nullptr; }
-    bool isBinaryToggle() const noexcept { return choiceCount() == 2 && !alwaysUseChoiceList; }
+    bool isBinaryToggle() const noexcept { return choiceCount() == 2 && momentaryAction == nullptr
+        && bool(getProperties().getWithDefault("persistentToggle", false)); }
     bool alwaysUseChoiceList = false;
     bool liveDiscreteDrag = false;
     bool hideCursorOnDrag = false;
@@ -374,9 +443,6 @@ private:
     double lastWheelValue = 0.0;
     bool interactionEnabled = true;
     bool pointerDown = false;
-    bool resetDoubleClickConsumed = false;
-    bool resetHandlePressed = false;
-    bool resetHandleHovered = false;
     double pressPreviewPosition = -1.0;
     bool momentaryPressed = false;
     bool momentaryDragging = false, dragTargetHighlighted = false;
@@ -386,7 +452,8 @@ private:
     std::function<void()> momentaryAction;
     bool textInputActive = false;
     void setTextInputActive(bool active);
-    MarqueeClock marqueeClock, dockNameMarqueeClock;
+    MarqueeClock marqueeClock, valueMarqueeClock, dockNameMarqueeClock;
+    std::array<MarqueeClock, 2> bottomMarqueeClocks;
     bool marqueeRepaintPending = false;
     bool dockInstanceNameHovered = false;
     bool dockInstanceBadgeUnderPointer = false;
@@ -401,6 +468,7 @@ class BoxTextButton final : public juce::TextButton
 {
 public:
     BoxTextButton();
+    juce::Rectangle<int> getDockNameBounds() const;
     void setSelectionHighlighted(bool shouldBeActive);
     bool hasActiveHighlight() const noexcept;
     void paintOutline(juce::Graphics&, juce::Rectangle<int> bounds) const;
@@ -411,12 +479,14 @@ public:
     void setDragTargetHighlighted(bool shouldShow) noexcept;
     void setMoveTargetAvailable(bool available);
     void setDragRequiresControl(bool required) noexcept { dragRequiresControl = required; }
+    void setDragHandleBottomIndicator(int index) noexcept { dragHandleBottomIndicator = index; }
     enum class ClickOnRelease { none, withoutFlash, withFlash };
     void setClickOnRelease(ClickOnRelease mode) noexcept { clickOnRelease = mode; }
     void setBottomIndicator(int index, ValueBoxComponent::BottomIndicator indicator, juce::String label = {});
     juce::Rectangle<int> getBottomIndicatorBounds(int index) const;
     int bottomIndicatorAt(juce::Point<int> point) const;
     void refreshBottomIndicatorStates();
+    void mirrorReadoutIndicators(BoxTextButton& source);
     juce::MouseCursor getMouseCursor() override;
 
     std::function<void()> onShiftClick;
@@ -444,7 +514,7 @@ private:
     bool confirmationFlashActive = false;
     bool dragTargetHighlighted = false;
     bool moveTargetAvailable = false;
-    MarqueeClock marqueeClock;
+    MarqueeClock marqueeClock, actionMarqueeClock;
     std::array<MarqueeClock, 3> bottomMarqueeClocks;
     bool marqueeRepaintPending = false;
     bool controlDragActive = false;
@@ -455,9 +525,12 @@ private:
     std::array<juce::String, 3> bottomIndicatorLabels { "SL", "BP", "" };
     std::array<bool, 3> bottomIndicatorVisible {};
     ControlSelectionGesture selectionGesture;
+    bool hasActionRow() const;
+    juce::Rectangle<int> getActionBounds() const;
     void paintBottomIndicators(juce::Graphics&);
     void updateDockBadgeTooltip(juce::Point<int> position);
     int pressedBottomIndicator = -1;
+    int dragHandleBottomIndicator = -1;
     juce::ModifierKeys clickModifiers;
 
 };

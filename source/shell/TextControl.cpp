@@ -32,6 +32,7 @@ void TextControl::showPassiveRangeIndicator(juce::Colour colour)
 void TextControl::resized()
 {
     field.setBounds(getLocalBounds());
+    layoutBottomAccessory(getLocalBounds());
 }
 
 void TextControl::setTitleText(const juce::String& title)

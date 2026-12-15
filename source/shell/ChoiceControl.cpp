@@ -263,10 +263,11 @@ LocalContinuousControl::LocalContinuousControl(const juce::String& title)
     valueBox = std::make_unique<ValueBoxComponent>(slider);
     // Preserve the existing macOS cursor-hide/deferred-reveal path on scroll drags.
     valueBox->setHideCursorOnDrag(true);
-    // These tiles are viewport navigation, not displayed numeric parameters:
-    // keep the caption at all times, including hover and INVERT SHOW.
+    // The name and the existing 00–99 scroll position occupy separate rows.
     valueBox->setIdleTextProvider([this] { return titleText; });
-    valueBox->displayTextProvider = [this] { return titleText; };
+    valueBox->displayTextProvider = [this] {
+        return juce::String(juce::roundToInt(valueBox->getDisplayedValue() * 99.0)).paddedLeft('0', 2);
+    };
     valueBox->setTextInputEnabled(false);
     // Dedicated scroll tiles use the same disabled caption colour when
     // their viewport has no overflow. Named content rows keep their caption.
@@ -361,7 +362,7 @@ void LocalContinuousControl::mouseWheelMove(const juce::MouseEvent& event,
     // exactly the same travel-based sensitivity as RangeIndicator::drag().
     // A full wheel delta corresponds to one quarter of the standard tile width;
     // fractional trackpad deltas retain sub-step precision.
-    const auto rail = RangeIndicator::potentiometerBounds(*valueBox, valueBox->getValueBounds());
+    const auto rail = RangeIndicator::valueGestureBounds(*valueBox, valueBox->getValueBounds());
     const auto increment = RangeIndicator::normalizedWheelDelta(-delta, *this, rail,
                                                                  event.mods.isShiftDown());
     // Keep the existing wheel direction. SCROLL pointer drags are reversed to

@@ -88,18 +88,24 @@ struct UiTextVerticalMetrics
     float capHeight = 1.0f;
 };
 UiTextVerticalMetrics getUiTextVerticalMetrics();
+struct UiTextLine
+{
+    juce::Path ink;
+    juce::AffineTransform transform;
+};
+UiTextLine makeUiTextLine(const juce::Font&, const juce::String&, juce::Rectangle<float>,
+                          juce::Justification, float capCentreY, bool curtailed = false);
+juce::Rectangle<int> getUiEditingTextBand(const juce::Font&, juce::Rectangle<int> face,
+                                          juce::Rectangle<int> nativeLine, bool multiline, bool inlineEdit);
+bool drawSearchDisplayText(juce::Graphics&, const juce::String&, juce::Rectangle<int>,
+                           const juce::Font&, double elapsedSeconds, bool startAtBeginning = false);
+bool reservesInternalControlRow(const juce::Component&, juce::Rectangle<int>) noexcept;
 juce::Rectangle<int> getControlTextBounds(const juce::Component& component, juce::Rectangle<int> bounds) noexcept;
 bool drawCompactControlText(juce::Graphics& graphics, const juce::String& text,
                             juce::Rectangle<int> bounds,
                             juce::Justification justification = juce::Justification::centred,
-                            float fixedFontHeight = uiFontSize,
                             std::optional<juce::Colour> cacheColour = std::nullopt);
 using ava::ui_svg::paintControlTextInk;
-void paintInternalControlTextInk(juce::Graphics&, const juce::Path&,
-                                 const juce::AffineTransform&, float glyphScale);
-// Tracking in final UI pixels, independent of the scale used to fit a label.
-inline constexpr float internalControlLetterSpacing = 1.0f;
-void applyInternalControlLetterSpacing(juce::GlyphArrangement&, float glyphScale);
 juce::String visibleControlCaption(const juce::String& text);
 class MarqueeClock
 {
@@ -117,8 +123,8 @@ bool drawSquareControlText(juce::Graphics& graphics, const juce::String& text,
                            juce::Justification justification, double elapsedSeconds,
                            bool hyphenateTwoLineCaption = false,
                            std::optional<juce::Colour> cacheColour = std::nullopt);
-void drawMultilineStatusText(juce::Graphics& graphics, const juce::String& text,
-                             juce::Rectangle<int> bounds);
+bool drawMultilineStatusText(juce::Graphics& graphics, const juce::String& text,
+                             juce::Rectangle<int> bounds, double elapsedSeconds);
 int getTextPixelWidth(const juce::Font& font, const juce::String& text);
 bool drawLoopingText(juce::Graphics& graphics,
                      const juce::String& text,
@@ -152,6 +158,15 @@ inline juce::Rectangle<int> getInternalControlStrip(const juce::Component& compo
     return strip;
 }
 
+inline void paintEmptyInternalControlStrip(juce::Graphics& g, const juce::Component& component,
+                                           juce::Rectangle<int> bounds)
+{
+    if (!reservesInternalControlRow(component, bounds)) return;
+    const auto strip = getInternalControlStrip(component, bounds);
+    if (!strip.isEmpty())
+        paintInternalControl(g, strip, false, false, false, false, true);
+}
+
 inline juce::Rectangle<int> controlStripCell(juce::Rectangle<int> strip, int slot, int columns)
 {
     if (columns <= 1)
@@ -167,12 +182,14 @@ inline juce::Rectangle<int> controlStripCell(juce::Rectangle<int> strip, int slo
 bool drawEmbeddedButtonText(juce::Graphics&, const juce::String&, juce::Rectangle<int>,
                             juce::Colour colour = juce::Colour(0xff222222), double elapsedSeconds = 0.0);
 
-inline juce::Rectangle<int> paintControlTextButton(juce::Graphics& g, juce::Rectangle<int> bounds, bool hovered = false, bool active = false, bool pressed = false, juce::Colour normal = juce::Colour(0xffbbbbbb), bool persistentToggleOn = false, bool informationalReadout = false, juce::Colour* captionColour = nullptr)
+juce::Colour controlNameAccent(const juce::Component&);
+
+inline juce::Rectangle<int> paintControlTextButton(juce::Graphics& g, juce::Rectangle<int> bounds, bool hovered = false, bool active = false, bool pressed = false, juce::Colour normal = juce::Colour(0xffbbbbbb), bool persistentToggleOn = false, bool informationalReadout = false, juce::Colour* captionColour = nullptr, juce::Colour nameAccent = juce::Colours::transparentBlack)
 {
     using ava::ui_svg::ColourSource;
-    const auto base = normal == uiIndicatorDisabled ? uiDisabledColour() : normal;
+    const auto base = !nameAccent.isTransparent() ? nameAccent : normal == uiIndicatorDisabled ? uiDisabledColour() : normal;
     const auto idle = normal == uiWhite ? ColourSource::selected
-        : normal == uiIndicatorDisabled ? ColourSource::state : ColourSource::artwork;
+        : normal == uiIndicatorDisabled || !nameAccent.isTransparent() ? ColourSource::state : ColourSource::artwork;
     const auto visual = ava::ui_svg::controlFaceVisual(active, pressed, hovered, idle);
     ava::ui_svg::fill(g, ava::ui_svg::Element::controlBody, bounds.toFloat(), base, visual.source);
     // PRESS and ACTIVE share the same selected state, recessed SVG profile,

@@ -185,7 +185,7 @@ void AvaAudioProcessorEditor::ensureModuleList()
         safe->rebindActiveModuleEditors();
         safe->updateSectionStates();
         safe->resized();
-        if (safe->controlSearchPanel != nullptr) safe->controlSearchPanel->refreshMatches();
+        safe->refreshSharedSearchMatches();
         safe->scheduleHistorySnapshot();
     };
     actions.remove = [safe, range](int uid, bool permanently)
@@ -207,7 +207,7 @@ void AvaAudioProcessorEditor::ensureModuleList()
         }
         else if (!safe->audioProcessor.setModuleSlotShown(range, uid, false)) return;
         safe->resized();
-        if (safe->controlSearchPanel != nullptr) safe->controlSearchPanel->refreshMatches();
+        safe->refreshSharedSearchMatches();
         safe->scheduleHistorySnapshot();
     };
     moduleList = std::make_unique<ModuleList>(std::move(actions), valueTreeState);

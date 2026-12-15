@@ -39,7 +39,7 @@ public:
             panel.addAndMakeVisible(button);
         };
         configure(copyButton, "CP", canCopy, false);
-        configure(pasteButton, "PST", canPaste, true);
+        configure(pasteButton, "PT", canPaste, true);
 
         reveal.onUpdate = [this]
         {

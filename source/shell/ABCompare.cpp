@@ -101,8 +101,22 @@ void AvaAudioProcessorEditor::refreshABCompareButton()
     {
         const auto active = audioProcessor.getABCompareActiveSlot();
         abControl->setSelectedChoiceIndex(active, false);
-        abControl->setSelectionHighlighted(active == 1);
-        if (abCopyButton != nullptr)
-            abCopyButton->setTitleText(active == 0 ? "COPY\nA TO B" : "COPY\nB TO A");
+        refreshABCompareCopyAction(*abControl);
     }
+}
+
+void AvaAudioProcessorEditor::refreshABCompareCopyAction(ChoiceField& field)
+{
+    const auto active = audioProcessor.getABCompareActiveSlot();
+    const juce::String label = active == 0 ? "CATB" : "CBTA";
+    if (field.getProperties().getWithDefault("compareCopyLabel", juce::var()).toString() == label) return;
+    field.getProperties().set("compareCopyLabel", label);
+    field.setBottomActions({{label, [this]
+    {
+        captureCurrentABState();
+        const auto slot = audioProcessor.getABCompareActiveSlot();
+        audioProcessor.setABCompareSnapshot(1 - slot,
+                                            audioProcessor.getABCompareSnapshot(slot));
+        clearKeyboardFocus(*this);
+    }}});
 }

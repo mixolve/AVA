@@ -17,18 +17,44 @@ void BoxTextButton::enablementChanged()
 void BoxTextButton::mouseDown(const juce::MouseEvent& event)
 {
     if(bool(getProperties().getWithDefault("passiveIndicator",false)))return;
+    if (!hasBottomInternalControls() && reservesInternalControlRow(*this, getLocalBounds())
+        && getInternalControlStrip(*this, getLocalBounds()).contains(event.getPosition())) return;
     if (!bool(getProperties().getWithDefault("preserveCtrlClick", false)) && selectionGesture.begin(*this, event))
     {
         pointerDown = false;
         return;
     }
+    if (!bool(getProperties().getWithDefault("preserveCtrlClick", false)) && hasActionRow()
+        && event.mods.isCtrlDown() && !event.mods.isAltDown()
+        && !event.mods.isShiftDown() && !event.mods.isCommandDown()
+        && !getDockNameBounds().contains(event.getPosition())) return;
     if (!isEnabled()) return;
     const auto bottom = bottomIndicatorAt(event.getPosition());
     if (bottom >= 0 && event.mods.isLeftButtonDown())
     {
+        const auto& indicator = bottomIndicators[static_cast<size_t>(bottom)];
+        if (indicator.write == nullptr || indicator.state() < 0) return;
         pressedBottomIndicator = bottom;
+        if (bottom == dragHandleBottomIndicator && onControlDrag != nullptr)
+        {
+            clickModifiers = event.mods;
+            controlDragActive = false;
+            pointerDown = true;
+            dragActive = false;
+        }
         repaint();
         return;
+    }
+
+    if (bool(getProperties().getWithDefault("informationalReadout", false))) return;
+
+    if (hasActionRow() && !getActionBounds().contains(event.getPosition()))
+    {
+        // Module captions no longer act as drag handles. Keep the existing
+        // ACT Ctrl-click permanent removal shortcut on the caption.
+        if (!bool(getProperties().getWithDefault("moduleChainTile", false))
+            || !event.mods.isCtrlDown()
+            || !getControlTextBounds(*this, getLocalBounds()).contains(event.getPosition())) return;
     }
 
     const auto modifiedClick = (onShiftClick != nullptr && event.mods.isShiftDown())
@@ -52,7 +78,11 @@ void BoxTextButton::mouseDrag(const juce::MouseEvent& event)
     if (! isEnabled())
         return;
 
-    if (pressedBottomIndicator >= 0)
+    if (pressedBottomIndicator >= 0 && pressedBottomIndicator != dragHandleBottomIndicator)
+        return;
+
+    // In CAT, only SORT starts a reorder; ADD remains a click action.
+    if (dragHandleBottomIndicator >= 0 && pressedBottomIndicator != dragHandleBottomIndicator)
         return;
 
     if (! pointerDown)
@@ -89,13 +119,26 @@ void BoxTextButton::mouseUp(const juce::MouseEvent& event)
     {
         const auto index = std::exchange(pressedBottomIndicator, -1);
         repaint();
-        if (isEnabled() && bottomIndicatorAt(event.getPosition()) == index)
+        if (index == dragHandleBottomIndicator)
         {
-            repaint();
-            const auto indicator = bottomIndicators[static_cast<size_t>(index)];
-            indicator.toggle();
+            // A drag release must reach the normal controlDragActive branch.
+            // A simple SORT click has no effect on the order or ADD action.
+            if (!controlDragActive)
+            {
+                pointerDown = false;
+                dragActive = false;
+                return;
+            }
         }
-        return;
+        else
+        {
+            if (isEnabled() && bottomIndicatorAt(event.getPosition()) == index)
+            {
+                const auto indicator = bottomIndicators[static_cast<size_t>(index)];
+                indicator.toggle();
+            }
+            return;
+        }
     }
 
     if (! isEnabled())
@@ -116,8 +159,16 @@ void BoxTextButton::mouseUp(const juce::MouseEvent& event)
 
     // The release position is authoritative for clicks; only an actual
     // onControlDrag gesture suppresses the click.
+    const auto actCtrlClick = bool(getProperties().getWithDefault("moduleChainTile", false))
+        && clickModifiers.isCtrlDown()
+        && getControlTextBounds(*this, getLocalBounds()).contains(event.getPosition())
+        && getControlTextBounds(*this, getLocalBounds()).contains(event.getMouseDownPosition());
     const auto shouldClick = pointerDown && !dragActive
-        && contains(event.getPosition());
+        && contains(event.getPosition())
+        && (!hasActionRow() || actCtrlClick || (getActionBounds().contains(event.getPosition())
+            && getActionBounds().contains(event.getMouseDownPosition())))
+        && !(reservesInternalControlRow(*this, getLocalBounds())
+             && getInternalControlStrip(*this, getLocalBounds()).contains(event.getPosition()));
     pointerDown = false;
     dragActive = false;
     repaint();

@@ -59,6 +59,14 @@ void retainValidProperties(juce::ValueTree& incoming,
             keepCurrent(property);
             continue;
         }
+        // Older projects may contain a valid legacy 3–5 tile dimension.
+        // Restore it at the new minimum instead of retaining an unrelated size.
+        if ((property == shell_editor_ui::key("editor_columns") || property == shell_editor_ui::key("editor_rows"))
+            && crossover_ui::hasExactIntegerValue(value, 3, 5))
+        {
+            incoming.setProperty(property, 6, nullptr);
+            continue;
+        }
         if (const auto valid = shell_editor_ui::validate(property, value); valid.has_value())
         {
             if (!*valid) keepCurrent(property);

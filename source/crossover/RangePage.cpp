@@ -121,10 +121,10 @@ void CrossoverRangePage::ParameterGroup::enableHorizontalLayout()
     {
         secondaryRow = std::make_unique<HeaderControlRow>(*this);
         secondaryRow->attach(isNst ? "nst-actions" : "sat-dynamics");
-        secondaryRow->setScrollLabel(isNst ? "ACTIONS" : "DYNA\nMICS");
+        secondaryRow->setScrollLabel(isNst ? "ACTIONS" : "DMCS");
         tertiaryRow = std::make_unique<HeaderControlRow>(*this);
         tertiaryRow->attach(isNst ? "nst-prompts" : "sat-harmonics");
-        tertiaryRow->setScrollLabel(isNst ? "PROMPTS" : "HARM\nONICS");
+        tertiaryRow->setScrollLabel(isNst ? "PROMPTS" : "HARMNCS");
     }
 }
 

@@ -30,14 +30,12 @@ public:
           catalogOrder(shell_editor_ui::inactiveModulesOrder(viewState))
     {
         getProperties().set("disableDockSelection", true);
-        // The four CAT tiles share one source crop, including the centre gap.
-        catalogGrid.getProperties().set("__avaCatalogTextureGroups", shell_editor_ui::catalogGroups);
         addAndMakeVisible(inactiveBlock);
         catalogRow.attach("modules-inactive");
         catalogRow.setScrollLabel("MODULES");
         addAndMakeVisible(activeBlock);
         chainRow.attach("modules-active");
-        chainRow.setScrollLabel("MODULES\nACTIVE");
+        chainRow.setScrollLabel("MODULES");
 
         // Both views occupy one row. Their separate viewports remain alive,
         // preserving each horizontal position when CAT/ACT is switched.
@@ -125,6 +123,36 @@ private:
         catalogRow.viewport.repaint();
         chainRow.viewport.repaint();
     }
+    bool canMoveChainModule(int id, int direction) const
+    {
+        if (dragging) return false;
+        const auto it = std::find(order.begin(), order.end(), id);
+        if (it == order.end()) return false;
+        const auto target = int(it - order.begin()) + direction;
+        return juce::isPositiveAndBelow(target, int(order.size()));
+    }
+
+    void requestChainMove(int id, int direction)
+    {
+        // The reorder callback can rebuild this tile during editor layout.
+        // Run it after the internal button's mouseUp has returned.
+        juce::MessageManager::callAsync([safe = juce::Component::SafePointer<ModuleList>(this), id, direction]
+        {
+            if (safe == nullptr || safe->dragging) return;
+            const auto items = safe->actions.readChain();
+            Order next;
+            next.reserve(items.size());
+            for (const auto& item : items) next.push_back(item.id);
+            const auto it = std::find(next.begin(), next.end(), id);
+            if (it == next.end()) return;
+            const auto from = int(it - next.begin());
+            if (!ava::pinned_routing::moveToIndex(next, from, from + direction)) return;
+            const auto reorder = safe->actions.reorder;
+            reorder(next);
+            if (safe != nullptr) safe->refreshItemsIfChanged();
+        });
+    }
+
     std::unique_ptr<BoxTextButton> makeTile(int id, const juce::String& name, bool fromCatalog)
     {
         auto tile = std::make_unique<BoxTextButton>();
@@ -134,9 +162,10 @@ private:
         tile->setComponentID(juce::String(fromCatalog ? "module-type-" : "module-slot-") + juce::String(id));
         if (fromCatalog)
         {
-            // MODULES / CAT uses a constant 21px font, exactly one pixel
-            // smaller than the regular 22px UI font, without auto-fitting.
-            tile->getProperties().set("compactFontHeight", 21.0);
+            tile->getProperties().set("moduleCatalogTile", true);
+            // SORT is a momentary drag handle, not a separate sorting algorithm.
+            tile->setBottomIndicator(0, { [] { return 0; }, [](bool) {} }, "SORT");
+            tile->setDragHandleBottomIndicator(0);
             tile->setClickOnRelease(BoxTextButton::ClickOnRelease::withoutFlash);
             tile->onClick = [this, id]
             {
@@ -149,8 +178,14 @@ private:
         }
         else
         {
-            // Defer removal because it can destroy the tile handling mouseUp.
+            tile->getProperties().set("moduleChainTile", true);
+            tile->setClickOnRelease(BoxTextButton::ClickOnRelease::none);
             tile->setBottomIndicator(0, {
+                [this, id] { return canMoveChainModule(id, -1) ? 0 : -1; },
+                [this, id](bool) { requestChainMove(id, -1); }
+            }, "TL");
+            // Defer removal because it can destroy the tile handling mouseUp.
+            tile->setBottomIndicator(1, {
                 [] { return 0; },
                 [this, id](bool)
                 {
@@ -162,7 +197,11 @@ private:
                         if (safe != nullptr) safe->refreshItemsIfChanged();
                     });
                 }
-            }, "DELETE");
+            }, "DL");
+            tile->setBottomIndicator(2, {
+                [this, id] { return canMoveChainModule(id, 1) ? 0 : -1; },
+                [this, id](bool) { requestChainMove(id, 1); }
+            }, "TR");
             tile->getProperties().set("preserveCtrlClick", true);
             tile->onModifiedClick = [this, id](juce::ModifierKeys modifiers)
             {
@@ -194,37 +233,16 @@ private:
 
     void layoutCatalog()
     {
-        // Four catalog tiles form one regular 80px control cell (2x2).
-        // Halve ONLY the gap inside that cell (8 -> 4px), growing each tile
-        // from 36 to 38px while preserving the 80px outer edges and the
-        // original 8px gap BETWEEN full-sized groups.
         const auto square = getSquareControlSize(*this);
-        const auto outerGap = getUiGap(*this);
-        const auto innerGap = outerGap / 2;
-        const auto side = (square - innerGap) / 2;
-        const auto groupStep = square + outerGap;
-        const auto innerStep = side + innerGap;
+        const auto gap = getUiGap(*this);
+        const auto step = square + gap;
         const std::array<juce::Component*, 1> grid { &catalogGrid };
-        const std::array<int, 1> spans { shell_editor_ui::catalogGroups };
+        const std::array<int, 1> spans { int(catalogOrder.size()) };
         inactiveBlock.setBounds(0, 0, getWidth(), square);
         catalogRow.layoutInline(inactiveBlock.getLocalBounds(), grid, true, spans);
-
-        // Fill each standard cell left to right, then top to bottom.
-        std::vector<juce::Rectangle<int>> emptySlots;
         for (size_t index = 0; index < catalogOrder.size(); ++index)
-        {
-            const int column = 2 * int(index / 4) + int(index % 2);
-            const int row = int(index / 2) % 2;
-            const juce::Rectangle<int> cell {
-                (column / 2) * groupStep + (column % 2) * innerStep,
-                row * innerStep, side, side
-            };
-            if (catalogOrder[index] != shell_editor_ui::emptyCatalogCell)
-                catalogTiles[size_t(catalogOrder[index])]->setBounds(cell);
-            else
-                emptySlots.push_back(cell);
-        }
-        catalogGrid.setEmptySlots(std::move(emptySlots));
+            catalogTiles[size_t(catalogOrder[index])]->setBounds(int(index) * step, 0, square, square);
+        catalogGrid.setEmptySlots({});
     }
 
     void layoutChain()
@@ -238,7 +256,8 @@ private:
             });
             auto& tile = *chainTiles[index];
             tile.setButtonText(item->serial == 0 ? item->name
-                : item->name + "\n" + juce::String(item->serial).paddedLeft('0', 2));
+                : item->name + " " + juce::String(item->serial).paddedLeft('0', 2));
+            tile.refreshBottomIndicatorStates();
             tiles.push_back(&tile);
         }
         const auto side = getSquareControlSize(*this);
@@ -253,40 +272,15 @@ private:
 
     void previewCatalogMove(int id, juce::Point<int> point)
     {
-        // Match the exact CAT grid geometry including its unchanged outer
-        // group spacing; using compactSize + globalGap here would select the
-        // wrong cell after the inner gaps shrink.
-        const int square = getSquareControlSize(*this);
-        const int groupStep = square + getUiGap(*this);
-        const int x = juce::jmax(0, point.x);
-        const int column = 2 * (x / groupStep) + (x % groupStep >= square / 2 ? 1 : 0);
-        const int row = point.y >= square / 2 ? 1 : 0;
-        const int target = 4 * (column / 2) + 2 * row + column % 2;
+        const int step = getSquareControlSize(*this) + getUiGap(*this);
+        const int target = juce::jmax(0, point.x) / step;
         if (!juce::isPositiveAndBelow(target, int(catalogOrder.size()))) return;
 
-        // Base every preview on the initial grid so passing over occupied
-        // cells on the way to a free one never rearranges other modules.
+        // Preview against the original dense order, preserving all modules.
         auto next = catalogBeforeDrag;
         const auto source = std::find(next.begin(), next.end(), id);
         if (source == next.end()) return;
-        if (next[size_t(target)] == shell_editor_ui::emptyCatalogCell)
-            std::swap(*source, next[size_t(target)]);
-        else
-        {
-            // Reorder occupied cells while keeping all gaps in place.
-            int index = int(source - next.begin());
-            int previous = index;
-            const int direction = index < target ? 1 : -1;
-            while (index != target)
-            {
-                index += direction;
-                if (next[size_t(index)] != shell_editor_ui::emptyCatalogCell)
-                {
-                    std::swap(next[size_t(previous)], next[size_t(index)]);
-                    previous = index;
-                }
-            }
-        }
+        ava::pinned_routing::moveToIndex(next, int(source - next.begin()), target);
         if (next == catalogOrder) return;
         catalogOrder = next;
         layoutCatalog();

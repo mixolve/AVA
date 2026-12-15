@@ -1,33 +1,33 @@
 #include "Editor.h"
 #include "PresetSection.h"
 
-namespace
-{
-std::unique_ptr<PushControl> makeSectionButton(const juce::String& text)
-{
-    auto control = std::make_unique<PushControl>(text);
-    control->setBottomIndicatorsVisible(false, false);
-    return control;
-}
-}
-
 AvaAudioProcessorEditor::PresetsSection::PresetsSection()
 {
     presetChoice.setBottomIndicatorsVisible(false, false);
-    presetChoice.getProperties().set("layoutCellSpan", 1);
-
+    presetChoice.getProperties().set("layoutCellSpan", 2);
     presetChoice.setName("preset-list");
     presetChoice.setIdleLabelVisible(true);
-    presetChoice.displayFormatter = [](int, const juce::String& value)
-    {
-        return value.isEmpty() || value.equalsIgnoreCase("none") ? juce::String("PRESET\nSELECT") : value;
-    };
+    presetChoice.setBottomActions({{"ADD", {}}, {"SAV", {}}, {"REN", {}}, {"DEF", {}}, {"DEL", {}}});
 
-    addButton = makeSectionButton("PRESET\nADD");
-    saveButton = makeSectionButton("PRESET\nSAVE");
-    renameButton = makeSectionButton("PRESET\nRENAME");
-    defaultButton = makeSectionButton("PRESET\nDEFAULT");
-    deleteButton = makeSectionButton("PRESET\nDELETE");
+    // ParameterField owns and lays out these five standard internal buttons.
+    // Keep non-owning references so both EQL editors can bind their existing actions.
+    const auto bind = [this](const juce::String& label, const juce::String& identity)
+    {
+        for (auto* child : presetChoice.getChildren())
+            if (auto* button = dynamic_cast<InternalControlButton*>(child);
+                button != nullptr && button->getButtonText() == label)
+            {
+                button->setComponentID(identity);
+                return button;
+            }
+        jassertfalse;
+        return static_cast<InternalControlButton*>(nullptr);
+    };
+    addButton = bind("ADD", "eql-preset-add");
+    saveButton = bind("SAV", "eql-preset-save");
+    renameButton = bind("REN", "eql-preset-rename");
+    defaultButton = bind("DEF", "eql-preset-default");
+    deleteButton = bind("DEL", "eql-preset-delete");
 
     presetChoice.onValueChanged = [this]
     {
