@@ -439,9 +439,11 @@ public:
             instance.name = makeButton(label);
             instance.name->setComponentID("routing.instance." + juce::String(id));
             instance.name->getProperties().set("pageCornerArrow", true);
+            instance.name->getProperties().set("editControlCaption", true);
             // Ctrl+click must reach the routing deletion action, not manual selection.
             instance.name->getProperties().set("preserveCtrlClick", true);
             instance.name->setDragRequiresControl(false);
+            instance.name->setDragFromNameOnly(true);
             const auto bindSwitch = [this, id, tile = instance.name.get()]
                 (int index, const char* parameterId, const char* caption)
             {

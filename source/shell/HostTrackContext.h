@@ -23,6 +23,7 @@ struct FxLocation
     uintptr_t track = 0, take = 0;
     int index = -1;
     FxStatus status;
+    int trackNumber = -1; // -1 unknown, 0 master, otherwise one-based REAPER track number
 };
 
 class TrackContext final : public juce::VST3ClientExtensions
@@ -35,7 +36,7 @@ public:
     FxLocation getFxLocation() const;
     // REAPER extensions are resolved only on the message thread.
     void* getReaperApi(const char* name) const;
-    FxStatus getFxStatus(const FxLocation&) const;
+    FxStatus getFxStatus(const FxLocation&, int* trackNumber = nullptr) const;
     void setFxBypass(const FxLocation&, bool bypass) const;
     juce::StringArray getSidechainLabels() const;
 

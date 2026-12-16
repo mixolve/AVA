@@ -758,7 +758,7 @@ int AvaAudioProcessorEditor::getMinimumEditorHeight() const
     const auto& state = getWindowGeometryState();
     return bool(state.getProperty(shell_editor_ui::key("dock_vertical"), false))
         ? getDockLength(true, getDisplayedDockCount())
-        : getSquareControlSize(*this) + 3 * getUiGap(*this);
+        : getDockStripHeight();
 }
 
 int AvaAudioProcessorEditor::getMaximumEditorHeight() const

@@ -430,7 +430,7 @@ int AnaCorrView::getCorrModeIndex() const noexcept
         return juce::jlimit(0, ana::corr::CorrProcessor::modeCount - 1,
                              juce::roundToInt(mode->load(std::memory_order_relaxed)));
 
-    return ana::corr::CorrProcessor::modeIndex(ana::corr::CorrProcessor::Mode::phase);
+    return ana::corr::CorrProcessor::defaultModeIndex;
 }
 
 void AnaCorrView::syncRangeSliders()

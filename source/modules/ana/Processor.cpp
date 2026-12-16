@@ -7,7 +7,7 @@ std::atomic<float>* Processor::getRawParameterValue(const char* id) const noexce
 }
 int Processor::getCorrModeIndex() const noexcept {
     const auto* v = parameters.getRawParameterValue(corrModeParameterId);
-    return v ? juce::jlimit(0, 2, juce::roundToInt(v->load())) : 0;
+    return v ? juce::jlimit(0, 2, juce::roundToInt(v->load())) : ana::corr::CorrProcessor::defaultModeIndex;
 }
 bool Processor::isOfflineMode() const noexcept {
     const auto* v = parameters.getRawParameterValue(analysisModeParameterId); return v && v->load() >= 0.5f;

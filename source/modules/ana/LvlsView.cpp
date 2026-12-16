@@ -702,10 +702,8 @@ void AnaLvlsView::updateFrame()
             return;
         processor.requestOfflineAnalysis(size_t { 1 });
         analysis = processor.getAnalysisResult();
-        if (analysis == nullptr || analysis->lvls == nullptr)
-            return;
-        displayedLvls = analysis->lvls.get();
-        displayRevision = analysis->revision;
+        displayedLvls = analysis != nullptr ? analysis->lvls.get() : nullptr;
+        displayRevision = displayedLvls != nullptr ? analysis->revision : uint64_t { 0 };
     }
     const auto offlineMode = processor.isOfflineMode();
     const auto modeChanged = displayedOffline != offlineMode;
@@ -720,7 +718,7 @@ void AnaLvlsView::updateFrame()
         processor, AnaModuleProcessor::lvlsReadoutIntervalMsParameterId,
         ana::lvls::defaultReadoutIntervalMilliseconds)));
     const auto now = static_cast<uint32_t>(juce::Time::getMillisecondCounter());
-    const auto resetEpoch = displayedLvls->getResetEpoch();
+    const auto resetEpoch = displayedLvls != nullptr ? displayedLvls->getResetEpoch() : uint64_t { 0 };
     const auto intervalChanged = intervalMs != lastReadoutIntervalMs;
     const auto resetChanged = resetEpoch != lastReadoutResetEpoch;
     const auto windowDue = ! offlineMode && intervalMs > 0 && readoutWindowStarted
@@ -736,7 +734,8 @@ void AnaLvlsView::updateFrame()
     lastReadoutIntervalMs = intervalMs;
 
     displayedLoudnessChannel = selectedMeter;
-    const auto values = displayedLvls->getValues(static_cast<size_t>(selectedMeter));
+    const auto values = displayedLvls != nullptr ? displayedLvls->getValues(static_cast<size_t>(selectedMeter))
+        : ana::lvls::LvlsProcessor::Values {};
     if (channelChanged)
         readoutLoudnessValues = values;
 

@@ -801,7 +801,7 @@ void AvaAudioProcessorEditor::layoutQuickAccessStrip()
     const auto inset = gap;
     const auto height = getDockStripHeight();
     const bool vertical = isDockOnly() && bool(getWindowGeometryState().getProperty(shell_editor_ui::key("dock_vertical"), false));
-    const auto layoutHeight = vertical ? side + 3 * gap : getHeight();
+    const auto layoutHeight = vertical ? getWidth() : getHeight();
     const auto rotate = [vertical, layoutHeight](juce::Rectangle<int> r)
     {
         return vertical ? juce::Rectangle<int>(layoutHeight - r.getBottom(),
@@ -811,8 +811,7 @@ void AvaAudioProcessorEditor::layoutQuickAccessStrip()
     const auto count = isDockOnly() ? configuredCount : shell_editor_ui::editorColumns(getWindowGeometryState());
     const auto visibleSlots = count + (isDockOnly() ? 1 : 0);
     const auto visibleLength = visibleSlots * side + (visibleSlots - 1) * gap;
-    const auto stripX = vertical ? gap : 0;
-    const juce::Rectangle<int> strip(stripX, layoutHeight - height,
+    const juce::Rectangle<int> strip(0, layoutHeight - height,
         visibleLength + 2 * inset, height);
     const auto dockBounds = strip.reduced(inset);
     quickAccessStrip.setBounds(rotate(strip));
@@ -1255,26 +1254,36 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
         if (anaHandle != nullptr)
         {
             using Ana = ava::modules::ana_module::Processor;
+            // Both parameter and choice tiles need the same semantic actions
+            // as the source, even when its View has been destroyed.
+            auto safe = juce::Component::SafePointer<juce::Component>(source);
+            if (auto* numeric = dynamic_cast<ParameterControl*>(copy.get()))
+            {
+                const auto paramId = numeric->getParameterId();
+                if (paramId == Ana::scopOverallFullParameterId)
+                    numeric->setBinaryToggleAction([ana = anaHandle]
+                    {
+                        ana->setScopFullSourceView(!ana->isScopFullSourceView());
+                    });
+                numeric->onValueChanged = [safe, ana = anaHandle, paramId]
+                {
+                    if (auto* original = dynamic_cast<ParameterControl*>(safe.getComponent()))
+                        if (original->getBoundState() == &ana->getParameters()
+                            && original->getParameterId() == paramId && original->onValueChanged)
+                        { original->onValueChanged(); return; }
+                    ana->applyControlParameterChange(paramId);
+                };
+            }
             if (auto* choice = dynamic_cast<ChoiceControl*>(copy.get()))
             {
                 const auto paramId = choice->getParameterId();
-                auto safe = juce::Component::SafePointer<juce::Component>(source);
-                // ChoiceControl attachments update the APVTS, but do not call
-                // the original tile's onValueChanged. DISPLAY and MODE need
-                // the extra ANA state changes, even with another BAND open.
-                choice->onValueChanged = [safe, ana = anaHandle, paramId, choice]
+                choice->onValueChanged = [safe, ana = anaHandle, paramId]
                 {
                     if (auto* original = dynamic_cast<ChoiceControl*>(safe.getComponent()))
-                        if (original->onValueChanged) { original->onValueChanged(); return; }
-                    if (paramId == Ana::displayChoiceParameterId)
-                        ana->setDisplayChoice(choice->getSelectedChoiceIndex());
-                    else if (paramId == Ana::analysisModeParameterId)
-                    {
-                        if (ana->isOfflineMode()) ana->forceOfflineRefresh();
-                        else ana->cancelOfflineAnalysis();
-                    }
-                    else if (paramId == Ana::corrModeParameterId)
-                        ana->constrainCorrRangeForMode(choice->getSelectedChoiceIndex());
+                        if (original->getBoundState() == &ana->getParameters()
+                            && original->getParameterId() == paramId && original->onValueChanged)
+                        { original->onValueChanged(); return; }
+                    ana->applyControlParameterChange(paramId);
                 };
                 if (paramId == Ana::specFirstGraphTypeParameterId)
                     choice->setBottomActions({{"AOF", [ana = anaHandle] {
@@ -1521,10 +1530,12 @@ void AvaAudioProcessorEditor::syncQuickAccessControls()
             }
             continue;
         }
+        const auto parameterAllowed = module.enabled && (item.anaHandle == nullptr
+            || item.anaHandle->isControlParameterInteractionEnabled(metadata.getProperty("id", {}).toString()));
         if (auto* parameter = dynamic_cast<ParameterControl*>(copy))
-            parameter->setInteractionEnabled(module.enabled);
+            parameter->setInteractionEnabled(parameterAllowed);
         else if (auto* choice = dynamic_cast<ChoiceField*>(copy))
-            choice->setInteractionEnabled(module.enabled);
+            choice->setInteractionEnabled(parameterAllowed);
         else if (!module.enabled)
             copy->setEnabled(false);
         if (item.accessory != nullptr)
@@ -1597,14 +1608,14 @@ void AvaAudioProcessorEditor::syncQuickAccessControls()
         if (auto* original = dynamic_cast<ParameterControl*>(source))
             if (auto* mirror = dynamic_cast<ParameterControl*>(copy))
             {
-                mirror->setInteractionEnabled(module.enabled && original->isInteractionEnabled());
+                mirror->setInteractionEnabled(parameterAllowed && original->isInteractionEnabled());
                 mirror->setTitleText(original->getTitleText());
                 mirror->setValuePresentation(original->getValuePresentation());
             }
         if (auto* original = dynamic_cast<ChoiceControl*>(source))
             if (auto* mirror = dynamic_cast<ChoiceControl*>(copy))
             {
-                mirror->setInteractionEnabled(module.enabled && original->isInteractionEnabled());
+                mirror->setInteractionEnabled(parameterAllowed && original->isInteractionEnabled());
                 mirror->setTitleText(original->getTitleText());
                 mirror->setChoices(original->getChoiceItems());
             }

@@ -70,6 +70,18 @@ static juce::String trackName(const ReaperHostContext& host, MediaTrack* track)
     return {};
 }
 
+static int trackNumber(const ReaperHostContext& host, MediaTrack* track)
+{
+    if (track == nullptr) return -1;
+    if (const auto read = api<double (*)(MediaTrack*, const char*)>(host, "GetMediaTrackInfo_Value"))
+    {
+        const auto number = read(track, "IP_TRACKNUMBER");
+        if (number == -1.0) return 0; // Master track (including monitoring FX)
+        if (number >= 1.0 && number <= double(std::numeric_limits<int>::max())) return int(number);
+    }
+    return -1;
+}
+
 static juce::String guidString(const void* guid)
 {
     // REAPER GUIDs are 16 bytes. Their byte spelling is stable across
@@ -235,6 +247,8 @@ static FxContext resolveFx(const ReaperHostContext& host, const FxLocation& loca
     {
         fx.take = reinterpret_cast<MediaItem_Take*>(location.take);
         if (!validate(fx.project, fx.take, "MediaItem_Take*")) return {};
+        if (const auto getTrack = api<MediaTrack* (*)(MediaItem_Take*)>(host, "GetMediaItemTake_Track"))
+            fx.track = getTrack(fx.take);
     }
     else
     {
@@ -437,6 +451,7 @@ FxLocation TrackContext::getFxLocation() const
         result.take = reinterpret_cast<uintptr_t>(fx.take);
         result.index = fx.index;
         result.status = readFxStatus(*host, fx);
+        result.trackNumber = trackNumber(*host, fx.track);
         result.trackName = numberTrackName(fx.monitoring ? juce::String("Hardware Output") : ava::host::trackName(*host, fx.track), fx);
     }
 #endif
@@ -448,12 +463,18 @@ FxLocation TrackContext::getFxLocation() const
     return result;
 }
 
-FxStatus TrackContext::getFxStatus(const FxLocation& location) const
+FxStatus TrackContext::getFxStatus(const FxLocation& location, int* number) const
 {
 #if JucePlugin_Build_VST3
-    if (const auto host = getReaperHost()) return readFxStatus(*host, resolveFx(*host, location));
+    if (const auto host = getReaperHost())
+    {
+        const auto fx = resolveFx(*host, location);
+        if (number != nullptr && fx.index >= 0)
+            *number = trackNumber(*host, fx.track);
+        return readFxStatus(*host, fx);
+    }
 #else
-    juce::ignoreUnused(location);
+    juce::ignoreUnused(location, number);
 #endif
     return {};
 }

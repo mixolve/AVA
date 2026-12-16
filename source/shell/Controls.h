@@ -399,6 +399,9 @@ public:
 
     std::function<juce::String()> displayTextProvider;
     std::function<bool(int)> isDiscreteChoiceEnabled;
+    // Optional domain-specific commit for a true binary toggle. The normal
+    // slider attachment remains responsible for displaying parameter changes.
+    std::function<void()> onBinaryToggleRequested;
     std::function<juce::String()> editorTextProvider;
     std::function<bool(const juce::String&)> textCommit;
     std::function<double(const juce::String&)> textToValueParser;
@@ -407,6 +410,8 @@ private:
     static constexpr double valueTransitionDelayMs = 50.0;
     ControlSelectionGesture selectionGesture;
     bool resetClickPending = false;
+    bool reverseStepClickPending = false;
+    void stepDiscreteChoice(int direction);
     void updateDockInstanceHover(juce::Point<int> position);
     int pressedBottomIndicator = -1;
     bool canUseBottomIndicator(int index) const;
@@ -489,6 +494,7 @@ public:
     void setDragTargetHighlighted(bool shouldShow) noexcept;
     void setMoveTargetAvailable(bool available);
     void setDragRequiresControl(bool required) noexcept { dragRequiresControl = required; }
+    void setDragFromNameOnly(bool enabled) noexcept { dragFromNameOnly = enabled; }
     void setDragHandleBottomIndicator(int index) noexcept { dragHandleBottomIndicator = index; }
     enum class ClickOnRelease { none, withoutFlash, withFlash };
     void setClickOnRelease(ClickOnRelease mode) noexcept { clickOnRelease = mode; }
@@ -529,6 +535,9 @@ private:
     bool marqueeRepaintPending = false;
     bool controlDragActive = false;
     bool dragRequiresControl = true;
+    bool dragFromNameOnly = false;
+    bool captionPointerDown = false;
+    bool renameClickPending = false;
     ClickOnRelease clickOnRelease = ClickOnRelease::withFlash;
     std::array<ValueBoxComponent::BottomIndicator, 3> bottomIndicators;
     std::array<int, 3> lastBottomIndicatorStates { -2, -2, -2 };

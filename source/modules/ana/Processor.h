@@ -126,8 +126,11 @@ public:
     static constexpr const char* lvlsLoudnessChannelParameterId = "lvls/loudness/channel";
     static constexpr const char* lvlsMidSideModeParameterId = "lvls/peak-rms/ms-mode";
     static constexpr const char* crossoverCountParameterId = "scop/cross-count";
+    static constexpr const char* editorWindowOpenStateKey = "ana.editor.open";
     static constexpr const char* editorWidthStateKey = "ana.editor.width";
     static constexpr const char* editorHeightStateKey = "ana.editor.height";
+    static constexpr const char* editorXStateKey = "ana.editor.x";
+    static constexpr const char* editorYStateKey = "ana.editor.y";
     static constexpr const char* scopSingleViewStateKey = "ana.scop.singleView";
     inline static constexpr std::array<const char*, ana::dsp::LinkwitzRileyCrossover::numBands> scopBandHeightStateKeys {
         "ana.scop.height1", "ana.scop.height2", "ana.scop.height3",
@@ -180,6 +183,8 @@ public:
     void setSelectedOfflineTakeNumber(int);
     void forceOfflineRefresh();
     void cancelOfflineAnalysis();
+    void applyControlParameterChange(const juce::String& id);
+    bool isControlParameterInteractionEnabled(const juce::String& id) const;
     void setPlainParameter(const char*, float);
     void setDisplayChoice(int);
     int getDisplayChoiceIndex() const noexcept;
@@ -253,6 +258,7 @@ private:
     std::atomic<uint64_t> scopClearRevision { 0 };
     std::atomic<double> hostTempoBpm { 120.0 };
     std::atomic<int> hostTransport { -1 };
+    bool applyingControlParameterChange = false; // message thread only
     bool hostWasPlaying = false;
     bool processingOffline = false;
 };

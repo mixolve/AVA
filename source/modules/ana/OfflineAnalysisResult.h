@@ -1,9 +1,11 @@
 #pragma once
 
 #include "ScopChannelData.h"
+#include "AnalyzerPage.h"
 #include "ScopCrossover.h"
 #include "SpecChannels.h"
 #include "StereoFftStream.h"
+#include "CorrSettings.h"
 #include "SpecMapTimeline.h"
 
 #include <array>
@@ -78,6 +80,8 @@ struct AnalysisResult
     double startTimeSeconds = 0.0;
     double durationSeconds = 0.0;
     uint64_t revision = 0;
+    AnalyzerPage analyzerPage = AnalyzerPage::spec;
+    bool specMapMode = false;
     std::shared_ptr<spec::SpecProcessor> spec;
     double specSampleRate = 0.0;
     int specFftSize = fft::StereoFftStream::defaultFftSize;
@@ -88,7 +92,7 @@ struct AnalysisResult
     double corrSampleRate = 0.0;
     int corrFftSize = fft::StereoFftStream::defaultFftSize;
     float corrFftOverlap = fft::StereoFftStream::defaultOverlap;
-    int corrMode = 0;
+    int corrMode = ana::corr::defaultModeIndex;
     std::shared_ptr<lvls::LvlsProcessor> lvls;
     double lvlsSampleRate = 0.0;
     bool selectionEmpty = false;

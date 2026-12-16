@@ -66,8 +66,8 @@ int getDockLength(const bool vertical, const int controls) noexcept
 {
     // The compact dock reserves a SCROLL tile before the pinned controls.
     const auto stripLength = 2 * uiGap + (controls + 1) * squareControlSize + controls * uiGap;
-    return vertical ? stripLength + uiGap + 2 * (controlBlockPadding + controlBlockFrameThickness)
-                    : stripLength;
+    juce::ignoreUnused(vertical);
+    return stripLength;
 }
 
 int getEditorWidth(const juce::Component& component) noexcept

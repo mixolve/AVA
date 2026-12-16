@@ -4,6 +4,7 @@
 
 namespace ana::corr
 {
+inline constexpr int defaultModeIndex = 2; // SIGNED; host ordinals are stable.
 inline constexpr float minimumCoefficient = -1.0f;
 inline constexpr float maximumCoefficient = 1.0f;
 inline constexpr float defaultLowCoefficient = minimumCoefficient;

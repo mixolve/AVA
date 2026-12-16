@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <vector>
+#include <utility>
 #include <juce_audio_formats/juce_audio_formats.h>
 
 namespace ava::modules::ana_module {
@@ -74,27 +75,53 @@ void ReaperSourceProvider::stop() {
     // The view owns this provider and destroys it on the message thread.
     if (worker) worker->stop();
     worker.reset(); batch.reset(); signature.clear();
+    retainedResult.reset();
+    sourceUnavailable = false;
+    retryPending = false;
 }
 bool ReaperSourceProvider::isAvailable() const {
     return context.getReaperApi("CreateTakeAudioAccessor") && context.getReaperApi("GetAudioAccessorSamples")
         && context.getReaperApi("DestroyAudioAccessor");
 }
 std::shared_ptr<const ana::offline::AnalysisResult> ReaperSourceProvider::getResult() const {
-    return worker ? worker->getAnalysisResult() : nullptr;
+    if (worker)
+        if (auto result = worker->getAnalysisResult()) return result;
+    return retainedResult;
 }
-int ReaperSourceProvider::getProgress() const { return worker ? worker->getProgress() : -1; }
+int ReaperSourceProvider::getProgress() const { return !sourceUnavailable && worker ? worker->getProgress() : -1; }
+void ReaperSourceProvider::temporarilyUnavailable(const char* message)
+{
+    // Never keep reading an accessor after the host context has disappeared.
+    // Retain the completed result for recovery, but signal ER while unavailable.
+    if (worker || batch)
+    {
+        auto previous = getResult();
+        auto previousSignature = signature;
+        stop();
+        retainedResult = std::move(previous);
+        signature = std::move(previousSignature);
+    }
+    sourceUnavailable = true;
+    status = message;
+}
 void ReaperSourceProvider::request(Processor& p, size_t columns, bool force, bool map, size_t rows) {
+    const auto page = p.getAnalyzerPageState();
     const auto nextColumns = juce::jlimit<size_t>(1, 32768, columns);
-    const auto nextRows = map ? juce::jlimit<size_t>(2, 8193, rows) : requestedRows;
-    if (nextColumns != requestedColumns || nextRows != requestedRows) { requestedColumns = nextColumns; requestedRows = nextRows; lastPoll = 0; }
-    update(p, force);
+    if (page == ana::AnalyzerPage::scop && !map) scopColumns = nextColumns;
+    if (page == ana::AnalyzerPage::spec && p.isSpecMapView() && map) {
+        mapColumns = nextColumns;
+        mapRows = juce::jlimit<size_t>(2, 8193, rows);
+    }
+    // The View timer polls REAPER independently of display refresh. Geometry
+    // requests only update the desired raster; a manual refresh is immediate.
+    if (force) update(p, true);
 }
 void ReaperSourceProvider::update(Processor& p, bool force) {
-    if (!p.isOfflineMode()) { if (worker) stop(); status.clear(); return; }
+    if (!p.isOfflineMode()) { if (worker || batch || retainedResult) stop(); status.clear(); return; }
     const auto now = juce::Time::getMillisecondCounter();
     if (!force && now - lastPoll < 350) return;
     lastPoll = now;
-    if (!isAvailable()) { stop(); status = "OFFLINE REQUIRES REAPER"; return; }
+    if (!isAvailable()) { temporarilyUnavailable("OFFLINE REQUIRES REAPER"); return; }
     const auto location = context.getFxLocation();
     auto project = reinterpret_cast<Handle>(location.project);
     auto track = reinterpret_cast<Handle>(location.track);
@@ -106,6 +133,9 @@ void ReaperSourceProvider::update(Processor& p, bool force) {
     const auto getTake = api<Handle (*)(Handle, int)>(context, "GetTake");
     const auto itemValue = api<double (*)(Handle, const char*)>(context, "GetMediaItemInfo_Value");
     const auto revision = api<int (*)(Handle)>(context, "GetProjectStateChangeCount");
+    const auto changed = api<Changed>(context, "AudioAccessorStateChanged");
+    const auto validate = api<Changed>(context, "AudioAccessorValidateState");
+    const auto validPointer = api<bool (*)(Handle, Handle, const char*)>(context, "ValidatePtr2");
     const auto isMidi = api<bool (*)(Handle)>(context, "TakeIsMIDI");
     const auto create = api<Handle (*)(Handle)>(context, "CreateTakeAudioAccessor");
     const auto start = api<double (*)(Handle)>(context, "GetAudioAccessorStartTime");
@@ -113,7 +143,7 @@ void ReaperSourceProvider::update(Processor& p, bool force) {
     const auto destroy = api<Destroy>(context, "DestroyAudioAccessor");
     const auto read = api<Read>(context, "GetAudioAccessorSamples");
     if (!project || !countItems || !trackItem || !getTake || !itemValue || !create || !start || !end || !destroy || !read) {
-        stop(); status = "REAPER SOURCE API UNAVAILABLE"; return;
+        temporarilyUnavailable("REAPER SOURCE API UNAVAILABLE"); return;
     }
     const auto value = [&p](const char* id, float fallback = 0.0f) {
         const auto* v = p.getRawParameterValue(id); return v ? v->load(std::memory_order_relaxed) : fallback;
@@ -122,47 +152,67 @@ void ReaperSourceProvider::update(Processor& p, bool force) {
     const int takeNumber = value(Processor::offlineKeepSecondTakeParameterId) >= 0.5f ? 2 : 1;
     std::vector<CatalogItem> items;
     const auto add = [&](Handle item) {
-        if (!item) return;
+        if (!item || (validPointer && !validPointer(project, item, "MediaItem*"))) return;
         int actual = takeNumber;
         auto take = getTake(item, actual - 1);
         if (!take && actual == 2) { actual = 1; take = getTake(item, 0); }
         const double pos = itemValue(item, "D_POSITION"), length = itemValue(item, "D_LENGTH");
-        if (take && (!isMidi || !isMidi(take)) && std::isfinite(pos) && std::isfinite(length) && length > 0.0)
+        if (take && (!validPointer || validPointer(project, take, "MediaItem_Take*")) && (!isMidi || !isMidi(take)) && std::isfinite(pos) && std::isfinite(length) && length > 0.0)
             items.push_back({item, take, actual, pos, length});
     };
     if (monitor && selectedCount && selectedItem && selectedCount(project) > 0) {
         for (int i = 0, n = selectedCount(project); i < n; ++i) add(selectedItem(project, i));
     } else {
         if (monitor && selectedTrack) track = selectedTrack(project, 0);
+        if (!track && !monitor) { temporarilyUnavailable("REAPER TRACK UNAVAILABLE"); return; }
+        if (track && validPointer && !validPointer(project, track, "MediaTrack*")) {
+            temporarilyUnavailable("REAPER TRACK UNAVAILABLE"); return;
+        }
         if (track) for (int i = 0, n = countItems(track); i < n; ++i) add(trackItem(track, i));
     }
     std::stable_sort(items.begin(), items.end(), [](const auto& a, const auto& b) { return a.position < b.position; });
-    juce::String nextSignature = key(project) + ":" + key(track) + ":" + juce::String(revision ? revision(project) : 0)
+    // A project edit is not necessarily an audio edit (including AVA's own
+    // state changes). Prefer source identity and accessor sample invalidation.
+    int rate = 48000;
+    if (const auto getInfo = api<double (*)(Handle, const char*, double, bool)>(context, "GetSetProjectInfo")) {
+        const auto configured = getInfo(project, "PROJECT_SRATE", 0, false);
+        if (std::isfinite(configured) && configured >= 8000.0 && configured <= 384000.0) rate = juce::roundToInt(configured);
+    }
+    juce::String nextSignature = key(project) + ":" + key(track) + ":" + juce::String(rate)
         + ":" + juce::String(takeNumber) + ":" + juce::String(int(monitor));
+    if (!changed && revision) nextSignature += ":" + juce::String(revision(project));
     for (const auto& i : items) nextSignature += ":" + key(i.item) + ":" + key(i.take) + ":" + juce::String(i.position, 9) + ":" + juce::String(i.length, 9);
-    if (force || !batch || signature != nextSignature || batch->isChanged()) {
+    const bool sameSources = signature == nextSignature;
+    const bool mediaChanged = sameSources && batch && batch->isChanged();
+    bool retry = false;
+    if (sameSources && !mediaChanged && !force && worker && worker->getProgress() < 0) {
+        if (!retryPending) { retryPending = true; retryStarted = now; }
+        if (now - retryStarted < 1000) return;
+        retry = true;
+    }
+    sourceUnavailable = false;
+    if (force || retry || !batch || !sameSources || mediaChanged) {
+        auto previous = sameSources ? getResult() : nullptr;
         stop();
-        batch = std::make_unique<Batch>(); batch->read = read; batch->destroy = destroy;
-        batch->changed = api<Changed>(context, "AudioAccessorStateChanged");
-        // Use project rate when configured, otherwise 48 kHz. REAPER handles
-        // take offset/rate/stretch and returns pre-FX PCM in accessor time.
-        int rate = 48000;
-        if (const auto getInfo = api<double (*)(Handle, const char*, double, bool)>(context, "GetSetProjectInfo")) {
-            const auto configured = getInfo(project, "PROJECT_SRATE", 0, false);
-            if (std::isfinite(configured) && configured >= 8000.0 && configured <= 384000.0) rate = juce::roundToInt(configured);
-        }
+        retainedResult = std::move(previous);
+        signature = nextSignature;
+        auto candidate = std::make_unique<Batch>();
+        candidate->read = read; candidate->destroy = destroy; candidate->changed = changed;
         for (const auto& i : items) {
             auto accessor = create(i.take);
-            if (!accessor) { stop(); status = "CANNOT OPEN TAKE ACCESSOR"; return; }
+            if (!accessor) { sourceUnavailable = true; status = "CANNOT OPEN TAKE ACCESSOR"; return; }
+            if (validate) validate(accessor);
             Entry e; e.accessor = accessor; e.rate = rate; e.start = start(accessor);
             const auto duration = end(accessor) - e.start;
-            if (!std::isfinite(e.start) || !std::isfinite(duration) || duration <= 0.0) { destroy(accessor); continue; }
+            if (!std::isfinite(e.start) || !std::isfinite(duration) || duration <= 0.0) {
+                destroy(accessor); sourceUnavailable = true; status = "TAKE ACCESSOR NOT READY"; return;
+            }
             e.choice.sourceId = key(i.item); e.choice.takeId = key(i.take); e.choice.takeNumber = i.takeNumber;
             e.choice.playbackStartSeconds = i.position; e.choice.playbackDurationSeconds = std::min(i.length, duration);
             e.choice.sourceStartSeconds = 0.0; e.choice.playRate = 1.0; e.choice.gain = 1.0; e.choice.hostEnumerated = true;
-            batch->entries.push_back(std::move(e));
+            candidate->entries.push_back(std::move(e));
         }
-        signature = nextSignature;
+        batch = std::move(candidate);
         const auto* immutableBatch = batch.get();
         worker = std::make_unique<ana::offline::Worker>("AVA ANA offline", [immutableBatch](const auto& request, const auto& cancel, const auto& progress) {
             const auto factory = [immutableBatch, gain = juce::Decibels::decibelsToGain(request.compensationDb)](const ana::offline::SourceChoice& choice) -> std::unique_ptr<juce::AudioFormatReader> {
@@ -179,7 +229,10 @@ void ReaperSourceProvider::update(Processor& p, bool force) {
     req.compensationDb = value(Processor::compensationParameterId);
     req.frequencies = p.getCrossoverFrequencies(); req.crossoverCount = p.getCrossoverCount();
     req.scopSlopeDbPerOctave = value(Processor::scopSlopeParameterId);
-    req.columnCount = requestedColumns; req.specMapRowCount = requestedRows; req.specMapMode = p.isSpecMapView();
+    req.specMapMode = p.isSpecMapView();
+    req.columnCount = req.analyzerPage == ana::AnalyzerPage::scop ? scopColumns
+        : req.analyzerPage == ana::AnalyzerPage::spec && req.specMapMode ? mapColumns : size_t { 1 };
+    req.specMapRowCount = mapRows;
     const auto fft = [&value](const char* id) { const auto& sizes = ana::fft::StereoFftStream::supportedFftSizes;
         return sizes[size_t(juce::jlimit(0, int(sizes.size()) - 1, juce::roundToInt(value(id, float(ana::fft::StereoFftStream::defaultFftSizeIndex)))))]; };
     req.specFftSize = fft(Processor::specFftSizeParameterId); req.corrFftSize = fft(Processor::corrFftSizeParameterId);
@@ -192,5 +245,6 @@ void ReaperSourceProvider::update(Processor& p, bool force) {
     for (const auto& e : batch->entries) req.sourceChoices.push_back(e.choice);
     status = batch->entries.empty() ? "NO AUDIO TAKES" : juce::String(int(batch->entries.size())) + " TAKE(S)";
     worker->request(std::move(req), force);
+    if (worker->getAnalysisResult()) retainedResult.reset();
 }
 }

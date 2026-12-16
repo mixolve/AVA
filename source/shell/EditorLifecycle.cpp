@@ -17,6 +17,7 @@
 
 AvaAudioProcessorEditor::~AvaAudioProcessorEditor()
 {
+    if (pinnedRoutingDragSourceId != 0) juce::Component::beginDragAutoRepeat(0);
     detachAnaSnapshotsPage(anaSnapshotsPanel.getComponent());
     foreignUnitEditor.reset();
     activeInstanceEditor.reset();

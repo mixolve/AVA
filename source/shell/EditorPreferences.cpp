@@ -2,6 +2,7 @@
 #include "EditorStateSchema.h"
 
 #include "Processor.h"
+#include "../modules/ana/Processor.h"
 
 #include <array>
 
@@ -22,10 +23,14 @@ int editorPropertyPolicy(const juce::Identifier& property)
     if (name.startsWith(shell_editor_ui::key("selected.").toString())
         || name.startsWith(shell_editor_ui::key("dock.meta.").toString())
         || property == shell_editor_ui::key("quick_access")
-        || property == shell_editor_ui::key("pinned_routing_order")) policy = preservedPreference;
+        || property == shell_editor_ui::key("pinned_routing_order")
+        || property == shell_editor_ui::pinnedUnitOrderKey) policy = preservedPreference;
     if (property == juce::Identifier(AvaAudioProcessor::activeModuleStateKey)
         || property == juce::Identifier(AvaAudioProcessor::editorWidthStateKey)
         || property == juce::Identifier(AvaAudioProcessor::editorHeightStateKey)
+        || property == juce::Identifier(ava::modules::ana_module::Processor::editorWindowOpenStateKey)
+        || property == juce::Identifier(ava::modules::ana_module::Processor::editorXStateKey)
+        || property == juce::Identifier(ava::modules::ana_module::Processor::editorYStateKey)
         // Root history already omits A/B memories. Nested instances serialize
         // them too; initialising those memories on first open is not an edit.
         || property == juce::Identifier(AvaAudioProcessor::abCompareSnapshotAStateKey)
@@ -81,11 +86,83 @@ EmbeddedState decodeEmbeddedState(const juce::String& value)
     return {};
 }
 
+// ANA positions live inside the JSON module stack, unlike the root editor
+// properties. Strip/preserve them there as well so dragging an ANA window is
+// not recorded as an audio edit or reverted by AVA's own history.
+bool transformAnaStackPositions(juce::XmlElement& target, const juce::XmlElement* current)
+{
+    const auto* key = AvaAudioProcessor::moduleStackStateKey;
+    if (!target.hasAttribute(key)) return false;
+    auto targetStack = juce::JSON::parse(target.getStringAttribute(key));
+    auto currentStack = current != nullptr ? juce::JSON::parse(current->getStringAttribute(key)) : juce::var();
+    auto* root = targetStack.getDynamicObject();
+    auto* liveRoot = currentStack.getDynamicObject();
+    if (root == nullptr) return false;
+
+    const auto transform = [](const juce::var& item, const juce::var& liveItem, const char* stateKey)
+    {
+        auto* object = item.getDynamicObject();
+        if (object == nullptr) return false;
+        auto saved = decodeEmbeddedState(object->getProperty(stateKey).toString());
+        if (!saved.binary || saved.xml == nullptr || !saved.xml->hasTagName("ANA_PARAMETERS")) return false;
+        auto* liveObject = liveItem.getDynamicObject();
+        auto live = liveObject != nullptr ? decodeEmbeddedState(liveObject->getProperty(stateKey).toString()) : EmbeddedState {};
+        bool changed = false;
+        for (const auto* property : { ava::modules::ana_module::Processor::editorXStateKey,
+                                      ava::modules::ana_module::Processor::editorYStateKey })
+        {
+            if (live.xml != nullptr && live.xml->hasTagName("ANA_PARAMETERS") && live.xml->hasAttribute(property))
+            {
+                const auto value = live.xml->getStringAttribute(property);
+                if (!saved.xml->hasAttribute(property) || saved.xml->getStringAttribute(property) != value)
+                { saved.xml->setAttribute(property, value); changed = true; }
+            }
+            else if (saved.xml->hasAttribute(property))
+            { saved.xml->removeAttribute(property); changed = true; }
+        }
+        if (!changed) return false;
+        juce::MemoryBlock encoded;
+        juce::AudioProcessor::copyXmlToBinary(*saved.xml, encoded);
+        object->setProperty(stateKey, encoded.toBase64Encoding());
+        return true;
+    };
+    bool changed = false;
+    const auto bands = root->getProperty("bands");
+    const auto liveBands = liveRoot != nullptr ? liveRoot->getProperty("bands") : juce::var();
+    if (const auto* items = bands.getArray())
+    {
+        const auto* liveItems = liveBands.getArray();
+        for (int i = 0; i < items->size(); ++i)
+            changed = transform(items->getReference(i), liveItems != nullptr && i < liveItems->size()
+                ? liveItems->getReference(i) : juce::var(), "anaState") || changed;
+    }
+    const auto copies = root->getProperty("copies");
+    const auto liveCopies = liveRoot != nullptr ? liveRoot->getProperty("copies") : juce::var();
+    if (const auto* items = copies.getArray())
+    {
+        const auto* liveItems = liveCopies.getArray();
+        for (const auto& item : *items)
+        {
+            auto* object = item.getDynamicObject();
+            if (object == nullptr) continue;
+            juce::var liveItem;
+            if (liveItems != nullptr)
+                for (const auto& candidate : *liveItems)
+                    if (auto* other = candidate.getDynamicObject(); other != nullptr
+                        && other->getProperty("id") == object->getProperty("id"))
+                    { liveItem = candidate; break; }
+            changed = transform(item, liveItem, "state") || changed;
+        }
+    }
+    if (changed) target.setAttribute(key, juce::JSON::toString(targetStack, true));
+    return changed;
+}
+
 // Module states are binary XML attributes; routing contains XML with further
 // binary instance states. Traverse both formats so nested windows obey history.
 bool transformEditorViews(juce::XmlElement& target, const juce::XmlElement* current)
 {
-    bool changed = false;
+    bool changed = transformAnaStackPositions(target, current);
     const auto canPreserveView = [&target](const juce::String& name, const juce::String& value)
     {
         if (name != AvaAudioProcessor::activeModuleStateKey) return true;

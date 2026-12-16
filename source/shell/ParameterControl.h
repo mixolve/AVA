@@ -43,6 +43,10 @@ public:
     void setValuePresentation(ava::modules::parameters::NumericPresentation presentation);
     void resized() override;
     void setSelectionHighlighted(bool selected) { valueBox->setSelectionHighlighted(selected); }
+    void setBinaryToggleAction(std::function<void()> action)
+    {
+        valueBox->onBinaryToggleRequested = std::move(action);
+    }
 
     std::function<void()> onValueChanged;
     std::function<void()> onResetRequested;

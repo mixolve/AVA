@@ -122,16 +122,11 @@ void Processor::analyse(const juce::AudioBuffer<float>& buffer, int transportSta
             const auto fftSizeIndex = fftSizeChoice(corrFftSizeParameterId);
             const auto* fftOverlapValue = getRawParameterValue(corrFftOverlapParameterId);
             const auto* averagingTime = getRawParameterValue(corrAverageTimeParameterId);
-            const auto* mode = getRawParameterValue(corrModeParameterId);
             const auto* clearOnPlay = getRawParameterValue(corrClearOnPlayParameterId);
             if (clearOnPlay != nullptr && clearOnPlay->load(std::memory_order_relaxed) >= 0.5f
                 && chunkTransportStarted)
                 corrProcessor.requestClear();
-            const auto modeIndex = mode != nullptr
-                ? juce::jlimit(0, ana::corr::CorrProcessor::modeCount - 1,
-                             juce::roundToInt(mode->load(std::memory_order_relaxed)))
-                : 0;
-            const auto corrMode = ana::corr::CorrProcessor::modeFromIndex(modeIndex);
+            const auto corrMode = ana::corr::CorrProcessor::modeFromIndex(getCorrModeIndex());
             corrProcessor.processBlock(
                 analysisBuffer, fftSizes[static_cast<size_t>(fftSizeIndex)],
                 fftOverlapValue != nullptr ? fftOverlapValue->load(std::memory_order_relaxed)

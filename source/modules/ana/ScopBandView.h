@@ -2,6 +2,7 @@
 #include "ScopChannelData.h"
 #include "ScopDisplay.h"
 #include "ScopLayout.h"
+#include "ScopControlFit.h"
 #include "Controls.h"
 #include "AnalyzerViewUtilities.h"
 #include "Theme.h"
@@ -27,6 +28,11 @@ public:
         bandHeightWeights = processor.getScopBandHeightWeights();
         singleViewBand = processor.getScopSingleViewBand();
         fullSourceView = processor.isScopFullSourceView();
+        if (fullSourceView)
+        {
+            singleViewBand = -1;
+            processor.setScopSingleViewBand(-1);
+        }
     }
 
     void setLinkedNormalization(bool enabled)
@@ -48,7 +54,7 @@ public:
         repaint();
     }
 
-    void setFullSourceView(const bool shouldShowFullSource)
+    virtual void setFullSourceView(const bool shouldShowFullSource)
     {
         if (fullSourceView == shouldShowFullSource)
             return;
@@ -132,9 +138,9 @@ protected:
 
     virtual void refreshBandExtras(
         size_t bandIndex, juce::Rectangle<int> laneBounds, bool isVisibleBand,
-        bool showVerticalZoomSlider)
+        bool showVerticalZoomSlider, int upperControlsBottom)
     {
-        juce::ignoreUnused(bandIndex, laneBounds, isVisibleBand, showVerticalZoomSlider);
+        juce::ignoreUnused(bandIndex, laneBounds, isVisibleBand, showVerticalZoomSlider, upperControlsBottom);
     }
 
     ana::ScopChannelMode getDisplayedChannelMode(const size_t bandIndex) const noexcept
@@ -154,13 +160,21 @@ protected:
                 {
                     const auto mode = display::scopModeButtonModes[modeIndex];
 
-                    if (processor.getScopChannelMode(bandIndex) != mode)
+                    const auto full = processor.isScopFullSourceView();
+                    const auto currentMode = full ? processor.getScopOverallMonitorMode()
+                                                  : processor.getScopChannelMode(bandIndex);
+                    if (currentMode != mode)
                     {
-                        processor.setScopChannelMode(bandIndex, mode);
+                        if (full)
+                            processor.setPlainParameter(AnaModuleProcessor::scopOverallMonitorParameterId,
+                                static_cast<float>(mode));
+                        else
+                            processor.setScopChannelMode(bandIndex, mode);
                         processor.setScopBandNormalized(bandIndex, false);
                     }
 
                     refreshBandModeButtons();
+                    repaint();
                 };
                 addAndMakeVisible(*button);
                 bandModeButtons[bandIndex][modeIndex] = std::move(button);
@@ -176,11 +190,9 @@ protected:
             singleViewButton->setTooltip("FULL");
             singleViewButton->onClick = [this, bandIndex]
             {
-                if (fullSourceView)
-                {
-                    fullSourceView = false;
+                if (processor.isScopFullSourceView())
                     processor.setScopFullSourceView(false);
-                }
+                setFullSourceView(false);
                 singleViewBand = singleViewBand == static_cast<int>(bandIndex)
                     ? -1
                     : static_cast<int>(bandIndex);
@@ -288,23 +300,30 @@ protected:
                 && (fullSourceView
                     ? bandIndex == 0
                     : (singleViewBand < 0 || singleViewBand == static_cast<int>(bandIndex)));
-            const auto selectedMode = processor.getScopChannelMode(bandIndex);
+            const auto selectedMode = getDisplayedChannelMode(bandIndex);
             const auto verticalZoomDecibels = processor.getScopVerticalZoomDecibels(bandIndex);
             const auto normalized = processor.isScopBandNormalized(bandIndex);
             const auto laneBounds = isVisibleBand
                 ? getBandBounds(bandIndex, activeBandCount).toNearestInt()
                 : juce::Rectangle<int>();
-            const auto showVerticalZoomSlider = isVisibleBand && verticalZoomAvailable;
-            const auto controlsY = laneBounds.getY() + ana::ui::gap.pixels();
-            const auto normalizeButtonWidth = showTools
+            const auto gap = ana::ui::gap.pixels();
+            const auto controlsY = laneBounds.getY() + gap;
+            const auto upperRowFits = isVisibleBand && ana::scop::upperControlRowFits(laneBounds.getHeight(), buttonHeight, gap);
+            const auto showVerticalZoomSlider = upperRowFits && verticalZoomAvailable;
+            const auto showReadout = upperRowFits && showVerticalReadout;
+            const auto showBandTools = upperRowFits && showTools;
+            auto upperControlsBottom = laneBounds.getY();
+            const auto normalizeButtonWidth = showBandTools
                 ? bandNormalizeButtons[bandIndex]->getPreferredWidth() : 0;
-            const auto preferredZoomControlsWidth = (showTools ? normalizeButtonWidth + ana::ui::gap.pixels() : 0)
-                + (showVerticalReadout ? zoomValueWidth : 0)
-                + (showVerticalReadout && showVerticalZoomSlider ? ana::ui::gap.pixels() : 0)
+            const auto preferredZoomControlsWidth = (showBandTools ? normalizeButtonWidth + gap : 0)
+                + (showReadout ? zoomValueWidth : 0)
+                + (showReadout && showVerticalZoomSlider ? gap : 0)
                 + (showVerticalZoomSlider ? ana::scop::bandZoomSliderWidth : 0);
             const auto leftControlsWidth = std::max(0, getWidth() - preferredZoomControlsWidth);
             const int leftReserve=ana::ui::analyzer_detail::topLeftOverlayWidth(*this);
             const int leftBottom=ana::ui::analyzer_detail::topLeftOverlayBottom(*this);
+            if (leftReserve > 0 && laneBounds.getY() < leftBottom)
+                upperControlsBottom = std::max(upperControlsBottom, leftBottom);
             auto controlX = controlsY<leftBottom?leftReserve:0;
             auto controlY = controlsY;
             const auto placeLeftControl = [&] (juce::Component& component, const int width)
@@ -314,37 +333,45 @@ protected:
                     controlY += buttonHeight + ana::ui::gap.pixels();
                     controlX = controlY<leftBottom?leftReserve:0;
                 }
+                if (!upperRowFits || controlX + width > leftControlsWidth
+                    || controlY + buttonHeight > laneBounds.getBottom() - gap)
+                {
+                    component.setVisible(false);
+                    return;
+                }
                 component.setBounds(controlX, controlY, width, buttonHeight);
-                controlX += width + ana::ui::gap.pixels();
+                component.setVisible(true);
+                upperControlsBottom = std::max(upperControlsBottom, controlY + buttonHeight);
+                controlX += width + gap;
             };
 
             for (size_t modeIndex = 0; modeIndex < bandModeButtons[bandIndex].size(); ++modeIndex)
             {
                 auto& button = *bandModeButtons[bandIndex][modeIndex];
-                button.setVisible(isVisibleBand && showMonitorControls && ! fullSourceView);
                 button.setToggleState(selectedMode == display::scopModeButtonModes[modeIndex],
                                       juce::dontSendNotification);
 
-                if (isVisibleBand && showMonitorControls && ! fullSourceView)
+                if (upperRowFits && showMonitorControls)
                     placeLeftControl(button, button.getPreferredWidth());
+                else button.setVisible(false);
             }
 
             auto& clearButton = *bandClearButtons[bandIndex];
-            clearButton.setVisible(isVisibleBand && showTools);
-            if (isVisibleBand && showTools)
+            if (showBandTools)
                 placeLeftControl(clearButton, clearButton.getPreferredWidth());
+            else clearButton.setVisible(false);
 
             auto& singleViewButton = *bandSingleViewButtons[bandIndex];
-            singleViewButton.setVisible(isVisibleBand && showTools && ! fullSourceView);
             singleViewButton.setToggleState(singleViewBand == static_cast<int>(bandIndex),
                                             juce::dontSendNotification);
-            if (isVisibleBand && showTools)
+            if (showBandTools && !fullSourceView)
                 placeLeftControl(singleViewButton, singleViewButton.getPreferredWidth());
+            else singleViewButton.setVisible(false);
 
             auto& zoomSlider = *bandZoomSliders[bandIndex];
             auto& zoomValueLabel = *bandZoomValueLabels[bandIndex];
             zoomSlider.setVisible(showVerticalZoomSlider);
-            zoomValueLabel.setVisible(isVisibleBand && showVerticalReadout);
+            zoomValueLabel.setVisible(showReadout);
             zoomSlider.setValue(verticalZoomDecibels, juce::dontSendNotification);
             zoomSlider.setTooltip("ZOOM " + display::formatZoomValue(verticalZoomDecibels));
             if (! zoomValueLabel.isBeingEdited())
@@ -352,12 +379,14 @@ protected:
                                        juce::dontSendNotification);
 
             auto& normalizeButton = *bandNormalizeButtons[bandIndex];
-            normalizeButton.setVisible(isVisibleBand && showTools);
+            normalizeButton.setVisible(showBandTools);
             normalizeButton.setEnabled(isBandNormalizationEnabled(bandIndex));
             normalizeButton.setToggleState(normalized, juce::dontSendNotification);
 
+            if (showReadout || showBandTools)
+                upperControlsBottom = std::max(upperControlsBottom, controlsY + buttonHeight);
             refreshBandExtras(bandIndex, laneBounds, isVisibleBand,
-                              showVerticalZoomSlider);
+                              showVerticalZoomSlider, upperControlsBottom);
 
             if (isVisibleBand)
             {
@@ -368,13 +397,13 @@ protected:
                 const auto zoomValueX = sliderX
                     - (showVerticalZoomSlider ? ana::ui::gap.pixels() : 0)
                     - zoomValueWidth;
-                if (showVerticalReadout)
+                if (showReadout)
                     zoomValueLabel.setBounds(zoomValueX, buttonY, zoomValueWidth, buttonHeight);
-                const auto normalizeButtonX = (showVerticalReadout
+                const auto normalizeButtonX = (showReadout
                     ? zoomValueX - ana::ui::gap.pixels()
                     : sliderX - (showVerticalZoomSlider ? ana::ui::gap.pixels() : 0))
                     - normalizeButtonWidth;
-                if (showTools)
+                if (showBandTools)
                     normalizeButton.setBounds(
                         normalizeButtonX, buttonY, normalizeButtonWidth, buttonHeight);
 
@@ -580,7 +609,7 @@ protected:
 
     AnaModuleProcessor& processor;
     AnaSliderLookAndFeel bandZoomLookAndFeel;
-    std::array<std::array<std::unique_ptr<AnaControlButton>, 6>,
+    std::array<std::array<std::unique_ptr<AnaControlButton>, ana::scopChannelModeCount>,
                ana::dsp::LinkwitzRileyCrossover::numBands> bandModeButtons;
     std::array<std::unique_ptr<AnaControlButton>,
                ana::dsp::LinkwitzRileyCrossover::numBands> bandClearButtons;

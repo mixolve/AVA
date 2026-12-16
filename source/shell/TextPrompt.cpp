@@ -508,6 +508,9 @@ private:
             }
             return value->getValueEditBounds();
         }
+        if (const auto* button = dynamic_cast<const BoxTextButton*>(&anchor);
+            button != nullptr && bool(anchor.getProperties().getWithDefault("editControlCaption", false)))
+            return button->getDockNameBounds();
         return getControlTextBounds(anchor, anchor.getLocalBounds());
     }
 

@@ -381,7 +381,8 @@ private:
     AvaAudioProcessorEditor* getVisibleEditor() const noexcept;
     void syncPinnedRoutingScrollControl();
     void switchPinnedRoutingInstance(int instanceId);
-    void handlePinnedRoutingDrag(int sourceId, const juce::MouseEvent& event, bool released);
+    void bindPinnedNavigationDrag(BoxTextButton& tile, uint64_t id);
+    void handlePinnedRoutingDrag(uint64_t sourceId, const juce::MouseEvent& event, bool released);
     void layoutEqlModuleSections(juce::Rectangle<int>& bounds);
     juce::Rectangle<int> getModuleViewportBounds() const;
     void clearHostSlot(int slotIndex);
@@ -520,8 +521,8 @@ private:
     std::unique_ptr<LocalContinuousControl> pinnedVerticalScrollControl;
     DockSlotContent pinnedRoutingContent;
     std::vector<std::unique_ptr<BoxTextButton>> pinnedRoutingButtons;
-    std::vector<int> pinnedRoutingButtonIds;
-    int pinnedRoutingDragSourceId = 0;
+    std::vector<uint64_t> pinnedRoutingButtonIds;
+    uint64_t pinnedRoutingDragSourceId = 0;
     juce::String pinnedRoutingSignature;
 
     bool updatingPinnedSearchPosition = false;

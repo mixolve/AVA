@@ -115,7 +115,27 @@ void AvaAudioProcessorEditor::switchPinnedRoutingInstance(const int instanceId)
         });
 }
 
-void AvaAudioProcessorEditor::handlePinnedRoutingDrag(const int sourceId,
+void AvaAudioProcessorEditor::bindPinnedNavigationDrag(BoxTextButton& tile, const uint64_t id)
+{
+    tile.setDragRequiresControl(false);
+    tile.setDragFromNameOnly(true);
+    tile.onControlDragStarted = [this, id, button = &tile]
+    {
+        pinnedRoutingDragSourceId = id;
+        for (auto& item : pinnedRoutingButtons)
+        {
+            item->getProperties().set("routing.instance.dragging", item.get() == button);
+            item->repaint();
+        }
+        juce::Component::beginDragAutoRepeat(40);
+    };
+    tile.onControlDrag = [this, id](const juce::MouseEvent& event, bool released)
+    {
+        handlePinnedRoutingDrag(id, event, released);
+    };
+}
+
+void AvaAudioProcessorEditor::handlePinnedRoutingDrag(const uint64_t sourceId,
     const juce::MouseEvent& event, const bool released)
 {
     if (sourceId != pinnedRoutingDragSourceId || pinnedRoutingButtons.empty()) return;
@@ -173,7 +193,34 @@ void AvaAudioProcessorEditor::handlePinnedRoutingDrag(const int sourceId,
 
     // Defer writing state until after the source BoxTextButton::mouseUp.
     // Sorting is presentational; no routing graph or parameter changes.
-    const auto order = pinnedRoutingButtonIds;
+    if (unitNavigation)
+    {
+        const auto own = audioProcessor.getLinkSessionId();
+        const auto units = InstanceLinkRegistry::instance().navigationUnits(own);
+        juce::StringArray ordered;
+        for (const auto id : pinnedRoutingButtonIds)
+        {
+            const auto item = std::find_if(units.begin(), units.end(),
+                [id](const auto& unit) { return unit.id == id; });
+            if (item != units.end() && shell_editor_ui::validPinnedUnitIdentity(item->uuid)
+                && !ordered.contains(item->uuid)) ordered.add(item->uuid);
+        }
+        juce::MessageManager::callAsync(
+            [safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this), ordered]
+            {
+                if (safe == nullptr) return;
+                auto& state = safe->audioProcessor.getValueTreeState().state;
+                const auto encoded = ordered.joinIntoString("|");
+                if (encoded.length() <= 32768 && state.getProperty(shell_editor_ui::pinnedUnitOrderKey).toString() != encoded)
+                    state.setProperty(shell_editor_ui::pinnedUnitOrderKey, encoded, nullptr);
+                if (safe->unitNavigation) safe->refreshPinnedRoutingStrip();
+            });
+        return;
+    }
+
+    std::vector<int> order;
+    order.reserve(pinnedRoutingButtonIds.size());
+    for (const auto id : pinnedRoutingButtonIds) order.push_back(static_cast<int>(id));
     const auto session = getDisplayedUnitView()->audioProcessor.getLinkSessionId();
     juce::MessageManager::callAsync(
         [safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this), order, session]
@@ -267,22 +314,8 @@ void AvaAudioProcessorEditor::refreshPinnedRoutingStrip()
         button->setTextJustification(juce::Justification::centred);
         button->getProperties().set("routingPinnedTile", true);
         button->setSelectionHighlighted(id == selected);
-        button->setDragRequiresControl(false);
         button->setClickOnRelease(BoxTextButton::ClickOnRelease::withoutFlash);
-        button->onControlDragStarted = [this, id, tile = button.get()]
-        {
-            pinnedRoutingDragSourceId = id;
-            for (auto& item : pinnedRoutingButtons)
-            {
-                item->getProperties().set("routing.instance.dragging", item.get() == tile);
-                item->repaint();
-            }
-            juce::Component::beginDragAutoRepeat(40);
-        };
-        button->onControlDrag = [this, id](const juce::MouseEvent& event, bool released)
-        {
-            handlePinnedRoutingDrag(id, event, released);
-        };
+        bindPinnedNavigationDrag(*button, static_cast<uint64_t>(id));
         button->onClick = [this, id, unitView]
         {
             if (unitView != nullptr && !unitNavigation && getDisplayedUnitView() == unitView.getComponent())
@@ -313,7 +346,7 @@ void AvaAudioProcessorEditor::refreshPinnedRoutingStrip()
         button->setBounds(x, 0, side, side);
         pinnedRoutingContent.addAndMakeVisible(*button);
         pinnedRoutingButtons.push_back(std::move(button));
-        pinnedRoutingButtonIds.push_back(id);
+        pinnedRoutingButtonIds.push_back(static_cast<uint64_t>(id));
         x += side + gap;
     }
     updatePinnedSearchPosition();
@@ -324,6 +357,7 @@ void AvaAudioProcessorEditor::refreshPinnedRoutingStrip()
 void AvaAudioProcessorEditor::syncPinnedRoutingScrollControl()
 {
     if (pinnedRoutingScrollControl == nullptr) return;
+    pinnedRoutingScrollControl->setTitleText(unitNavigation ? "UNITS" : "INSTS");
     const auto maximum = juce::jmax(0, pinnedRoutingContent.getWidth() - pinnedRoutingViewport.getWidth());
     const auto position = juce::jlimit(0, maximum, pinnedRoutingViewport.getViewPositionX());
     pinnedRoutingScrollControl->setValue(maximum > 0 ? double(position) / double(maximum) : 0.0, false);
@@ -355,14 +389,18 @@ void AvaAudioProcessorEditor::refreshPinnedUnitStrip()
     auto& registry = InstanceLinkRegistry::instance();
     const auto own = audioProcessor.getLinkSessionId();
     const auto selected = getDisplayedUnitView()->audioProcessor.getLinkSessionId();
-    const auto units = registry.navigationUnits(own);
+    const auto available = registry.navigationUnits(own);
+    const auto saved = juce::StringArray::fromTokens(audioProcessor.getValueTreeState().state
+        .getProperty(shell_editor_ui::pinnedUnitOrderKey).toString(), "|", "");
+    const auto units = ava::pinned_routing::arrangeByIdentity(available, saved,
+        [](const auto& unit) { return unit.uuid; });
 
-    // Display only the two-digit UNIT number, even when numbers coincide.
-    // Selection is keyed by the unique session ID, never the visible label.
+    // UNIT number / host track number. Selection and ordering still use the
+    // unique session ID, even when two AVA units share the same label.
     juce::String signature = "U:";
     for (const auto& item : units)
         signature << "|" << juce::String(static_cast<juce::int64>(item.id)) << ":" << item.number
-                  << ":" << int(item.canSetBypass);
+                  << ":" << item.trackNumber << ":" << int(item.canSetBypass);
     if (signature == pinnedRoutingSignature)
     {
         for (size_t i = 0; i < units.size() && i < pinnedRoutingButtons.size(); ++i)
@@ -389,12 +427,14 @@ void AvaAudioProcessorEditor::refreshPinnedUnitStrip()
     for (const auto& item : units)
     {
         auto tile = std::make_unique<BoxTextButton>();
-        tile->setButtonText(InstanceLinkRegistry::formatUnitNumber(item.number));
+        const auto track = item.trackNumber >= 0 ? juce::String(item.trackNumber).paddedLeft('0', 3)
+                                                 : juce::String("---");
+        tile->setButtonText(InstanceLinkRegistry::formatUnitNumber(item.number) + "/" + track);
         tile->setTextJustification(juce::Justification::centred);
         tile->getProperties().set("routingPinnedTile", true);
         tile->getProperties().set("unitNavigationTile", true);
         tile->getProperties().set("disableDockSelection", true);
-        tile->getProperties().set("controlHelp", "PICK. Opens this UNIT directly. BP: host bypass. Offline UNITs cannot be selected.");
+        tile->getProperties().set("controlHelp", "PICK. Opens this UNIT directly. Drag the name to change the visual order. BP: host bypass. Offline UNITs cannot be selected.");
         tile->setEnabled(!item.offline);
         tile->setSelectionHighlighted(!item.offline && item.id == selected);
         ValueBoxComponent::BottomIndicator bp;
@@ -410,6 +450,7 @@ void AvaAudioProcessorEditor::refreshPinnedUnitStrip()
             };
         tile->setBottomIndicator(0, std::move(bp), "BP");
         tile->setClickOnRelease(BoxTextButton::ClickOnRelease::withoutFlash);
+        bindPinnedNavigationDrag(*tile, item.id);
         tile->onClick = [safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this), id = item.id]
         {
             juce::MessageManager::callAsync([safe, id] { if (safe != nullptr && safe->unitNavigation) safe->selectUnit(id); });
@@ -417,6 +458,7 @@ void AvaAudioProcessorEditor::refreshPinnedUnitStrip()
         tile->setBounds(x, 0, side, side);
         pinnedRoutingContent.addAndMakeVisible(*tile);
         pinnedRoutingButtons.push_back(std::move(tile));
+        pinnedRoutingButtonIds.push_back(item.id);
         x += side + gap;
     }
     updatePinnedSearchPosition();

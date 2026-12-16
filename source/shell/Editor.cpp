@@ -31,8 +31,7 @@ public:
     // Only the top margin moves the window; the other margins pass through.
     bool hitTest(int, int y) override
     {
-        const auto* editor = findParentComponentOfClass<AvaAudioProcessorEditor>();
-        const auto margin = getUiGap(*this) * (editor != nullptr && editor->isDockOnly() ? 2 : 1);
+        const auto margin = getUiGap(*this);
         return y >= 0 && y < margin;
     }
     void mouseDown(const juce::MouseEvent&) override
@@ -627,7 +626,8 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     windowDragHandle->setName("window-drag-handle");
     windowDragHandle->setWantsKeyboardFocus(false);
     addAndMakeVisible(*windowDragHandle);
-    windowMoveGesture = std::make_unique<WindowMoveGesture>(*windowDragHandle, *this);
+    windowMoveGesture = std::make_unique<WindowMoveGesture>(*windowDragHandle, *this,
+        [this] { return isDockOnly(); });
     const auto makePageControl = [this](const char* title, const char* name, UnitPage page)
     {
         auto control = std::make_unique<PushControl>(title);

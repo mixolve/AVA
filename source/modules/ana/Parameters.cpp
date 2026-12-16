@@ -420,7 +420,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::createParameterLa
 
     layout.add(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID { corrModeParameterId, 1 },
-        ana::submodules::parameterName(corrModeParameterId), juce::StringArray { "PHASE", "FREQ", "SIGNED" }, 0,
+        ana::submodules::parameterName(corrModeParameterId), juce::StringArray { "PHASE", "FREQ", "SIGNED" }, ana::corr::CorrProcessor::defaultModeIndex,
         juce::AudioParameterChoiceAttributes().withAutomatable(false).withMeta(true)));
     addRangeParameter(corrLowParameterId, ana::frequency_scale::minimumHz, ana::frequency_scale::maximumHz, ana::frequency_scale::minimumHz, ana::frequency_scale::parameterStepHz);
     addRangeParameter(corrHighParameterId, ana::frequency_scale::minimumHz, ana::frequency_scale::maximumHz, ana::frequency_scale::maximumHz, ana::frequency_scale::parameterStepHz);

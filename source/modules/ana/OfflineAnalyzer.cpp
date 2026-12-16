@@ -641,6 +641,8 @@ std::shared_ptr<AnalysisResult> analyseReaperSources(
     };
     result->activeBandCount = crossoverCount + 1;
     result->revision = analysisRevision;
+    result->analyzerPage = request.analyzerPage;
+    result->specMapMode = request.specMapMode;
     std::unique_ptr<SpectrogramMapWriter> specMapWriter;
     if (includeSpec)
     {

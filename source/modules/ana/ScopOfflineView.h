@@ -19,6 +19,7 @@ class AnaOfflineScopView final : public ana::scop::BandView
 public:
     explicit AnaOfflineScopView(AnaModuleProcessor& processorRef);
 
+    void setFullSourceView(bool shouldShowFullSource) override;
     void refreshWaveform();
     void refreshDisplaySettings();
     void paint(juce::Graphics& graphics) override;
@@ -30,7 +31,7 @@ private:
     void createBandExtras(size_t bandIndex) override;
     void refreshBandExtras(
         size_t bandIndex, juce::Rectangle<int> laneBounds, bool isVisibleBand,
-        bool showVerticalZoomSlider) override;
+        bool showVerticalZoomSlider, int upperControlsBottom) override;
     bool isBandNormalizationEnabled(size_t bandIndex) const override;
     int minimumBandHeight() const noexcept override;
     const ana::scop::Envelope* getBandEnvelope(

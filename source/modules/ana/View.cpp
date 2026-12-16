@@ -5,6 +5,7 @@
 #include "../../shell/UiFrameClock.h"
 #include "../../shell/Style.h"
 #include "../../shell/WindowMoveGesture.h"
+#include <algorithm>
 #include "SubmoduleParameters.h"
 #include "SpecMonitorMode.h"
 #include "Controls.h"
@@ -32,9 +33,12 @@ public:
         setName("editor"); getProperties().set("emptyEditorBackground",true);
         for (auto* c: views()) addChildComponent(*c);
         updateButton.setSlotIndicatorVisible(false); updateButton.setTextHorizontalInset(2);
-        updateButton.setComponentID("update-settings"); updateButton.setTooltip("SHOW ANA SETTINGS IN AVA");
-        showSettingsAction = showSettings;
-        updateButton.onClick = std::move(showSettings); addAndMakeVisible(updateButton);
+        updateButton.setComponentID("update-settings");
+        updateButton.getProperties().set("passiveStatusIndicator", true);
+        updateButton.setInteractionEnabled(false);
+        updateButton.setInterceptsMouseClicks(false, false);
+        showSettingsAction = std::move(showSettings);
+        addChildComponent(updateButton);
         animationBackdrop.setOpaque(true);
         animationBackdrop.setInterceptsMouseClicks(false, false);
         addChildComponent(animationBackdrop);
@@ -52,8 +56,8 @@ public:
         const auto w=ana::ui::controlHeight;
         for(auto* c:views()) {
             const auto top=c==&scop ? scopBounds.getY():area.getY();
-            c->getProperties().set("topLeftOverlayWidth",w+ana::ui::gap.pixels());
-            c->getProperties().set("topLeftOverlayBottom",area.getY()+w-top);
+            c->getProperties().set("topLeftOverlayWidth", offline ? w+ana::ui::gap.pixels() : 0);
+            c->getProperties().set("topLeftOverlayBottom", offline ? area.getY()+w-top : 0);
             c->setBounds(c==&scop ? scopBounds:area); c->resized();
         }
         updateButton.setBounds(area.getX(),area.getY(),w,w); updateButton.toFront(false);
@@ -73,11 +77,15 @@ public:
         const auto page=processor.getAnalyzerPageState(); const bool off=processor.isOfflineMode();
         if (!initialized || page!=activePage || off!=offline || map!=processor.isSpecMapView()) {
             initialized=true; activePage=page; offline=off; map=processor.isSpecMapView();
+            updateButton.setVisible(off);
             scop.refreshMode(); spec.refreshMode(); corr.refreshMode();
             scop.setVisible(page==ana::AnalyzerPage::scop); spec.setVisible(page==ana::AnalyzerPage::spec);
             corr.setVisible(page==ana::AnalyzerPage::corr); lvls.setVisible(page==ana::AnalyzerPage::lvls);
             resized(); repaint();
         }
+        // A FULL edit may originate in DOCK, host automation or a restored
+        // state, without a callback to this View. Synchronize the active graph.
+        if (page == ana::AnalyzerPage::scop) scop.syncFullSourceView();
     }
     void refreshSettings() { scop.refreshDisplaySettings(); resized(); repaint(); }
     void suspendAnimation()
@@ -131,7 +139,13 @@ public:
         if (animationOverlay) animationOverlay->setActive(shouldShow);
         repaint();
     }
-    void setProgress(int progress) { updateButton.setButtonText(!processor.isOfflineMode() || progress>=100 ? juce::String("UD") : progress<0 ? juce::String("ER") : juce::String(progress).paddedLeft('0',2)); }
+    void setProgress(int progress)
+    {
+        if (!processor.isOfflineMode()) return;
+        const auto text = progress >= 100 ? juce::String("UD")
+            : progress < 0 ? juce::String("ER") : juce::String(progress).paddedLeft('0', 2);
+        if (updateButton.getButtonText() != text) updateButton.setButtonText(text);
+    }
     AnaSpecView spec;
     AnaScopView scop;
     AnaCorrView corr;
@@ -157,6 +171,27 @@ private:
     } };
 };
 
+// JUCE continues to handle the actual drag and its constraints. Apply the
+// original ANA snap algorithm only during a user edge/corner resize.
+class ScreenSnapConstrainer final : public juce::ComponentBoundsConstrainer
+{
+public:
+    void resizeStart() override { targets = window_geometry::getScreenSnapTargets(); }
+    void resizeEnd() override { targets.clear(); }
+    void checkBounds(juce::Rectangle<int>& bounds, const juce::Rectangle<int>& previousBounds,
+                     const juce::Rectangle<int>& limits, bool top, bool left, bool bottom, bool right) override
+    {
+        juce::ComponentBoundsConstrainer::checkBounds(bounds, previousBounds, limits, top, left, bottom, right);
+        if (targets.empty() || !(top || left || bottom || right)) return;
+        const auto snapped = window_geometry::snapResize(window_geometry::toSnapBounds(bounds), targets,
+            { left, top, right, bottom },
+            { getMinimumWidth(), getMinimumHeight(), getMaximumWidth(), getMaximumHeight() });
+        bounds = { snapped.x, snapped.y, snapped.width, snapped.height };
+    }
+private:
+    std::vector<window_geometry::SnapTarget> targets;
+};
+
 // The desktop peer has no title bar or JUCE window decoration. Resize hit
 // targets overlay the existing content, so they never consume layout space.
 class InvisibleResizeBorder final : public juce::ResizableBorderComponent
@@ -167,34 +202,76 @@ public:
     {
         setBorderThickness(juce::BorderSize<int>(ana::ui::resizeHandleThickness));
         setWantsKeyboardFocus(false);
+        setMouseClickGrabsKeyboardFocus(false);
     }
     void paint(juce::Graphics&) override {}
 };
 
-class BorderlessWindow : public juce::Component
+class BorderlessWindow : public juce::Component, private juce::Timer
 {
 public:
     explicit BorderlessWindow(const juce::String& title)
-        : juce::Component(title), moveGesture(dragHandle, *this), resizeBorder(*this, constrainer)
+        : juce::Component(title), moveGesture(dragHandle, *this, [] { return true; }), resizeBorder(*this, constrainer)
     {
         setVisible(false);
         setOpaque(true);
         setWantsKeyboardFocus(false);
+        setMouseClickGrabsKeyboardFocus(false);
         dragHandle.setName("window-drag-handle");
         dragHandle.setWantsKeyboardFocus(false);
+        dragHandle.setMouseClickGrabsKeyboardFocus(false);
         addAndMakeVisible(dragHandle);
         addAndMakeVisible(resizeBorder);
+        addMouseListener(this, true);
     }
-    ~BorderlessWindow() override { if (isOnDesktop()) removeFromDesktop(); }
-    void paint(juce::Graphics& g) override { g.fillAll(ana::ui::windowBackground); }
-    void showWindow(bool alwaysOnTop)
+    ~BorderlessWindow() override
     {
+        stopTimer();
+        removeMouseListener(this);
+        if (isOnDesktop()) removeFromDesktop();
+    }
+    void paint(juce::Graphics& g) override { g.fillAll(ana::ui::windowBackground); }
+    void showWindow(juce::Component& editor, bool alwaysOnTop, bool raise)
+    {
+        owner = &editor;
+        pinned = alwaysOnTop;
         if (!isOnDesktop()) addToDesktop(0);
-        setAlwaysOnTop(alwaysOnTop);
+        restorePositionBeforeShow();
         setVisible(true);
-        toFront(true);
+        if (raise) toFront(false);
+        syncWindowLevel(raise);
+        startTimer(16);
+        returnKeyboardFocus();
+    }
+    void setPinned(bool shouldPin)
+    {
+        const bool changed = pinned != shouldPin;
+        pinned = shouldPin;
+        syncWindowLevel(changed && pinned);
+    }
+    void syncWindowLevel(bool raise = false)
+    {
+        if (isOnDesktop() && isVisible())
+            window_geometry::syncAuxiliaryWindow(*this, owner.getComponent(), pinned, raise);
+    }
+    void mouseDown(const juce::MouseEvent&) override { syncWindowLevel(true); }
+    void mouseUp(const juce::MouseEvent&) override
+    {
+        // Mouse-up listeners can run before a label opens its text editor.
+        // Defer the handoff until the complete gesture has been processed.
+        juce::MessageManager::callAsync([safe = juce::Component::SafePointer<BorderlessWindow>(this)]
+        {
+            if (safe != nullptr) safe->returnKeyboardFocus();
+        });
+    }
+    void visibilityChanged() override
+    {
+        if (!isVisible()) stopTimer();
+        else if (isOnDesktop()) startTimer(16);
     }
 protected:
+    virtual void restorePositionBeforeShow() {}
+    virtual void syncWindowPosition() {}
     void setWindowLimits(int minWidth, int minHeight, int maxWidth, int maxHeight)
     {
         constrainer.setSizeLimits(minWidth, minHeight, maxWidth, maxHeight);
@@ -209,7 +286,25 @@ protected:
         resizeBorder.toFront(false);
     }
 private:
-    juce::ComponentBoundsConstrainer constrainer;
+    void timerCallback() override { syncWindowPosition(); returnKeyboardFocus(); }
+    void returnKeyboardFocus()
+    {
+        auto* target = owner.getComponent();
+        auto* peer = getPeer();
+        if (!isShowing() || target == nullptr || !target->isShowing()
+            || target->getPeer() == nullptr || peer == nullptr) return;
+        // Preserve mouse capture and local text/modal input. All other keys
+        // belong to the same host-attached editor as before opening ANA.
+        if (juce::ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown()) return;
+        if (auto* focused = juce::Component::getCurrentlyFocusedComponent())
+            if (isParentOf(focused) && dynamic_cast<juce::TextEditor*>(focused) != nullptr) return;
+        if (auto* modal = juce::Component::getCurrentlyModalComponent())
+            if (modal == this || isParentOf(modal)) return;
+        window_geometry::returnAuxiliaryKeyboardFocus(*this, *target, pinned);
+    }
+    juce::Component::SafePointer<juce::Component> owner;
+    bool pinned = false;
+    ScreenSnapConstrainer constrainer;
     juce::Component dragHandle;
     WindowMoveGesture moveGesture;
     InvisibleResizeBorder resizeBorder;
@@ -218,7 +313,7 @@ private:
 class AnalyzerWindow final : public BorderlessWindow {
 public:
     AnalyzerWindow(Processor& p, std::function<void()> showSettings)
-        : BorderlessWindow("ANA"), content(p, std::move(showSettings))
+        : BorderlessWindow("ANA"), content(p, std::move(showSettings)), processor(p)
     {
         addAndMakeVisible(content);
         const auto& state = p.getParameters().state;
@@ -232,14 +327,72 @@ public:
         setWindowLimits(minWidth, minHeight, maxWindowSize, maxWindowSize);
         centreWithSize(width, height);
     }
-    ~AnalyzerWindow() override { content.suspendAnimation(); if (isOnDesktop()) removeFromDesktop(); }
+    ~AnalyzerWindow() override
+    {
+        rememberPosition();
+        content.suspendAnimation();
+        if (isOnDesktop()) removeFromDesktop();
+    }
+    void showWindow(juce::Component& owner, bool pinned, bool raise)
+    {
+        // Native peer creation can send moved() before the saved position is
+        // applied. Do not let that initial placement overwrite the project.
+        restoringPosition = true;
+        BorderlessWindow::showWindow(owner, pinned, raise);
+        restoringPosition = false;
+        rememberPosition();
+    }
+    void moved() override { rememberPosition(); }
     void resized() override
     {
         content.setBounds(getLocalBounds());
         layoutHitTargets();
+        rememberPosition();
     }
-    void closeButtonPressed() { content.suspendAnimation(); setVisible(false); }
+    void mouseUp(const juce::MouseEvent& event) override
+    {
+        rememberPosition();
+        BorderlessWindow::mouseUp(event);
+    }
+    void closeButtonPressed() { rememberPosition(); content.suspendAnimation(); setVisible(false); }
     AnalyzerContent content;
+private:
+    void restorePositionBeforeShow() override
+    {
+        const auto& state = processor.getParameters().state;
+        if (!state.hasProperty(Processor::editorXStateKey) || !state.hasProperty(Processor::editorYStateKey)) return;
+        const juce::Point<int> position { int(state.getProperty(Processor::editorXStateKey)),
+                                          int(state.getProperty(Processor::editorYStateKey)) };
+        // Use the same logical/native coordinate system as the move gesture.
+        // A negative X/Y is valid on a monitor left of/above the primary one.
+        const auto screens = window_geometry::getScreenSnapTargets();
+        const auto width = window_geometry::getBounds(*this).getWidth();
+        const juce::Rectangle<int> handle(position.x, position.y, juce::jmax(1, width), ana::ui::gap.pixels());
+        const bool reachable = std::any_of(screens.begin(), screens.end(), [&](const auto& screen)
+        {
+            const auto& b = screen.bounds;
+            const auto visible = handle.getIntersection({b.x, b.y, b.width, b.height});
+            return visible.getWidth() >= juce::jmin(32, handle.getWidth())
+                && visible.getHeight() >= handle.getHeight();
+        });
+        if (screens.empty() || reachable)
+            window_geometry::setPosition(*this, position);
+        else
+            centreWithSize(getWidth(), getHeight()); // monitor removed / layout changed
+    }
+    void rememberPosition()
+    {
+        if (restoringPosition || !isVisible() || !isOnDesktop() || getPeer() == nullptr) return;
+        const auto position = window_geometry::getBounds(*this).getPosition();
+        auto& state = processor.getParameters().state;
+        if (!state.hasProperty(Processor::editorXStateKey) || int(state.getProperty(Processor::editorXStateKey)) != position.x)
+            state.setProperty(Processor::editorXStateKey, position.x, nullptr);
+        if (!state.hasProperty(Processor::editorYStateKey) || int(state.getProperty(Processor::editorYStateKey)) != position.y)
+            state.setProperty(Processor::editorYStateKey, position.y, nullptr);
+    }
+    void syncWindowPosition() override { rememberPosition(); }
+    Processor& processor;
+    bool restoringPosition = true;
 };
 
 View::View(std::shared_ptr<Processor> p, const ava::host::TrackContext& host)
@@ -281,8 +434,9 @@ ParameterField* View::addParameter(Row row, const char* id, const juce::String& 
     if (parameter == nullptr) return nullptr;
     // Use the same concrete AVA fields as DYN / CHAIN, attached to this ANA's APVTS.
     std::unique_ptr<ParameterField> field;
-    auto callback = [this, onChanged = std::move(changed)]
+    auto callback = [this, id = juce::String(id), onChanged = std::move(changed)]
     {
+        processor->applyControlParameterChange(id);
         if (onChanged) onChanged();
         settingsChanged();
     };
@@ -341,33 +495,28 @@ void View::buildControls()
     };
     const auto toggleChoices = juce::StringArray { "OFF", "ON" };
     windowButton = addAction(mainRow, "WIND", [this] {
-        if (window && window->isVisible())
-            window->closeButtonPressed();
-        else
-            openAnalyzer();
+        const bool open = !isAnalyzerRequestedOpen();
+        setAnalyzerRequestedOpen(open);
+        syncAnalyzerWindow(open);
         refreshWindowControls();
     });
     windowButton->getProperties().set("pushOpensWindow", true);
     snapshotsButton = addAction(mainRow, "SNAPS", [this] { showSnapshots(); });
     snapshotsButton->getProperties().set("pageCornerArrow", true);
     addParameter(mainRow, P::analysisModeParameterId, "MODE",
-        [this] { return offline.isAvailable() || processor->isOfflineMode(); }, {},
-        [this] { if (processor->isOfflineMode()) processor->forceOfflineRefresh(); else processor->cancelOfflineAnalysis(); });
-    addParameter(mainRow, P::displayChoiceParameterId, "DISPLAY", {}, {}, [this] {
-        if (auto* value = processor->getParameters().getRawParameterValue(P::displayChoiceParameterId))
-            processor->setDisplayChoice(juce::roundToInt(value->load()));
-    });
+        [this] { return offline.isAvailable() || processor->isOfflineMode(); });
+    addParameter(mainRow, P::displayChoiceParameterId, "DISPLAY");
     takeControl = addLocalChoice(mainRow, "TAKE", { "TAKE 1", "TAKE 2" },
-        [this](int index) { processor->setSelectedOfflineTakeNumber(index + 1); if (window) window->content.scop.refreshWaveform(); }, trackTake);
+        [this](int index) { processor->setSelectedOfflineTakeNumber(index + 1); }, trackTake);
     freezeControl = addLocalChoice(mainRow, "FREEZE", toggleChoices, [this](int index) { setFrozen(index != 0); }, realtime);
     freezeControl->setToggleAppearance(true);
     addParameter(mainRow, P::compensationParameterId, "COMP", realtime);
-    addParameter(mainRow, P::offlineMonitorParameterId, "MONITOR", offlineReady, {}, [this] { processor->forceOfflineRefresh(); });
-    addParameter(mainRow, P::offlineKeepSecondTakeParameterId, "KST", offlineReady, {}, [this] { processor->forceOfflineRefresh(); });
+    addParameter(mainRow, P::offlineMonitorParameterId, "MONITOR", offlineReady);
+    addParameter(mainRow, P::offlineKeepSecondTakeParameterId, "KST", offlineReady);
     addAction(mainRow, "REFR", [this] { processor->forceOfflineRefresh(); }, offlineReady);
     topControl = addLocalChoice(mainRow, "ON TOP", toggleChoices, [this](int index) {
         processor->getParameters().state.setProperty("ana.settings.alwaysOnTop", index != 0, nullptr);
-        if (window) window->setAlwaysOnTop(index != 0);
+        if (window) window->setPinned(index != 0);
     });
     topControl->setToggleAppearance(true);
 
@@ -433,9 +582,7 @@ void View::buildControls()
         add(P::specCursorNotesParameterId, "CUR-NT");
     }
 
-    addParameter(corrRow, P::corrModeParameterId, "MODE", {}, {}, [this] {
-        processor->constrainCorrRangeForMode(processor->getCorrModeIndex());
-    });
+    addParameter(corrRow, P::corrModeParameterId, "MODE");
     for (int mode = 0; mode < 3; ++mode)
     {
         const auto visible = [this, mode] { return processor->getCorrModeIndex() == mode; };
@@ -480,12 +627,7 @@ void View::buildControls()
         {P::lvlsMetricsVisibleParameterId, "OTHERS"} }})
     {
         const auto* id = item.first;
-        addParameter(lvlsRow, id, item.second, {}, {}, [this, id] {
-            if (!processor->isParameterEnabled(P::lvlsPeakRmsVisibleParameterId)
-                && !processor->isParameterEnabled(P::lvlsLoudnessVisibleParameterId)
-                && !processor->isParameterEnabled(P::lvlsMetricsVisibleParameterId))
-                processor->setPlainParameter(id, 1.0f);
-        });
+        addParameter(lvlsRow, id, item.second);
     }
 
     addParameter(scopRow, P::scopTimeParameterId, "TIME", realtime, [this] { return !processor->isScopTimeNoteBased(); });
@@ -506,19 +648,21 @@ void View::buildControls()
     });
     normControl->setToggleAppearance(true);
     normControl->setComponentID("ana-norm-all"); // retain the saved DOCK identity
-    addParameter(scopRow, P::scopOverallFullParameterId, "FULL", [this] { return processor->getScopSingleViewBand() < 0; }, {},
-        [this] { processor->setScopFullSourceView(processor->isScopFullSourceView()); });
+    if (auto* full = dynamic_cast<ParameterControl*>(addParameter(scopRow, P::scopOverallFullParameterId, "FULL")))
+        full->setBinaryToggleAction([this]
+        {
+            processor->setScopFullSourceView(!processor->isScopFullSourceView());
+            settingsChanged();
+        });
     addAction(scopRow, "CLEAR", [this] { processor->requestScopClear(); }, realtime);
     addParameter(scopRow, P::scopOverallMonitorParameterId, "MONITOR", [this] { return processor->isScopFullSourceView(); });
     addParameter(scopRow, P::crossoverCountParameterId, "XOVERS", {}, {}, [this] {
-        for (size_t i = 0; i < processor->getCrossoverCount(); ++i) constrainFrequency(i);
         if (window) window->content.scop.refreshBandLayout();
     });
     for (size_t i = 0; i < P::crossoverParameterIds.size(); ++i)
         addParameter(scopRow, P::crossoverParameterIds[i], "SPLIT-" + juce::String(int(i + 1)),
-            [this, i] { return i < processor->getCrossoverCount(); }, {}, [this, i] { constrainFrequency(i); });
+            [this, i] { return i < processor->getCrossoverCount(); });
     addParameter(scopRow, P::scopEqualHeightParameterId, "EQUAL-H", {}, {}, [this] {
-        processor->setScopBandsEqualHeight(processor->areScopBandsEqualHeight());
         if (window) window->content.scop.refreshBandLayout();
     });
     addParameter(scopRow, P::scopLeftToRightParameterId, "L TO R", realtime);
@@ -582,10 +726,42 @@ void View::ensureAnalyzer()
     }
 }
 
-void View::openAnalyzer()
+bool View::isAnalyzerRequestedOpen() const
+{
+    return bool(processor->getParameters().state.getProperty(Processor::editorWindowOpenStateKey, false));
+}
+
+void View::setAnalyzerRequestedOpen(bool open)
+{
+    // Only an explicit WIND action changes the saved preference. The View
+    // may be destroyed or hidden by the host without closing WIND logically.
+    if (isAnalyzerRequestedOpen() != open)
+        processor->getParameters().state.setProperty(Processor::editorWindowOpenStateKey, open, nullptr);
+}
+
+void View::syncAnalyzerWindow(bool raise)
+{
+    // A restored View is constructed before VST3 attaches its native editor.
+    // Wait until the host window exists so we can restore its Z-order too.
+    auto* root = getTopLevelComponent();
+    const bool ownerReady = root != nullptr && root != this
+        && root->getPeer() != nullptr && root->isShowing();
+    if (isAnalyzerRequestedOpen() && ownerReady)
+    {
+        if (!window || !window->isVisible())
+            openAnalyzer(*root, raise);
+    }
+    else if (window && window->isVisible())
+    {
+        // Temporary host/editor hide: do not change the saved WIND state.
+        window->closeButtonPressed();
+    }
+}
+
+void View::openAnalyzer(juce::Component& owner, bool raise)
 {
     ensureAnalyzer();
-    window->showWindow(alwaysOnTop());
+    window->showWindow(owner, alwaysOnTop(), raise);
     refreshAnalyzer();
     refreshWindowControls();
 }
@@ -636,21 +812,6 @@ void View::setFrozen(bool freeze)
     }
 }
 
-void View::constrainFrequency(size_t index)
-{
-    const auto count = processor->getCrossoverCount();
-    if (constraining || index >= count) return;
-    const juce::ScopedValueSetter<bool> guard(constraining, true);
-    auto* parameter = processor->getParameters().getParameter(Processor::crossoverParameterIds[index]);
-    if (!parameter) return;
-    const auto frequencies = processor->getCrossoverFrequencies();
-    const auto range = parameter->getNormalisableRange();
-    const double lo = index > 0 ? frequencies[index - 1] + 1.0 : static_cast<double>(range.start);
-    const double hi = index + 1 < count ? frequencies[index + 1] - 1.0 : static_cast<double>(range.end);
-    const auto frequency = juce::jlimit(lo, juce::jmax(lo, hi), frequencies[index]);
-    processor->setPlainParameter(Processor::crossoverParameterIds[index], static_cast<float>(frequency));
-}
-
 void View::refreshControls()
 {
     for (auto& row : fields)
@@ -659,7 +820,13 @@ void View::refreshControls()
             const bool enabled = !setting.enabled || setting.enabled();
             if (auto* numeric = dynamic_cast<ParameterControl*>(setting.field.get()))
             {
-                if (numeric->isInteractionEnabled() != enabled) numeric->setInteractionEnabled(enabled);
+                const auto allowed = enabled && processor->isControlParameterInteractionEnabled(numeric->getParameterId());
+                if (numeric->isInteractionEnabled() != allowed) numeric->setInteractionEnabled(allowed);
+            }
+            else if (auto* boundChoice = dynamic_cast<ChoiceControl*>(setting.field.get()))
+            {
+                const auto allowed = enabled && processor->isControlParameterInteractionEnabled(boundChoice->getParameterId());
+                if (boundChoice->isInteractionEnabled() != allowed) boundChoice->setInteractionEnabled(allowed);
             }
             else if (auto* choice = dynamic_cast<ChoiceField*>(setting.field.get()))
             {
@@ -689,6 +856,7 @@ void View::timerCallback()
             processor->setPlainParameter(Processor::displayChoiceParameterId, float(processor->getDisplayChoiceIndex()));
     offline.update(*processor);
     if (snapshotsPanel && snapshotsPanel->isShowing()) snapshotsPanel->refresh();
+    syncAnalyzerWindow();
     refreshControls();
     if (laidOutCorrMode != processor->getCorrModeIndex()
         || laidOutMapNote != processor->isSpecMapTimeNoteBased()
@@ -698,6 +866,7 @@ void View::timerCallback()
         window->content.setProgress(offline.getProgress());
         if (window->isVisible())
         {
+            window->setPinned(alwaysOnTop());
             int transport = processor->getHostTransportState();
             if (processor->isParameterEnabled("animation-play-on-pause"))
             {

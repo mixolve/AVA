@@ -19,10 +19,6 @@ void AnaOfflineSpecView::rebuildOfflineSpectrogramImage()
     if (viewMode != ViewMode::map)
         return;
 
-    // Preserve the last completed raster across REAPER editor-peer recreation.
-    if (! offlineSpectrogramImage.isValid())
-        offlineSpectrogramImage = processor.getCachedOfflineSpectrogramImage();
-
     const auto analysisResult = processor.getAnalysisResult();
 
     if (analysisResult != nullptr && analysisResult->selectionEmpty)

@@ -11,6 +11,11 @@ namespace shell_editor_ui
 inline juce::Identifier key(const juce::String& name) { return juce::Identifier("ava.editor.ui." + name); }
 
 inline const juce::Identifier inactiveModulesOrderKey = key("modules_inactive_order");
+inline const juce::Identifier pinnedUnitOrderKey = key("pinned_unit_order");
+inline bool validPinnedUnitIdentity(const juce::String& id)
+{
+    return id.length() == 32 && id.containsOnly("0123456789abcdefABCDEF");
+}
 inline constexpr auto controlTextureSeedProperty = "ava.editor.ui.control_texture_seed";
 inline const juce::Identifier controlTextureSeedKey { controlTextureSeedProperty };
 inline int newControlTextureSeed()
@@ -115,7 +120,7 @@ inline juce::StringArray windowHeightChoices()
 
 inline int dockControlCount(const juce::ValueTree& state)
 {
-    return juce::jlimit(1, 12, int(state.getProperty(key("dock_count"), 1)));
+    return juce::jlimit(1, 12, int(state.getProperty(key("dock_count"), 6)));
 }
 
 // True when this plugin window has keyboard focus. Realtime modifier polls must
@@ -173,6 +178,19 @@ inline std::optional<bool> validate(const juce::Identifier& property, const juce
     {
         CatalogLayout layout {};
         return value.isString() && parseCatalogLayout(value.toString(), layout);
+    }
+    if (property == pinnedUnitOrderKey)
+    {
+        if (!value.isString() || value.toString().length() > 32768) return false;
+        const auto raw = value.toString();
+        const auto order = juce::StringArray::fromTokens(raw, "|", "");
+        juce::StringArray seen;
+        for (const auto& id : order)
+        {
+            if (!validPinnedUnitIdentity(id) || seen.contains(id)) return false;
+            seen.add(id);
+        }
+        return order.joinIntoString("|") == raw;
     }
     if (property == key("pinned_routing_order"))
     {

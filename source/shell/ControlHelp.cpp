@@ -511,7 +511,7 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
         if (auto* choice = dynamic_cast<ChoiceField*>(field); choice != nullptr && choice->hasToggleAppearance())
             return title + ". Click ON/OFF to change the state.";
         if (dynamic_cast<ChoiceField*>(field) != nullptr)
-            return title + ". Chooses the setting for this control.";
+            return title + ". Click the value to advance; right-click or Shift-click to step back.";
         if (auto* text = dynamic_cast<TextControl*>(field); text != nullptr && !text->isEditable())
             return title + ". Displays the current value.";
         if (dynamic_cast<ParameterControl*>(field) != nullptr)
@@ -547,7 +547,7 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
             }
             if (bool(properties["routingPinnedTile"]))
                 return title + ". PICK selects this instance. PICKED marks the current instance. Drag to change the pinned display order.";
-            return title + ". Click to open. Shift-click renames it. Ctrl-click removes it where permitted. Ctrl+Alt-click toggles bypass. "
+            return title + ". Click OPEN to open. Shift-click the name row to rename it. Ctrl-click removes it where permitted. Ctrl+Alt-click toggles bypass. "
                 "Drag it to an insertion petal to move it in the signal graph.";
         }
         const auto catalogTile = id.startsWith("module-type-");

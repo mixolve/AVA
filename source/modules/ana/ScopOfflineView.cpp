@@ -114,14 +114,12 @@ void AnaOfflineScopView::createBandExtras(const size_t bandIndex)
 
 void AnaOfflineScopView::refreshBandExtras(
     const size_t bandIndex, const juce::Rectangle<int> laneBounds, const bool isVisibleBand,
-    const bool showVerticalZoomSlider)
+    const bool showVerticalZoomSlider, const int upperControlsBottom)
 {
     auto& rangeSlider = *bandRangeSliders[bandIndex];
     rangeSlider.setRange(
         readParameterValue(processor, AnaModuleProcessor::scopRangeStartParameterIds[bandIndex], 0.0f),
         readParameterValue(processor, AnaModuleProcessor::scopRangeEndParameterIds[bandIndex], 1.0f));
-    const auto showRangeSlider = isVisibleBand && processor.areScopHorizontalZoomControlsVisible();
-    rangeSlider.setVisible(showRangeSlider);
 
     auto& timeStartLabel = *bandTimeStartLabels[bandIndex];
     auto& timeEndLabel = *bandTimeEndLabels[bandIndex];
@@ -143,12 +141,17 @@ void AnaOfflineScopView::refreshBandExtras(
     const auto rangeWidth = showVerticalZoomSlider
         ? getWidth() - ana::scop::bandZoomSliderWidth - gap
         : getWidth();
-    const auto rangeY = laneBounds.getBottom() - gap - ana::scop::bandRangeSliderHeight;
-    const auto readoutY = (showRangeSlider ? rangeY - gap : laneBounds.getBottom() - gap)
-        - ana::ui::controlHeight;
     const auto timeReadoutWidth = bandTimeReadoutWidth();
-    const auto showTimeReadouts = isVisibleBand
-        && processor.areScopHorizontalReadoutsVisible();
+    const auto rows = ana::scop::fitOfflineControlRows(laneBounds.getY(), laneBounds.getBottom(),
+        upperControlsBottom, rangeWidth, timeReadoutWidth, ana::ui::controlHeight,
+        ana::scop::bandRangeSliderHeight, gap,
+        isVisibleBand && processor.areScopHorizontalZoomControlsVisible(),
+        isVisibleBand && processor.areScopHorizontalReadoutsVisible());
+    const auto showRangeSlider = rows.showRange;
+    const auto showTimeReadouts = rows.showReadouts;
+    const auto rangeY = rows.rangeY;
+    const auto readoutY = rows.readoutY;
+    rangeSlider.setVisible(showRangeSlider);
 
     timeStartLabel.setVisible(showTimeReadouts);
     timeEndLabel.setVisible(showTimeReadouts);
@@ -173,7 +176,9 @@ bool AnaOfflineScopView::isBandNormalizationEnabled(const size_t bandIndex) cons
 
 int AnaOfflineScopView::minimumBandHeight() const noexcept
 {
-    return ana::scop::minimumBandHeightForControls(true,true);
+    // Both modes use the same minimum lane size; optional offline rows
+    // are restored automatically when there is enough room.
+    return ana::scop::minimumRealtimeBandHeight;
 }
 
 const ana::scop::Envelope* AnaOfflineScopView::getBandEnvelope(
@@ -190,21 +195,31 @@ const ana::scop::Envelope* AnaOfflineScopView::getBandEnvelope(
 void AnaOfflineScopView::refreshWaveform()
 {
     offlineAnalysisColumnCount = getWaveformColumnCount();
-    offlineAnalysisRevision = 0;
-    displayedOfflineAnalysis.reset();
+    // Keep the completed waveform until a replacement is published.
     clearedBands.fill(false);
 
     // Keep N enabled across refreshes; apply the new peak when the analysis arrives.
     if (processor.getAnalyzerPageState() == ana::AnalyzerPage::scop)
     {
-        processor.requestOfflineAnalysis(offlineAnalysisColumnCount, true);
+        processor.requestOfflineAnalysis(offlineAnalysisColumnCount);
     }
 
     repaint();
 }
 
+void AnaOfflineScopView::setFullSourceView(const bool shouldShowFullSource)
+{
+    if (fullSourceView == shouldShowFullSource) return;
+    ana::scop::BandView::setFullSourceView(shouldShowFullSource);
+    // Both envelopes are already present in the offline result. Recalculate
+    // normalization for the selected envelope without waiting for another job.
+    refreshActiveBandNormalizations();
+    repaint();
+}
+
 void AnaOfflineScopView::refreshDisplaySettings()
 {
+    setFullSourceView(processor.isScopFullSourceView());
     refreshBandModeButtons();
     repaint();
 }
@@ -236,7 +251,10 @@ void AnaOfflineScopView::updateFrame()
     auto channelModeChanged = false;
 
     if (fullSourceView != processor.isScopFullSourceView())
+    {
         setFullSourceView(processor.isScopFullSourceView());
+        channelModeChanged = true; // also refresh normalization for the other envelope
+    }
 
     for (size_t bandIndex = 0; bandIndex < currentModes.size(); ++bandIndex)
     {
@@ -266,6 +284,13 @@ void AnaOfflineScopView::updateFrame()
             || channelModeChanged
             || displayedBandCount != activeBandCount)
             renderOfflineAnalysis(analysis);
+    }
+    else if (displayedOfflineAnalysis != nullptr)
+    {
+        displayedOfflineAnalysis.reset();
+        offlineAnalysisRevision = 0;
+        refreshBandModeButtons();
+        repaint();
     }
     return;
 }

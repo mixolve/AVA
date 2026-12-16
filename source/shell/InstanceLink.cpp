@@ -466,6 +466,7 @@ struct InstanceLinkRegistry::Impl
         ava::host::FxLocation location;
         int number = 1;
         uint32_t detachedAt = 0;
+        juce::String uuid;
     };
     std::map<uint64_t, DetachedUnit> detachedUnits;
 };
@@ -514,11 +515,13 @@ void InstanceLinkRegistry::refreshHostLocations()
         }
         for (const auto& [detachedId, saved] : detached)
         {
-            const auto status = context.getFxStatus(saved.location);
+            auto number = saved.location.trackNumber;
+            const auto status = context.getFxStatus(saved.location, &number);
             std::lock_guard lock(impl->mutex);
             if (const auto it = impl->detachedUnits.find(detachedId); it != impl->detachedUnits.end())
             {
                 it->second.location.status = status;
+                it->second.location.trackNumber = number;
                 if (status.offline != 1 && juce::Time::getMillisecondCounter() - saved.detachedAt >= 2000)
                     impl->detachedUnits.erase(it);
             }
@@ -583,7 +586,8 @@ void InstanceLinkRegistry::detach(uint64_t id)
         && !it->second.internal && it->second.hostLocation.project != 0
         && it->second.hostLocation.fxGuid.isNotEmpty())
         impl->detachedUnits[id] = {it->second.hostLocation,
-            readUnitNumber(it->second.processor->getValueTreeState().state), juce::Time::getMillisecondCounter()};
+            readUnitNumber(it->second.processor->getValueTreeState().state), juce::Time::getMillisecondCounter(),
+            it->second.pluginUuid()};
     if (lifetime) lifetime->processor = nullptr;
     impl->entries.erase(id);
     ava::modules::sibil::forgetRouting(id);
@@ -634,7 +638,8 @@ std::vector<InstanceLinkRegistry::NavigationUnit> InstanceLinkRegistry::navigati
             && entry.processor->getBypassParameter() != nullptr;
         result.push_back({id, readUnitNumber(entry.processor->getValueTreeState().state),
             fallback ? int(entry.processor->isHostBypassed()) : status.bypass,
-            status.offline == 1, status.offline != 1 && (fallback || (status.canSetBypass && status.offline == 0))});
+            status.offline == 1, status.offline != 1 && (fallback || (status.canSetBypass && status.offline == 0)),
+            entry.pluginUuid(), entry.hostLocation.trackNumber});
     };
     append(source, from->second);
     for (const auto& [id, entry] : impl->entries)
@@ -649,7 +654,7 @@ std::vector<InstanceLinkRegistry::NavigationUnit> InstanceLinkRegistry::navigati
                     const auto& location = item.second.hostLocation;
                     return location.project == project && location.fxGuid == saved.location.fxGuid;
                 });
-                if (!duplicate) result.push_back({id, saved.number, saved.location.status.bypass, true, false});
+                if (!duplicate) result.push_back({id, saved.number, saved.location.status.bypass, true, false, saved.uuid, saved.location.trackNumber});
             }
     return result;
 }

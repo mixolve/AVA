@@ -6,6 +6,7 @@
 #include "LvlsSettings.h"
 #include "AnalyzerPage.h"
 #include "StereoFftStream.h"
+#include "CorrSettings.h"
 
 #include <JuceHeader.h>
 
@@ -30,7 +31,7 @@ struct AnalysisRequest
     size_t specMapRowCount = 2;
     int corrFftSize = fft::StereoFftStream::defaultFftSize;
     float corrFftOverlap = fft::StereoFftStream::defaultOverlap;
-    int corrMode = 0;
+    int corrMode = ana::corr::defaultModeIndex;
     int takeNumber = 0;
     std::vector<SourceChoice> sourceChoices;
     bool useHostTakeChoices = false;

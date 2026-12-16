@@ -7,6 +7,7 @@ void BoxTextButton::enablementChanged()
     if (! isEnabled())
     {
         pointerDown = false;
+        renameClickPending = false;
         dragActive = false;
         pressedBottomIndicator = -1;
     }
@@ -17,6 +18,8 @@ void BoxTextButton::enablementChanged()
 void BoxTextButton::mouseDown(const juce::MouseEvent& event)
 {
     if(bool(getProperties().getWithDefault("passiveIndicator",false)))return;
+    renameClickPending = false;
+    captionPointerDown = false;
     if (!hasBottomInternalControls() && reservesInternalControlRow(*this, getLocalBounds())
         && getInternalControlStrip(*this, getLocalBounds()).contains(event.getPosition())) return;
     if (!bool(getProperties().getWithDefault("preserveCtrlClick", false)) && selectionGesture.begin(*this, event))
@@ -53,23 +56,36 @@ void BoxTextButton::mouseDown(const juce::MouseEvent& event)
     }
     else if (bool(getProperties().getWithDefault("informationalReadout", false))) return;
 
-    if (hasActionRow() && !getActionBounds().contains(event.getPosition()))
+    // The routing rename gesture belongs to the caption, never to OPEN.
+    if (onShiftClick != nullptr && event.mods.isLeftButtonDown()
+        && !event.mods.isPopupMenu() && event.mods.isShiftDown()
+        && !event.mods.isCtrlDown() && !event.mods.isAltDown() && !event.mods.isCommandDown())
     {
-        // Module captions no longer act as drag handles. Keep the existing
-        // ACT Ctrl-click permanent removal shortcut on the caption.
-        if (!bool(getProperties().getWithDefault("moduleChainTile", false))
-            || !event.mods.isCtrlDown()
-            || !getControlTextBounds(*this, getLocalBounds()).contains(event.getPosition())) return;
+        renameClickPending = getDockNameBounds().contains(event.getPosition());
+        pointerDown = false;
+        return;
     }
 
-    const auto modifiedClick = (onShiftClick != nullptr && event.mods.isShiftDown())
-        || (onModifiedClick != nullptr
+    if (hasActionRow() && !getActionBounds().contains(event.getPosition()))
+    {
+        // Pinned navigation tiles drag from the caption, not the action row.
+        const bool captionDrag = dragFromNameOnly && onControlDrag != nullptr
+            && getDockNameBounds().contains(event.getPosition());
+        // Keep the existing ACT Ctrl-click permanent removal shortcut.
+        const bool moduleRemove = bool(getProperties().getWithDefault("moduleChainTile", false))
+            && event.mods.isCtrlDown()
+            && getControlTextBounds(*this, getLocalBounds()).contains(event.getPosition());
+        if (!captionDrag && !moduleRemove) return;
+    }
+
+    const auto modifiedClick = (onModifiedClick != nullptr
         && (event.mods.isAltDown() || event.mods.isCtrlDown()))
         || (onControlDrag != nullptr && event.mods.isCtrlDown() && ! event.mods.isAltDown());
     if (! event.mods.isLeftButtonDown() || (event.mods.isPopupMenu() && ! modifiedClick))
         return;
 
     clickModifiers = event.mods;
+    captionPointerDown = dragFromNameOnly && getDockNameBounds().contains(event.getPosition());
     controlDragActive = false;
     pointerDown = true;
     dragActive = false;
@@ -79,7 +95,7 @@ void BoxTextButton::mouseDown(const juce::MouseEvent& event)
 void BoxTextButton::mouseDrag(const juce::MouseEvent& event)
 {
     if(bool(getProperties().getWithDefault("passiveIndicator",false)))return;
-    if (selectionGesture.isActive()) return;
+    if (renameClickPending || selectionGesture.isActive()) return;
     if (! isEnabled())
         return;
 
@@ -97,7 +113,8 @@ void BoxTextButton::mouseDrag(const juce::MouseEvent& event)
         ? clickModifiers.isCtrlDown() && !clickModifiers.isAltDown()
         : !clickModifiers.isAnyModifierKeyDown();
     if (onControlDrag != nullptr && dragGesture
-        && (controlDragActive || event.getDistanceFromDragStart() >= 4))
+        && (controlDragActive || ((!dragFromNameOnly || captionPointerDown)
+                                  && event.getDistanceFromDragStart() >= 4)))
     {
         const auto starting = ! controlDragActive;
         controlDragActive = true;
@@ -120,6 +137,17 @@ void BoxTextButton::mouseUp(const juce::MouseEvent& event)
 {
     if(bool(getProperties().getWithDefault("passiveIndicator",false)))return;
     if (selectionGesture.finish(event)) return;
+    if (std::exchange(renameClickPending, false))
+    {
+        if (isEnabled() && !event.mouseWasDraggedSinceMouseDown()
+            && getDockNameBounds().contains(event.getPosition())
+            && getDockNameBounds().contains(event.getMouseDownPosition()))
+        {
+            const auto action = onShiftClick;
+            if (action != nullptr) action();
+        }
+        return;
+    }
     if (pressedBottomIndicator >= 0)
     {
         const auto index = std::exchange(pressedBottomIndicator, -1);
@@ -180,13 +208,6 @@ void BoxTextButton::mouseUp(const juce::MouseEvent& event)
 
     if (! shouldClick)
         return;
-
-    if (onShiftClick && clickModifiers.isShiftDown() && !clickModifiers.isCtrlDown() && !clickModifiers.isAltDown())
-    {
-        const auto action = onShiftClick;
-        action();
-        return;
-    }
 
     if (onModifiedClick != nullptr && (clickModifiers.isAltDown() || clickModifiers.isCtrlDown()))
     {

@@ -4,6 +4,7 @@
 #include "SubmoduleParameters.h"
 #include "ScopNoteLengths.h"
 #include "SpecSettings.h"
+#include "SpecMonitorMode.h"
 #include "CorrSettings.h"
 #include <cmath>
 #include <algorithm>
@@ -12,12 +13,110 @@ using ana::processor_detail::normalizeLayoutWeights;
 const char* resolveParameterId(const juce::AudioProcessorValueTreeState& state, const char* id) noexcept {
     auto* map = state.getRawParameterValue(Processor::specViewParameterId);
     auto* corr = state.getRawParameterValue(Processor::corrModeParameterId);
-    return ana::submodules::selectedId(id, map && map->load() >= 0.5f, corr ? juce::roundToInt(corr->load()) : 0);
+    return ana::submodules::selectedId(id, map && map->load() >= 0.5f, corr ? juce::roundToInt(corr->load()) : ana::corr::CorrProcessor::defaultModeIndex);
 }
 const char* Processor::resolveParameterId(const char* id) const noexcept { return ava::modules::ana_module::resolveParameterId(parameters,id); }
 void Processor::setPlainParameter(const char* id, float value) {
     if (auto* p = parameters.getParameter(id)) { const auto n = p->convertTo0to1(value); if (!juce::approximatelyEqual(n,p->getValue())) { p->beginChangeGesture(); p->setValueNotifyingHost(n); p->endChangeGesture(); } }
 }
+// The DOCK can render controls without an instantiated ANA View. Use the
+// owning processor to evaluate the same parameter gates in either location.
+bool Processor::isControlParameterInteractionEnabled(const juce::String& id) const
+{
+    const bool offline = isOfflineMode();
+    if (id == analysisModeParameterId)
+        return offline || offlineProvider == nullptr || isOfflineAvailable();
+    if (id == offlineMonitorParameterId || id == offlineKeepSecondTakeParameterId)
+        return offline && (offlineProvider == nullptr || isOfflineAvailable());
+    if (id == scopOverallMonitorParameterId) return isScopFullSourceView();
+    for (size_t index = 0; index < crossoverParameterIds.size(); ++index)
+        if (id == crossoverParameterIds[index]) return index < getCrossoverCount();
+    if (id == specSplitViewParameterId)
+    {
+        const auto* mode = parameters.getRawParameterValue(specMonitorModeParameterId);
+        return mode != nullptr && ana::spec::supportsSplitView(
+            static_cast<ana::spec::MonitorMode>(juce::roundToInt(mode->load())));
+    }
+    if (id == scopHorizontalZoomControlsParameterId || id == scopHorizontalReadoutsParameterId
+        || id == ana::submodules::selectedId(specHorizontalZoomParameterId, true, 0)
+        || id == ana::submodules::selectedId(specHorizontalReadoutsParameterId, true, 0))
+        return offline;
+    if (id == compensationParameterId || id == specMapTimeParameterId
+        || id == specMapNoteLengthParameterId || id == specMapTimeBaseParameterId
+        || id == specMapLeftToRightParameterId || id == specAverageTimeParameterId
+        || id == specSecondGraphParameterId || id == specFirstGraphTypeParameterId
+        || id == specSecondGraphTypeParameterId || id == specClearOnPlayParameterId
+        || id == specResetClickParameterId
+        || id == ana::submodules::selectedId(specClearOnPlayParameterId, true, 0)
+        || id == ana::submodules::selectedId(specResetClickParameterId, true, 0)
+        || id == lvlsRmsWindowMsParameterId || id == lvlsPeakHoldMsParameterId
+        || id == lvlsReadoutIntervalMsParameterId || id == lvlsClearOnPlayParameterId
+        || id == lvlsResetClickParameterId || id == scopTimeParameterId
+        || id == scopNoteLengthParameterId || id == scopTimeBaseParameterId
+        || id == scopLeftToRightParameterId)
+        return !offline;
+    for (int mode = 0; mode < ana::corr::CorrProcessor::modeCount; ++mode)
+        for (const auto* base : { corrAverageTimeParameterId, corrSecondGraphParameterId,
+                corrFirstGraphTypeParameterId, corrSecondGraphTypeParameterId,
+                corrClearOnPlayParameterId, corrResetClickParameterId })
+            if (id == ana::submodules::selectedId(base, false, mode)) return !offline;
+    return true;
+}
+
+// A dock tile can outlive its source View. Keep parameter-dependent actions
+// with the owning processor, not with a particular editor component.
+void Processor::applyControlParameterChange(const juce::String& id)
+{
+    if (applyingControlParameterChange) return;
+    const juce::ScopedValueSetter<bool> guard(applyingControlParameterChange, true);
+    if (id == displayChoiceParameterId)
+    {
+        if (const auto* value = parameters.getRawParameterValue(displayChoiceParameterId))
+            setDisplayChoice(juce::roundToInt(value->load()));
+    }
+    else if (id == analysisModeParameterId)
+    {
+        if (isOfflineMode()) forceOfflineRefresh();
+        else cancelOfflineAnalysis();
+    }
+    else if (id == offlineMonitorParameterId || id == offlineKeepSecondTakeParameterId)
+        forceOfflineRefresh();
+    else if (id == corrModeParameterId)
+        constrainCorrRangeForMode(getCorrModeIndex());
+    else if (id == scopOverallFullParameterId)
+    {
+        // FULL is already committed by its APVTS attachment. Do not write it
+        // back from a slider callback (which can also be an attachment update).
+        if (isScopFullSourceView()) setScopSingleViewBand(-1);
+    }
+    else if (id == scopEqualHeightParameterId)
+        setScopBandsEqualHeight(areScopBandsEqualHeight());
+    else if (id == lvlsPeakRmsVisibleParameterId || id == lvlsLoudnessVisibleParameterId
+             || id == lvlsMetricsVisibleParameterId)
+    {
+        if (!isParameterEnabled(lvlsPeakRmsVisibleParameterId)
+            && !isParameterEnabled(lvlsLoudnessVisibleParameterId)
+            && !isParameterEnabled(lvlsMetricsVisibleParameterId))
+            setPlainParameter(id.toRawUTF8(), 1.0f);
+    }
+    else
+    {
+        const auto count = getCrossoverCount();
+        for (size_t index = 0; index < count; ++index)
+        {
+            if (id != crossoverCountParameterId && id != crossoverParameterIds[index]) continue;
+            const auto* parameter = parameters.getParameter(crossoverParameterIds[index]);
+            if (!parameter) continue;
+            const auto frequencies = getCrossoverFrequencies();
+            const auto range = parameter->getNormalisableRange();
+            const double lo = index > 0 ? frequencies[index - 1] + 1.0 : static_cast<double>(range.start);
+            const double hi = index + 1 < count ? frequencies[index + 1] - 1.0 : static_cast<double>(range.end);
+            setPlainParameter(crossoverParameterIds[index],
+                static_cast<float>(juce::jlimit(lo, juce::jmax(lo, hi), frequencies[index])));
+        }
+    }
+}
+
 void Processor::setDisplayChoice(int i) {
     i = juce::jlimit(0,4,i); setAnalyzerPageState(ana::analyzerPageFromIndex(i<2 ? 0 : i-1));
     if (i < 2) setSpecMapView(i == 1); setPlainParameter(displayChoiceParameterId,float(i));
@@ -25,7 +124,14 @@ void Processor::setDisplayChoice(int i) {
 void Processor::requestOfflineAnalysis(size_t columns, bool force, bool map, size_t rows) {
     if (offlineProvider && isOfflineMode()) offlineProvider->request(*this, columns, force, map, rows);
 }
-std::shared_ptr<const ana::offline::AnalysisResult> Processor::getAnalysisResult() const { return offlineProvider ? offlineProvider->getResult() : nullptr; }
+std::shared_ptr<const ana::offline::AnalysisResult> Processor::getAnalysisResult() const
+{
+    const auto result = offlineProvider && isOfflineMode() ? offlineProvider->getResult() : nullptr;
+    if (!result || result->analyzerPage != getAnalyzerPageState()) return nullptr;
+    if (result->analyzerPage == ana::AnalyzerPage::spec && result->specMapMode != isSpecMapView()) return nullptr;
+    if (result->analyzerPage == ana::AnalyzerPage::corr && result->corrMode != getCorrModeIndex()) return nullptr;
+    return result;
+}
 bool Processor::isOfflineAvailable() const noexcept { return offlineProvider && offlineProvider->isAvailable(); }
 int Processor::getSelectedOfflineTakeNumber() const noexcept { auto* p=getRawParameterValue(offlineKeepSecondTakeParameterId); return p && p->load()>=0.5f ? 2 : 1; }
 void Processor::setSelectedOfflineTakeNumber(int take) { setPlainParameter(offlineKeepSecondTakeParameterId, take==2 ? 1.0f : 0.0f); forceOfflineRefresh(); }
@@ -350,13 +456,10 @@ void Processor::setScopSingleViewBand(const int bandIndex)
 
 void Processor::setScopFullSourceView(const bool shouldShowFullSource)
 {
-    auto* parameter=parameters.getParameter(scopOverallFullParameterId);
-    const auto value=shouldShowFullSource?1.0f:0.0f;
-    if(!juce::approximatelyEqual(parameter->getValue(),value)) parameter->setValueNotifyingHost(value);
-    // Clear the single-band selection even when the host has already updated
-    // the APVTS full-source parameter before the deferred UI action runs.
-    if (shouldShowFullSource && getScopSingleViewBand() >= 0)
-        parameters.state.setProperty(scopSingleViewStateKey, -1, nullptr);
+    // Use the same gestured APVTS write as other graph controls. FULL and
+    // OF are mutually exclusive, including when there is no live View.
+    if (shouldShowFullSource) setScopSingleViewBand(-1);
+    setPlainParameter(scopOverallFullParameterId, shouldShowFullSource ? 1.0f : 0.0f);
 }
 
 void Processor::setScopChannelMode(const size_t bandIndex, const ana::ScopChannelMode mode)

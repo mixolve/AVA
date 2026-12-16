@@ -53,6 +53,56 @@ void setPosition(juce::Component& component, juce::Point<int> position)
         [window setFrameTopLeftPoint:NSMakePoint(position.x, desktopTop() - position.y)];
 }
 
+std::vector<SnapTarget> getScreenSnapTargets()
+{
+    std::vector<SnapTarget> targets;
+    for (NSScreen* screen in [NSScreen screens])
+    {
+        const auto frame = screen.visibleFrame;
+        targets.push_back({ { juce::roundToInt(frame.origin.x),
+            juce::roundToInt(desktopTop() - NSMaxY(frame)),
+            juce::roundToInt(frame.size.width), juce::roundToInt(frame.size.height) }, true });
+    }
+    return targets;
+}
+
+void syncAuxiliaryWindow(juce::Component& component, juce::Component* owner,
+                         bool pinned, bool raise)
+{
+    auto* window = getWindow(component);
+    auto* hostWindow = owner != nullptr ? getWindow(*owner) : nil;
+    if (window == nil || window == hostWindow) return;
+
+    const NSInteger hostLevel = hostWindow != nil ? hostWindow.level : NSNormalWindowLevel;
+    const NSInteger floatingLevel = NSFloatingWindowLevel;
+    const NSInteger aboveHostLevel = hostLevel + 1;
+    const NSInteger pinnedLevel = aboveHostLevel > floatingLevel ? aboveHostLevel : floatingLevel;
+    const NSInteger level = pinned ? pinnedLevel
+                                  : (NSApp.active ? hostLevel : NSNormalWindowLevel);
+    // No native child relationship: either window can be frontmost when unpinned.
+    if (window.level != level) window.level = level;
+    if (window.hidesOnDeactivate) window.hidesOnDeactivate = NO;
+    if (raise && window.visible) [window orderFront:nil];
+}
+
+void returnAuxiliaryKeyboardFocus(juce::Component& component, juce::Component& owner,
+                                  bool pinned)
+{
+    auto* window = getWindow(component);
+    auto* hostWindow = getWindow(owner);
+    auto* hostView = static_cast<NSView*>(owner.getWindowHandle());
+    if (window == nil || hostWindow == nil || hostWindow == window || hostView == nil
+        || !window.isKeyWindow || !hostWindow.canBecomeKeyWindow) return;
+    // makeKeyWindow (not makeKeyAndOrderFront) leaves the independent ANA
+    // window above the editor. The host receives its real native key events.
+    [hostWindow makeKeyWindow];
+    if (hostWindow.isKeyWindow)
+    {
+        [hostWindow makeFirstResponder:hostView];
+        syncAuxiliaryWindow(component, &owner, pinned, false);
+    }
+}
+
 }
 
 namespace drag_cursor_detail

@@ -4,6 +4,14 @@
 
 namespace ana::offline
 {
+namespace
+{
+std::atomic<uint64_t> nextRevision { 0 };
+uint64_t newRevision() noexcept
+{
+    return nextRevision.fetch_add(1, std::memory_order_relaxed) + 1;
+}
+}
 Worker::Worker(const juce::String& threadName,
                BuildAnalysis buildAnalysisIn)
     : juce::Thread(threadName),
@@ -48,7 +56,8 @@ void Worker::request(AnalysisRequest request, const bool forceRefresh)
         for (auto it = completedCache.begin(); it != completedCache.end(); ++it)
             if (it->settings.hasSameSettings(request))
             {
-                request.revision = latestRevision.fetch_add(1, std::memory_order_relaxed) + 1;
+                request.revision = newRevision();
+                latestRevision.store(request.revision, std::memory_order_relaxed);
                 latestSettings = std::move(request);
                 analysis = it->result;
                 pendingRequest.reset();
@@ -62,7 +71,8 @@ void Worker::request(AnalysisRequest request, const bool forceRefresh)
                 return;
             }
 
-    request.revision = latestRevision.fetch_add(1, std::memory_order_relaxed) + 1;
+    request.revision = newRevision();
+    latestRevision.store(request.revision, std::memory_order_relaxed);
     latestSettings = std::move(request);
     pendingRequest = latestSettings;
     retryingAfterError.store(!forceRefresh && sameRequest && previousProgress < 0, std::memory_order_relaxed);
@@ -73,7 +83,7 @@ void Worker::request(AnalysisRequest request, const bool forceRefresh)
 void Worker::cancel()
 {
     const juce::ScopedLock scopedLock(stateLock);
-    latestRevision.fetch_add(1, std::memory_order_relaxed);
+    latestRevision.store(newRevision(), std::memory_order_relaxed);
     pendingRequest.reset();
     latestSettings.revision = 0;
     progress.store(100, std::memory_order_release);
@@ -91,7 +101,8 @@ void Worker::rescheduleLatest(const uint64_t regionGeneration)
         return;
 
     latestSettings.regionGeneration = regionGeneration;
-    latestSettings.revision = latestRevision.fetch_add(1, std::memory_order_relaxed) + 1;
+    latestSettings.revision = newRevision();
+    latestRevision.store(latestSettings.revision, std::memory_order_relaxed);
     pendingRequest = latestSettings;
     retryingAfterError.store(false, std::memory_order_relaxed);
     progress.store(0, std::memory_order_release);

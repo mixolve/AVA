@@ -114,10 +114,10 @@ AnaOfflineSpecView::AnaOfflineSpecView(AnaModuleProcessor& processorRef,
             updateVerticalRangeFromSlider();
     };
 
-    // A recreated REAPER peer seeds from the published revision/raster instead of reporting a false UPDATE.
+    // Seed only from a result belonging to the current offline page. The
+    // raster is regenerated from that result on the first display frame.
     if (const auto analysisResult = processor.getAnalysisResult())
-        displayedOfflineRevision = analysisResult->revision;
-    offlineSpectrogramImage = processor.getCachedOfflineSpectrogramImage();
+        if (analysisResult->specMapMode) scheduleMapImageRebuild();
 
     frame.start();
 }
@@ -626,6 +626,10 @@ void AnaOfflineSpecView::updateFrame()
 
             if (updateOfflineRevision(processor, displayedOfflineRevision))
             {
+                if (displayedOfflineRevision == 0) {
+                    offlineSpectrogramImage = {};
+                    processor.setCachedOfflineSpectrogramImage({});
+                }
                 scheduleMapImageRebuild();
                 repaint();
             }

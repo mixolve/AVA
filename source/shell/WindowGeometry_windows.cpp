@@ -1,5 +1,18 @@
 #include "WindowGeometry.h"
 
+#if ! JUCE_MAC
+namespace window_geometry
+{
+std::vector<SnapTarget> getScreenSnapTargets()
+{
+    std::vector<SnapTarget> targets;
+    for (const auto& display : juce::Desktop::getInstance().getDisplays().displays)
+        targets.push_back({ toSnapBounds(display.userBounds.toNearestInt()), true });
+    return targets;
+}
+}
+#endif
+
 #if JUCE_WINDOWS
 #include <windows.h>
 
@@ -46,6 +59,47 @@ void setPosition(juce::Component& component, juce::Point<int> position)
     }
 }
 
+void syncAuxiliaryWindow(juce::Component& component, juce::Component* owner,
+                         bool pinned, bool raise)
+{
+    auto* window = getWindow(component);
+    auto* hostWindow = owner != nullptr ? getWindow(*owner) : nullptr;
+    if (window == nullptr || window == hostWindow) return;
+
+    const auto isTopmost = [](HWND handle) {
+        return handle != nullptr && (GetWindowLongPtrW(handle, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
+    };
+    const bool topmost = pinned || isTopmost(hostWindow);
+    // Windows has only two z-order groups. If both windows are topmost, keep
+    // the pinned auxiliary above its editor without activating it.
+    bool belowHost = false;
+    if (pinned && hostWindow != nullptr && isTopmost(hostWindow))
+        for (auto* above = GetWindow(window, GW_HWNDPREV); above != nullptr;
+             above = GetWindow(above, GW_HWNDPREV))
+            if (above == hostWindow) { belowHost = true; break; }
+
+    if (raise || belowHost || topmost != isTopmost(window))
+        SetWindowPos(window, topmost ? HWND_TOPMOST : HWND_NOTOPMOST,
+                     0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    if (raise && !topmost)
+        SetWindowPos(window, HWND_TOP, 0, 0, 0, 0,
+                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+}
+
+void returnAuxiliaryKeyboardFocus(juce::Component& component, juce::Component& owner,
+                                  bool pinned)
+{
+    auto* window = getWindow(component);
+    auto* target = static_cast<HWND>(owner.getWindowHandle());
+    if (window == nullptr || target == nullptr || GetAncestor(target, GA_ROOT) == window
+        || GetAncestor(GetFocus(), GA_ROOT) != window) return;
+    // The normal editor is already registered with the host's keyboard route.
+    // Restore that route, then restore the graph's z-order without activation.
+    if (auto* peer = owner.getPeer()) peer->grabFocus();
+    if (GetAncestor(GetFocus(), GA_ROOT) != window)
+        syncAuxiliaryWindow(component, &owner, pinned, true);
+}
+
 }
 #elif ! JUCE_MAC
 namespace window_geometry
@@ -61,6 +115,25 @@ void setPosition(juce::Component& component, juce::Point<int> position)
     auto* top = component.getTopLevelComponent();
     if (top->isOnDesktop())
         top->setTopLeftPosition(position);
+}
+
+void syncAuxiliaryWindow(juce::Component& component, juce::Component* owner,
+                         bool pinned, bool raise)
+{
+    const bool topmost = pinned || (owner != nullptr && owner->isAlwaysOnTop());
+    if (component.isAlwaysOnTop() != topmost) component.setAlwaysOnTop(topmost);
+    if (raise) component.toFront(false);
+}
+
+void returnAuxiliaryKeyboardFocus(juce::Component& component, juce::Component& owner,
+                                  bool pinned)
+{
+    if (auto* peer = component.getPeer(); peer != nullptr && peer->isFocused())
+        if (auto* target = owner.getPeer(); target != nullptr && target != peer)
+        {
+            target->grabFocus();
+            if (!peer->isFocused()) syncAuxiliaryWindow(component, &owner, pinned, true);
+        }
 }
 
 }

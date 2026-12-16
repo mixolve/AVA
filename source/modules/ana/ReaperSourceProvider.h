@@ -21,11 +21,16 @@ public:
     const juce::String& getStatus() const noexcept { return status; }
 private:
     struct Batch;
+    void temporarilyUnavailable(const char* message);
     const ava::host::TrackContext& context;
     std::unique_ptr<Batch> batch;
     std::unique_ptr<ana::offline::Worker> worker;
     juce::String signature, status;
+    std::shared_ptr<const ana::offline::AnalysisResult> retainedResult;
+    bool sourceUnavailable = false;
+    bool retryPending = false;
+    uint32_t retryStarted = 0;
     uint32_t lastPoll = 0;
-    size_t requestedColumns = 512, requestedRows = 256;
+    size_t scopColumns = 512, mapColumns = 512, mapRows = 256;
 };
 }

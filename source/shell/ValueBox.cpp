@@ -116,6 +116,7 @@ void ValueBoxComponent::enablementChanged()
     if (!isEnabled())
     {
         resetClickPending = false;
+        reverseStepClickPending = false;
         directIndicator->end();
         pointerDown = false;
         cancelMomentaryPress();
@@ -189,6 +190,7 @@ void ValueBoxComponent::setInteractionEnabled(const bool shouldEnable)
     if (!interactionEnabled)
     {
         resetClickPending = false;
+        reverseStepClickPending = false;
         cancelMomentaryPress();
         pointerDown = false;
         setPressPreviewPosition(-1.0);
@@ -211,6 +213,7 @@ void ValueBoxComponent::setTextInputActive(const bool shouldBeActive)
     valueMarqueeClock.reset();
     if (shouldBeActive)
     {
+        reverseStepClickPending = false;
         // A click that opened text editing may have left the mouse press
         // preview latched. It would turn the entire control body white while
         // its texture is supposed to remain visible around the input face.

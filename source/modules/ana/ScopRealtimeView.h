@@ -20,7 +20,7 @@ public:
 
     void setFrozen(bool shouldFreeze);
     bool isFrozen() const noexcept { return frozen; }
-    void setFullSourceView(bool shouldShowFullSource);
+    void setFullSourceView(bool shouldShowFullSource) override;
     void refreshDisplaySettings();
     void paint(juce::Graphics& graphics) override;
     void resized() override;

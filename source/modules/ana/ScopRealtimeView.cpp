@@ -79,6 +79,7 @@ void AnaRealtimeScopView::clearHistory()
 
 void AnaRealtimeScopView::refreshDisplaySettings()
 {
+    setFullSourceView(processor.isScopFullSourceView());
     resizeHistory(getWaveformColumnCount());
 
     refreshBandModeButtons();
@@ -135,6 +136,7 @@ void AnaRealtimeScopView::updateFrame()
         if (history.channelModes[bandIndex] != currentModes[bandIndex])
         {
             history.channelModes[bandIndex] = currentModes[bandIndex];
+            repaint();
         }
     }
 

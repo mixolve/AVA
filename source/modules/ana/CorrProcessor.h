@@ -1,6 +1,7 @@
 #pragma once
 
 #include "StereoFftStream.h"
+#include "CorrSettings.h"
 
 #include <cstdint>
 #include <JuceHeader.h>
@@ -22,6 +23,8 @@ public:
     };
     enum class DisplayType { average, minimum };
 
+    static constexpr int defaultModeIndex = ana::corr::defaultModeIndex;
+    static_assert(defaultModeIndex == static_cast<int>(Mode::signedCorrelation));
     static constexpr int modeCount = static_cast<int>(Mode::signedCorrelation) + 1;
     static constexpr int modeIndex(const Mode mode) noexcept { return static_cast<int>(mode); }
     static Mode modeFromIndex(int index) noexcept;

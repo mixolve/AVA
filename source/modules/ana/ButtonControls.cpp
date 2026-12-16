@@ -126,7 +126,8 @@ void AnaControlButton::paintButton(juce::Graphics& graphics,
         graphics.setColour(juce::Colour(0xffffffff));
         graphics.fillRect(bounds);
     }
-    const auto foreground = (isEnabled() && interactionEnabled)
+    const bool passiveIndicator = bool(getProperties()["passiveStatusIndicator"]);
+    const auto foreground = (isEnabled() && (interactionEnabled || passiveIndicator))
         ? (clickFlash ? juce::Colour(0xff222222) : style.contentColour())
         : ana::ui::light;
     graphics.setColour(foreground);

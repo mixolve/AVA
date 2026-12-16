@@ -42,12 +42,14 @@ private:
     void refreshControls();
     void timerCallback() override;
     void ensureAnalyzer();
-    void openAnalyzer();
+    bool isAnalyzerRequestedOpen() const;
+    void setAnalyzerRequestedOpen(bool open);
+    void syncAnalyzerWindow(bool raise = false);
+    void openAnalyzer(juce::Component& owner, bool raise);
     void refreshWindowControls();
     void refreshAnalyzer();
     void settingsChanged();
     void showSnapshots();
-    void constrainFrequency(size_t);
     bool alwaysOnTop() const;
     bool isFrozen() const;
     void setFrozen(bool);
@@ -69,6 +71,5 @@ private:
     juce::String caption = "ANA";
     int laidOutCorrMode = -1;
     bool laidOutMapNote = false, laidOutScopNote = false;
-    bool constraining = false;
 };
 }

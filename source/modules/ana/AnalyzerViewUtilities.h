@@ -189,10 +189,9 @@ inline bool updateOfflineRevision(const AnaModuleProcessor& processor,
                                   uint64_t& displayedRevision)
 {
     const auto analysisResult = processor.getAnalysisResult();
-    if (analysisResult == nullptr || displayedRevision == analysisResult->revision)
-        return false;
-
-    displayedRevision = analysisResult->revision;
+    const auto revision = analysisResult != nullptr ? analysisResult->revision : uint64_t { 0 };
+    if (displayedRevision == revision) return false;
+    displayedRevision = revision;
     return true;
 }
 

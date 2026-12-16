@@ -227,7 +227,9 @@ void BoxTextButton::paintButton(juce::Graphics& graphics, const bool shouldDrawB
         const auto action = getActionBounds();
         caption.setBottom(action.getY() - controlInnerGap);
         juce::Colour captionColour;
-        const auto face = paintControlTextButton(graphics, caption, false, active && !pick, false,
+        const bool captionPressed = isEnabled() && dragFromNameOnly && pressedBottomIndicator < 0
+            && (controlDragActive || (pointerDown && captionPointerDown));
+        const auto face = paintControlTextButton(graphics, caption, false, active && !pick, captionPressed,
             isEnabled() ? uiGreyLight : uiIndicatorDisabled, active && !pick, false, &captionColour,
             !isEnabled() && bool(getProperties().getWithDefault("unitNavigationTile", false))
                 ? juce::Colours::transparentBlack : controlNameAccent(*this));
@@ -236,6 +238,7 @@ void BoxTextButton::paintButton(juce::Graphics& graphics, const bool shouldDrawB
                             marqueeClock.elapsedSeconds(name), 0.0f, false, true, captionColour))
             scheduleMarqueeRepaint(*this, marqueeRepaintPending);
         const bool pressed = isEnabled() && pressedBottomIndicator < 0
+            && !captionPressed
             && (pointerDown || shouldDrawButtonAsDown || confirmationFlashActive
                 || bool(getProperties().getWithDefault("routing.instance.dragging", false)));
         const bool hovered = isHoverInversionReady(*this,

@@ -9,6 +9,7 @@ void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
 {
     const auto point = event.getEventRelativeTo(this).getPosition();
     resetClickPending = false;
+    reverseStepClickPending = false;
     const bool ctrlClick = (event.mods.isLeftButtonDown() || event.mods.isRightButtonDown())
         && event.mods.isCtrlDown() && !event.mods.isShiftDown()
         && !event.mods.isAltDown() && !event.mods.isCommandDown();
@@ -60,6 +61,19 @@ void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
     {
         pressedBottomIndicator = bottom;
         repaintValueOverlay(*this);
+        return;
+    }
+    // A physical secondary click on the value face steps a discrete list
+    // or a viewport scroll backwards. Keep Ctrl-click reset/docking and
+    // text popup gestures intact; do not start a continuous drag.
+    if (event.mods.isRightButtonDown() && !event.mods.isLeftButtonDown()
+        && !event.mods.isCtrlDown() && !event.mods.isAltDown() && !event.mods.isCommandDown())
+    {
+        const auto* scroll = findParentComponentOfClass<LocalContinuousControl>();
+        const bool hasSteps = choiceCount() > 1 || (scroll != nullptr && scroll->onStepRequested);
+        reverseStepClickPending = event.originalComponent == this
+            && momentaryAction == nullptr && hasSteps && canAdjustValue()
+            && getValueEditBounds().contains(point) && isValueInteractionAt(point);
         return;
     }
     if (!event.mods.isLeftButtonDown() || event.originalComponent != this
@@ -141,7 +155,7 @@ void ValueBoxComponent::cancelMomentaryPress()
 
 void ValueBoxComponent::mouseDrag(const juce::MouseEvent& event)
 {
-    if (resetClickPending || selectionGesture.isActive()) return;
+    if (resetClickPending || reverseStepClickPending || selectionGesture.isActive()) return;
     if (onMomentaryDrag && momentaryPressed && (momentaryDragging || event.getDistanceFromDragStart() >= 4)) {
         if (!momentaryDragging) {
             momentaryDragging = true;
@@ -178,6 +192,28 @@ void ValueBoxComponent::mouseDrag(const juce::MouseEvent& event)
 void ValueBoxComponent::mouseUp(const juce::MouseEvent& event)
 {
     if (selectionGesture.finish(event)) return;
+    if (std::exchange(reverseStepClickPending, false))
+    {
+        const auto point = event.getEventRelativeTo(this).getPosition();
+        if (canAdjustValue() && momentaryAction == nullptr
+            && !event.mouseWasDraggedSinceMouseDown()
+            && getValueEditBounds().contains(point) && isValueInteractionAt(point))
+        {
+            if (auto* scroll = findParentComponentOfClass<LocalContinuousControl>();
+                scroll != nullptr && scroll->onStepRequested)
+            {
+                const auto safe = juce::Component::SafePointer<ValueBoxComponent>(this);
+                scroll->stepByClick(-1);
+                if (safe != nullptr) safe->showRangeActivity();
+            }
+            else if (choiceCount() > 1)
+            {
+                showRangeActivity();
+                stepDiscreteChoice(-1);
+            }
+        }
+        return;
+    }
     if (std::exchange(resetClickPending, false))
     {
         const auto* field = findParentComponentOfClass<ParameterField>();
@@ -288,16 +324,8 @@ void ValueBoxComponent::mouseUp(const juce::MouseEvent& event)
         // commit a different option, even when released inside the value row.
         if (!canAdjustValue() || !clicked || event.mouseWasDraggedSinceMouseDown()) return;
         showRangeActivity();
-        const auto selected = juce::roundToInt(RangeIndicator::rangePosition(slider));
-        const auto direction = event.mods.isShiftDown() && !event.mods.isCtrlDown()
-            && !event.mods.isAltDown() ? -1 : 1;
-        const auto next = isBinaryToggle() ? 1 - selected : selected + direction;
-        if (juce::isPositiveAndBelow(next, 2)
-            && (isDiscreteChoiceEnabled == nullptr || isDiscreteChoiceEnabled(next)))
-        {
-            juce::Slider::ScopedDragNotification gesture(slider);
-            slider.setValue(slider.proportionOfLengthToValue(double(next)), juce::sendNotificationSync);
-        }
+        stepDiscreteChoice(event.mods.isShiftDown() && !event.mods.isCtrlDown()
+            && !event.mods.isAltDown() ? -1 : 1);
         return;
     }
 
@@ -305,24 +333,35 @@ void ValueBoxComponent::mouseUp(const juce::MouseEvent& event)
     {
         showRangeActivity();
         if (canAdjustValue() && choiceCount() > 1)
-        {
-            auto& source = slider;
-            const auto count = choiceCount();
-            const auto selected = juce::roundToInt(RangeIndicator::rangePosition(source) * (count - 1));
-            const auto direction = event.mods.isShiftDown() && !event.mods.isCtrlDown()
-                && !event.mods.isAltDown() ? -1 : 1;
-            auto next = selected + direction;
-            while (juce::isPositiveAndBelow(next, count)
-                && isDiscreteChoiceEnabled != nullptr && !isDiscreteChoiceEnabled(next))
-                next += direction;
-            if (juce::isPositiveAndBelow(next, count))
-            {
-                juce::Slider::ScopedDragNotification gesture(source);
-                source.setValue(source.proportionOfLengthToValue(double(next) / double(count - 1)), juce::sendNotificationSync);
-            }
-        }
+            stepDiscreteChoice(event.mods.isShiftDown() && !event.mods.isCtrlDown()
+                && !event.mods.isAltDown() ? -1 : 1);
         else if (interactionEnabled && choiceCount() == 0)
             showEditor();
+    }
+}
+
+void ValueBoxComponent::stepDiscreteChoice(int direction)
+{
+    const auto count = choiceCount();
+    if (count < 2 || momentaryAction != nullptr || !canAdjustValue()) return;
+    if (isBinaryToggle() && onBinaryToggleRequested)
+    {
+        const auto action = onBinaryToggleRequested;
+        action();
+        return;
+    }
+    const auto selected = juce::roundToInt(RangeIndicator::rangePosition(slider) * (count - 1));
+    auto next = isBinaryToggle() ? 1 - selected : selected + direction;
+    while (juce::isPositiveAndBelow(next, count)
+        && isDiscreteChoiceEnabled != nullptr && !isDiscreteChoiceEnabled(next))
+    {
+        if (count == 2) return;
+        next += direction;
+    }
+    if (juce::isPositiveAndBelow(next, count))
+    {
+        juce::Slider::ScopedDragNotification gesture(slider);
+        slider.setValue(slider.proportionOfLengthToValue(double(next) / double(count - 1)), juce::sendNotificationSync);
     }
 }
 
