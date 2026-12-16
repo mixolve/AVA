@@ -101,8 +101,6 @@ void Runtime::prepare(const double sampleRate, const int samplesPerBlock, const 
 {
     preparedSampleRate = sampleRate;
     latencySnapshotReady = false;
-    maximumHostWorkers = juce::jlimit(2u, maximumScheduledWorkers,
-                                        std::thread::hardware_concurrency());
     preparedBlockSize = juce::jmax(1, samplesPerBlock);
     preparedChannels = juce::jlimit(1, AvaAudioProcessor::routingChannelCount, channels);
     rootWork.setSize(2 * preparedChannels, preparedBlockSize);
@@ -127,20 +125,14 @@ void Runtime::prepare(const double sampleRate, const int samplesPerBlock, const 
     // prepare(), never on the real-time audio callback.
     const auto hasParallelRoutes = std::any_of(topology.nodes.begin(), topology.nodes.end(),
         [] (const auto& node) { return node.parallelNext != 0; });
-    bool hasClapHostPool = false;
-#if defined(HAS_CLAP_JUCE_EXTENSIONS)
-    hasClapHostPool = owner.clapHostThreadPool != nullptr
-        && owner.clapHostThreadPool->request_exec != nullptr;
-#endif
-    // When CLAP already manages worker threads, avoid spawning a redundant
-    // competing pool and honour a request_exec rejection by running serially.
+
     const auto hasCrossoverRanges = owner.getCrossoverSettings().activeSplitCount > 0
         || std::any_of(instances.begin(), instances.end(), [] (const auto& entry)
         {
             return entry.second.processor != nullptr
                 && entry.second.processor->getCrossoverSettings().activeSplitCount > 0;
         });
-    if ((hasParallelRoutes || hasCrossoverRanges) && !hasClapHostPool && workerPool == nullptr)
+    if ((hasParallelRoutes || hasCrossoverRanges) && workerPool == nullptr)
     {
         const auto cores = std::thread::hardware_concurrency();
         if (cores > 1)
@@ -304,7 +296,7 @@ unsigned Runtime::processBranch(const State::Node& node,
                                 const float inputGain, const int maximumLatency,
                                 juce::MidiBuffer& midi, SoloListen* soloListen)
 {
-    // A CLAP/VST worker has no parent JUCE RenderingScope in its TLS. Pin
+    // A local worker has no parent JUCE RenderingScope in its TLS. Pin
     // the already-retained root graph for ALL branch operations, including
     // channel selection and latency queries, not just the DSP call itself.
     AvaAudioProcessor::RenderingScope ownerScope(owner, parallelRootGraph, false);
@@ -416,21 +408,17 @@ unsigned Runtime::processGroup(const int firstId,
                     && activeJobCount == 0 && AvaAudioProcessor::parallelJobDepth == 0
                     && branchCount <= static_cast<int>(parallelJobs.size());
     uint32_t selectedWorkers = 0;
-    bool hostPool = false;
-#if defined(HAS_CLAP_JUCE_EXTENSIONS)
-    hostPool = owner.clapHost != nullptr && owner.clapHostThreadPool != nullptr
-        && owner.clapHostThreadPool->request_exec != nullptr;
-#endif
+
     auto localAvailable = workerPool != nullptr && workerPool->workerCount() > 0;
-    if (eligible && (hostPool || localAvailable))
+    if (eligible && localAvailable)
     {
         std::array<uint32_t, capacity> keys {};
         auto index = 0u;
         for (auto* node = first; node != nullptr; node = findNode(node->parallelNext))
             keys[index++] = static_cast<uint32_t>(node - topology.nodes.data());
-        const auto maxWorkers = hostPool ? maximumHostWorkers : workerPool->workerCount() + 1;
+        const auto maxWorkers = workerPool->workerCount() + 1;
         selectedWorkers = groupPlans[firstKey].plan(branchHistory, keys, jobOrder,
-                            static_cast<uint32_t>(branchCount), samples, maxWorkers, hostPool);
+                            static_cast<uint32_t>(branchCount), samples, maxWorkers);
     }
 
     bool parallel = false;
@@ -447,13 +435,10 @@ unsigned Runtime::processGroup(const int firstId,
             parallelJobs[index++] = { node, &input, &midi, channels, samples, maximumLatency, inputGain, 0u, 0u };
 
         const auto batchStarted = schedulerNowNs();
-        if (hostPool)
-            parallel = owner.requestRoutingParallelJobs(*this, selectedWorkers);
-        else
-            parallel = workerPool->dispatch(selectedWorkers, this,
-                [] (void* context, const uint32_t worker) noexcept {
-                    static_cast<Runtime*>(context)->processParallelJob(worker);
-                });
+        parallel = workerPool->dispatch(selectedWorkers, this,
+            [] (void* context, const uint32_t worker) noexcept {
+                static_cast<Runtime*>(context)->processParallelJob(worker);
+            });
         const auto wallNs = schedulerNowNs() - batchStarted;
         if (parallel)
         {
@@ -466,7 +451,7 @@ unsigned Runtime::processGroup(const int firstId,
             }
             for (uint32_t i = 0; i < selectedWorkers; ++i)
                 longestWorkerNs = std::max(longestWorkerNs, workerWallNs[i]);
-            groupPlans[firstKey].completedBatch(hostPool, wallNs, totalWorkNs, longestWorkerNs);
+            groupPlans[firstKey].completedBatch(wallNs, totalWorkNs, longestWorkerNs);
         }
         activeJobCount = 0;
         activeWorkerCount = 0;

@@ -4,8 +4,6 @@
 #include <memory>
 #include <cstdint>
 
-struct clap_host;
-
 namespace ava::host
 {
 struct ReaperHostContext;
@@ -31,9 +29,7 @@ class TrackContext final : public juce::VST3ClientExtensions
 {
 public:
     void setIHostApplication(Steinberg::FUnknown*) override;
-   #if defined(HAS_CLAP_JUCE_EXTENSIONS)
-    void setClapHost(const clap_host*);
-   #endif
+
     void setTrackName(juce::String name);
     juce::String getDisplayName() const;
     FxLocation getFxLocation() const;

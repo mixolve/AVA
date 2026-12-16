@@ -1,10 +1,6 @@
 #pragma once
 
 #include "HostTrackContext.h"
-#if defined(HAS_CLAP_JUCE_EXTENSIONS)
-#include <clap-juce-extensions/clap-juce-extensions.h>
-#include <clap/ext/thread-pool.h>
-#endif
 
 #include <JuceHeader.h>
 #include <array>
@@ -35,9 +31,6 @@ class InstanceLinkAccess;
 namespace ava::routing { class Runtime; class ParallelWorkerPool; }
 
 class AvaAudioProcessor final : public juce::AudioProcessor,
-                              #if defined(HAS_CLAP_JUCE_EXTENSIONS)
-                               public clap_juce_extensions::clap_juce_audio_processor_capabilities,
-                              #endif
                                private juce::AudioProcessorValueTreeState::Listener,
                                private juce::ValueTree::Listener,
                                private juce::AsyncUpdater
@@ -48,18 +41,7 @@ public:
         hostTrackContext.setTrackName(properties.name.value_or(juce::String {}));
     }
     juce::VST3ClientExtensions* getVST3ClientExtensions() override { return &hostTrackContext; }
-   #if defined(HAS_CLAP_JUCE_EXTENSIONS)
-    void clapHostInitialized(const clap_host* host) override
-    {
-        hostTrackContext.setClapHost(host);
-        clapHost = host;
-        clapHostThreadPool = host != nullptr && host->get_extension != nullptr
-            ? static_cast<const clap_host_thread_pool_t*>(host->get_extension(host, CLAP_EXT_THREAD_POOL))
-            : nullptr;
-    }
-    bool supportsHostThreadPool() const noexcept override { return true; }
-    void clapThreadPoolExec(uint32_t taskIndex) noexcept override;
-   #endif
+
     const ava::host::TrackContext& getHostTrackContext() const { return getRoutingOwner().hostTrackContext; }
     juce::String getHostTrackName() const { return getHostTrackContext().getDisplayName(); }
 
@@ -300,7 +282,6 @@ public:
 private:
     struct RenderGraph;
     friend class ava::routing::Runtime;
-    bool requestRoutingParallelJobs(ava::routing::Runtime&, uint32_t taskCount) noexcept;
     bool dispatchCrossoverJobs(uint32_t count, void* context,
                                void (*callback)(void*, uint32_t) noexcept,
                                int sampleCount) noexcept;
@@ -313,12 +294,7 @@ private:
         void (*callback)(void*, uint32_t) noexcept = nullptr;
     };
     static void executeCrossoverJob(void*, uint32_t) noexcept;
-#if defined(HAS_CLAP_JUCE_EXTENSIONS)
-    const clap_host* clapHost = nullptr;
-    const clap_host_thread_pool_t* clapHostThreadPool = nullptr;
-    std::atomic<ava::routing::Runtime*> activeClapRouting { nullptr };
-    std::atomic<CrossoverJobBatch*> activeClapCrossover { nullptr };
-#endif
+
     friend class InstanceLinkRegistry;
     friend class InstanceLinkAccess;
     friend class SibilLinkAccess;
@@ -441,9 +417,8 @@ private:
     static thread_local RenderGraph* renderingGraph;
     static thread_local bool renderingControlsFrozen;
     // A task already running in a pool cannot recursively dispatch another
-    // CLAP batch or block awaiting the same AVA worker pool.
+    // batch or block awaiting the same AVA worker pool.
     static thread_local unsigned parallelJobDepth;
-    uint32_t maximumHostWorkerTasks = 2;
     static thread_local ava::routing::ParallelWorkerPool* currentParallelPool;
     struct RenderTransition {
         enum class Phase { stable, fadeOut, fadeIn };

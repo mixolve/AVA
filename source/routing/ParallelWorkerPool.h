@@ -1,6 +1,6 @@
 #pragma once
 
-// Host-independent fallback for VST3/AU. All workers are allocated in prepare,
+// Host-independent worker pool for VST3. All workers are allocated in prepare,
 // but a batch wakes only the number it needs; unused workers stay asleep.
 // The audio thread is a participant and may take a delayed worker's slot.
 #include <atomic>

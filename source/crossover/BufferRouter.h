@@ -116,11 +116,10 @@ public:
     }
 
     // Set once per audio block. Nested workers pass zero to avoid re-entering
-    // the host pool. The pool itself is owned by the Routing runtime/CLAP host.
-    void setParallelScheduling(const uint32_t maximumWorkers, const bool hostPool) noexcept
+    // the local worker pool owned by the Routing runtime.
+    void setParallelScheduling(const uint32_t maximumWorkers) noexcept
     {
         schedulingWorkers = std::min(maximumWorkers, routing::maximumScheduledWorkers);
-        schedulingHostPool = hostPool;
     }
 
     template <typename ProcessRange>
@@ -193,13 +192,13 @@ public:
                 rangeElapsedNs[rangeIndex] = routing::schedulerNowNs() - started;
             };
 
-            // Dynamic work queue: costly ranges are claimed first. A CLAP
-            // callback represents a worker, not a range; it may run several.
+            // Dynamic work queue: costly ranges are claimed first. Each
+            // worker callback may process several ranges.
             std::array<uint32_t, numRanges> rangeKeys {};
             for (uint32_t i = 0; i < activeRangeCount; ++i) rangeKeys[i] = i;
             const auto selectedWorkers = rangePlanner.plan(rangeHistory, rangeKeys,
                 rangeOrder, static_cast<uint32_t>(activeRangeCount), sampleCount,
-                schedulingWorkers, schedulingHostPool);
+                schedulingWorkers);
             std::atomic<uint32_t> nextRange { 0 };
             std::array<uint64_t, routing::maximumScheduledWorkers> workerWallNs {};
             auto executeWorker = [&] (const uint32_t workerIndex) noexcept
@@ -230,7 +229,7 @@ public:
                         totalWorkNs += rangeElapsedNs[i];
                     for (uint32_t i = 0; i < selectedWorkers; ++i)
                         longestWorkerNs = std::max(longestWorkerNs, workerWallNs[i]);
-                    rangePlanner.completedBatch(schedulingHostPool, wallNs,
+                    rangePlanner.completedBatch(wallNs,
                                                 totalWorkNs, longestWorkerNs);
                 }
             }
@@ -358,7 +357,6 @@ private:
     routing::AdaptiveWorkload rangePlanner {};
     std::array<uint32_t, numRanges> rangeOrder {};
     uint32_t schedulingWorkers = 0;
-    bool schedulingHostPool = false;
     Splitter splitter;
     SplitFrequencies splitFrequencies { 134.0, 523.0, 2093.0, 5000.0, 10000.0 };
     SoloMask soloMask {};

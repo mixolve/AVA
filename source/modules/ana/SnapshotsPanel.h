@@ -92,7 +92,7 @@ public:
         };
         int index = 0;
         for (auto* field : firstRow()) place(*field, index++);
-        // MAKE starts a new row at every supported window width.
+        // Start the selected-snapshot settings on a new row.
         index = ((index + columns - 1) / columns) * columns;
         for (auto* field : secondRow()) {
             place(*field, index);
@@ -193,11 +193,11 @@ private:
     void attach(juce::Component& parent, ParameterField& field) {
         field.setBottomIndicatorsVisible(false, false); parent.addAndMakeVisible(field);
     }
-    std::array<ParameterField*, 2> firstRow() {
-        return { &slotActions, &transferAll };
+    std::array<ParameterField*, 3> firstRow() {
+        return { &slotActions, &transferAll, &capture };
     }
-    std::array<ParameterField*, 4> secondRow() {
-        return { &capture, &colour, &transferOne, &gain };
+    std::array<ParameterField*, 3> secondRow() {
+        return { &colour, &transferOne, &gain };
     }
     void renameSlot(size_t index) {
         if (index >= tiles.size() || index >= spec.getSnapshotCount()) return;

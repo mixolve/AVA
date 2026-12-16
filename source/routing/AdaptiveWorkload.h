@@ -49,9 +49,7 @@ inline constexpr uint32_t maximumScheduledWorkers = 8;
 // The plan does not mutate the processing order, just the execution order.
 struct AdaptiveWorkload
 {
-    double estimatedHostOverheadNs = 18000.0;
     double estimatedLocalOverheadNs = 36000.0;
-    uint8_t hostCooldown = 0;
     uint8_t localCooldown = 0;
 
     template <size_t Capacity>
@@ -59,10 +57,10 @@ struct AdaptiveWorkload
                   const std::array<uint32_t, Capacity>& keys,
                   std::array<uint32_t, Capacity>& order,
                   const uint32_t count, const int sampleCount,
-                  const uint32_t maximumWorkers, const bool hostPool) noexcept
+                  const uint32_t maximumWorkers) noexcept
     {
         if (count < 2 || count > Capacity || maximumWorkers < 2) return 0;
-        auto& cooldown = hostPool ? hostCooldown : localCooldown;
+        auto& cooldown = localCooldown;
         if (cooldown > 0) { --cooldown; return 0; }
 
         double total = 0.0;
@@ -81,7 +79,7 @@ struct AdaptiveWorkload
         });
 
         const auto maxW = std::min({maximumWorkers, count, maximumScheduledWorkers});
-        const auto overhead = hostPool ? estimatedHostOverheadNs : estimatedLocalOverheadNs;
+        const auto overhead = estimatedLocalOverheadNs;
         if (total < overhead * 2.0) return 0;
         uint32_t selected = 0;
         double best = total;
@@ -113,11 +111,11 @@ struct AdaptiveWorkload
                && best <= total * 0.88 ? selected : 0;
     }
 
-    void completedBatch(const bool hostPool, const uint64_t wallNs,
+    void completedBatch(const uint64_t wallNs,
                         const uint64_t workNs, const uint64_t longestWorkerNs) noexcept
     {
-        auto& overhead = hostPool ? estimatedHostOverheadNs : estimatedLocalOverheadNs;
-        auto& cooldown = hostPool ? hostCooldown : localCooldown;
+        auto& overhead = estimatedLocalOverheadNs;
+        auto& cooldown = localCooldown;
         const auto measured = static_cast<double>(wallNs > longestWorkerNs
                                                    ? wallNs - longestWorkerNs : 0);
         overhead = std::clamp(overhead * 0.8 + measured * 0.2, 5000.0, 500000.0);

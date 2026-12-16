@@ -30,8 +30,8 @@ public:
     void refreshDelayCapacity();
     bool needsDelayCapacity() const noexcept;
     unsigned process(juce::AudioBuffer<float>&, juce::MidiBuffer&);
-    // Called exclusively from the host's CLAP worker pool while request_exec()
-    // is active. Jobs and graph storage remain alive until it returns.
+    // Called during local worker-pool dispatch. Jobs and graph storage
+    // remain alive until the synchronous dispatch returns.
     void processParallelJob(uint32_t index) noexcept;
     int getLatencySamples() const noexcept;
     int getMaximumLatencySamples() const noexcept { return maximumGroupLatency(topology.entryInstanceId); }
@@ -80,7 +80,7 @@ private:
     struct BranchJob
     {
         const State::Node* node = nullptr;
-        juce::AudioBuffer<float>* input = nullptr; // non-owning; request_exec() is synchronous
+        juce::AudioBuffer<float>* input = nullptr; // non-owning; dispatch() is synchronous
         juce::MidiBuffer* midi = nullptr;
         int channels = 0, samples = 0, maximumLatency = 0;
         float inputGain = 1.0f;
@@ -96,7 +96,6 @@ private:
     std::array<uint64_t, maximumScheduledWorkers> workerWallNs {};
     uint32_t activeJobCount = 0;
     uint32_t activeWorkerCount = 0;
-    uint32_t maximumHostWorkers = 2;
     AvaAudioProcessor::RenderGraph* parallelRootGraph = nullptr;
     bool parallelControlsFrozen = false;
     int latencyToInstance(int firstId, int instanceId) const noexcept;

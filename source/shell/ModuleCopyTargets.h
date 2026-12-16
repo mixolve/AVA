@@ -3,7 +3,7 @@
 #include "ModuleStackCore.h"
 #include <JuceHeader.h>
 
-// Host automation slots use stable, per-copy IDs. The VST/AU parameter
+// Host automation slots use stable, per-copy IDs. The VST3 parameter
 // inventory stays fixed while module instances can be created or removed.
 namespace ava::module_copy_targets
 {
