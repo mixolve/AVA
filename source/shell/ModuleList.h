@@ -32,23 +32,15 @@ public:
         getProperties().set("disableDockSelection", true);
         addAndMakeVisible(inactiveBlock);
         catalogRow.attach("modules-inactive");
-        catalogRow.setScrollLabel("MODULES");
+        catalogRow.setScrollLabel("MOD-CAT");
         addAndMakeVisible(activeBlock);
         chainRow.attach("modules-active");
-        chainRow.setScrollLabel("MODULES");
+        chainRow.setScrollLabel("MOD-ACT");
 
         // Both views occupy one row. Their separate viewports remain alive,
         // preserving each horizontal position when CAT/ACT is switched.
-        catalogRow.setScrollActions(
-            {"CAT", "modules-view-cat", [this] { setActiveView(false); },
-                [this] { return !activeView; }},
-            {"ACT", "modules-view-act", [this] { setActiveView(true); },
-                [this] { return activeView; }}, true);
-        chainRow.setScrollActions(
-            {"CAT", "modules-view-cat", [this] { setActiveView(false); },
-                [this] { return !activeView; }},
-            {"ACT", "modules-view-act", [this] { setActiveView(true); },
-                [this] { return activeView; }}, true);
+        catalogRow.setNameAction([this] { setActiveView(true); });
+        chainRow.setNameAction([this] { setActiveView(false); });
         for (const auto& type : module_order::descriptions)
         {
             auto& tile = catalogTiles[size_t(type.id)];
@@ -62,6 +54,12 @@ public:
     ~ModuleList() override
     {
         if (dragging) juce::Component::beginDragAutoRepeat(0);
+    }
+
+    void revealTarget(const juce::Component* target)
+    {
+        if (catalogRow.containsTarget(target)) setActiveView(false);
+        else if (chainRow.containsTarget(target)) setActiveView(true);
     }
 
     void refreshItemsIfChanged(bool force = false)
@@ -118,8 +116,7 @@ private:
     {
         inactiveBlock.setVisible(!activeView);
         activeBlock.setVisible(activeView);
-        // The selected CAT/ACT embedded button uses its existing active-state
-        // renderer, so no new highlight style or widget is introduced.
+        // The title switches view; the active chain and catalog retain independent offsets.
         catalogRow.viewport.repaint();
         chainRow.viewport.repaint();
     }

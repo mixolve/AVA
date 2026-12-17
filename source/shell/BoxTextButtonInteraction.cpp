@@ -80,6 +80,7 @@ void BoxTextButton::mouseDown(const juce::MouseEvent& event)
         return;
     }
 
+    if (selectsByName() && !getDockNameBounds().contains(event.getPosition())) return;
     if (hasActionRow() && !getActionBounds().contains(event.getPosition()))
     {
         // Pinned navigation tiles drag from the caption, not the action row.
@@ -89,7 +90,7 @@ void BoxTextButton::mouseDown(const juce::MouseEvent& event)
         const bool moduleRemove = bool(getProperties().getWithDefault("moduleChainTile", false))
             && event.mods.isCtrlDown()
             && getDockNameBounds().contains(event.getPosition());
-        if (!captionDrag && !moduleRemove) return;
+        if (!captionDrag && !moduleRemove && !selectsByName()) return;
     }
 
     const auto modifiedClick = (onModifiedClick != nullptr
@@ -99,7 +100,7 @@ void BoxTextButton::mouseDown(const juce::MouseEvent& event)
         return;
 
     clickModifiers = event.mods;
-    captionPointerDown = dragFromNameOnly && getDockNameBounds().contains(event.getPosition());
+    captionPointerDown = (dragFromNameOnly || selectsByName()) && getDockNameBounds().contains(event.getPosition());
     controlDragActive = false;
     pointerDown = true;
     dragActive = false;
@@ -222,8 +223,11 @@ void BoxTextButton::mouseUp(const juce::MouseEvent& event)
         && getDockNameBounds().contains(event.getMouseDownPosition());
     const auto shouldClick = pointerDown && !dragActive
         && contains(event.getPosition())
-        && (!hasActionRow() || actCtrlClick || (getActionBounds().contains(event.getPosition())
-            && getActionBounds().contains(event.getMouseDownPosition())))
+        && (selectsByName() ? !event.mouseWasDraggedSinceMouseDown()
+            && getDockNameBounds().contains(event.getPosition())
+            && getDockNameBounds().contains(event.getMouseDownPosition())
+            : (!hasActionRow() || actCtrlClick || (getActionBounds().contains(event.getPosition())
+                && getActionBounds().contains(event.getMouseDownPosition()))))
         && !(reservesInternalControlRow(*this, getLocalBounds())
              && getInternalControlStrip(*this, getLocalBounds()).contains(event.getPosition()));
     pointerDown = false;

@@ -259,6 +259,18 @@ void AvaAudioProcessorEditor::setupEqlControls(juce::AudioProcessorValueTreeStat
             storeEditorStateToValueTree();
             selectFilterSection(filterIndex);
         };
+        const auto moveFilter = [this, filterIndex](int delta)
+        {
+            const auto from = getFilterOrderPositionForIndex(filterIndex);
+            const auto to = from + delta;
+            const auto count = getActiveFilterCount();
+            if (!juce::isPositiveAndBelow(from, count) || !juce::isPositiveAndBelow(to, count)) return;
+            std::vector<int> order(filterDisplayOrder.begin(), filterDisplayOrder.begin() + count);
+            std::swap(order[size_t(from)], order[size_t(to)]);
+            applyFilterSortOrder(order);
+        };
+        section->header->setBottomActions({{"TOL", [moveFilter] { moveFilter(-1); }},
+                                           {"TOR", [moveFilter] { moveFilter(1); }}});
         section->header->setDragAction([this, filterIndex](const juce::MouseEvent& event, bool released)
         {
             handleFilterDrag(filterIndex, event.getScreenPosition().toFloat(), released);

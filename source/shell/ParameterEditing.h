@@ -29,6 +29,7 @@ public:
     struct BottomAction { juce::String label; std::function<void()> action; std::function<bool()> isActive = {}; int slot = -1; bool passive = false; };
     void setBottomActions(std::initializer_list<BottomAction> actions);
     void setPermanentFooterActions(bool enabled);
+    void setMiddleAction(BottomAction action);
     // Temporarily replace the existing indicator row without discarding its
     // actions, state, or callbacks (used by the SEARCH clipboard controls).
     void setTemporaryBottomActions(std::initializer_list<BottomAction> actions);
@@ -78,6 +79,7 @@ protected:
 
 private:
     std::unique_ptr<InternalControlButton> quickButton;
+    std::unique_ptr<InternalControlButton> middleAction;
     juce::Component::SafePointer<ValueBoxComponent> quickValue;
     bool quickOpen = false, quickEditing = false;
     bool permanentFooterActions = false;

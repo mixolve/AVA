@@ -16,7 +16,7 @@ int editorPropertyPolicy(const juce::Identifier& property)
             AvaAudioProcessor::oscEnabledStateKey, AvaAudioProcessor::oscInputPortStateKey,
             AvaAudioProcessor::oscOutputHostStateKey, AvaAudioProcessor::oscOutputPortStateKey })
         if (property == juce::Identifier(name)) { policy = preservedPreference; break; }
-    for (const auto* name : { "zoom_step", "editor_columns", "editor_rows", "scroll.routing.x", "scroll.routing.y", "control_help_enabled" })
+    for (const auto* name : { "zoom_step", "editor_columns", "editor_rows", "dock_hidden", "scroll.routing.x", "scroll.routing.y", "control_help_enabled" })
         if (property == shell_editor_ui::key(name)) { policy = preservedPreference; break; }
     if (property == shell_editor_ui::controlTextureSeedKey) policy = preservedPreference;
     const auto name = property.toString();

@@ -175,19 +175,20 @@ bool drawEmbeddedButtonText(juce::Graphics&, const juce::String&, juce::Rectangl
 
 juce::Colour controlNameAccent(const juce::Component&);
 
-inline juce::Rectangle<int> paintControlTextButton(juce::Graphics& g, juce::Rectangle<int> bounds, bool hovered = false, bool active = false, bool pressed = false, juce::Colour normal = juce::Colour(0xffbbbbbb), bool persistentToggleOn = false, bool informationalReadout = false, juce::Colour* captionColour = nullptr, juce::Colour nameAccent = juce::Colours::transparentBlack)
+inline juce::Rectangle<int> paintControlTextButton(juce::Graphics& g, juce::Rectangle<int> bounds, bool hovered = false, bool active = false, bool pressed = false, juce::Colour normal = juce::Colour(0xffbbbbbb), bool persistentToggleOn = false, bool informationalReadout = false, juce::Colour* captionColour = nullptr, juce::Colour nameAccent = juce::Colours::transparentBlack, bool dockMarked = false)
 {
     using ava::ui_svg::ColourSource;
     const auto base = !nameAccent.isTransparent() ? nameAccent : normal == uiIndicatorDisabled ? uiDisabledColour() : normal;
     const auto idle = normal == uiWhite ? ColourSource::selected
         : normal == uiIndicatorDisabled || !nameAccent.isTransparent() ? ColourSource::state : ColourSource::artwork;
     const auto visual = ava::ui_svg::controlFaceVisual(active, pressed, hovered, idle);
-    ava::ui_svg::fill(g, ava::ui_svg::Element::controlBody, bounds.toFloat(), base, visual.source);
+    const auto source = dockMarked ? ColourSource::state : visual.source;
+    ava::ui_svg::fill(g, ava::ui_svg::Element::controlBody, bounds.toFloat(), base, source);
     // PRESS and ACTIVE share the same selected state, recessed SVG profile,
     // contact shadow treatment and 2px caption offset.
     const bool depressed = visual.depressed || persistentToggleOn || informationalReadout;
     ava::ui_svg::paintControlRelief(g, bounds, depressed);
-    const auto textColour = ava::ui_svg::textColourFor(visual.source);
+    const auto textColour = ava::ui_svg::textColourFor(source);
     if (captionColour != nullptr) *captionColour = textColour;
     g.setColour(textColour);
     return depressed ? bounds.withTrimmedTop(2) : bounds;

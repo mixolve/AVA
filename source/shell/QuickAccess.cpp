@@ -1,5 +1,6 @@
 #include "Editor.h"
 #include "InstanceLink.h"
+#include "AnaHostSlotTargets.h"
 #include "ValueEditor.h"
 #include "EditorStateSchema.h"
 #include "../routing/State.h"
@@ -120,7 +121,7 @@ void removeObsoleteDockPins(juce::ValueTree& dockState)
         if (id.endsWithIgnoreCase(hexIdentity("shell:IN-PORT")))
             combined = hexIdentity("shell:IN-PORT");
         else if (id.endsWithIgnoreCase(hexIdentity("shell:OUT-PORT")))
-            combined = hexIdentity("shell:OUT-PORT");
+            combined = hexIdentity("shell:IN-PORT");
         else if (id.endsWithIgnoreCase(hexIdentity("shell:SEND"))
             || id.endsWithIgnoreCase(hexIdentity("shell:RECEIVE"))
             || id.endsWithIgnoreCase(hexIdentity("shell:UNIT\nNUMBER")))
@@ -128,7 +129,7 @@ void removeObsoleteDockPins(juce::ValueTree& dockState)
         else if (id.endsWithIgnoreCase(hexIdentity("shell:WINDOW\nWIDTH")))
             combined = hexIdentity("shell:WINDOW\nWIDTH");
         else if (id.endsWithIgnoreCase(hexIdentity("shell:WINDOW\nHEIGHT")))
-            combined = hexIdentity("shell:WINDOW\nHEIGHT");
+            combined = hexIdentity("shell:WINDOW\nWIDTH");
         else if (id.endsWithIgnoreCase(hexIdentity("shell:UNDO"))
             || id.endsWithIgnoreCase(hexIdentity("shell:REDO")))
             combined = hexIdentity("shell:UNDO");
@@ -137,7 +138,7 @@ void removeObsoleteDockPins(juce::ValueTree& dockState)
             combined = hexIdentity("shell:OSC");
         if (combined.isNotEmpty())
         {
-            // Normalize root UNIT pin aliases without merging independent values.
+            // Normalize root UNIT pin aliases, including the combined PORTS and WIN-S tiles.
             // Retain the existing selection and its order.
             const auto targetKey = shell_editor_ui::key("dock.meta." + combined);
             if (id != combined && ordered.contains(combined))
@@ -165,12 +166,45 @@ void removeObsoleteDockPins(juce::ValueTree& dockState)
             }
             continue;
         }
+        // Migrate a standalone COMPENS pin to the combined root BYPASS tile.
+        if (parameterId == AvaAudioProcessor::paramBypassCompensationId)
+        {
+            const auto target = hexIdentity(juce::String("parameter:") + AvaAudioProcessor::paramGlobalBypassId);
+            if (!ordered.contains(target))
+            {
+                auto* data = new juce::DynamicObject();
+                data->setProperty("kind", "parameter");
+                data->setProperty("id", AvaAudioProcessor::paramGlobalBypassId);
+                data->setProperty("title", "BYPASS");
+                data->setProperty("decimals", 0);
+                data->setProperty("unitWide", true);
+                data->setProperty("instance", ava::routing::readState(dockState).rootInstanceId);
+                data->setProperty("uid", -1);
+                data->setProperty("created", -1);
+                data->setProperty("band", -1);
+                data->setProperty("state", dockState.getType().toString());
+                data->setProperty("bottom0", false);
+                data->setProperty("bottom1", false);
+                dockState.setProperty(shell_editor_ui::key("dock.meta." + target), juce::JSON::toString(juce::var(data), false), nullptr);
+                dockState.setProperty(shell_editor_ui::key("selected." + target), true, nullptr);
+                ordered.set(index, target);
+            }
+            else ordered.remove(index);
+            dockState.removeProperty(shell_editor_ui::key("selected." + id), nullptr);
+            dockState.removeProperty(metadataKey, nullptr);
+            continue;
+        }
         // Fold retired standalone INSTANCE controls into their new parent.
         juce::String targetParameter, targetTitle;
         if (parameterId == AvaAudioProcessor::paramOutputMuteId || parameterId == AvaAudioProcessor::paramSoloChannelId)
         {
             targetParameter = AvaAudioProcessor::paramProcessingInputId;
-            targetTitle = "CH IN";
+            targetTitle = "CH-IN";
+        }
+        if (parameterId == AvaAudioProcessor::paramBpmId)
+        {
+            targetParameter = AvaAudioProcessor::paramSyncTypeId;
+            targetTitle = "NOTE-S";
         }
         const bool autoSolo = parameterId == AvaAudioProcessor::getCrossoverParameterId("auto-solo");
         if (targetParameter.isNotEmpty() || autoSolo)
@@ -185,7 +219,7 @@ void removeObsoleteDockPins(juce::ValueTree& dockState)
                     auto* data = new juce::DynamicObject();
                     data->setProperty("kind", autoSolo ? "action" : "choice");
                     data->setProperty("id", targetParameter);
-                    data->setProperty("title", autoSolo ? juce::String("MODE S") : targetTitle);
+                    data->setProperty("title", autoSolo ? juce::String("MODE-S") : targetTitle);
                     for (const auto* property : {"instance", "unitWide", "uid", "created", "band", "state"})
                         data->setProperty(property, metadata.getProperty(property, {}));
                     data->setProperty("bottom0", false);
@@ -595,11 +629,7 @@ DockModuleStatus dockModuleStatus(AvaAudioProcessor& processor, const juce::var&
         slot->type, size_t(position)};
 }
 
-juce::String dockBadgeNumber(const DockModuleStatus& module, int routingInstanceId)
-{
-    return juce::String(module.identified && module.ordinal > 0 ? module.ordinal
-        : module.identified ? 1 : routingInstanceId).paddedLeft('0', 2);
-}
+
 
 }
 
@@ -692,6 +722,8 @@ void AvaAudioProcessorEditor::toggleControlManualSelection(juce::Component& comp
         auto* source = &component;
         if (!bool(component.getProperties().getWithDefault("independentDockSelection", false)))
             if (auto* field = component.findParentComponentOfClass<ParameterField>()) source = field;
+        if (bool(source->getProperties().getWithDefault("embeddedValueRow", false)))
+            if (auto* parent = source->findParentComponentOfClass<ParameterField>()) source = parent;
         const auto topology = ava::routing::readState(state);
         const auto instanceId = isUnitWideDockControl(*source) ? topology.rootInstanceId
             : routingInstanceId != 0 ? routingInstanceId : topology.rootInstanceId;
@@ -994,7 +1026,34 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
                 // Older dock metadata stores the pre-rename caption.
                 if (paramId == AvaAudioProcessor::paramGlobalBypassId) title = "BYPASS";
                 if (paramId == AvaAudioProcessor::paramBypassCompensationId) title = "COMPENS";
-                if (paramId == AvaAudioProcessor::paramBpmId) title = "BPM";
+                if (paramId == AvaAudioProcessor::paramSyncTypeId) title = "NOTE-S";
+                static constexpr const char* renamedSingleCellCaptions[][2] {
+                    {"NOTE S", "NOTE-S"},
+                    {"MODE S", "MODE-S"},
+                    {"CH IN", "CH-IN"},
+                    {"CH SOLO", "CH-SOLO"},
+                    {"AUTO S", "AUTO-S"},
+                    {"L TO C", "L-TO-C"},
+                    {"R TO C", "R-TO-C"},
+                    {"M TO C", "M-TO-C"},
+                    {"S TO C", "S-TO-C"},
+                    {"L TO L", "L-TO-L"},
+                    {"R TO R", "R-TO-R"},
+                    {"S TO S", "S-TO-S"},
+                    {"SIDE LR", "SIDE-LR"},
+                    {"SIDE MS", "SIDE-MS"},
+                    {"SEED 1", "SEED-1"},
+                    {"SEED 2", "SEED-2"},
+                    {"UNIT N", "UNIT-N"},
+                    {"DOCK S", "DOCK-S"},
+                    {"ON TOP", "ON-TOP"},
+                    {"L TO R", "L-TO-R"},
+                    {"CROP Y", "CROP-Y"},
+                    {"IN GAIN", "IN-GAIN"},
+                    {"IN\nGAIN", "IN-GAIN"},
+                };
+                for (const auto& rename : renamedSingleCellCaptions)
+                    if (title == rename[0]) { title = rename[1]; break; }
                 if (state->state.hasType("chain_state"))
                 {
                     const auto suffix = paramId.fromFirstOccurrenceOf("_", false, false);
@@ -1215,6 +1274,64 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
         }
         }
         if (copy == nullptr) continue;
+        // A combined UNIT tile keeps its independently editable footer in DOCK.
+        if (auto* mirror = dynamic_cast<ParameterField*>(copy.get()))
+        {
+            if (auto* bypass = dynamic_cast<ParameterControl*>(mirror);
+                bypass != nullptr && bypass->getParameterId() == AvaAudioProcessor::paramGlobalBypassId)
+            {
+                auto compensation = std::make_unique<ParameterControl>(*bypass->getBoundState(),
+                    AvaAudioProcessor::paramBypassCompensationId, "COMPENS", 2);
+                compensation->setRangeIndicatorsVisible(false);
+                mirror->getProperties().set("sharedValueTitle", true);
+                mirror->getProperties().set("footerValue", true);
+                mirror->setBottomValue(std::move(compensation));
+            }
+            else if (auto* sync = dynamic_cast<ChoiceControl*>(mirror);
+                     sync != nullptr && sync->getParameterId() == AvaAudioProcessor::paramSyncTypeId)
+            {
+                auto bpm = std::make_unique<ParameterControl>(*sync->getBoundState(),
+                    AvaAudioProcessor::paramBpmId, "BPM", 2);
+                bpm->setRangeIndicatorsVisible(false);
+                bpm->getProperties().set("valueDisplayPrefix", "BPM ");
+                bpm->setInteractionEnabled(sync->getSelectedChoiceIndex() == 1);
+                mirror->getProperties().set("sharedValueTitle", true);
+                mirror->getProperties().set("footerValue", true);
+                mirror->setBottomValue(std::move(bpm));
+            }
+            else if (auto* original = dynamic_cast<ParameterField*>(source);
+                     original != nullptr && original->getBottomValue() != nullptr)
+            {
+                auto* footer = original->getBottomValue();
+                std::unique_ptr<ParameterField> footerCopy;
+                if (auto* choice = dynamic_cast<LocalChoiceControl*>(footer))
+                {
+                    auto control = std::make_unique<LocalChoiceControl>(choice->getTitleText(),
+                        choice->getChoiceItems(), choice->getSelectedChoiceIndex());
+                    control->onValueChanged = [safe = juce::Component::SafePointer<LocalChoiceControl>(choice), proxy = control.get()]
+                    {
+                        if (safe != nullptr) safe->setSelectedChoiceIndex(proxy->getSelectedChoiceIndex(), true);
+                    };
+                    footerCopy = std::move(control);
+                }
+                else if (auto* text = dynamic_cast<TextControl*>(footer))
+                {
+                    auto control = std::make_unique<TextControl>(text->getTitleText(), text->getValue(), text->isEditable());
+                    control->onValueChanged = [safe = juce::Component::SafePointer<TextControl>(text)](const juce::String& entered)
+                    { return safe != nullptr && safe->setValue(entered, true); };
+                    footerCopy = std::move(control);
+                }
+                if (footerCopy != nullptr)
+                {
+                    for (const auto* property : {"sharedValueTitle", "footerValue", "valueDisplayPrefix"})
+                        if (original->getProperties().contains(property))
+                            mirror->getProperties().set(property, original->getProperties()[property]);
+                    footerCopy->getProperties().set("valueDisplayPrefix", footer->getProperties()["valueDisplayPrefix"]);
+                    footerCopy->setRangeIndicatorsVisible(footer->areRangeIndicatorsVisible());
+                    mirror->setBottomValue(std::move(footerCopy));
+                }
+            }
+        }
         if (auto* numeric = dynamic_cast<ParameterControl*>(copy.get()))
             if (auto* state = numeric->getBoundState(); state != nullptr && state->state.hasType("chain_state")
                 && ava::modules::nst_drop::isSeedParameter(numeric->getParameterId()))
@@ -1287,7 +1404,8 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
                     {"SOL", [toggle] { toggle(AvaAudioProcessor::paramSoloChannelId); }, [active] { return active(AvaAudioProcessor::paramSoloChannelId); }}});
             }
         }
-        if (auto* field = dynamic_cast<LocalChoiceControl*>(copy.get()); field != nullptr && field->getTitleText() == "MODE S")
+        if (auto* field = dynamic_cast<LocalChoiceControl*>(copy.get()); field != nullptr
+            && (field->getTitleText() == "MODE-S" || field->getTitleText() == "DOCK-S"))
             if (auto* original = dynamic_cast<ParameterField*>(source)) field->mirrorBottomActions(*original);
         std::unique_ptr<AccessoryButton> accessoryCopy;
         if (auto* mirror = dynamic_cast<ParameterField*>(copy.get()))
@@ -1337,28 +1455,54 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
                                 else if (fallback) fallback();
                             };
                         }
+                        if (source != nullptr && bool(source->getProperties().getWithDefault("middleBandSolo", false)))
+                        {
+                            mirror->getProperties().set("middleBandSolo", true);
+                            if (auto* band = dynamic_cast<PushControl*>(mirror))
+                            {
+                                band->getProperties().set("dockHostSlotTarget", ava::routing::parameterTargetId(instanceId, auxiliaryId));
+                                band->bindParameterIndicators(state, auxiliaryId);
+                            }
+                        }
                         mirror->setBottomAccessory(accessoryCopy.get());
                     }
             }
-        }
-        // The lower-left dock badge identifies the instance containing this
-        // source control. It replaces the SL slot-assignment action in the
-        // mirrored tile only; the original control is unchanged.
-        if (dynamic_cast<ParameterField*>(copy.get()) != nullptr)
-        {
-            const auto* field = dynamic_cast<const ParameterField*>(copy.get());
-            copy->getProperties().set("dockInstanceNumber", (field->getBottomValue() != nullptr || field->getTitleText() == "HISTORY") ? juce::String()
-                : unitWide ? juce::String("00")
-                         : dockBadgeNumber(dockModuleStatus(*instanceProcessor, metadata), instanceId));
-            copy->getProperties().set("dockInstanceName",
-                unitWide ? juce::String("UNIT") : ava::routing::getDisplayName(topology, instanceId));
         }
         if (auto* original = dynamic_cast<ParameterField*>(source))
             if (auto* mirror = dynamic_cast<ParameterField*>(copy.get()))
             {
                 mirror->setRangeIndicatorsVisible(original->areRangeIndicatorsVisible());
+                mirror->setBottomIndicatorsVisible(original->isBottomIndicatorVisible(0), original->isBottomIndicatorVisible(1));
                 mirror->setBottomIndicatorSize(original->getBottomIndicatorSize());
+                // Keep APVTS-backed actions independent of a source view's lifetime.
+                const auto* choice = dynamic_cast<const ChoiceControl*>(mirror);
+                const auto* numeric = dynamic_cast<const ParameterControl*>(mirror);
+                const bool boundActions = (choice != nullptr
+                    && (choice->getParameterId() == AvaAudioProcessor::paramProcessingInputId
+                        || (anaHandle != nullptr && choice->getParameterId() == ava::modules::ana_module::Processor::specFirstGraphTypeParameterId)))
+                    || (numeric != nullptr && ava::modules::nst_drop::isSeedParameter(numeric->getParameterId()));
+                if (original->getBottomValue() == nullptr && !boundActions)
+                    mirror->mirrorBottomActions(*original);
+                for (const auto* property : {"middleBandSolo", "pushActionLabel"})
+                    if (original->getProperties().contains(property))
+                        mirror->getProperties().set(property, original->getProperties()[property]);
+                mirror->resized();
             }
+        // With SL restored in DOCK, resolve the same target as the source,
+        // even if the active editor belongs to another routing instance.
+        if (dynamic_cast<ParameterControl*>(copy.get()) != nullptr || dynamic_cast<ChoiceControl*>(copy.get()) != nullptr)
+        {
+            auto target = metadata.getProperty("id", {}).toString();
+            const int uid = int(metadata.getProperty("uid", -1));
+            const int band = int(metadata.getProperty("band", -1));
+            if (anaHandle != nullptr && band >= 0)
+                target = ava::ana_host_slot_targets::make(size_t(band), uid, target);
+            else if (uid >= ava::module_stack::originalCount)
+                target = ava::module_copy_targets::make(uid, target);
+            if (target.isNotEmpty() && target != AvaAudioProcessor::paramGlobalBypassId)
+                target = ava::routing::parameterTargetId(instanceId, target);
+            copy->getProperties().set("dockHostSlotTarget", target);
+        }
         if (source != nullptr && bool(source->getProperties().getWithDefault("readOnlyControl", false)))
             copy->getProperties().set("readOnlyControl", true);
         for (auto* child : copy->getChildren())
@@ -1437,21 +1581,11 @@ void AvaAudioProcessorEditor::syncQuickAccessControls()
             : source != nullptr ? ControlAppearance::inheritedRangeAccent(*source) : palette.groupAccent(module_colours::Group::instance);
         ControlAppearance::setGroupRangeAccent(*copy, module.type >= 0
             ? palette.accent(module.type, module.position) : sourceAccent);
-        const auto* dockField = dynamic_cast<const ParameterField*>(copy);
-        const auto badge = dockField != nullptr && (dockField->getBottomValue() != nullptr || dockField->getTitleText() == "HISTORY") ? juce::String()
-            : unitWide ? juce::String("00") : dockBadgeNumber(module, instanceId);
-        if (copy->getProperties()["dockInstanceNumber"].toString() != badge)
-        {
-            copy->getProperties().set("dockInstanceNumber", badge);
-            copy->resized();
-            repaintValueOverlay(*copy);
-        }
         // OFF is a DSP bypass, not a removal from the dock. Both visible
         // source controls and controls of unopened routing instances use the
         // same per-band module stack state to disable their mirrored tile.
         // Use the normal control-interaction policy rather than disabling the
-        // entire Component: an inactive tile still needs Ctrl+click to unpin
-        // it and mouse hover to reveal its routing INSTANCE name.
+        // entire Component: an inactive tile still needs Ctrl+click to unpin it.
         const bool readout = metadata.getProperty("kind", {}).toString() == "readout";
         copy->setEnabled(readout || source == nullptr || source->isEnabled());
         if (readout)
@@ -1503,6 +1637,9 @@ void AvaAudioProcessorEditor::syncQuickAccessControls()
         }
         if (auto* field = dynamic_cast<ChoiceControl*>(copy))
         {
+            if (field->getParameterId() == AvaAudioProcessor::paramSyncTypeId)
+                if (auto* bpm = dynamic_cast<ParameterControl*>(field->getBottomValue()))
+                    bpm->setInteractionEnabled(parameterAllowed && field->getSelectedChoiceIndex() == 1);
             using Ana = ava::modules::ana_module::Processor;
             if (item.anaHandle != nullptr && field->getParameterId() == Ana::specFirstGraphTypeParameterId)
             {
@@ -1522,13 +1659,6 @@ void AvaAudioProcessorEditor::syncQuickAccessControls()
                     const auto active = button->readActive();
                     if (button->getToggleState() != active) button->setActive(active);
                 }
-        }
-        const auto name = unitWide ? juce::String("UNIT")
-            : ava::routing::getDisplayName(topology, instanceId);
-        if (copy->getProperties()["dockInstanceName"].toString() != name)
-        {
-            copy->getProperties().set("dockInstanceName", name);
-            repaintValueOverlay(*copy);
         }
         // An unopened routing instance has no source component. Its parameter
         // mirror nevertheless stays live via the owning APVTS attachment.
@@ -1575,11 +1705,28 @@ void AvaAudioProcessorEditor::syncQuickAccessControls()
                 mirror->setTitleText(original->getTitleText());
                 mirror->setChoices(original->getChoiceItems());
             }
+        if (auto* original = dynamic_cast<ParameterField*>(source))
+            if (auto* mirror = dynamic_cast<ParameterField*>(copy))
+            {
+                auto* originalFooter = original->getBottomValue();
+                auto* mirrorFooter = mirror->getBottomValue();
+                if (auto* choice = dynamic_cast<LocalChoiceControl*>(originalFooter))
+                    if (auto* proxy = dynamic_cast<LocalChoiceControl*>(mirrorFooter))
+                    {
+                        if (proxy->getChoiceItems() != choice->getChoiceItems()) proxy->setChoices(choice->getChoiceItems());
+                        if (proxy->getSelectedChoiceIndex() != choice->getSelectedChoiceIndex())
+                            proxy->setSelectedChoiceIndex(choice->getSelectedChoiceIndex(), false);
+                    }
+                if (auto* text = dynamic_cast<TextControl*>(originalFooter))
+                    if (auto* proxy = dynamic_cast<TextControl*>(mirrorFooter))
+                        if (proxy->getValue() != text->getValue()) proxy->setValue(text->getValue());
+            }
         if (auto* original = dynamic_cast<LocalChoiceControl*>(source))
             if (auto* mirror = dynamic_cast<LocalChoiceControl*>(copy))
             {
                 if (original == abControl.get()) refreshABCompareCopyAction(*mirror);
-                if (original->getTitleText() == "MODE S") mirror->mirrorBottomActions(*original);
+                if (original->getTitleText() == "MODE-S" || original->getTitleText() == "DOCK-S")
+                    mirror->mirrorBottomActions(*original);
                 if (original->getTitleText() == "OSC" && oscPanel != nullptr) oscPanel->refreshStatusRow(*mirror);
                 if (original == unitNumberControl.get())
                     for (auto* child : mirror->getChildren())
@@ -1736,6 +1883,7 @@ void AvaAudioProcessorEditor::setDockOnly(bool dockOnly)
 {
     auto* root = this;
     while (auto* parent = root->findParentComponentOfClass<AvaAudioProcessorEditor>()) root = parent;
+    if (dockOnly && bool(root->getWindowGeometryState().getProperty(shell_editor_ui::key("dock_hidden"), false))) return;
     if (root->isDockOnly() == dockOnly) return;
 
     // Compact DOCK has its own dimensions; never infer the expanded row count

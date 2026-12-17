@@ -25,22 +25,12 @@ void AvaAudioProcessorEditor::setPresetsVisible(const bool shouldShow)
         return;
 
     setComponentVisible(&presetsSection->presetChoice, shouldShow);
-    setComponentVisible(sortFiltersButton.get(), shouldShow);
 }
 
 void AvaAudioProcessorEditor::updateEqlSectionStates(const int activeFilterCount)
 {
     enforceSingleExpandedFilterSection();
     updateUndoRedoButtons();
-    const auto canSortFilters = activeFilterCount > 1;
-
-    if (sortFiltersButton != nullptr)
-    {
-        sortFiltersButton->setVisible((getActiveEqlProcessor() != nullptr) && presetsSection != nullptr);
-        sortFiltersButton->setInteractionEnabled(canSortFilters);
-        sortFiltersButton->setAlpha(1.0f);
-    }
-
     filterViewport.setVisible((getActiveEqlProcessor() != nullptr));
     setPresetsVisible((getActiveEqlProcessor() != nullptr));
 
@@ -73,6 +63,8 @@ void AvaAudioProcessorEditor::updateEqlSectionStates(const int activeFilterCount
 
         section->header->setVisible(isActive);
         section->setSelected(sectionExpanded);
+        section->header->setBottomActionEnabled("TOL", isActive && orderPosition > 0);
+        section->header->setBottomActionEnabled("TOR", isActive && orderPosition + 1 < activeFilterCount);
         section->typeControl->setVisible(sectionExpanded);
         section->orderControl->setVisible(sectionExpanded);
         section->orderControl->setInteractionEnabled(! orderInactive);
@@ -109,13 +101,14 @@ void AvaAudioProcessorEditor::updateEqlSectionStates(const int activeFilterCount
     const bool hasEql = getActiveEqlProcessor() != nullptr;
     if (eqlScrollRows[2] != nullptr)
     {
-        eqlScrollRows[2]->setScrollActionEnabled("ADD", hasEql && activeFilterCount < EqlModuleProcessor::maxFilterCount);
-        eqlScrollRows[2]->setScrollActionEnabled("DEL", hasEql && activeFilterCount > 1);
+        eqlScrollRows[2]->setScrollActionEnabled("AD", hasEql && activeFilterCount < EqlModuleProcessor::maxFilterCount);
+        eqlScrollRows[2]->setScrollActionEnabled("DL", hasEql && activeFilterCount > 1);
+        eqlScrollRows[2]->setScrollActionEnabled("SR", hasEql && activeFilterCount > 1);
     }
     if (eqlScrollRows[1] != nullptr)
     {
-        eqlScrollRows[1]->setScrollActionEnabled("COPY", hasEql && activeFilterCount > 0);
-        eqlScrollRows[1]->setScrollActionEnabled("PASTE", hasEql && activeFilterCount > 0);
+        eqlScrollRows[1]->setScrollActionEnabled("CP", hasEql && activeFilterCount > 0);
+        eqlScrollRows[1]->setScrollActionEnabled("PT", hasEql && activeFilterCount > 0);
     }
     if (filterDragSourceIndex >= activeFilterCount) cancelFilterDrag();
 }
@@ -126,6 +119,25 @@ juce::String AvaAudioProcessorEditor::getInstanceDisplayName() const
     const auto routing = ava::routing::readState(owner.getValueTreeState().state);
     return ava::routing::getDisplayName(routing,
                                          routingInstanceId != 0 ? routingInstanceId : routing.rootInstanceId);
+}
+
+void AvaAudioProcessorEditor::cycleMainHeaderPage()
+{
+    switch (mainHeaderPage)
+    {
+        case MainHeaderPage::unit: mainHeaderPage = MainHeaderPage::instance; break;
+        case MainHeaderPage::instance: mainHeaderPage = MainHeaderPage::xover; break;
+        case MainHeaderPage::xover: mainHeaderPage = MainHeaderPage::unit; break;
+    }
+    updateMainHeaderVisibility();
+    repaint();
+}
+
+void AvaAudioProcessorEditor::updateMainHeaderVisibility()
+{
+    unitMainContent.setVisible(mainHeaderPage == MainHeaderPage::unit);
+    mainContent.setVisible(mainHeaderPage == MainHeaderPage::instance);
+    xoverMainContent.setVisible(mainHeaderPage == MainHeaderPage::xover);
 }
 
 void AvaAudioProcessorEditor::updateInstanceScrollLabel()

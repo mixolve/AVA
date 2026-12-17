@@ -204,7 +204,7 @@ private:
         auto* owner = findParentComponentOfClass<AvaAudioProcessorEditor>();
         if (owner == nullptr) return;
         // Anchor the shared AVA TextPrompt to the actual name face of this
-        // PushControl; the PICK and REN/VIS rows are left untouched.
+        // PushControl; the name and REN/VIS actions are left untouched.
         for (auto* child : tiles[index]->getChildren())
             if (auto* anchor = dynamic_cast<ValueBoxComponent*>(child)) {
                 anchor->getProperties().set("editControlCaption", true);

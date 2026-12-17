@@ -411,14 +411,16 @@ void AccessoryButton::paintButton(juce::Graphics& graphics, bool hovered, bool p
         && juce::ModifierKeys::getCurrentModifiers().isLeftButtonDown());
     const auto textBounds = getLocalBounds();
     const auto hover = isEnabled() && !pressed && isHoverInversionReady(*this, hovered, "indicator");
-    const auto textColour = paintInternalControl(graphics, textBounds, isEnabled(), isActive(),
-                                                 pressed, hover, false, persistentToggle);
+    juce::Colour textColour;
+    if (isManualControlSelected(*this))
+        paintControlTextButton(graphics, textBounds, hover, isActive(), pressed, uiGreyLight,
+            persistentToggle, false, &textColour, controlNameAccent(*this), true);
+    else
+        textColour = paintInternalControl(graphics, textBounds, isEnabled(), isActive(),
+                                          pressed, hover, false, persistentToggle);
     const auto text = getButtonText();
     if (drawEmbeddedButtonText(graphics, text, textBounds, textColour, marqueeClock.elapsedSeconds(text)))
         scheduleMarqueeRepaint(*this, marqueeRepaintPending);
-    if (isManualControlSelected(*this))
-        paintUiFrame(graphics, textBounds.toFloat(), uiWhite,
-            ControlAppearance::pixelThickness(graphics, 1.0f), float(defaultUiCornerRadius));
     // The existing indicator hover outline is drawn by ParameterField after
     // children, so its expanded frame is never clipped at this button's edge.
 }

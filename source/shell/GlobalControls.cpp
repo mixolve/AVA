@@ -20,13 +20,16 @@ void AvaAudioProcessorEditor::setupShellControls()
         AvaAudioProcessor::paramGlobalBypassId, "BYPASS", 0);
     globalBypassButton->getProperties().set(juce::Identifier("oscParameterId"), AvaAudioProcessor::paramGlobalBypassId);
     globalBypassButton->setBottomIndicatorsVisible(false, false);
-    globalCompensationControl = std::make_unique<ParameterControl>(
+    auto globalCompensationControl = std::make_unique<ParameterControl>(
         audioProcessor.getRoutingOwner().getValueTreeState(),
         AvaAudioProcessor::paramBypassCompensationId, "COMPENS", 2);
     globalCompensationControl->getProperties().set(juce::Identifier("oscParameterId"),
         AvaAudioProcessor::paramBypassCompensationId);
     globalCompensationControl->setBottomIndicatorsVisible(false, false);
-    unitMainRow.content.addAndMakeVisible(*globalCompensationControl);
+    globalBypassButton->getProperties().set("sharedValueTitle", true);
+    globalBypassButton->getProperties().set("footerValue", true);
+    globalCompensationControl->setRangeIndicatorsVisible(false);
+    globalBypassButton->setBottomValue(std::move(globalCompensationControl));
 
     globalBypassButton->onValueChanged = [this] {
         const auto bypassActive = globalBypassButton->getValue() >= 0.5;
@@ -79,7 +82,7 @@ void AvaAudioProcessorEditor::setupShellControls()
     juce::StringArray widths;
     for (int columns = shell_editor_ui::minEditorColumns; columns <= shell_editor_ui::maxEditorColumns; ++columns)
         widths.add(juce::String(columns));
-    unitWidthControl = std::make_unique<LocalChoiceControl>("WIDTH", widths,
+    unitWidthControl = std::make_unique<LocalChoiceControl>("WIN-S", widths,
         shell_editor_ui::editorColumns(getWindowGeometryState()) - shell_editor_ui::minEditorColumns);
     unitWidthControl->getProperties().set("unitWideDockControl", true);
     unitWidthControl->setName("WINDOW\nWIDTH"); // Preserve existing dock pins.
@@ -90,8 +93,11 @@ void AvaAudioProcessorEditor::setupShellControls()
             unitWidthControl->getSelectedChoiceIndex() + shell_editor_ui::minEditorColumns, nullptr);
     };
 
-    unitHeightControl = std::make_unique<LocalChoiceControl>("HEIGHT",
+    unitWidthControl->getProperties().set("sharedValueTitle", true);
+    unitWidthControl->getProperties().set("footerValue", true);
+    auto height = std::make_unique<LocalChoiceControl>("HEIGHT",
         shell_editor_ui::windowHeightChoices(), defaultEditorRows - minEditorRows);
+    unitHeightControl = height.get();
     unitHeightControl->setSelectedChoiceIndex(
         shell_editor_ui::editorRows(getWindowGeometryState()) - minEditorRows, false);
     unitHeightControl->getProperties().set("unitWideDockControl", true);
@@ -101,12 +107,13 @@ void AvaAudioProcessorEditor::setupShellControls()
     {
         setExpandedWindowRows(unitHeightControl->getSelectedChoiceIndex() + minEditorRows);
     };
-    unitMainRow.content.addAndMakeVisible(*unitHeightControl);
+    unitHeightControl->setRangeIndicatorsVisible(false);
+    unitWidthControl->setBottomValue(std::move(height));
     unitMainRow.content.addAndMakeVisible(*unitWidthControl);
 
     juce::StringArray dockSizes;
     for (int size = 1; size <= 12; ++size) dockSizes.add(juce::String(size));
-    unitDockSizeControl = std::make_unique<LocalChoiceControl>("DOCK S", dockSizes,
+    unitDockSizeControl = std::make_unique<LocalChoiceControl>("DOCK-S", dockSizes,
         shell_editor_ui::dockControlCount(getRootWindowState()) - 1);
     unitDockSizeControl->setName("DOCK\nSIZE"); // Preserve existing dock pins.
     unitDockSizeControl->setBottomIndicatorsVisible(false, false);
@@ -115,6 +122,23 @@ void AvaAudioProcessorEditor::setupShellControls()
         const auto size = unitDockSizeControl->getSelectedChoiceIndex() + 1;
         getRootWindowState().setProperty(shell_editor_ui::key("dock_count"), size, nullptr);
     };
+    unitDockSizeControl->setBottomActions({{"HIDE",
+        [safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this)]
+        {
+            // A pinned DOCK-S can also be clicked in compact mode. Expand first
+            // so hiding never strands the user in an empty compact window.
+            juce::MessageManager::callAsync([safe]
+            {
+                if (safe == nullptr) return;
+                auto* host = safe->getNavigationHost();
+                const auto key = shell_editor_ui::key("dock_hidden");
+                const bool hide = !bool(host->getWindowGeometryState().getProperty(key, false));
+                if (hide && host->isDockOnly()) host->setDockOnly(false);
+                if (hide) host->getWindowGeometryState().setProperty(shell_editor_ui::key("dock_only"), false, nullptr);
+                host->getWindowGeometryState().setProperty(key, hide, nullptr);
+            });
+        },
+        [this] { return bool(getWindowGeometryState().getProperty(shell_editor_ui::key("dock_hidden"), false)); }}});
     unitMainRow.content.addAndMakeVisible(*unitDockSizeControl);
 
     unitSampleRateLabel = std::make_unique<SquareTextLabel>();
@@ -193,18 +217,5 @@ void AvaAudioProcessorEditor::setupShellControls()
         hostSlotNameFields[static_cast<size_t>(slotIndex)] = std::move(slotNameField);
         hostSlotButtons[static_cast<size_t>(slotIndex)] = std::move(slotButton);
     }
-
-    sortFiltersButton = std::make_unique<PushControl>("SORT");
-    // SORT is an EQL action and can be pinned like the other EQL controls.
-    // Give the UI-only action a stable identity for dock persistence.
-    sortFiltersButton->setComponentID("eql-sort-filters");
-    sortFiltersButton->setBottomIndicatorsVisible(false, false);
-    sortFiltersButton->onTrigger = [this]
-    {
-        sortFilterSections();
-        clearKeyboardFocus(*this);
-    };
-    filterContent.addAndMakeVisible(*sortFiltersButton);
-
 }
 

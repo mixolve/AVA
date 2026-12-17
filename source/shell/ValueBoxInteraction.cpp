@@ -11,6 +11,16 @@ void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
     resetClickPending = false;
     reverseStepClickPending = false;
     sortNamePointerDown = false;
+    nameClickDown = false;
+    if (onNameClick && isEnabled() && !textInputActive && !quickActionsOpen()
+        && event.originalComponent == this && event.mods.isLeftButtonDown()
+        && !event.mods.isAnyModifierKeyDown() && !event.mods.isPopupMenu()
+        && getSelectionNameBounds().contains(point))
+    {
+        nameClickDown = true;
+        repaintValueOverlay(*this);
+        return;
+    }
     if (quickActionsOpen())
     {
         pointerDown = false;
@@ -54,14 +64,6 @@ void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
         setPressPreviewPosition(-1.0);
         return;
     }
-    if (const auto* field = findParentComponentOfClass<ParameterField>(); field != nullptr)
-    {
-        if (field->getProperties()["dockInstanceNumber"].toString().isNotEmpty()
-            && getBottomIndicatorBounds(RangeIndicator::boundsInside(*this, getValueBounds()), 0)
-                   .contains(event.getPosition()))
-            return;
-    }
-
     const auto bottom = bottomIndicatorAt(event.getEventRelativeTo(this).getPosition());
     if (bottom == 0 && canUseBottomIndicator(0) && event.mods.isLeftButtonDown())
     {
@@ -91,7 +93,7 @@ void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
             && getValueEditBounds().contains(point) && isValueInteractionAt(point);
         return;
     }
-    if (onMomentaryDrag != nullptr && momentaryAction != nullptr && canAdjustValue()
+    if ((onMomentaryDrag != nullptr || selectsByName()) && momentaryAction != nullptr && canAdjustValue()
         && hasSeparateValueZone() && event.originalComponent == this && event.mods.isLeftButtonDown()
         && !event.mods.isAnyModifierKeyDown() && !event.mods.isPopupMenu())
     {
@@ -104,6 +106,7 @@ void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
             return;
         }
     }
+    if (selectsByName()) return;
     if (!event.mods.isLeftButtonDown() || event.originalComponent != this
         || !isValueInteractionAt(point))
         return;
@@ -184,6 +187,7 @@ void ValueBoxComponent::cancelMomentaryPress()
 
 void ValueBoxComponent::mouseDrag(const juce::MouseEvent& event)
 {
+    if (nameClickDown) { repaintValueOverlay(*this); return; }
     if (quickActionsOpen() || resetClickPending || reverseStepClickPending || selectionGesture.isActive()) return;
     if (onMomentaryDrag && momentaryPressed && (momentaryDragging || event.getDistanceFromDragStart() >= 4)) {
         if (!momentaryDragging) {
@@ -220,6 +224,16 @@ void ValueBoxComponent::mouseDrag(const juce::MouseEvent& event)
 
 void ValueBoxComponent::mouseUp(const juce::MouseEvent& event)
 {
+    if (std::exchange(nameClickDown, false))
+    {
+        const auto action = onNameClick;
+        const bool clicked = isEnabled() && !event.mouseWasDraggedSinceMouseDown()
+            && !event.mods.isPopupMenu() && !event.mods.isAnyModifierKeyDown()
+            && getSelectionNameBounds().contains(event.getEventRelativeTo(this).getPosition());
+        repaintValueOverlay(*this);
+        if (clicked && action) action();
+        return;
+    }
     if (selectionGesture.finish(event)) return;
     if (std::exchange(reverseStepClickPending, false))
     {
@@ -271,7 +285,9 @@ void ValueBoxComponent::mouseUp(const juce::MouseEvent& event)
     }
     if (momentaryPressed)
     {
-        const auto clicked = !sortNamePointerDown && isValueInteractionAt(event.getEventRelativeTo(this).getPosition())
+        const auto clicked = (selectsByName() ? sortNamePointerDown && !event.mouseWasDraggedSinceMouseDown()
+                                             : !sortNamePointerDown)
+            && isValueInteractionAt(event.getEventRelativeTo(this).getPosition())
             && !event.mods.isPopupMenu() && interactionEnabled && isEnabled();
         const auto action = momentaryAction;
         cancelMomentaryPress();
@@ -395,42 +411,8 @@ void ValueBoxComponent::stepDiscreteChoice(int direction)
     }
 }
 
-void ValueBoxComponent::updateDockInstanceHover(juce::Point<int> position)
-{
-    // The routing INSTANCE name replaces the badge and BP in place, but only
-    // after 50 ms over the number. Moving away cancels the pending reveal.
-    const auto* field = findParentComponentOfClass<ParameterField>();
-    const bool isDockControl = field != nullptr
-        && field->getProperties()["dockInstanceNumber"].toString().isNotEmpty();
-    const auto badge = getBottomIndicatorBounds(
-        RangeIndicator::boundsInside(*this, getValueBounds()), 0);
-    const bool hovered = isDockControl && badge.contains(position);
-    if (dockInstanceBadgeUnderPointer == hovered) return;
-    dockInstanceBadgeUnderPointer = hovered;
-    const auto generation = ++dockInstanceHoverGeneration;
-    if (!hovered)
-    {
-        if (dockInstanceNameHovered)
-        {
-            dockInstanceNameHovered = false;
-            dockNameMarqueeClock.reset();
-            repaintValueOverlay(*this);
-        }
-        return;
-    }
-    juce::Timer::callAfterDelay(50,
-        [safe = juce::Component::SafePointer<ValueBoxComponent>(this), generation]
-        {
-            if (safe == nullptr || !safe->dockInstanceBadgeUnderPointer
-                || safe->dockInstanceHoverGeneration != generation) return;
-            safe->dockInstanceNameHovered = true;
-            repaintValueOverlay(*safe);
-        });
-}
-
 void ValueBoxComponent::mouseExit(const juce::MouseEvent&)
 {
-    updateDockInstanceHover({ -1, -1 });
     if (valueVisible && !directIndicator->isActive())
         valueTransitionAt = juce::Time::getMillisecondCounterHiRes() + valueTransitionDelayMs;
     else if (!valueVisible && !directIndicator->isActive() && !textInputActive)
@@ -514,9 +496,8 @@ void ValueBoxComponent::mouseWheelMove(const juce::MouseEvent& event,
     }
 }
 
-void ValueBoxComponent::mouseMove(const juce::MouseEvent& event)
+void ValueBoxComponent::mouseMove(const juce::MouseEvent&)
 {
-    updateDockInstanceHover(event.getPosition());
     if (interactionEnabled && isEnabled() && !valueFrame.isRunning()) valueFrame.start();
     // The thumb is drawn in the editor's overlay, not in this component.
     // Refresh that overlay while hovering a manually marked control, even
@@ -525,9 +506,8 @@ void ValueBoxComponent::mouseMove(const juce::MouseEvent& event)
     else repaint();
 }
 
-void ValueBoxComponent::mouseEnter(const juce::MouseEvent& event)
+void ValueBoxComponent::mouseEnter(const juce::MouseEvent&)
 {
-    updateDockInstanceHover(event.getPosition());
     if (interactionEnabled && isEnabled()
         && (numericControlEnabled || choiceCount() > 0 || momentaryAction != nullptr || textInputEnabled))
     {

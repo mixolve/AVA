@@ -49,7 +49,7 @@ void AvaAudioProcessorEditor::layoutEqlModuleSections(juce::Rectangle<int>& view
 
     std::array<std::vector<juce::Component*>, eqlScrollLabels.size()> rows;
     if (presetsSection != nullptr)
-        rows[0] = {&presetsSection->presetChoice, sortFiltersButton.get()};
+        rows[0] = {&presetsSection->presetChoice};
 
     FilterSection* selectedFilter = nullptr;
     for (auto& section : filterSections)
@@ -76,7 +76,7 @@ void AvaAudioProcessorEditor::layoutEqlModuleSections(juce::Rectangle<int>& view
     }
 
     const juce::Rectangle<int> gridBounds {0, 0, width, getSquareControlSize(*this)};
-    const auto moduleHeight = layoutEqlControlRows(eqlScrollRows, rows, gridBounds);
+    const auto moduleHeight = layoutEqlControlRows(eqlScrollRows, rows, gridBounds, eqlShowParams);
 
     filterContent.controlBlockFrames.clear();
     filterContent.setInterceptsMouseClicks(false, true);
@@ -96,7 +96,7 @@ void AvaAudioProcessorEditor::layoutEqlModuleSections(juce::Rectangle<int>& view
 int AvaAudioProcessorEditor::layoutEqlControlRows(
     const EqlScrollRows& scrollRows,
     std::array<std::vector<juce::Component*>, eqlScrollLabels.size()>& rows,
-    juce::Rectangle<int> grid)
+    juce::Rectangle<int> grid, bool showParams)
 {
     if (scrollRows.back() == nullptr) return 0;
 
@@ -117,8 +117,9 @@ int AvaAudioProcessorEditor::layoutEqlControlRows(
             if (const auto* field = dynamic_cast<const ParameterField*>(control))
                 spans.push_back(field->getLayoutCellSpan());
             else spans.push_back(1);
-        scrollRows[index]->layoutInline(grid, rows[index], true, spans);
-        grid.translate(0, grid.getHeight() + gap);
+        const bool visible = index == 2 || (index == 1 ? showParams : !showParams);
+        scrollRows[index]->layoutInline(grid, rows[index], visible, spans);
+        if (index != 0) grid.translate(0, grid.getHeight() + gap);
     }
     return grid.getY() - gap;
 }
@@ -135,6 +136,7 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
     using module_colours::Group;
     ControlAppearance::setGroupRangeAccent(unitMainContent, palette.groupAccent(Group::unit));
     ControlAppearance::setGroupRangeAccent(mainContent, palette.groupAccent(Group::instance));
+    ControlAppearance::setGroupRangeAccent(xoverMainContent, palette.groupAccent(Group::instance));
     layoutEqlModuleSections(bounds);
     const auto blockWidth = filterViewport.getWidth();
     const auto instanceInset = getUiGap(*this);
@@ -147,19 +149,18 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
 
     const auto unitGap = getUiGap(*this);
     const auto squareSize = getSquareControlSize(*this);
-    // UNIT is a single headerless, frameless row. Its scroll tile stays fixed
-    // at the left; MAIN / OSC / SYNC controls all share one horizontal canvas.
+    // UNIT, INSTANCE and XOVER share one row but retain separate horizontal viewports.
     std::vector<juce::Component*> unitControls {
         routingControl.get(), slotsControl.get(), historyControl.get(),
-        abControl.get(), globalBypassButton.get(), globalCompensationControl.get(),
-        unitZoomControl.get(), unitWidthControl.get(), unitHeightControl.get(), unitDockSizeControl.get(),
+        abControl.get(), globalBypassButton.get(),
+        unitZoomControl.get(), unitWidthControl.get(), unitDockSizeControl.get(),
         unitSampleRateLabel.get(), clipCountControl.get(), coloursControl.get()
     };
     std::vector<int> unitSpans(unitControls.size(), 1);
     const auto oscControls = oscPanel->getControls();
     unitControls.insert(unitControls.end(), oscControls.begin(), oscControls.end());
     // HOST retains the two-column width from the former OSC row.
-    unitSpans.insert(unitSpans.end(), {1, 1, 1, 2});
+    unitSpans.insert(unitSpans.end(), {1, 1, 2});
     for (auto* control : std::array<juce::Component*, 3> {
              unitNumberControl.get(), linkStatusControl.get(), linksCountControl.get() })
     {
@@ -175,23 +176,28 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
     unitMainContent.setBounds(instanceInset, 0, innerBlockWidth, squareSize);
     unitMainRow.layoutInline({0, 0, innerBlockWidth, squareSize},
                              unitControls, true, unitSpans);
-    unitMainContent.setVisible(true);
     const auto instanceY = squareSize + unitGap;
 
     std::vector<juce::Component*> instanceControls {
         linkInstanceControl.get(), settings.secondary[0], sync[0], sync[1]
     };
-    instanceControls.insert(instanceControls.end(), settings.splits.begin(), settings.splits.end());
-    instanceControls.insert(instanceControls.end(), bands.begin(), bands.end());
-    instanceControls.insert(instanceControls.end(), settings.actions.begin(), settings.actions.end());
     std::erase(instanceControls, nullptr);
     mainContent.setBounds(instanceInset, 0, innerBlockWidth, squareSize);
     instanceMainRow.layoutInline(mainContent.getLocalBounds(), instanceControls);
 
-    // Set the container width before reparenting modules.
+    // XOVER contains all six fixed BAND selectors followed by crossover settings.
+    auto xoverControls = bands;
+    xoverControls.insert(xoverControls.end(), settings.splits.begin(), settings.splits.end());
+    xoverControls.insert(xoverControls.end(), settings.actions.begin(), settings.actions.end());
+    std::erase(xoverControls, nullptr);
+    xoverMainContent.setBounds(instanceInset, 0, innerBlockWidth, squareSize);
+    xoverMainRow.layoutInline(xoverMainContent.getLocalBounds(), xoverControls);
+    updateMainHeaderVisibility();
+
+    // Only one header row occupies space; the module list starts immediately below it.
     instanceContent.setBounds(0, instanceY, blockWidth, squareSize);
     ensureModuleList();
-    const auto modulesY = mainContent.getBottom() + unitGap;
+    const auto modulesY = 0;
     if (moduleList != nullptr)
     {
         moduleList->setRangeAccents(palette.groupAccent(Group::modules), palette.groupAccent(Group::modules));
@@ -359,7 +365,7 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
     for (const auto& slot : slots)
         if (slot.shown) ++shownCounts[size_t(slot.type)];
     size_t chainPosition = 0;
-    int y = moduleList != nullptr ? moduleList->getBottom() : mainContent.getBottom();
+    int y = moduleList != nullptr ? moduleList->getBottom() : 0;
     for (const auto& slot : slots)
     {
         const auto accent = palette.accent(slot.type, chainPosition);
@@ -414,6 +420,7 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
             else
             {
                 eqlScrollRows.front()->setScrollLabel(caption);
+                eqlScrollRows[1]->setScrollLabel(caption);
                 eqlScrollRows.front()->setModuleActions(readBypass, toggleBypass,
                     [safe] { if (safe != nullptr) safe->copyAllEqlFilters(); },
                     [safe] { if (safe != nullptr) safe->pasteAllEqlFilters(); },

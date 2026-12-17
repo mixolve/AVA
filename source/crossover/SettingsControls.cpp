@@ -14,7 +14,7 @@ public:
         if (owner.config.processingInputParameterId.isNotEmpty())
         {
             processingInputControl = std::make_unique<ChoiceControl>(owner.valueTreeState,
-                owner.config.processingInputParameterId, "CH IN");
+                owner.config.processingInputParameterId, "CH-IN");
             processingInputControl->setBottomIndicatorsVisible(false, false);
         }
         const auto makeParameter = [this](const juce::String& id, const char* label)
@@ -27,15 +27,15 @@ public:
         splitCountControl->setDiscreteChoiceIndicator(static_cast<int>(splitControls.size()) + 1);
         splitCountControl->onValueChanged = [this] { owner.activeSplitCountChanged(); };
         if (owner.config.soloChannelParameterId.isNotEmpty())
-            soloChannelControl = makeParameter(owner.config.soloChannelParameterId, "CH SOLO");
+            soloChannelControl = makeParameter(owner.config.soloChannelParameterId, "CH-SOLO");
         if (owner.config.outputMuteParameterId.isNotEmpty())
             outputMuteControl = makeParameter(owner.config.outputMuteParameterId, "OUTMUTE");
-        autoSoloControl = makeParameter(owner.config.makeCrossoverParameterId("auto-solo"), "AUTO S");
+        autoSoloControl = makeParameter(owner.config.makeCrossoverParameterId("auto-solo"), "AUTO-S");
         autoSoloControl->onValueChanged = [this]
         {
             owner.setAutoSoloEnabled(autoSoloControl->getValue() >= 0.5);
         };
-        soloModeControl = std::make_unique<LocalChoiceControl>("MODE S",
+        soloModeControl = std::make_unique<LocalChoiceControl>("MODE-S",
             juce::StringArray { "EXCL", "INCL" }, 0);
         soloModeControl->setComponentID("SOLO-MODE");
         soloModeControl->setBottomIndicatorsVisible(false, false);
@@ -49,14 +49,22 @@ public:
                 owner.config.makeCrossoverParameterId(splitParameterSuffixes[index]),
                 splitLabels[index], owner.config.crossoverDecimals);
             control->setBottomIndicatorsVisible(false, false);
+            control->setNameAction([this, index] { showSplit((index + 1) % splitControls.size()); });
+            splitCycle->addChildComponent(*control);
             splitControls[index] = std::move(control);
         }
+        showSplit(0);
         syncTypeControl = std::make_unique<ChoiceControl>(owner.valueTreeState,
-            owner.config.makeCrossoverParameterId("sync-type"), "NOTE S");
+            owner.config.makeCrossoverParameterId("sync-type"), "NOTE-S");
         syncTypeControl->setBottomIndicatorsVisible(false, false);
-        bpmControl = std::make_unique<ParameterControl>(owner.valueTreeState,
+        auto bpm = std::make_unique<ParameterControl>(owner.valueTreeState,
             owner.config.makeCrossoverParameterId("bpm"), "BPM", 2);
-        bpmControl->setBottomIndicatorsVisible(false, false);
+        bpmControl = bpm.get();
+        bpm->setRangeIndicatorsVisible(false);
+        bpm->getProperties().set("valueDisplayPrefix", "BPM ");
+        syncTypeControl->getProperties().set("sharedValueTitle", true);
+        syncTypeControl->getProperties().set("footerValue", true);
+        syncTypeControl->setBottomValue(std::move(bpm));
         if (processingInputControl != nullptr)
         {
             const auto toggle = [](ParameterControl* control) { if (control != nullptr) control->setValue(control->getValue() >= 0.5 ? 0.0 : 1.0, true); };
@@ -67,7 +75,7 @@ public:
             processingInputControl->setBottomActionEnabled("MUT", outputMuteControl != nullptr);
             processingInputControl->setBottomActionEnabled("SOL", soloChannelControl != nullptr);
         }
-        soloModeControl->setBottomActions({{"AUTO S", [this] { autoSoloControl->setValue(autoSoloControl->getValue() >= 0.5 ? 0.0 : 1.0, true); },
+        soloModeControl->setBottomActions({{"AUTO-S", [this] { autoSoloControl->setValue(autoSoloControl->getValue() >= 0.5 ? 0.0 : 1.0, true); },
             [this] { return autoSoloControl->getValue() >= 0.5; }}});
         syncTypeControl->onValueChanged = [this] { refreshExternalState(); };
         if (outputMuteControl != nullptr) outputMuteControl->onValueChanged = [this] { refreshExternalState(); };
@@ -77,7 +85,7 @@ public:
 
     std::array<juce::Component*, 2> getMainSyncControls() const override
     {
-        return {syncTypeControl.get(), bpmControl.get()};
+        return {syncTypeControl.get(), nullptr};
     }
 
     InstanceMainRows getInstanceMainRows() const override
@@ -85,8 +93,7 @@ public:
         InstanceMainRows rows;
         rows.secondary = {processingInputControl.get(), nullptr, nullptr};
         rows.splits[0] = splitCountControl.get();
-        for (size_t i = 0; i < splitControls.size(); ++i)
-            rows.splits[i + 1] = splitControls[i].get();
+        rows.splits[1] = splitCycle.get();
         rows.actions = {soloModeControl.get(), nullptr};
         return rows;
     }
@@ -103,7 +110,7 @@ public:
             const auto enabled = autoSoloControl->getValue() >= 0.5;
             if (owner.autoSoloEnabled != enabled) owner.setAutoSoloEnabled(enabled);
             autoSoloControl->setInteractionEnabled(owner.getActiveSplitCount() > 0);
-            soloModeControl->setBottomActionEnabled("AUTO S", owner.getActiveSplitCount() > 0);
+            soloModeControl->setBottomActionEnabled("AUTO-S", owner.getActiveSplitCount() > 0);
         }
         bpmControl->setInteractionEnabled(syncTypeControl->getSelectedChoiceIndex() == 1);
         soloModeControl->setSelectedChoiceIndex(owner.manualSoloInclusive ? 1 : 0, false);
@@ -120,12 +127,29 @@ public:
             splitControls[index]->setInteractionEnabled(index < owner.getActiveSplitCount());
     }
 
+    bool revealTarget(const juce::Component* target) override
+    {
+        for (size_t index = 0; index < splitControls.size(); ++index)
+            if (splitControls[index].get() == target || splitControls[index]->isParentOf(target))
+            {
+                showSplit(index);
+                return true;
+            }
+        return false;
+    }
+
 private:
+    void showSplit(size_t index)
+    {
+        splitCycle->showOnly(splitControls[index].get());
+    }
+
     CrossoverModuleComponent& owner;
     std::unique_ptr<ChoiceControl> processingInputControl, syncTypeControl;
-    std::unique_ptr<ParameterControl> bpmControl;
+    ParameterControl* bpmControl = nullptr; // owned by NOTE-S
     std::unique_ptr<ParameterControl> splitCountControl, soloChannelControl, outputMuteControl, autoSoloControl;
     std::unique_ptr<LocalChoiceControl> soloModeControl;
+    std::unique_ptr<CrossoverControlCycle> splitCycle = std::make_unique<CrossoverControlCycle>();
     std::array<std::unique_ptr<ParameterControl>, splitControlCount> splitControls;
 };
 

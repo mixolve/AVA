@@ -114,7 +114,7 @@ inline bool drawCaption(juce::Graphics& g, const juce::String& source, juce::Rec
     const auto lineHeight = juce::jmax(1, juce::roundToInt(font.getHeight()));
     const auto maxLines = juce::jlimit(1, 2, bounds.getHeight() / lineHeight);
     const auto words = juce::StringArray::fromTokens(text, " ", "");
-    if (text != "L TO R" && !explicitLines && maxLines > 1 && words.size() > 1
+    if (text != "L-TO-R" && !explicitLines && maxLines > 1 && words.size() > 1
         && (compound || getTextPixelWidth(font, text) > bounds.getWidth()))
     {
         int splitAt = 1, bestWidth = std::numeric_limits<int>::max();

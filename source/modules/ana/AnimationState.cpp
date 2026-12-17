@@ -53,7 +53,7 @@ const std::vector<AnimationParameterDefinition>& animationParameterDefinitions()
         for (const auto& field : animationFields)
             result.push_back({ burningFilmProperty(field.property), field.label,
                 field.minimum, field.maximum, field.initial, field.interval, {} });
-        result.push_back({ burningFilmProperty("crop-y"), "CROP Y", 0, 1, 0, 0.01, {} });
+        result.push_back({ burningFilmProperty("crop-y"), "CROP-Y", 0, 1, 0, 0.01, {} });
         return result;
     }();
     return definitions;

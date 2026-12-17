@@ -32,7 +32,7 @@ AvaAudioProcessorEditor::FilterSection::FilterSection(juce::AudioProcessorValueT
     header->setBottomIndicatorsVisible(false, false);
     // BP belongs to the filter tile in FILTERS, not to GAIN.
     // The same FilterSection is used by original and copied EQL modules.
-    header->setBottomActions({{"BP",
+    header->setMiddleAction({"BYPASS",
         [this]
         {
             if (bypassParameter == nullptr) return;
@@ -43,8 +43,8 @@ AvaAudioProcessorEditor::FilterSection::FilterSection(juce::AudioProcessorValueT
             parameter->endChangeGesture();
             if (safeHeader != nullptr) safeHeader->repaint();
         },
-        [this] { return bypassParameter != nullptr && bypassParameter->get(); }}});
-    header->getProperties().set("controlHelp", "FILTER TILE. PICK selects this filter for editing. PICKED marks the current filter. Drag to move it in the filter list. BP bypasses this filter.");
+        [this] { return bypassParameter != nullptr && bypassParameter->get(); }});
+    header->getProperties().set("controlHelp", "FILTER TILE. Click the name to select. Drag the name or use TOL/TOR to reorder. BYPASS bypasses this filter.");
     body.getProperties().set("disableDockSelection", true);
     for (auto* control : std::array<juce::Component*, 6> {
             header.get(), typeControl.get(), orderControl.get(),
@@ -65,6 +65,12 @@ AvaAudioProcessorEditor::FilterSection::FilterSection(juce::AudioProcessorValueT
 void AvaAudioProcessorEditor::FilterSection::setSelected(bool selected)
 {
     header->setSelectionHighlighted(selected);
+    const auto bypass = bypassParameter != nullptr ? int(bypassParameter->get()) : -1;
+    if (lastBypassState != bypass)
+    {
+        lastBypassState = bypass;
+        header->repaint(); // Also reflect host automation and restored state.
+    }
 }
 
 void AvaAudioProcessorEditor::FilterSection::detach() noexcept

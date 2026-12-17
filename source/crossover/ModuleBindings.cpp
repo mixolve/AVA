@@ -141,14 +141,14 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
     };
 
     addBlock(Id::listen, {
-        toggleControl("lc", "L TO C", false),
-        toggleControl("rc", "R TO C"),
-        toggleControl("mc", "M TO C"),
-        toggleControl("sc", "S TO C"),
+        toggleControl("lc", "L-TO-C", false),
+        toggleControl("rc", "R-TO-C"),
+        toggleControl("mc", "M-TO-C"),
+        toggleControl("sc", "S-TO-C"),
         toggleControl("ms+3", "MS+3"),
-        toggleControl("ll", "L TO L"),
-        toggleControl("rr", "R TO R"),
-        toggleControl("ss", "S TO S"),
+        toggleControl("ll", "L-TO-L"),
+        toggleControl("rr", "R-TO-R"),
+        toggleControl("ss", "S-TO-S"),
     });
     addBlock(Id::gain, {
         []
@@ -258,11 +258,11 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
         parameterControl("sibil.fade", "X-FADE", 2),
     });
     addBlock(Id::sat, {
-        parameterControl("sat.drive", "IN\nGAIN", 2),
+        parameterControl("sat.drive", "IN-GAIN", 2),
         parameterControl("sat.even", "EVEN", 2),
         parameterControl("sat.odd", "ODD", 2),
-        parameterControl("sat.make-side-lr", "SIDE LR", 2),
-        parameterControl("sat.make-side-ms", "SIDE MS", 2),
+        parameterControl("sat.make-side-lr", "SIDE-LR", 2),
+        parameterControl("sat.make-side-ms", "SIDE-MS", 2),
         choiceControl("sat.oversample", "OVERSMP"),
         parameterControl("sat.mix", "MIX", 2),
         parameterControl("sat.output", "OUTPUT", 2),
@@ -298,8 +298,8 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
         choiceControl("nst.mode", "MODE"),
         parameterControl("nst.strength", "FORCE", 0),
         parameterControl("nst.steps", "STEPS", 0),
-        parameterControl("nst.seed-left", "SEED 1", 0),
-        parameterControl("nst.seed-right", "SEED 2", 0),
+        parameterControl("nst.seed-left", "SEED-1", 0),
+        parameterControl("nst.seed-right", "SEED-2", 0),
         parameterControl("nst.cfg", "CFG", 2),
         parameterControl("nst.apg", "APG", 2),
         choiceControl("nst.chunks", "CHUNKS"),

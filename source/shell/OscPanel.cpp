@@ -37,13 +37,16 @@ OscPanel::OscPanel(Actions actionsIn) : actions(std::move(actionsIn))
         };
         return control;
     };
-    inputPortControl = makePortControl("INPORT", true, OscSettings::defaultInputPort);
+    inputPortControl = makePortControl("PORTS", true, OscSettings::defaultInputPort);
     inputPortControl->setName("IN-PORT");
     inputPortControl->getProperties().set("unitWideDockControl", true);
-    outputPortControl = makePortControl("OUTPORT", false, OscSettings::defaultOutputPort);
+    auto output = makePortControl("OUTPORT", false, OscSettings::defaultOutputPort);
+    outputPortControl = output.get();
     outputPortControl->setName("OUT-PORT");
     outputPortControl->getProperties().set("unitWideDockControl", true);
-    addAndMakeVisible(*outputPortControl);
+    inputPortControl->getProperties().set("sharedValueTitle", true);
+    inputPortControl->getProperties().set("footerValue", true);
+    inputPortControl->setBottomValue(std::move(output));
     addAndMakeVisible(*inputPortControl);
 
     outputHostControl = std::make_unique<TextControl>("HOST", OscSettings().outputHost);
@@ -61,9 +64,9 @@ OscPanel::OscPanel(Actions actionsIn) : actions(std::move(actionsIn))
     refresh();
 }
 
-std::array<juce::Component*, 4> OscPanel::getControls() const noexcept
+std::array<juce::Component*, 3> OscPanel::getControls() const noexcept
 {
-    return { enableControl.get(), inputPortControl.get(), outputPortControl.get(), outputHostControl.get() };
+    return { enableControl.get(), inputPortControl.get(), outputHostControl.get() };
 }
 
 void OscPanel::refresh()

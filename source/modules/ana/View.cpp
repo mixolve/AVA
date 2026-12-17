@@ -672,7 +672,7 @@ void View::buildControls()
     addParameter(mainRow, P::offlineMonitorParameterId, "MONITOR", offlineReady);
     addParameter(mainRow, P::offlineKeepSecondTakeParameterId, "KST", offlineReady);
     addAction(mainRow, "REFR", [this] { processor->forceOfflineRefresh(); }, offlineReady);
-    topControl = addLocalChoice(mainRow, "ON TOP", toggleChoices, [this](int index) {
+    topControl = addLocalChoice(mainRow, "ON-TOP", toggleChoices, [this](int index) {
         processor->getParameters().state.setProperty("ana.settings.alwaysOnTop", index != 0, nullptr);
         if (window) window->setPinned(index != 0);
     });
@@ -698,7 +698,7 @@ void View::buildControls()
             add(P::specRangeHighParameterId, "AMP-HI");
             add(P::specRangeLowParameterId, "AMP-LO");
             add(P::specMapHighQualityRenderingParameterId, "HQR");
-            add(P::specMapLeftToRightParameterId, "L TO R", realtime);
+            add(P::specMapLeftToRightParameterId, "L-TO-R", realtime);
         }
         else
         {
@@ -823,7 +823,7 @@ void View::buildControls()
     addParameter(scopRow, P::scopEqualHeightParameterId, "EQUAL-H", {}, {}, [this] {
         if (window) window->content.scop.refreshBandLayout();
     });
-    addParameter(scopRow, P::scopLeftToRightParameterId, "L TO R", realtime);
+    addParameter(scopRow, P::scopLeftToRightParameterId, "L-TO-R", realtime);
     addParameter(scopRow, P::scopStyleParameterId, "STYLE");
     addParameter(scopRow, P::scopOpacityParameterId, "OPACITY");
     const auto offlineMode = [this] { return processor->isOfflineMode(); };

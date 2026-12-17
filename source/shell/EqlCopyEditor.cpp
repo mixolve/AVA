@@ -40,12 +40,15 @@ AvaAudioProcessorEditor::EqlCopyEditor::EqlCopyEditor(
             + "-row-" + juce::String(int(index) + 1));
         scrollRows[index]->setScrollLabel(eqlScrollLabels[index]);
     }
+    for (size_t index = 0; index < 2; ++index)
+        scrollRows[index]->setNameAction([this] { showParams = !showParams; owner.resized(); });
     scrollRows[1]->setScrollActions(
         {"CP", "eql-filter-copy", [this] { copyFilter(); }},
         {"PT", "eql-filter-paste", [this] { pasteFilter(); }});
     scrollRows[2]->setScrollActions(
-        {"ADD", "eql-filter-add", [this] { addFilter(); }},
-        {"DEL", "eql-filter-delete", [this] { deleteFilter(); }});
+        {"AD", "eql-filter-add", [this] { addFilter(); }},
+        {"SR", "eql-sort-all-filters", [this] { sortFilters(); }},
+        {"DL", "eql-filter-delete", [this] { deleteFilter(); }});
     refreshPresets();
 }
 
@@ -67,24 +70,25 @@ void AvaAudioProcessorEditor::EqlCopyEditor::initializeControls()
     };
     presets->deleteButton->onClick = [this] { deleteFilterPreset(); };
 
-    const auto makeButton = [this](std::unique_ptr<PushControl>& target,
-                                    const juce::String& label, const juce::String& id, std::function<void()> action)
-    {
-        target = std::make_unique<PushControl>(label);
-        target->setComponentID(id);
-        target->setBottomIndicatorsVisible(false, false);
-        target->getProperties().set("foregroundOccluder", true);
-        target->onTrigger = std::move(action);
-        addAndMakeVisible(*target);
-    };
-    // Allow the copied EQL module's own SORT action to be pinned too.
-    // Its existing ID is scoped by the enclosing module copy UID and band.
-    makeButton(sortButton, "SORT", "eql-sort-all-filters", [this] { sortFilters(); });
-
     for (int i = 0; i < EqlModuleProcessor::maxFilterCount; ++i)
     {
         auto section = std::make_unique<FilterSection>(state, i);
         section->header->onTrigger = [this, i] { selectFilter(i); };
+        const auto moveFilter = [this, i](int delta)
+        {
+            const auto count = processor.getActiveFilterCount();
+            auto first = displayOrder.begin();
+            auto last = first + count;
+            const auto found = std::find(first, last, i);
+            if (found == last) return;
+            const auto from = int(found - first), to = from + delta;
+            if (!juce::isPositiveAndBelow(to, count)) return;
+            std::swap(displayOrder[size_t(from)], displayOrder[size_t(to)]);
+            rememberOrder();
+            notifyChange();
+        };
+        section->header->setBottomActions({{"TOL", [moveFilter] { moveFilter(-1); }},
+                                           {"TOR", [moveFilter] { moveFilter(1); }}});
         section->header->setDragAction(
             [this, i](const juce::MouseEvent& event, bool released)
             {
@@ -116,7 +120,7 @@ void AvaAudioProcessorEditor::EqlCopyEditor::initializeControls()
                             displayOrder.erase(from);
                             displayOrder.insert(displayOrder.begin() + position, i);
                             rememberOrder();
-                            owner.resized();
+                            notifyChange();
                         }
                     }
                 }
@@ -206,15 +210,15 @@ void AvaAudioProcessorEditor::EqlCopyEditor::refreshFilterControls()
     }
     if (scrollRows[2] != nullptr)
     {
-        scrollRows[2]->setScrollActionEnabled("ADD", count < EqlModuleProcessor::maxFilterCount);
-        scrollRows[2]->setScrollActionEnabled("DEL", count > 1);
+        scrollRows[2]->setScrollActionEnabled("AD", count < EqlModuleProcessor::maxFilterCount);
+        scrollRows[2]->setScrollActionEnabled("DL", count > 1);
+        scrollRows[2]->setScrollActionEnabled("SR", count > 1);
     }
     if (scrollRows[1] != nullptr)
     {
         scrollRows[1]->setScrollActionEnabled("CP", count > 0);
         scrollRows[1]->setScrollActionEnabled("PT", count > 0);
     }
-    sortButton->setInteractionEnabled(count > 1);
     if (lastActiveCount != count)
     {
         lastActiveCount = count;
@@ -229,7 +233,7 @@ void AvaAudioProcessorEditor::EqlCopyEditor::updateLayout(int width)
 {
     refreshFilterControls();
     std::array<std::vector<juce::Component*>, eqlScrollLabels.size()> rows;
-    rows[0] = {&presets->presetChoice, sortButton.get()};
+    rows[0] = {&presets->presetChoice};
     if (auto* selected = filters[size_t(currentFilter)].get())
         rows[1] = {selected->typeControl.get(), selected->orderControl.get(),
             selected->frequencyControl.get(), selected->bandwidthControl.get(), selected->gainControl.get()};
@@ -243,6 +247,8 @@ void AvaAudioProcessorEditor::EqlCopyEditor::updateLayout(int width)
         f->header->setTitleText(processor.getFilterHeaderText(i, position));
         const bool selected = i == currentFilter;
         f->setSelected(selected);
+        f->header->setBottomActionEnabled("TOL", position > 0);
+        f->header->setBottomActionEnabled("TOR", position + 1 < count);
         for (auto* control : std::array<juce::Component*, 5> {
                 f->typeControl.get(), f->orderControl.get(), f->frequencyControl.get(),
                 f->bandwidthControl.get(), f->gainControl.get()})
@@ -260,13 +266,20 @@ void AvaAudioProcessorEditor::EqlCopyEditor::updateLayout(int width)
             control->setVisible(false);
     }
     const juce::Rectangle<int> grid {0, 0, width, getSquareControlSize(*this)};
-    setSize(width, layoutEqlControlRows(scrollRows, rows, grid));
+    setSize(width, layoutEqlControlRows(scrollRows, rows, grid, showParams));
+}
+
+void AvaAudioProcessorEditor::EqlCopyEditor::revealTarget(const juce::Component* target)
+{
+    if (scrollRows[0] != nullptr && scrollRows[0]->containsTarget(target)) showParams = false;
+    else if (scrollRows[1] != nullptr && scrollRows[1]->containsTarget(target)) showParams = true;
 }
 
 void AvaAudioProcessorEditor::EqlCopyEditor::configureScrollTile(const juce::String& caption,
     const std::function<bool()>& isBypassed, const std::function<void()>& toggle)
 {
     scrollRows.front()->setScrollLabel(caption);
+    scrollRows[1]->setScrollLabel(caption);
     scrollRows.front()->setModuleActions(isBypassed, toggle,
         [this] { copyAllFilters(); }, [this] { pasteAllFilters(); },
         "ALL\nCOPY", "ALL\nPASTE");

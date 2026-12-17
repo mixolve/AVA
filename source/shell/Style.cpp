@@ -154,6 +154,9 @@ juce::Colour ControlAppearance::inheritedRangeAccent(const juce::Component& comp
 
 juce::Colour controlNameAccent(const juce::Component& component)
 {
+    if (isManualControlSelected(component))
+        if (const auto* editor = component.findParentComponentOfClass<AvaAudioProcessorEditor>())
+            return juce::Colour(module_colours::read(editor->getRootWindowState()).dockColour);
     return ControlAppearance::inheritedRangeAccent(component);
 }
 

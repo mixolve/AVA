@@ -2,6 +2,9 @@
 #include "ChoiceControl.h"
 #include "FilterSection.h"
 #include "OscPanel.h"
+#include "EqlCopyEditor.h"
+#include "ModuleList.h"
+#include "../crossover/Editor.h"
 
 #include <algorithm>
 #include <functional>
@@ -32,6 +35,7 @@ std::vector<ControlSearchEntry> AvaAudioProcessorEditor::findControls(const juce
     visit = [&](juce::Component& component, juce::StringArray ancestors)
     {
         if (&component == controlSearchPanel.get() || &component == coloursPanel.get()) return;
+        if (bool(component.getProperties().getWithDefault("inactiveCrossoverBand", false))) return;
         // An inactive BAND's stale block rows can still be children of ALL with
         // zero/invisible bounds. They must not pollute the current band's search.
         if (component.getParentComponent() == &instanceContent && !component.isVisible()) return;
@@ -76,18 +80,24 @@ std::vector<ControlSearchEntry> AvaAudioProcessorEditor::findControls(const juce
             append(title, path.joinIntoString(" / "), component);
             if (title == "OSC")
                 append("FREE/BUSY", path.joinIntoString(" / ") + " / FREE/BUSY", component);
-            if (title == "UNIT N")
+            if (title == "UNIT-N")
             {
                 append("RCV", path.joinIntoString(" / ") + " / RCV", component);
                 append("SND", path.joinIntoString(" / ") + " / SND", component);
             }
-            if (title == "WIDTH") append("WINDOW", path.joinIntoString(" / "), component);
+            if (title == "WIN-S")
+                for (auto alias : {"WINDOW", "WIDTH", "HEIGHT"}) append(alias, path.joinIntoString(" / "), component);
+            if (title == "NOTE-S" && control->getBottomValue() != nullptr)
+                append("BPM", path.joinIntoString(" / ") + " / BPM", component);
+            if (title == "BYPASS" && control->getBottomValue() != nullptr)
+                append("COMPENS", path.joinIntoString(" / ") + " / COMPENS", component);
             if (title == "HISTORY")
                 for (auto alias : {"UNDO", "REDO"}) append(alias, path.joinIntoString(" / ") + " / " + alias, component);
-            if (title == "INPORT" || title == "OUTPORT") append("PORTS", path.joinIntoString(" / "), component);
-            if (title == "CH IN")
+            if (title == "PORTS")
+                for (auto alias : {"INPORT", "OUTPORT"}) append(alias, path.joinIntoString(" / "), component);
+            if (title == "CH-IN")
                 for (auto alias : {"MUT", "SOL"}) append(alias, path.joinIntoString(" / ") + " / " + alias, component);
-            if (title == "MODE S") append("AUTO S", path.joinIntoString(" / ") + " / AUTO S", component);
+            if (title == "MODE-S") append("AUTO-S", path.joinIntoString(" / ") + " / AUTO S", component);
             return;
         }
         if (auto* button = dynamic_cast<BoxTextButton*>(&component))
@@ -222,6 +232,17 @@ void AvaAudioProcessorEditor::navigateToSearchResult(ControlSearchEntry result)
                 changed = true;
                 break;
             }
+    if (eqlScrollRows[0] != nullptr && eqlScrollRows[0]->containsTarget(target)) eqlShowParams = false;
+    else if (eqlScrollRows[1] != nullptr && eqlScrollRows[1]->containsTarget(target)) eqlShowParams = true;
+    for (auto& [uid, editor] : eqlCopyEditors)
+        if (editor != nullptr) editor->revealTarget(target);
+    if (unitMainRow.containsTarget(target)) mainHeaderPage = MainHeaderPage::unit;
+    else if (instanceMainRow.containsTarget(target)) mainHeaderPage = MainHeaderPage::instance;
+    else if (xoverMainRow.containsTarget(target)) mainHeaderPage = MainHeaderPage::xover;
+    updateMainHeaderVisibility();
+    if (moduleList != nullptr) moduleList->revealTarget(target);
+    if (auto* editor = dynamic_cast<CrossoverModuleComponent*>(crossoverEditor.get()))
+        editor->revealCrossoverTarget(target);
     if (changed) updateSectionStates();
     resized();
 

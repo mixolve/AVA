@@ -570,7 +570,7 @@ void configureSeed(ParameterControl& control, juce::AudioProcessorValueTreeState
     auto* other = state.getRawParameterValue(prefix + (second ? "nst.seed-left" : "nst.seed-right"));
     auto* mode = state.getRawParameterValue(prefix + "nst.mode");
     if (seed == nullptr || other == nullptr || mode == nullptr) return;
-    control.setTitleText(second ? "SEED 2" : "SEED 1");
+    control.setTitleText(second ? "SEED-2" : "SEED-1");
     control.setBottomIndicatorsVisible(false, false);
     control.setPermanentFooterActions(true);
     control.setBottomActions({{"RANDOM", [seed, other, mode, second]

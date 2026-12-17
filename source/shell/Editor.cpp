@@ -274,8 +274,19 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     unitMainContent.onBackgroundClick = eqlContent.onBackgroundClick;
     instanceContent.onBackgroundClick = eqlContent.onBackgroundClick;
     moduleContent.addAndMakeVisible(instanceContent);
-    instanceContent.addAndMakeVisible(mainContent);
+    mainContent.setCollapsible(false);
+    mainContent.setOpaque(false);
+    xoverMainContent.setCollapsible(false);
+    xoverMainContent.setOpaque(false);
+    moduleContent.addChildComponent(mainContent);
+    moduleContent.addChildComponent(xoverMainContent);
+    xoverMainContent.onBackgroundClick = eqlContent.onBackgroundClick;
+    xoverMainRow.attach("xover-main");
+    xoverMainRow.setScrollLabel("XOVER");
     instanceMainRow.attach("instance-main");
+    unitMainRow.setNameAction([this] { cycleMainHeaderPage(); });
+    instanceMainRow.setNameAction([this] { cycleMainHeaderPage(); });
+    xoverMainRow.setNameAction([this] { cycleMainHeaderPage(); });
     instanceMainRow.setScrollActions(
         {"CP", "instance-copy-all", [this]
             { ava::clipboard::copyInstanceAll(audioProcessor); }},
@@ -492,7 +503,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
             recipient->refreshInstanceLinkControls();
         }
     };
-    unitSyncControls.mode.onClick = [this] { toggleUnitNavigation(); };
+    pinnedRoutingScrollControl->setNameAction([this] { toggleUnitNavigation(); });
     unitSyncControls.pause.onClick = [this]
     {
         const auto unit = getDisplayedUnitView()->audioProcessor.getLinkSessionId();
@@ -530,7 +541,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     juce::StringArray unitNumbers;
     for (int number = 1; number <= InstanceLinkRegistry::maxUnitNumber; ++number)
         unitNumbers.add(InstanceLinkRegistry::formatUnitNumber(number));
-    unitNumberControl = std::make_unique<LocalChoiceControl>("UNIT N", unitNumbers, 0);
+    unitNumberControl = std::make_unique<LocalChoiceControl>("UNIT-N", unitNumbers, 0);
     // Retain the previous dock identity when changing the visible caption.
     unitNumberControl->setName("UNIT\nNUMBER");
     unitNumberControl->getProperties().set("unitWideDockControl", true);
@@ -570,7 +581,8 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     for (size_t index = 0; index < linkToControls.size(); ++index)
     {
         auto& control = linkToControls[index];
-        control = std::make_unique<LocalChoiceControl>("LINK\nTO", juce::StringArray { "NONE" }, 0);
+        control = std::make_unique<LocalChoiceControl>("LINK-TO", juce::StringArray { "NONE" }, 0);
+        control->setName("LINK\nTO"); // retain existing DOCK identity
         control->setBottomIndicatorsVisible(false, false);
         control->setAlwaysUseChoiceList(true);
         control->onValueChanged = [this, index] { changeLinkDestination(int(index)); };
@@ -606,14 +618,16 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
         eqlScrollRows[index]->attach("eql-row-" + juce::String(int(index) + 1));
         eqlScrollRows[index]->setScrollLabel(eqlScrollLabels[index]);
     }
-    // The filter operations live inside the two fixed SCROLL tiles rather
-    // than occupying four additional cells of the filter parameter row.
+    for (size_t index = 0; index < 2; ++index)
+        eqlScrollRows[index]->setNameAction([this] { eqlShowParams = !eqlShowParams; resized(); });
+    // PRESET and PARAMS share the top row, but retain independent scroll offsets.
     eqlScrollRows[1]->setScrollActions(
         {"CP", "eql-filter-copy", [this] { if (copyFilterButton && copyFilterButton->onTrigger) copyFilterButton->onTrigger(); }},
         {"PT", "eql-filter-paste", [this] { if (pasteFilterButton && pasteFilterButton->onTrigger) pasteFilterButton->onTrigger(); }});
     eqlScrollRows[2]->setScrollActions(
-        {"ADD", "eql-filter-add", [this] { if (addFilterButton && addFilterButton->onTrigger) addFilterButton->onTrigger(); }},
-        {"DEL", "eql-filter-delete", [this] { if (deleteFilterButton && deleteFilterButton->onTrigger) deleteFilterButton->onTrigger(); }});
+        {"AD", "eql-filter-add", [this] { if (addFilterButton && addFilterButton->onTrigger) addFilterButton->onTrigger(); }},
+        {"SR", "eql-sort-filters", [this] { sortFilterSections(); clearKeyboardFocus(*this); }},
+        {"DL", "eql-filter-delete", [this] { if (deleteFilterButton && deleteFilterButton->onTrigger) deleteFilterButton->onTrigger(); }});
 
     restoreEditorStateFromValueTree();
 

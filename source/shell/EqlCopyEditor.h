@@ -14,6 +14,7 @@ public:
     ~EqlCopyEditor() override;
 
     void updateLayout(int width);
+    void revealTarget(const juce::Component* target);
     void configureScrollTile(const juce::String& caption, const std::function<bool()>& isBypassed,
                              const std::function<void()>& toggle);
     EqlModuleProcessor* getProcessorIdentity() const noexcept { return &processor; }
@@ -51,6 +52,6 @@ private:
     std::vector<int> displayOrder;
     std::array<std::unique_ptr<FilterSection>, EqlModuleProcessor::maxFilterCount> filters;
     std::unique_ptr<PresetsSection> presets;
-    std::unique_ptr<PushControl> sortButton;
+    bool showParams = true;
     EqlScrollRows scrollRows;
 };

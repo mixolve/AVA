@@ -53,17 +53,21 @@ public:
         for (size_t index = 0; index < groupTiles.size(); ++index)
         {
             const auto* label = module_colours::groupLabels[index];
-            const auto defaultColour = module_colours::defaultGroupColour(index);
+            const auto defaultColour = index == module_colours::dockColourIndex
+                ? module_colours::defaultDockColour : module_colours::defaultGroupColour(index);
             auto& tile = groupTiles[index];
             tile = addColourTile(label, module_colours::toHex(defaultColour),
-                "ENTER SIX HEX DIGITS FOR THIS ROW COLOR. ENTER DEFAULT TO RESET IT.");
+                index == module_colours::dockColourIndex
+                    ? "ENTER SIX HEX DIGITS FOR THE NAME COLOR OF PINNED CONTROLS. DEFAULT IS FFFFFF."
+                    : "ENTER SIX HEX DIGITS FOR THIS ROW COLOR. ENTER DEFAULT TO RESET IT.");
             tile->onValueChanged = [this, index, defaultColour](const juce::String& text)
             {
                 const auto colour = text.trim().equalsIgnoreCase("DEFAULT")
                     ? std::optional { defaultColour } : module_colours::parseHex(text);
                 if (!colour) return false;
                 auto settings = module_colours::read(windowState());
-                settings.groups[index] = *colour;
+                if (index == module_colours::dockColourIndex) settings.dockColour = *colour;
+                else settings.groups[index] = *colour;
                 save(settings);
                 return true;
             };
@@ -195,7 +199,7 @@ private:
         cycleEnabled.setSelectedChoiceIndex(settings.cycleEnabled ? 1 : 0, false);
         cycleLength->setSelectedChoiceIndex(settings.cycleLength - 1, false);
         for (size_t i = 0; i < groupTiles.size(); ++i)
-            updateTile(*groupTiles[i], settings.groups[i]);
+            updateTile(*groupTiles[i], i == module_colours::dockColourIndex ? settings.dockColour : settings.groups[i]);
         for (size_t i = 0; i < cycleTiles.size(); ++i)
             updateTile(*cycleTiles[i], settings.cycle[i]);
         for (size_t i = 0; i < moduleTiles.size(); ++i)

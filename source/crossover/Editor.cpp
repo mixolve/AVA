@@ -78,6 +78,7 @@ CrossoverModuleComponent::CrossoverModuleComponent(Config configIn)
             button->getProperties().set("pushPicksItem", true);
             button->setRangeIndicatorsVisible(false);
             button->setBottomIndicatorsVisible(config.showCrossoverSolo, false);
+            // Each tile selects its own band; the independent SOLO button is in row two.
             button->onTrigger = [this, range] { if (range < getActiveRangeCount()) selectCrossoverRange(range); };
             if (config.showCrossoverSolo)
             {
@@ -86,10 +87,11 @@ CrossoverModuleComponent::CrossoverModuleComponent(Config configIn)
                 auto indicator = std::make_unique<AccessoryButton>("SOLO");
                 indicator->bindParameter(valueTreeState, id);
                 indicator->onClick = [this, range] { toggleManualSolo(range); };
-                button->getProperties().set("wideBandSolo", true);
+                button->getProperties().set("middleBandSolo", true);
                 button->setBottomAccessory(indicator.get());
                 bandSoloIndicators[range] = std::move(indicator);
             }
+            addAndMakeVisible(*button);
             bandControls[range] = std::move(button);
         }
 
@@ -167,8 +169,9 @@ std::vector<juce::Component*> CrossoverModuleComponent::getMainControls()
     pageViewport.setViewedComponent(nullptr, false);
 
     std::vector<juce::Component*> controls;
-    for (const auto& band : bandControls)
-        if (band != nullptr) controls.push_back(band.get());
+    if (config.showCrossoverNavigation)
+        for (const auto& band : bandControls)
+            if (band != nullptr) controls.push_back(band.get());
     return controls;
 }
 

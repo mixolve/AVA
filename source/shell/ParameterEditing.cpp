@@ -28,6 +28,8 @@ juce::String hostTargetForControl(juce::Component& source, juce::String local)
 {
     for (auto* component = &source; component != nullptr; component = component->getParentComponent())
     {
+        const auto dockTarget = component->getProperties().getWithDefault("dockHostSlotTarget", {}).toString();
+        if (dockTarget.isNotEmpty()) return dockTarget;
         const auto anaTarget = component->getProperties().getWithDefault("anaHostSlotTarget", {}).toString();
         if (anaTarget.isNotEmpty()) return anaTarget;
         const auto uidValue = component->getProperties().getWithDefault("moduleCopyUid", -1);
@@ -170,14 +172,14 @@ bool ParameterField::hasQuickButton() const noexcept
 bool ParameterField::isQuickIndicator(int index) const noexcept
 {
     return quickValue != nullptr && juce::isPositiveAndBelow(index, 2)
-        && !(index == 0 && getProperties()["dockInstanceNumber"].toString().isNotEmpty())
         && quickValue->isBottomIndicatorVisible(index)
         && quickValue->bottomIndicators[static_cast<size_t>(index)].write != nullptr;
 }
 
 int ParameterField::getQuickActionCount() const noexcept
 {
-    int count = int(isQuickIndicator(0)) + int(isQuickIndicator(1)) + int(bottomAccessory != nullptr);
+    const bool middleAccessory = bool(getProperties().getWithDefault("middleBandSolo", false));
+    int count = int(isQuickIndicator(0)) + int(isQuickIndicator(1)) + int(bottomAccessory != nullptr && !middleAccessory);
     for (const auto& action : bottomActions)
         if (!bool(action->getProperties().getWithDefault("passiveBottomAction", false))) ++count;
     if (bottomComponent != nullptr && dynamic_cast<juce::Button*>(bottomComponent.getComponent()) != nullptr) ++count;
@@ -188,7 +190,8 @@ int ParameterField::getQuickActionCount() const noexcept
 
 bool ParameterField::hasQuickActions() const noexcept
 {
-    return hasQuickButton() && temporaryBottomActions.empty() && getQuickActionCount() >= 4;
+    return hasQuickButton() && !(permanentFooterActions && getLayoutCellSpan() >= 4)
+        && temporaryBottomActions.empty() && getQuickActionCount() >= 4;
 }
 
 void ParameterField::setQuickEditing(bool editing)
@@ -243,6 +246,7 @@ void ParameterField::paintOverChildren(juce::Graphics& graphics)
         RangeIndicator::paintHover(graphics, *button, *this, fieldBounds, true);
     };
     drawHover(quickButton.get());
+    drawHover(middleAction.get());
     drawHover(bottomAccessory);
     drawHover(dynamic_cast<AccessoryButton*>(bottomComponent.getComponent()));
     for (const auto& button : bottomActions) drawHover(button.get());
@@ -350,7 +354,8 @@ int ParameterField::getBottomComponentCount() const noexcept
 {
     const auto& actions = temporaryBottomActions.empty() ? bottomActions : temporaryBottomActions;
     return int(actions.size()) + (temporaryBottomActions.empty()
-        ? int(bottomAccessory != nullptr) + int(bottomComponent != nullptr) : 0);
+        ? int(bottomAccessory != nullptr && !bool(getProperties().getWithDefault("middleBandSolo", false)))
+            + int(bottomComponent != nullptr) : 0);
 }
 
 namespace
@@ -376,8 +381,7 @@ juce::Rectangle<int> ParameterField::getBottomTextZone(juce::Rectangle<int> boun
     if (hasQuickButton())
     {
         const auto strip = getInternalControlStrip(*this, bounds);
-        const int left = int(getProperties()["dockInstanceNumber"].toString().isNotEmpty()
-                             || (temporaryBottomActions.empty() && isQuickIndicator(0)));
+        const int left = int(temporaryBottomActions.empty() && isQuickIndicator(0));
         const int right = int(temporaryBottomActions.empty() && isQuickIndicator(1));
         return bottomFieldCell(*this, strip, left + index, juce::jmax(1, count + left + right));
     }
@@ -398,15 +402,13 @@ juce::Rectangle<int> ParameterField::getBottomSideZone(juce::Rectangle<int> boun
     const auto strip = getInternalControlStrip(*this, bounds);
     if (hasQuickButton())
     {
-        const bool numbered = getProperties()["dockInstanceNumber"].toString().isNotEmpty();
         if (hasQuickActions())
         {
-            if (side == 0 && numbered) return controlStripCell(strip, 1, 3);
             if (!quickActionsOpen() || !isQuickIndicator(side)) return {};
             const auto count = juce::jmax(1, getQuickActionCount());
             return quickActionCell(bounds, side == 0 ? 0 : count - 1, count);
         }
-        const bool left = numbered || (temporaryBottomActions.empty() && isQuickIndicator(0));
+        const bool left = temporaryBottomActions.empty() && isQuickIndicator(0);
         const bool right = temporaryBottomActions.empty() && isQuickIndicator(1);
         if (side == 0 ? !left : !right) return {};
         const auto columns = juce::jmax(1, getBottomComponentCount() + int(left) + int(right));
@@ -425,6 +427,14 @@ void ParameterField::layoutBottomAccessory(juce::Rectangle<int> bounds)
     if (quickButton == nullptr)
         for (auto* child : getChildren())
             if (auto* value = dynamic_cast<ValueBoxComponent*>(child)) { enableQuickActions(*value); break; }
+    if (middleAction != nullptr)
+    {
+        const auto area = quickValue != nullptr ? quickValue->getValueEditBounds()
+            : getControlTextBounds(*this, bounds);
+        middleAction->setBounds(area);
+        middleAction->setVisible(!quickActionsOpen());
+        middleAction->toFront(false);
+    }
     const bool showQ = hasQuickButton();
     const bool canOpen = hasQuickActions();
     if (!canOpen) quickOpen = false;
@@ -439,10 +449,17 @@ void ParameterField::layoutBottomAccessory(juce::Rectangle<int> bounds)
     if (!canOpen)
     {
         const bool editingFooter = !temporaryBottomActions.empty();
+        const bool middleAccessory = bottomAccessory != nullptr
+            && bool(getProperties().getWithDefault("middleBandSolo", false));
         if (bottomAccessory != nullptr)
         {
-            bottomAccessory->setVisible(!editingFooter);
-            if (!editingFooter) bottomAccessory->placeIn(bounds);
+            bottomAccessory->setVisible(!editingFooter || middleAccessory);
+            if (middleAccessory && quickValue != nullptr)
+            {
+                bottomAccessory->setBounds(quickValue->getValueEditBounds());
+                bottomAccessory->toFront(false);
+            }
+            else if (!editingFooter) bottomAccessory->placeIn(bounds);
         }
         if (editingFooter)
             for (auto& button : bottomActions) button->setVisible(false);
@@ -450,7 +467,7 @@ void ParameterField::layoutBottomAccessory(juce::Rectangle<int> bounds)
         for (int i = 0; i < int(actions.size()); ++i)
         {
             auto& button = actions[size_t(i)];
-            button->setBounds(getBottomTextZone(bounds, int(bottomAccessory != nullptr && !editingFooter) + i, count));
+            button->setBounds(getBottomTextZone(bounds, int(bottomAccessory != nullptr && !middleAccessory && !editingFooter) + i, count));
             button->setVisible(true); button->toFront(false);
         }
         if (bottomComponent != nullptr)
@@ -472,11 +489,8 @@ void ParameterField::layoutBottomAccessory(juce::Rectangle<int> bounds)
         bottomAccessory->setBounds(quickActionCell(bounds, slot++, total));
         bottomAccessory->setVisible(open);
     }
-    const bool numbered = getProperties()["dockInstanceNumber"].toString().isNotEmpty();
-    const int reservedCells = 1 + int(numbered);
-    const auto footer = reservedCells == 0 ? strip
-        : strip.withLeft(controlStripCell(strip, reservedCells, 3).getX());
-    int footerSlot = numbered ? 2 : 1;
+    const auto footer = strip.withLeft(controlStripCell(strip, 1, 3).getX());
+    int footerSlot = 1;
     for (auto& button : bottomActions)
     {
         const bool passive = bool(button->getProperties().getWithDefault("passiveBottomAction", false));
@@ -506,6 +520,16 @@ void ParameterField::layoutBottomAccessory(juce::Rectangle<int> bounds)
         if (bottomComponent->isVisible()) bottomComponent->toFront(false);
     }
     quickButton->toFront(false);
+}
+
+void ParameterField::setMiddleAction(BottomAction action)
+{
+    middleAction = std::make_unique<InternalControlButton>(action.label, InternalControlButton::Mode::action);
+    middleAction->setButtonText(action.label);
+    middleAction->onClick = std::move(action.action);
+    middleAction->readActive = std::move(action.isActive);
+    addAndMakeVisible(*middleAction);
+    resized();
 }
 
 void ParameterField::setPermanentFooterActions(bool enabled)

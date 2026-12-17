@@ -105,6 +105,7 @@ public:
     size_t getVisibleCrossoverRange() const noexcept { return visibleRangeIndex; }
     void setExternalCrossoverRange(size_t rangeIndex);
     void selectCrossoverRange(size_t rangeIndex);
+    bool revealCrossoverTarget(const juce::Component* target);
 
 private:
     static constexpr size_t numRanges = ava::crossover::Splitter::numRanges;

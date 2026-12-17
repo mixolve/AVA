@@ -12,9 +12,11 @@ inline constexpr size_t cycleSize = 6;
 enum class Group { unit, instance, modules, count };
 // Retain the retired fourth colour token solely for old project compatibility.
 inline constexpr size_t storedGroupCount = size_t(Group::count) + 1;
-inline constexpr std::array<const char*, size_t(Group::count)> groupLabels {
-    "UNIT", "INST", "MODULES"
+inline constexpr std::array<const char*, size_t(Group::count) + 1> groupLabels {
+    "UNIT", "INST", "MODULES", "DOCK"
 };
+inline constexpr juce::uint32 defaultDockColour = 0xffffffffu;
+inline constexpr size_t dockColourIndex = size_t(Group::count);
 
 inline juce::uint32 defaultGroupColour(size_t index)
 {
@@ -40,6 +42,8 @@ struct Settings
         for (size_t i = 0; i < colours.size(); ++i) colours[i] = defaultGroupColour(i);
         return colours;
     }();
+
+    juce::uint32 dockColour = defaultDockColour;
 
     juce::Colour groupAccent(Group group) const { return juce::Colour(groups[size_t(group)]); }
 
@@ -78,13 +82,18 @@ inline std::optional<juce::uint32> parseHex(juce::String text)
     return 0xff000000u | juce::uint32(text.getHexValue32());
 }
 
-inline juce::String encode(const Settings& settings)
+inline juce::String encodeLegacy(const Settings& settings)
 {
     juce::StringArray tokens { settings.cycleEnabled ? "1" : "0", juce::String(settings.cycleLength) };
     for (auto colour : settings.cycle) tokens.add(toHex(colour));
     for (auto colour : settings.overrides) tokens.add(colour == 0 ? juce::String("AUTO") : toHex(colour));
     for (auto colour : settings.groups) tokens.add(toHex(colour));
     return tokens.joinIntoString("|");
+}
+
+inline juce::String encode(const Settings& settings)
+{
+    return encodeLegacy(settings) + "|" + toHex(settings.dockColour);
 }
 
 inline std::optional<Settings> decode(const juce::var& value)
@@ -94,8 +103,17 @@ inline std::optional<Settings> decode(const juce::var& value)
     constexpr auto tokenCount = baseTokenCount + storedGroupCount;
     if (!value.isString()) return std::nullopt;
     auto encoded = value.toString();
-    if (encoded.length() > int(tokenCount * 7)) return std::nullopt;
+    if (encoded.length() > int((tokenCount + 1) * 7)) return std::nullopt;
     auto tokens = juce::StringArray::fromTokens(encoded, "|", "");
+    if (tokens.size() == int(tokenCount + 1))
+    {
+        const auto last = tokens[tokens.size() - 1];
+        const auto parsed = parseHex(last);
+        if (!parsed || last != toHex(*parsed)) return std::nullopt;
+        settings.dockColour = *parsed;
+        tokens.remove(tokens.size() - 1);
+        encoded = tokens.joinIntoString("|");
+    }
     const int baseSize = int(baseTokenCount);
     const int totalSize = int(tokenCount);
     if (tokens.size() >= baseSize - 2 && tokens.size() < baseSize)
@@ -140,7 +158,7 @@ inline std::optional<Settings> decode(const juce::var& value)
             if (!parsed) return std::nullopt;
             colour = *parsed;
         }
-    const auto canonical = encode(settings);
+    const auto canonical = encodeLegacy(settings);
     if (!(hasGroupColours ? canonical == encoded : canonical.startsWith(encoded + "|"))) return std::nullopt;
     return settings;
 }

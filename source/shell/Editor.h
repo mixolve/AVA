@@ -180,6 +180,9 @@ public:
         std::function<bool()> isActive = {};
     };
     void setScrollActions(ScrollAction first, ScrollAction second, bool permanentFooter = false);
+    void setScrollActions(ScrollAction first, ScrollAction second, ScrollAction third);
+    void setNameAction(std::function<void()> action);
+    bool containsTarget(const juce::Component* target) const;
     void setScrollActionEnabled(const juce::String& label, bool enabled);
     void layoutModuleControls(juce::Rectangle<int> bounds, std::vector<juce::Component*>& controls,
                               std::span<const int> columnSpans = {},
@@ -391,6 +394,8 @@ private:
     void switchPinnedRoutingInstance(int instanceId);
     void bindPinnedNavigationDrag(BoxTextButton& tile, uint64_t id);
     void handlePinnedRoutingDrag(uint64_t sourceId, const juce::MouseEvent& event, bool released);
+    void persistPinnedUnitOrder(const std::vector<uint64_t>& ids);
+    void movePinnedUnitByStep(uint64_t id, int delta);
     void layoutEqlModuleSections(juce::Rectangle<int>& bounds);
     juce::Rectangle<int> getModuleViewportBounds() const;
     void clearHostSlot(int slotIndex);
@@ -435,14 +440,14 @@ private:
     std::unique_ptr<PresetsSection> presetsSection;
     bool restoringEditorUiState = true;
     bool layingOutEditor = false;
-    std::unique_ptr<ParameterControl> globalBypassButton, globalCompensationControl;
+    std::unique_ptr<ParameterControl> globalBypassButton;
     std::unique_ptr<PushControl> historyControl;
     std::unique_ptr<LocalChoiceControl> abControl;
     std::unique_ptr<LocalChoiceControl> unitZoomControl;
-    std::unique_ptr<LocalChoiceControl> unitWidthControl, unitHeightControl;
+    std::unique_ptr<LocalChoiceControl> unitWidthControl;
+    LocalChoiceControl* unitHeightControl = nullptr; // owned by WIN-S
     std::unique_ptr<LocalChoiceControl> unitDockSizeControl;
     std::unique_ptr<SquareTextLabel> unitSampleRateLabel, clipCountControl, linkStatusControl;
-    std::unique_ptr<PushControl> sortFiltersButton;
     std::array<std::unique_ptr<BoxTextButton>, AvaAudioProcessor::hostAutomationSlotCount> hostSlotNameFields;
     std::array<std::unique_ptr<BoxTextButton>, AvaAudioProcessor::hostAutomationSlotCount> hostSlotButtons;
     std::array<std::unique_ptr<FilterSection>, EqlModuleProcessor::maxFilterCount> filterSections;
@@ -486,7 +491,6 @@ private:
         void resized() override;
         UnitConnectPad connect;
         InternalControlButton pause {"unit-sync-pause", InternalControlButton::Mode::toggle};
-        InternalControlButton mode {"unit-navigation-mode", InternalControlButton::Mode::toggle};
     } unitSyncControls;
     DockSortOverlay dockSortOverlay;
     int dockDragSource = -1;
@@ -542,21 +546,28 @@ private:
     uint32_t searchFlashStarted = 0;
     ava::ui_frame::Task searchFlashFrame{*this, [this] { updateSearchFlash(); }};
     bool searchFlashOn = false;
-    // One flat, horizontally scrolling UNIT row (MAIN | OSC | SYNC).
+    // Three switchable pages in one horizontally scrolling header row.
     BackgroundClickComponent unitMainContent;
     HeaderControlRow unitMainRow {unitMainContent};
     BackgroundClickComponent mainContent;
     HeaderControlRow instanceMainRow {mainContent};
+    BackgroundClickComponent xoverMainContent;
+    HeaderControlRow xoverMainRow {xoverMainContent};
+    enum class MainHeaderPage { unit, instance, xover };
+    MainHeaderPage mainHeaderPage = MainHeaderPage::unit;
+    void cycleMainHeaderPage();
+    void updateMainHeaderVisibility();
     std::unique_ptr<ModuleList> moduleList;
     int moduleListBand = -1;
     BackgroundClickComponent instanceContent;
     BackgroundClickComponent eqlContent;
-    inline static constexpr std::array eqlScrollLabels {"EQL", "PARAMS", "FILTERS"};
+    inline static constexpr std::array eqlScrollLabels {"EQL", "EQL", "FILTERS"};
     using EqlScrollRows = std::array<std::unique_ptr<HeaderControlRow>, eqlScrollLabels.size()>;
     static int layoutEqlControlRows(const EqlScrollRows& scrollRows,
                                     std::array<std::vector<juce::Component*>, eqlScrollLabels.size()>& rows,
-                                    juce::Rectangle<int> grid);
+                                    juce::Rectangle<int> grid, bool showParams);
     EqlScrollRows eqlScrollRows;
+    bool eqlShowParams = true;
     BackgroundClickComponent filterContent;
     std::unique_ptr<juce::MouseListener> hostStateActionTracker;
     std::unique_ptr<juce::MouseListener> windowMoveGesture;

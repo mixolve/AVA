@@ -163,6 +163,7 @@ bool CrossoverModuleComponent::isRangeSoloEnabled(const size_t rangeIndex) const
 void CrossoverModuleComponent::updateRangeNavigation()
 {
     const auto activeRangeCount = getActiveRangeCount();
+    visibleRangeIndex = juce::jmin(visibleRangeIndex, activeRangeCount - 1);
     for (size_t range = 0; range < numRanges; ++range)
     {
         if (auto* control = bandControls[range].get())
@@ -175,8 +176,22 @@ void CrossoverModuleComponent::updateRangeNavigation()
             // Keep Ctrl+click docking available even when navigation is inactive.
             control->setInterceptsMouseClicks(true, true);
             control->setSelectionHighlighted(range == visibleRangeIndex && range < activeRangeCount);
+            control->getProperties().set("inactiveCrossoverBand", range >= activeRangeCount);
         }
         if (auto* page = rangePages[range].get()) page->refreshExternalState();
     }
     updateSoloState();
+}
+
+bool CrossoverModuleComponent::revealCrossoverTarget(const juce::Component* target)
+{
+    if (crossoverSettingsControls != nullptr && crossoverSettingsControls->revealTarget(target)) return true;
+    for (size_t range = 0; range < getActiveRangeCount(); ++range)
+        if (auto* band = bandControls[range].get(); band != nullptr
+            && (band == target || band->isParentOf(target)))
+        {
+            if (range != visibleRangeIndex) selectCrossoverRange(range);
+            return true;
+        }
+    return false;
 }

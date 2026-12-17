@@ -43,6 +43,13 @@ public:
     void setValuePresentation(ava::modules::parameters::NumericPresentation presentation);
     void resized() override;
     void setSelectionHighlighted(bool selected) { valueBox->setSelectionHighlighted(selected); }
+    void setNameAction(std::function<void()> action)
+    {
+        valueBox->onNameClick = std::move(action);
+        // Inactive split values remain disabled, but their name can still advance the cycle.
+        valueBox->getProperties().set("keepScrollCaptionActive", bool(valueBox->onNameClick));
+        valueBox->repaint();
+    }
     void setBinaryToggleAction(std::function<void()> action)
     {
         valueBox->onBinaryToggleRequested = std::move(action);

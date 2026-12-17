@@ -153,6 +153,7 @@ void AvaAudioProcessorEditor::applyFilterSortOrder(const std::vector<int>& order
     updateSectionStates();
     resized();
     scheduleHistorySnapshot();
+    audioProcessor.notifyHostOfStateChange();
 }
 
 int AvaAudioProcessorEditor::getFilterIndexForOrderPosition(const int orderIndex) const noexcept

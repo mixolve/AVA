@@ -11,13 +11,13 @@ namespace
 struct Hint { const char* key; const char* text; };
 
 constexpr Hint parameters[] {
-    {"lc", "L TO C. Plays the left channel through both speakers."},
-    {"rc", "R TO C. Plays the right channel through both speakers."},
-    {"mc", "M TO C. Plays (Left + Right) / 2 through both speakers."},
-    {"sc", "S TO C. Plays (Left - Right) / 2 through both speakers, in the same polarity."},
-    {"ll", "L TO L. Keeps the left channel in place and silences the right."},
-    {"rr", "R TO R. Keeps the right channel in place and silences the left."},
-    {"ss", "S TO S. Plays the side component in stereo with opposite polarity on the right."},
+    {"lc", "L-TO-C. Plays the left channel through both speakers."},
+    {"rc", "R-TO-C. Plays the right channel through both speakers."},
+    {"mc", "M-TO-C. Plays (Left + Right) / 2 through both speakers."},
+    {"sc", "S-TO-C. Plays (Left - Right) / 2 through both speakers, in the same polarity."},
+    {"ll", "L-TO-L. Keeps the left channel in place and silences the right."},
+    {"rr", "R-TO-R. Keeps the right channel in place and silences the left."},
+    {"ss", "S-TO-S. Plays the side component in stereo with opposite polarity on the right."},
     {"ms+3", "MS+3. Adds 3 dB to the monitored signal in the Mid and Side modes."},
     {"stereo.gain", "GN STEREO. Applies the same gain in dB to the left and right channels."},
     {"left.gain", "GN LEFT. Adjusts the left channel level in dB."},
@@ -67,7 +67,7 @@ constexpr Hint parameters[] {
     {"varispeed.threshold", "VSD THRESH. Sets the level used to detect an event for retriggering the varispeed engine."},
     {"varispeed.retrigger", "VSD RETRIG. Sets the minimum time between detected onsets that can retrigger the engine."},
     {"varispeed.crossfade", "VSD FADE. Sets the crossfade length at varispeed transitions in milliseconds."},
-    {"sat.drive", "IN GAIN. INPUT LEVEL INTO THE SATURATION STAGE FROM -48 TO +48 DB. NEGATIVE VALUES REDUCE THE LEVEL FEEDING H2-H8; POSITIVE VALUES INCREASE THE SATURATOR DRIVE AS BEFORE. H1 REMAINS THE ORIGINAL WET SOURCE. SIDE LR BIAS WORKS EVEN AT 0 DB."},
+    {"sat.drive", "IN-GAIN. INPUT LEVEL INTO THE SATURATION STAGE FROM -48 TO +48 DB. NEGATIVE VALUES REDUCE THE LEVEL FEEDING H2-H8; POSITIVE VALUES INCREASE THE SATURATOR DRIVE AS BEFORE. H1 REMAINS THE ORIGINAL WET SOURCE. SIDE LR BIAS WORKS EVEN AT 0 DB."},
     {"sat.even", "EVEN. SCALES EVEN DISTORTION, INCLUDING H2, H4, H6 AND H8. SET TO ZERO TO REMOVE THE EVEN COMPONENT."},
     {"sat.odd", "ODD. SCALES ODD DISTORTION, INCLUDING H3, H5 AND H7. H1 IS THE ORIGINAL SOURCE AND IS NOT AFFECTED BY ODD."},
     {"sat.h1", "H1. ORIGINAL SOURCE OF THE WET SIGNAL, AT 0 BY DEFAULT. -99 MUTES THE WET SOURCE; INV REVERSES ITS POLARITY. H1 IS EXCLUDED FROM DELTA AND IS INDEPENDENT OF EVEN, ODD AND IMPACT."},
@@ -91,8 +91,8 @@ constexpr Hint parameters[] {
     {"sat.dynamics-release", "RELEASE. TIME IN MS FOR THE IMPACT DETECTOR TO DECAY AFTER A PEAK. DEFAULT 40 MS."},
     {"sat.dynamics-sensitivity", "THRESH. INPUT PEAK LEVEL IN DB, RELATIVE TO THE MAXIMUM DIGITAL SIGNAL LEVEL. IMPACT RESPONSE IS 50% AT THIS LEVEL. DEFAULT -18 DB. KNEE CONTROLS THE TRANSITION WIDTH; THIS IS NOT A HARD GATE."},
     {"sat.dynamics-knee", "KNEE. WIDTH IN DB OF THE IMPACT DETECTOR TRANSITION FROM 10% TO 90%. 0 DB IS A HARD TRANSITION; HIGHER VALUES ARE SMOOTHER. DEFAULT 12 DB."},
-    {"sat.make-side-lr", "SIDE LR. APPLIES OPPOSITE BIASES TO THE LEFT AND RIGHT SATURATORS. THEIR DIFFERENT NONLINEAR RESPONSES GENERATE SIDE INFORMATION WITHOUT ARTIFICIALLY INVERTING H2-H8. H1 REMAINS THE WET SOURCE. THE BIAS WORKS INDEPENDENTLY OF IN GAIN AND CAN CREATE NEW SIDE EVEN AT IN GAIN 0 DB."},
-    {"sat.make-side-ms", "SIDE MS. SPLITS MID INTO POSITIVE AND NEGATIVE HALF-WAVES, SATURATES THEM SEPARATELY, AND SENDS ONLY THE DIFFERENCE OF THEIR NEW DISTORTIONS TO SIDE. MID STAYS UNCHANGED. IN GAIN, EVEN, ODD AND H2-H8 SHAPE THE RESULT. AT 0% IT IS OFF."},
+    {"sat.make-side-lr", "SIDE-LR. APPLIES OPPOSITE BIASES TO THE LEFT AND RIGHT SATURATORS. THEIR DIFFERENT NONLINEAR RESPONSES GENERATE SIDE INFORMATION WITHOUT ARTIFICIALLY INVERTING H2-H8. H1 REMAINS THE WET SOURCE. THE BIAS WORKS INDEPENDENTLY OF IN GAIN AND CAN CREATE NEW SIDE EVEN AT IN GAIN 0 DB."},
+    {"sat.make-side-ms", "SIDE-MS. SPLITS MID INTO POSITIVE AND NEGATIVE HALF-WAVES, SATURATES THEM SEPARATELY, AND SENDS ONLY THE DIFFERENCE OF THEIR NEW DISTORTIONS TO SIDE. MID STAYS UNCHANGED. IN GAIN, EVEN, ODD AND H2-H8 SHAPE THE RESULT. AT 0% IT IS OFF."},
     {"dcl.sensitivity", "DCL SENS. SETS IMPULSE DETECTION SENSITIVITY. DT AUDITIONS THE REMOVED SIGNAL."},
     {"dcl.width", "DCL WIDTH. MAXIMUM DURATION OF A REPAIRABLE CLICK IN MILLISECONDS; CONVERTED TO SAMPLES AT THE CURRENT SAMPLE RATE."},
     {"dcl.delta", "DT. PLAYS ONLY THE DIFFERENCE BETWEEN THE ORIGINAL AND THE RECONSTRUCTED DCL SIGNAL."},
@@ -173,7 +173,7 @@ constexpr Hint parameters[] {
 };
 
 constexpr Hint controls[] {
-    {"COLORS", "COLORS. OPENS THE PALETTE FOR UNIT, INSTANCE, MODULES, MODACT AND INDIVIDUAL MODULES. SET THE CYCLE LENGTH OR GIVE EACH MODULE TYPE ITS OWN COLOR. COLORS FILL THE NAME ROW OF CONTROLS. THE PALETTE IS SAVED IN HOST PRESETS."},
+    {"COLORS", "COLORS. OPENS THE PALETTE FOR UNIT, INSTANCE, MODULES, DOCK AND INDIVIDUAL MODULES. SET THE CYCLE LENGTH OR GIVE EACH MODULE TYPE ITS OWN COLOR. DOCK SETS THE NAME FILL OF PINNED SOURCE CONTROLS (DEFAULT FFFFFF). COLORS FILL THE NAME ROW OF CONTROLS. THE PALETTE IS SAVED IN HOST PRESETS."},
     {"ROUTING", "ROUTING. Opens the signal flow editor. Left to right is serial processing. Parallel branches are summed where they rejoin. Use BACK to return."},
     {"SLOTS", "SLOTS. Opens host automation and OSC assignments. Use SL on a parameter to assign it, then manage the assignments here. Use BACK to return."},
     {"ABOUT", "ABOUT. Opens information about AVA. Use BACK to return."},
@@ -187,28 +187,30 @@ constexpr Hint controls[] {
     {"PASTE", "UNIT PASTE. Applies a copied unit setup from the clipboard to this unit."},
     {"ZOOM", "ZOOM. Scales the interface, including the control tiles and their text. 100% is the base scale."},
     {"WINDOW", "WINDOW. WIDTH and HEIGHT set the expanded editor size in columns and rows. The compact dock keeps its own size."},
+    {"WIN-S", "WIN-S. W sets editor width in columns; H sets height in rows."},
     {"WIDTH", "WIDTH. Sets the expanded editor width in control columns (6–12; default 6)."},
     {"HEIGHT", "HEIGHT. Sets the expanded editor height in control rows (6–12; default 6). The compact dock keeps its own height."},
-    {"DOCK S", "DOCK S. Sets how many pinned-control slots are visible in the collapsed dock, alongside DOCK. The expanded dock follows WIDTH."},
+    {"DOCK-S", "DOCK-S. Sets how many pinned-control slots are visible in the collapsed dock, alongside DOCK. HIDE hides or restores the entire dock without removing pins."},
     {"OSC", "OSC. Enables control and feedback via Open Sound Control. FREE/BUSY reports input port availability. SLOTS shows the parameters currently assigned."},
     {"PORTS", "PORTS. INPORT and OUTPORT set the incoming and outgoing OSC UDP ports."},
+    {"PORTS", "PORTS. IN is the incoming OSC port; OUT is the destination port. Both are independently editable."},
     {"INPORT", "INPORT. UDP port on which AVA listens for incoming OSC. Match the destination port configured in the sender."},
     {"OUTPORT", "OUTPORT. Destination UDP port for outgoing OSC. Match the listening port of the receiver."},
     {"HOST", "HOST. Destination hostname or IP address for outgoing OSC. Use 127.0.0.1 for a receiver on this computer."},
-    {"UNIT N", "UNIT N. Sets this unit's visible identifier. The number helps identify units in LINK TO."},
-    {"SND", "SND. Sends subsequent changes from this unit to the selected LINK TO targets. Receiving is controlled separately."},
+    {"UNIT-N", "UNIT-N. Sets this unit's visible identifier. The number helps identify units in LINK-TO."},
+    {"SND", "SND. Sends subsequent changes from this unit to the selected LINK-TO targets. Receiving is controlled separately."},
     {"RCV", "RCV. Allows this unit to apply incoming edits from linked units. Enable it on the destination."},
-    {"LINKS", "LINKS. Sets how many LINK TO selectors are available. The same destination can only be selected once."},
-    {"LINK TO", "LINK TO. Chooses a destination for outgoing edits. Turn on SND here and RCV at the destination. NONE clears this destination."},
+    {"LINKS", "LINKS. Sets how many LINK-TO selectors are available. The same destination can only be selected once."},
+    {"LINK-TO", "LINK-TO. Chooses a destination for outgoing edits. Turn on SND here and RCV at the destination. NONE clears this destination."},
     {"INSLINK", "INSLINK. Select a named peer to toggle its link to this instance. LINK-A toggles all peers together. NONE leaves existing links in place."},
-    {"CH IN", "CH IN. Selects the input channel or pair for this processing instance. The selection also applies when SOL is off. MUT mutes this instance; SOL auditions its selected input."},
+    {"CH-IN", "CH-IN. Selects the input channel or pair for this processing instance. The selection also applies when SOL is off. MUT mutes this instance; SOL auditions its selected input."},
     {"MUT", "MUT. Removes this instance from the audible mix while leaving its processed signal available as a feed for other instances."},
-    {"SOL", "SOL. Auditions the channel selection of this instance. CH IN still applies when solo is off."},
-    {"NOTE S", "NOTE S. HOST follows the session tempo. MANUAL uses the separate BPM control. Use MD on an individual time control to select milliseconds or note values."},
+    {"SOL", "SOL. Auditions the channel selection of this instance. CH-IN still applies when solo is off."},
+    {"NOTE-S", "NOTE-S. HOST follows the session tempo. MANUAL uses the BPM field in the third row. Use MD on an individual time control to select milliseconds or note values."},
     {"BPM", "BPM. Supplies the tempo used by note-synced controls in manual tempo mode."},
     {"XOVERS", "XOVERS. Sets the number of crossover points. Each point adds another frequency band. Zero runs a single full-range chain."},
-    {"AUTO S", "AUTO S. Auditions the selected band automatically while you work on its controls."},
-    {"MODE S", "MODE S. EXCL solos a single band at a time. INCL lets you solo more than one band. AUTO S toggles automatic band solo."},
+    {"AUTO-S", "AUTO-S. Auditions the selected band automatically while you work on its controls."},
+    {"MODE-S", "MODE-S. EXCL solos a single band at a time. INCL lets you solo more than one band. AUTO-S toggles automatic band solo."},
     {"PRESET", "PRESET. Chooses an EQL preset and loads its filters into the current EQL module."},
     {"FILTER TYPE", "TYPE. Chooses the response shape of the selected filter. The shape determines which frequency, order, bandwidth and gain settings apply."},
     {"FILTER ORDER", "ORDER. Sets the steepness or order of the selected filter, when its type supports it."},
@@ -228,8 +230,8 @@ constexpr Hint controls[] {
     {"SAVES", "SAVE 1 OR 2 FOR A MONO WAV, OR BOTH FOR THE STEREO PAIR."},
     {"FORCE", "SETS HOW MUCH NST CHANGES THE SOURCE DURING GENERATION. THE SCALE RUNS FROM 0 TO 100."},
     {"STEPS", "SETS THE NUMBER OF GENERATION STEPS."},
-    {"SEED 1", "SETS THE SEED FOR VOICE 1. RANDOM CHOOSES A RANDOM SEED."},
-    {"SEED 2", "SETS THE SEED FOR VOICE 2. RANDOM CHOOSES A RANDOM SEED."},
+    {"SEED-1", "SETS THE SEED FOR VOICE 1. RANDOM CHOOSES A RANDOM SEED."},
+    {"SEED-2", "SETS THE SEED FOR VOICE 2. RANDOM CHOOSES A RANDOM SEED."},
     {"CHUNKS", "SETS THE NUMBER OF CHUNKS USED TO PROCESS A LONG SOURCE."},
     {"PROMPT", "DESCRIBES THE SOUND NST SHOULD GENERATE."},
     {"NEGATIVE PROMPT", "DESCRIBES SOUNDS NST SHOULD AVOID WHEN GUIDANCE IS ACTIVE."},
@@ -239,9 +241,9 @@ constexpr Hint controls[] {
     {"MT", "MT. Mutes the signal controlled by this switch."},
     {"DT", "DT. Auditions the difference between the aligned input and processed DYN signal. Use it to hear what the dynamics processing removes."},
     {"RP", "RP. Switches the display between rate and the equivalent pitch in semitones."},
-    {"MD", "MD. Switches the time control between milliseconds and a musical note value. Note mode follows NOTE S and its tempo source."},
+    {"MD", "MD. Switches the time control between milliseconds and a musical note value. Note mode follows NOTE-S and its tempo source."},
     {"PH", "PH. Switches supported EQL shapes to phase-only processing. GAIN then sets the phase amount in degrees instead of a level change in dB."},
-    {"SOLO", "BAND SOLO. Auditions this frequency band. MODE S controls whether other bands can stay soloed at the same time."},
+    {"SOLO", "BAND SOLO. Auditions this frequency band. MODE-S controls whether other bands can stay soloed at the same time."},
     {"LSN", "LSN. Auditions the selected sidechain instead of the ordinary dynamics output."},
     {"1", "1. Enables one-shot triggering in TRS/SUS."},
     {"04", "04. Uses 4x interpolation for DYN's output true-peak detector."},
@@ -271,7 +273,7 @@ constexpr Hint modules[] {
 
 constexpr Hint identities[] {
     {"modules-view-cat", "CAT. Press ADD to append a module to the active chain. Drag the name to reorder the catalog. Presets save the order."},
-    {"modules-view-act", "ACT. Shows the active module chain. TL/DL/TR are in the bottom row. Drag the name to reorder the chain."},
+    {"modules-view-act", "ACT. Shows the active module chain. DELETE is in the middle row; TOL and TOR are in the bottom row. Drag the name to reorder the chain."},
     {"control-search-results", "SEARCH RESULTS. Choose a control to reveal and highlight it in the editor. Use the arrow keys and Enter, or click a result."},
     {"dock-sort-overlay", "DOCK SORT MODE. Drag a pinned control into the desired position. Click S in DOCK again to return to normal editing."},
     {"position-readout", "INFO. Displays the current ORT stereo position and right-channel flip state."},
@@ -279,10 +281,10 @@ constexpr Hint identities[] {
     {"status", "OSC PORT STATUS. BUSY indicates the configured input port is in use. FREE indicates that no port conflict is reported."},
     {"preset-list", "PRESET. Chooses an EQL preset and loads its filters into the current EQL module."},
     {"eql-preset-add", "ADD. Saves the current EQL filters as a new named preset."},
-    {"eql-preset-save", "SAV. Updates the selected EQL preset with the current filters."},
-    {"eql-preset-rename", "REN. Changes the name of the selected EQL preset."},
-    {"eql-preset-default", "DEF. Marks the selected EQL preset as the default. Recessed when the selected preset is the default."},
-    {"eql-preset-delete", "DEL. Removes the selected EQL preset. The NONE preset cannot be deleted."},
+    {"eql-preset-save", "SAVE. Updates the selected EQL preset with the current filters."},
+    {"eql-preset-rename", "RENAME. Changes the name of the selected EQL preset."},
+    {"eql-preset-default", "DEFAULT. Marks the selected EQL preset as the default. Recessed when the selected preset is the default."},
+    {"eql-preset-delete", "DELETE. Removes the selected EQL preset. The NONE preset cannot be deleted."},
     {"eql-filter-add", "ADD FILTER. Inserts a filter in the current EQL module and selects it for editing."},
     {"eql-filter-delete", "DELETE FILTER. Deletes the selected filter from the current EQL module. At least one filter must remain."},
     {"eql-filter-copy", "COPY FILTER. Copies the selected filter's settings to the clipboard."},
@@ -353,19 +355,19 @@ juce::String slotHint()
 juce::String scrollHint(const juce::String& id, const juce::String& title)
 {
     juce::String target = "Moves the controls in this row horizontally.";
-    if (id == "pinned-routing-scroll") target = "Moves the pinned INSTANCE or UNIT list horizontally. LT connects units by dragging; LB pauses unit synchronization. U shows UNITs; I returns to INSTANCEs.";
+    if (id == "pinned-routing-scroll") target = "Moves the pinned INSTANCE or UNIT list horizontally. LT connects units by dragging; LB pauses unit synchronization. Click the INSTS / UNITS name to switch lists.";
     else if (id == "quick-access-scroll") target = "Moves through the pinned dock controls along the dock orientation.";
     else if (id == "slots-vertical-scroll") target = "Moves through the automation slots vertically.";
     else if (id == "pinned-instance-vertical-scroll") target = "Moves the current page vertically through its full content.";
     else if (title == "DMCS") target = "Moves through the SAT dynamics controls horizontally.";
     else if (title == "HARMNCS") target = "Moves through the SAT harmonic controls horizontally.";
-    else if (title == "MODULES") target = "Moves through the module tiles horizontally. CAT shows available modules. ACT shows the active chain.";
+    else if (title == "MOD-CAT" || title == "MOD-ACT") target = "Moves through the module tiles horizontally. Click the name to switch between the catalog and active chain.";
     else if (id == "nst-scroll") target = "Moves through the NST render settings. Hover here to show render status in SEARCH.";
-    else if (title.contains("FILTERS")) target = "Moves through the current EQL filter tiles. ADD inserts a filter; DEL removes the selected one.";
-    else if (title == "PARAMS") target = "Moves through the EQL filter parameters. CP and PT copy or paste the selected filter.";
-    else if (title.contains("EQL")) target = "Moves through the EQL module controls. BP bypasses it; CP and PT copy or paste its full filter bank.";
-    else if (title.contains("UNIT")) target = "Moves through the UNIT controls. CP and PT copy or paste the whole unit.";
-    else if (title.contains("INS")) target = "Moves through the current instance controls. CP and PT copy or paste the instance settings.";
+    else if (title.contains("FILTERS")) target = "Moves through the current EQL filter tiles. AD inserts a filter; SR sorts by frequency; DL removes the selected one.";
+    else if (title.contains("EQL")) target = "Click the EQL name to switch between the preset and filter parameters. BP bypasses the module in preset mode; CP/PT copy or paste the full bank in preset mode and the selected filter in parameter mode.";
+    else if (id == "unit-main-scroll") target = "Moves through UNIT controls. CP/PT copy or paste the unit. Click the name to switch to the instance controls.";
+    else if (id == "instance-main-scroll") target = "Moves through the current instance controls. CP/PT copy or paste instance settings. Click the name to switch to XOVER.";
+    else if (id == "xover-main-scroll") target = "Select a band by its name, or change XOVERS, SPLIT and MODE-S. Click the XOVER name to return to UNIT.";
     return title + ". " + target + " Drag the value or use the wheel/trackpad over this control. "
            "Position runs continuously from 00 to 99 without wrapping.";
 }
@@ -391,7 +393,7 @@ juce::String embeddedActionHint(juce::Button& button)
     if (label == "CP" || label == "PT")
     {
         const bool copy = label == "CP";
-        if (owner == "PARAMS")
+        if (owner == "PARAMS" || button.getComponentID() == "eql-filter-copy" || button.getComponentID() == "eql-filter-paste")
             return copy ? lookup("eql-filter-copy", identities) : lookup("eql-filter-paste", identities);
         if (owner.contains("EQL"))
             return copy ? lookup("ALL\nCOPY", identities) : lookup("ALL\nPASTE", identities);
@@ -401,10 +403,12 @@ juce::String embeddedActionHint(juce::Button& button)
             return copy ? lookup("instance-copy-all", identities) : lookup("instance-paste-all", identities);
         return copy ? lookup("module-copy-settings", identities) : lookup("module-paste-settings", identities);
     }
-    if (label == "RANDOM" && (owner == "SEED 1" || owner == "SEED 2"))
+    if (label == "HIDE" && owner == "DOCK-S") return "HIDE. Hides or restores the entire dock without removing its pinned controls.";
+    if (label == "RANDOM" && (owner == "SEED-1" || owner == "SEED-2"))
         return owner + ". Chooses a random seed different from the other voice.";
-    if (label == "ADD") return "ADD. Adds a new EQL filter and selects it for editing.";
-    if (label == "DEL") return "DEL. Removes the selected EQL filter. At least one filter must remain.";
+    if (label == "ADD" || label == "AD") return "AD. Adds a new EQL filter and selects it for editing.";
+    if (label == "SR") return lookup("SORT", controls);
+    if (label == "DEL" || label == "DL") return "DL. Removes the selected EQL filter. At least one filter must remain.";
     if (label == "CN") return lookup("routing.containers", identities);
     if (auto hint = lookup(label, controls); hint.isNotEmpty()) return hint;
     return label.isNotEmpty() ? label + ". Click to perform this action." : juce::String();
@@ -414,6 +418,17 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
 {
     if (component.getName() == "SEARCH") return {};
     auto& properties = component.getProperties();
+    if (auto* unit = dynamic_cast<BoxTextButton*>(&component); unit != nullptr
+        && bool(properties.getWithDefault("unitNavigationTile", false)))
+    {
+        switch (unit->bottomIndicatorAt(point))
+        {
+            case 0: return "BYPASS. Toggles host bypass for this UNIT.";
+            case 1: return "TOL. Moves this UNIT one position to the left in the list.";
+            case 2: return "TOR. Moves this UNIT one position to the right in the list.";
+            default: break;
+        }
+    }
     if (const auto explicitHint = properties["controlHelp"].toString(); explicitHint.isNotEmpty())
         return explicitHint;
 
@@ -424,7 +439,7 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
         if (getInternalControlStrip(component, component.getLocalBounds()).contains(point))
             return "SND ACTIVITY. Lights white when this unit sends a synchronized edit.";
         if (content.contains(point) && point.y >= content.getBottom() - controlContentRowHeight(component.getHeight()))
-            return "RCV ACTIVITY. Lights white when this unit receives a synchronized edit.";
+            return "RCVED ACTIVITY. Lights white when this unit receives a synchronized edit.";
     }
     if (auto hint = lookup(properties["controlHelpIdentity"].toString(), identities); hint.isNotEmpty())
         return hint;
@@ -446,10 +461,6 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
                     if (auto hint = parameterHint(parameter->getParameterId()); hint.isNotEmpty()) return hint;
                 return lookup(field->getTitleText(), controls);
             }
-        if (auto* field = value->findParentComponentOfClass<ParameterField>())
-            if (field->getProperties()["dockInstanceNumber"].toString().isNotEmpty()
-                && value->getBottomIndicatorBounds(value->getValueBounds().reduced(controlEdgeInset), 0).contains(point))
-                return "DOCK SOURCE. Shows the number of the instance that owns this pinned control. 00 denotes a unit-level control.";
         const auto indicator = value->bottomIndicatorAt(point);
         if (indicator == 0) return slotHint();
         if (indicator == 1) return "BP. Bypasses this parameter while retaining its setting. Click again to restore its effect.";
@@ -483,8 +494,8 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
         if (auto hint = lookup(title, controls); hint.isNotEmpty())
         {
             if (auto* choice = dynamic_cast<ChoiceField*>(field);
-                choice != nullptr && (title == "DOCK S" || title == "WINDOW" || title == "WIDTH" || title == "HEIGHT"
-                    || title == juce::String::fromUTF8("UNIT N") || title == "LINKS"))
+                choice != nullptr && (title == "DOCK-S" || title == "WINDOW" || title == "WIDTH" || title == "HEIGHT"
+                    || title == juce::String::fromUTF8("UNIT-N") || title == "LINKS"))
             {
                 const auto& items = choice->getChoiceItems();
                 if (items.size() > 1)
@@ -492,13 +503,16 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
             }
             return hint;
         }
-        if (title.startsWith("SPLIT "))
-            return title + ". Sets the frequency where two adjacent crossover bands meet. Used when this split is enabled by XOVERS.";
-        if (title.startsWith("BAND "))
-            return title + ". PICK selects this frequency band for editing. PICKED marks the current band. Use SOLO to hear the band in isolation.";
+        const bool pinned = field->getProperties().contains("quickAccessSelectionKey");
+        if (title.startsWith("SPLIT-") || title.startsWith("SPLIT "))
+            return title + ". Sets the frequency where two adjacent crossover bands meet. Used when this split is enabled by XOVERS."
+                + (pinned ? juce::String() : juce::String(" Click the name to cycle through SPLIT-1 to SPLIT-5."));
+        if (title.startsWith("BAND-") || title.startsWith("BAND "))
+            return title + ". Click the name to select this frequency band for editing. Use SOLO to hear the band in isolation.";
         if (title.isEmpty()) return {};
         if (dynamic_cast<PushControl*>(field) != nullptr)
-            return title + ". Click and release PUSH to run this action.";
+            return title + (bool(properties.getWithDefault("pushPicksItem", false))
+                ? ". Click the name to select." : ". Click and release PUSH to run this action.");
         if (auto* choice = dynamic_cast<ChoiceField*>(field); choice != nullptr && choice->hasToggleAppearance())
             return title + ". Click ON/OFF to change the state.";
         if (dynamic_cast<ChoiceField*>(field) != nullptr)
@@ -534,12 +548,12 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
             switch (tile->bottomIndicatorAt(point))
             {
                 case 0: return "S. Solos this instance for monitoring.";
-                case 1: return "MT. Mutes this instance in the routing graph. For a silent sidechain feed, use MUT in CH IN.";
+                case 1: return "MT. Mutes this instance in the routing graph. For a silent sidechain feed, use MUT in CH-IN.";
                 case 2: return "BP. Bypasses processing in this instance so you can compare the incoming signal.";
                 default: break;
             }
             if (bool(properties["routingPinnedTile"]))
-                return title + ". PICK selects this instance. PICKED marks the current instance. Drag to change the pinned display order.";
+                return title + ". Click the name to select this instance. Drag the name to change the pinned display order.";
             return title + ". Click OPEN to open. Shift-click the name row to rename it. Ctrl-click removes it where permitted. Ctrl+Alt-click toggles bypass. "
                 "Drag it to an insertion petal to move it in the signal graph.";
         }

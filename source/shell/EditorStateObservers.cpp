@@ -142,13 +142,19 @@ void AvaAudioProcessorEditor::valueTreePropertyChanged(juce::ValueTree& treeWhos
         updateControlHelp();
     }
     // Zoom and dock layout are presentation settings, not DAW undo events.
-    if (property == shell_editor_ui::key("dock_count") || property == module_colours::stateKey)
+    if (property == shell_editor_ui::key("dock_count") || property == shell_editor_ui::key("dock_hidden")
+        || property == module_colours::stateKey)
     {
         juce::MessageManager::callAsync([safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this)]
         {
             if (safe == nullptr) return;
             safe->resized();
-            if (safe->activeInstanceEditor != nullptr) safe->activeInstanceEditor->resized();
+            safe->repaint();
+            if (auto* visible = safe->getVisibleEditor(); visible != safe.getComponent())
+            {
+                visible->resized();
+                visible->repaint();
+            }
             if (safe->getNavigationHost() != safe.getComponent() &&
                 safe->getNavigationHost()->getDisplayedUnitView() == safe->getUnitView())
                 safe->getNavigationHost()->resized();

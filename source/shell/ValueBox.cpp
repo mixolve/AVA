@@ -71,9 +71,6 @@ ValueBoxComponent::~ValueBoxComponent()
 bool ValueBoxComponent::isBottomIndicatorVisible(int index) const
 {
     if (!juce::isPositiveAndBelow(index, 2)) return false;
-    if (index == 0)
-        if (const auto* field = findParentComponentOfClass<ParameterField>())
-            if (field->getProperties()["dockInstanceNumber"].toString().isNotEmpty()) return true;
     if (index == 0 && bool(getProperties().getWithDefault("hostSlotUnavailable", false))) return false;
     // Visibility follows the actual bypass binding, independently of the
     // value representation (continuous, discrete, note or momentary).
@@ -187,9 +184,24 @@ juce::Rectangle<int> ValueBoxComponent::getValueEditBounds() const
     return area;
 }
 
+bool ValueBoxComponent::selectsByName() const
+{
+    const auto* owner = getParentComponent();
+    return momentaryAction != nullptr && hasSeparateValueZone() && owner != nullptr
+        && bool(owner->getProperties().getWithDefault("pushPicksItem", false));
+}
+
+juce::Rectangle<int> ValueBoxComponent::getSelectionNameBounds() const
+{
+    auto name = getControlTextBounds(*this, getValueBounds());
+    name.setBottom(getValueEditBounds().getY() - controlInnerGap);
+    return name;
+}
+
 bool ValueBoxComponent::isValueInteractionAt(juce::Point<int> point) const
 {
     if (quickActionsOpen()) return false;
+    if (selectsByName()) return getSelectionNameBounds().contains(point);
     if (hasSeparateValueZone() || reservesInternalControlRow(*this, getValueBounds()))
         return getValueEditBounds().contains(point);
     return getValueBounds().contains(point);
@@ -300,7 +312,7 @@ double ValueBoxComponent::getDisplayedValue() const
 
 bool ValueBoxComponent::pointerOnValue() const
 {
-    return isMouseHovering(*this, getValueEditBounds());
+    return isMouseHovering(*this, selectsByName() ? getSelectionNameBounds() : getValueEditBounds());
 }
 
 void ValueBoxComponent::revealValue()
@@ -350,9 +362,6 @@ bool ValueBoxComponent::canUseBottomIndicator(const int index) const
 {
     if (!juce::isPositiveAndBelow(index, 2) || !isShowing() || !isEnabled()
         || !isBottomIndicatorVisible(index)) return false;
-    if (index == 0)
-        if (const auto* field = findParentComponentOfClass<ParameterField>(); field != nullptr
-            && field->getProperties()["dockInstanceNumber"].toString().isNotEmpty()) return false;
 
     // Host-slot assignment (SL) is independent of parameter availability.
     // An inactive parameter must still be assignable to an automation slot.
@@ -394,7 +403,7 @@ void ValueBoxComponent::paint(juce::Graphics& g)
 void ValueBoxComponent::paintValueFrame(juce::Graphics& g, juce::Rectangle<int> bounds, bool overlayOnly)
 {
     ControlAppearance style;
-    style.frameColour = isManualControlSelected(*this) ? uiWhite : uiGreyLight;
+    style.frameColour = uiGreyLight;
     style.frameVisible = !overlayOnly;
     style.paintFrame(g, bounds);
 }
@@ -584,7 +593,9 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
         if (!textInputActive)
         {
             const auto text = displayTextProvider ? displayTextProvider() : slider.getTextFromValue(getDisplayedValue());
-            drawLoopingText(g, text, face, makeUiFont(), juce::Justification::centred,
+            const auto prefix = getParentComponent() != nullptr
+                ? getParentComponent()->getProperties()["valueDisplayPrefix"].toString() : juce::String();
+            drawLoopingText(g, prefix + text, face, makeUiFont(), juce::Justification::centred,
                 0.0, 0.0f, false, true, valueInk);
         }
         return;
@@ -631,11 +642,11 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
     // Keep the underlying face in the SAME selected/recessed state as the
     // mouse-down preview. The floating editor draws this exact face as well;
     // there is no grey/raised frame flash when the pointer is released.
-    const bool sortableCaption = onMomentaryDrag != nullptr;
+    const bool sortableCaption = onMomentaryDrag != nullptr || selectsByName() || bool(onNameClick);
     const bool sortNameHover = captionActive && sortableCaption && !momentaryDragging
         && (isMouseHovering(*this, captionBounds) || dragTargetHighlighted);
     const bool sortNamePressed = captionActive && sortableCaption
-        && (momentaryDragging || sortNamePointerDown);
+        && (momentaryDragging || sortNamePointerDown || nameClickDown);
     const bool captionPressed = arrangementDragging || bodyHeld || textInputActive
         || (interactionEnabled && isEnabled() && pressPreviewPosition >= 0.0);
     const bool editingNumeric = textInputActive && choiceCount() == 0;
@@ -644,21 +655,19 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
     const auto valueText = !editingNumeric && (splitValue || valueVisible || idleTextProvider == nullptr)
         ? displayTextProvider ? displayTextProvider() : slider.getTextFromValue(getDisplayedValue()) : juce::String();
     const auto* actionOwner = getParentComponent();
-    const bool pickRow = pushRow && actionOwner != nullptr
-        && bool(actionOwner->getProperties().getWithDefault("pushPicksItem", false));
-    const bool picked = pickRow && selectionHighlighted;
+    const bool pickRow = selectsByName();
     const bool opensWindow = pushRow && actionOwner != nullptr
         && bool(actionOwner->getProperties().getWithDefault("pushOpensWindow", false));
     const bool windowOpen = opensWindow && momentaryRestingState;
     const auto customActionLabel = actionOwner != nullptr
         ? actionOwner->getProperties()["pushActionLabel"].toString() : juce::String();
     const auto actionLabel = customActionLabel.isNotEmpty() ? customActionLabel
-        : juce::String(pickRow ? (picked ? "PICKED" : "PICK")
-        : opensWindow ? (windowOpen ? "CLOSE" : "OPEN")
+        : juce::String(opensWindow ? (windowOpen ? "CLOSE" : "OPEN")
         : actionOwner != nullptr && bool(actionOwner->getProperties().getWithDefault("pageCornerArrow", false)) ? "OPEN" : "PUSH");
     const auto singleLineValue = pushRow ? juce::String(actionLabel)
         : toggleRow ? juce::String(latchedToggleOn ? "ON" : "OFF")
-        : splitValue ? valueText.replaceCharacters("\r\n", "  ").trim() : juce::String();
+        : splitValue ? (actionOwner != nullptr ? actionOwner->getProperties()["valueDisplayPrefix"].toString() : juce::String())
+            + valueText.replaceCharacters("\r\n", "  ").trim() : juce::String();
     const auto binaryStateText = (isBinaryToggle() || momentaryAction != nullptr)
         && (valueText.equalsIgnoreCase("OFF") || valueText.equalsIgnoreCase("ON"));
     const auto showIdleContent = (!valueVisible || binaryStateText)
@@ -674,19 +683,21 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
     const bool compact = getHeight() <= getCompactControlSize(*this) + 2
         && getWidth() <= getCompactControlSize(*this) + 2;
     const bool squareCaption = std::abs(getHeight() - getSquareControlSize(*this)) <= 1;
-    const auto nameAccent = informationalReadout && !splitValue ? juce::Colours::transparentBlack : controlNameAccent(*this);
+    const bool dockMarked = isManualControlSelected(*this);
+    const auto nameAccent = informationalReadout && !splitValue && !dockMarked ? juce::Colours::transparentBlack : controlNameAccent(*this);
     const auto drawCaption = [&](juce::Graphics& target) -> bool
     {
         juce::Colour captionColour;
         const auto textBounds = paintControlTextButton(target, captionBounds,
             (!splitValue && captionHovered) || sortNameHover || arrangementHover,
-            interactionEnabled && isEnabled() && (!actionRow ? (compactOn || latchedToggleOn) : pushRow && !pickRow && selectionHighlighted),
+            interactionEnabled && isEnabled() && (!actionRow ? (compactOn || latchedToggleOn) : pushRow && selectionHighlighted),
             (!splitValue && captionPressed) || sortNamePressed || arrangementDragging,
             informationalReadout && splitValue ? uiGreyLight
                 : (captionActive || customActionLabel.isNotEmpty()) && !informationalReadout
                     ? juce::Colour(juce::uint32(juce::int64(base))) : uiIndicatorDisabled,
-            !actionRow && latchedToggleOn, informationalReadout && !splitValue, &captionColour,
-            splitValue || (idleTextProvider != nullptr && showIdleContent) ? nameAccent : juce::Colours::transparentBlack);
+            (pickRow && selectionHighlighted) || (!actionRow && latchedToggleOn), informationalReadout && !splitValue, &captionColour,
+            splitValue || dockMarked || (idleTextProvider != nullptr && showIdleContent) ? nameAccent : juce::Colours::transparentBlack,
+            dockMarked);
         const auto cacheColour = std::optional<juce::Colour>{captionColour};
         if (splitValue)
         {
@@ -694,12 +705,13 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
             // Only the lower face changes state or gets replaced by TextPrompt.
             const bool captionScrolling = drawLoopingText(target, text, textBounds,
                 makeUiFont(), juce::Justification::centred, elapsed, 0.0f, false, true, cacheColour);
+            if (pickRow) return captionScrolling;
             juce::Colour valueColour;
             const auto valueTextBounds = paintControlTextButton(target, valueBounds,
-                captionHovered, picked || windowOpen || (toggleRow && captionActive && latchedToggleOn),
+                captionHovered, windowOpen || (toggleRow && captionActive && latchedToggleOn),
                 actionRow ? (captionActive && (pushRow ? (momentaryPressed && pressPreviewPosition >= 0.0) || momentaryDragging : bodyHeld)) : captionPressed,
                 captionActive && !informationalReadout ? (actionRow ? uiGreyLight : juce::Colour(juce::uint32(juce::int64(base)))) : uiIndicatorDisabled,
-                picked || windowOpen || (toggleRow && latchedToggleOn), !actionRow, &valueColour);
+                windowOpen || (toggleRow && latchedToggleOn), !actionRow, &valueColour);
             if (editingNumeric) return captionScrolling;
             if (fittedText)
             {
@@ -787,12 +799,8 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
 int ValueBoxComponent::bottomIndicatorAt(juce::Point<int> point) const
 {
     if (quickActionsHidden()) return -1;
-    const auto* field = findParentComponentOfClass<ParameterField>();
-    const auto numbered = field != nullptr
-        && field->getProperties()["dockInstanceNumber"].toString().isNotEmpty();
     for (int index = 0; index < 2; ++index)
     {
-        if (index == 0 && numbered) continue;
         if (isBottomIndicatorVisible(index) && bottomIndicators[static_cast<size_t>(index)].state() >= 0
             && getBottomIndicatorBounds(RangeIndicator::boundsInside(*this, getValueBounds()), index).contains(point)) return index;
     }
@@ -894,27 +902,23 @@ void ValueBoxComponent::paintRangeIndicators(juce::Graphics& g, juce::Component&
             const auto disabledColour = uiDisabledColour();
             const auto scale = juce::jmax(0.01f, g.getInternalContext().getPhysicalPixelScaleFactor());
             const auto* field = value->findParentComponentOfClass<ParameterField>();
-            const auto dockNumber = field != nullptr
-                ? field->getProperties()["dockInstanceNumber"].toString() : juce::String();
             const bool actionsHidden = value->quickActionsHidden();
             const auto indicatorShown = [&](int index)
             {
                 if (!value->isBottomIndicatorVisible(index)) return false;
                 if (field == nullptr || !field->hasQuickButton()) return true;
-                if (index == 0 && dockNumber.isNotEmpty()) return true;
                 return !actionsHidden && field->isQuickIndicator(index)
                     && !value->getBottomIndicatorBounds(RangeIndicator::boundsInside(*value, value->getValueBounds()), index).isEmpty();
             };
-            if (actionsHidden && dockNumber.isEmpty()) return;
+            if (actionsHidden) return;
             const std::array<bool, 2> passive {
-                dockNumber.isNotEmpty() || value->bottomIndicators[0].write == nullptr,
+                value->bottomIndicators[0].write == nullptr,
                 value->bottomIndicators[1].write == nullptr
             };
             std::array<int, 2> bottomStates;
             for (int index = 0; index < 2; ++index)
                 bottomStates[static_cast<size_t>(index)] = indicatorShown(index)
-                    ? (index == 0 && dockNumber.isNotEmpty() ? 0
-                        : value->bottomIndicators[static_cast<size_t>(index)].state()) : -2;
+                    ? value->bottomIndicators[static_cast<size_t>(index)].state() : -2;
             struct IndicatorLayer final : juce::DynamicObject
             {
                 juce::String key;
@@ -932,7 +936,7 @@ void ValueBoxComponent::paintRangeIndicators(juce::Graphics& g, juce::Component&
                 + ":" + juce::String(enabled ? 1 : 0)
                 + ":" + juce::String(bottomStates[0]) + ":" + juce::String(bottomStates[1])
                 + ":" + juce::String(int(passive[0]) + 2 * int(passive[1]))
-                + ":" + dockNumber + ":" + juce::String(int(value->quickActionsOpen())) + ":" + juce::String(int(actionsHidden))
+                + ":" + juce::String(int(value->quickActionsOpen())) + ":" + juce::String(int(actionsHidden))
                 + ":" + value->getBottomIndicatorBounds(indicatorBounds, 0).toString()
                 + ":" + value->getBottomIndicatorBounds(indicatorBounds, 1).toString();
             if (layer->key != key || !layer->image.isValid())
@@ -949,7 +953,7 @@ void ValueBoxComponent::paintRangeIndicators(juce::Graphics& g, juce::Component&
                         const auto state = bottomStates[static_cast<size_t>(index)];
                         // SL remains visually active even when the value control
                         // is disabled by a domain, mode or module policy.
-                        const bool indicatorEnabled = index == 0 && dockNumber.isEmpty()
+                        const bool indicatorEnabled = index == 0
                             ? value->isEnabled() : enabled;
                         const auto colour = !indicatorEnabled || state < 0 ? disabledColour
                                           : state == 1 ? uiWhite : inactiveColour;
@@ -996,32 +1000,10 @@ void ValueBoxComponent::paintRangeIndicators(juce::Graphics& g, juce::Component&
                     const auto source = ava::ui_svg::controlFaceSource(active, held, true);
                     textColour = ava::ui_svg::textColourFor(source);
                 }
-                const auto label = index == 0 && dockNumber.isNotEmpty() ? dockNumber
-                    : juce::String(index == 0 ? "SL" : "BP");
+                const auto label = juce::String(index == 0 ? "SL" : "BP");
                 if (drawEmbeddedButtonText(g, label, marker, textColour,
                         value->bottomMarqueeClocks[static_cast<size_t>(index)].elapsedSeconds(label)))
                     scheduleMarqueeRepaint(*value, value->marqueeRepaintPending);
-            }
-            // The badge hover occupies the *existing* bottom indicator row.
-            // Cover both labels (number + BP), without a tooltip or popup.
-            // In particular, hovering BP itself leaves its click behaviour and
-            // its normal active-state indicator completely untouched.
-            if (value->dockInstanceNameHovered && dockNumber.isNotEmpty())
-            {
-                const auto name = field->getProperties()["dockInstanceName"].toString();
-                if (name.isNotEmpty())
-                {
-                    auto labelBounds = value->getBottomIndicatorBounds(indicatorBounds, 0);
-                    const auto right = indicatorShown(1)
-                        ? value->getBottomIndicatorBounds(indicatorBounds, 1).getRight()
-                        : indicatorBounds.getRight() - RangeIndicator::edgeInset;
-                    if (!field->hasQuickButton() && field->getBottomComponentCount() == 0)
-                        labelBounds.setRight(juce::jmax(labelBounds.getRight(), right));
-                    const auto badgeInk = paintInternalControl(g, labelBounds, enabled, false, false, false, true);
-                    if (drawEmbeddedButtonText(g, name, labelBounds, badgeInk,
-                                               value->dockNameMarqueeClock.elapsedSeconds(name)))
-                        scheduleMarqueeRepaint(*value, value->marqueeRepaintPending);
-                }
             }
             value->paintValueFrame(g, bounds, true);
             return;

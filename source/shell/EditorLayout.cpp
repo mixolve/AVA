@@ -375,7 +375,6 @@ void AvaAudioProcessorEditor::resized()
         || oscPanel == nullptr
         || historyControl == nullptr
         || abControl == nullptr
-        || sortFiltersButton == nullptr
         || coloursControl == nullptr
         || routingControl == nullptr
         || slotsControl == nullptr)
@@ -646,6 +645,33 @@ void HeaderControlRow::setScrollActions(ScrollAction first, ScrollAction second,
         }
 }
 
+void HeaderControlRow::setNameAction(std::function<void()> action)
+{
+    if (scrollControl != nullptr) scrollControl->setNameAction(std::move(action));
+}
+
+bool HeaderControlRow::containsTarget(const juce::Component* target) const
+{
+    if (target == nullptr) return false;
+    return target == &viewport || viewport.isParentOf(target)
+        || (scrollControl != nullptr && (target == scrollControl.get() || scrollControl->isParentOf(target)));
+}
+
+void HeaderControlRow::setScrollActions(ScrollAction first, ScrollAction second, ScrollAction third)
+{
+    if (scrollControl == nullptr) return;
+    scrollControl->setPermanentFooterActions(true);
+    scrollControl->setBottomActions({{first.label, first.trigger, first.isActive},
+        {second.label, second.trigger, second.isActive}, {third.label, third.trigger, third.isActive}});
+    for (auto* child : scrollControl->getChildren())
+        if (auto* button = dynamic_cast<juce::Button*>(child))
+        {
+            if (button->getButtonText() == first.label) button->setComponentID(first.componentId);
+            else if (button->getButtonText() == second.label) button->setComponentID(second.componentId);
+            else if (button->getButtonText() == third.label) button->setComponentID(third.componentId);
+        }
+}
+
 void HeaderControlRow::setScrollActionEnabled(const juce::String& label, bool enabled)
 {
     if (scrollControl != nullptr) scrollControl->setBottomActionEnabled(label, enabled);
@@ -741,6 +767,7 @@ bool AvaAudioProcessorEditor::isDockOnly() const
 {
     const auto& state = getWindowGeometryState();
     return getDisplayedDockCount() > 0
+        && !bool(state.getProperty(shell_editor_ui::key("dock_hidden"), false))
         && bool(state.getProperty(shell_editor_ui::key("dock_only"), false));
 }
 
@@ -779,7 +806,9 @@ int AvaAudioProcessorEditor::getMaximumEditorHeight() const
 bool AvaAudioProcessorEditor::shouldShowDock() const
 {
     const auto* visibleEditor = getVisibleEditor();
-    return !visibleEditor->hasUnitPage() && shell_editor_ui::dockControlCount(getRootWindowState()) > 0;
+    return !visibleEditor->hasUnitPage()
+        && !bool(getWindowGeometryState().getProperty(shell_editor_ui::key("dock_hidden"), false))
+        && shell_editor_ui::dockControlCount(getRootWindowState()) > 0;
 }
 
 void AvaAudioProcessorEditor::applyDockVisibility()

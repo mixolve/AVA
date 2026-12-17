@@ -222,7 +222,7 @@ inline std::optional<bool> validate(const juce::Identifier& property, const juce
             if (value.toString() == juce::String(step)) return true;
         return false;
     }
-    for (const auto* name : { "about.expanded", "dock_only", "dock_vertical", "routing.containers" })
+    for (const auto* name : { "about.expanded", "dock_only", "dock_vertical", "dock_hidden", "routing.containers" })
         if (property == key(name)) return crossover_ui::hasExactBooleanValue(value);
     for (const auto* name : { "active_instance", "scroll.eql", "scroll.routing.x", "scroll.routing.y" })
         if (property == key(name)) return crossover_ui::hasExactIntegerValue(value, 0, std::numeric_limits<int>::max());
