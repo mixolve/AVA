@@ -103,13 +103,14 @@ void ControlSearchPanel::SearchTextEditor::mouseUp(const juce::MouseEvent& event
 
 void ControlSearchPanel::SearchTextEditor::paintOverChildren(juce::Graphics& g)
 {
+    ava::manual_text::Scope manualText(*this);
     const auto font = getFont();
     const auto drawCentredLabel = [&](const juce::String& label, double elapsedSeconds, bool& pending)
     {
         if (drawSearchDisplayText(g, label, getLocalBounds(), font, elapsedSeconds))
             scheduleMarqueeRepaint(*this, pending);
     };
-    if (owner.hoverStatus.isNotEmpty())
+    if (owner.helpText.isEmpty() && owner.hoverStatus.isNotEmpty())
     {
         paintSearchField(g, getLocalBounds());
         const auto& text = owner.hoverStatus;
@@ -119,16 +120,18 @@ void ControlSearchPanel::SearchTextEditor::paintOverChildren(juce::Graphics& g)
     }
     if (owner.helpText.isNotEmpty())
     {
+        ava::manual_text::Scope helpOnly(*this, {}, true);
         if (control_help::paint(g, owner.helpText, getLocalBounds(), owner.helpStartedAtMs))
             scheduleMarqueeRepaint(*this, helpMarqueePending);
         return;
     }
-    ReliefTextEditor::paintOverChildren(g);
-    if (isEmpty() && !hasKeyboardFocus(true))
+    if (!hasKeyboardFocus(true))
     {
-        const auto& label = owner.emptyFieldLabel;
-        drawCentredLabel(label, emptyLabelMarquee.elapsedSeconds(label), emptyLabelMarqueePending);
+        const auto label = isEmpty() ? owner.emptyFieldLabel : getText();
+        drawCentredLabel(label, 0.0, emptyLabelMarqueePending);
+        return;
     }
+    ReliefTextEditor::paintOverChildren(g);
 }
 
 bool ControlSearchPanel::handleSearchKey(const juce::KeyPress& key)
@@ -345,7 +348,8 @@ void ControlSearchPanel::endSearchEdit()
 
 void ControlSearchPanel::SearchPopupMouseListener::mouseDown(const juce::MouseEvent& event)
 {
-    if (!isSearchContextClick(event.mods) || !owner.input.isShowing()) return;
+    if (ava::manual_text::isPresentationTarget(event.originalComponent)
+        || !isSearchContextClick(event.mods) || !owner.input.isShowing()) return;
     // TextEditor has a nested text holder that receives some right-clicks
     // instead of the outer editor. Route both paths to one deferred toggle.
     if (!owner.input.getScreenBounds().contains(event.getScreenPosition())) return;
@@ -359,6 +363,7 @@ void ControlSearchPanel::OutsideEditClickListener::mouseDown(const juce::MouseEv
 
 void ControlSearchPanel::handleOutsideEditClick(const juce::MouseEvent& event)
 {
+    if (ava::manual_text::isPresentationTarget(event.originalComponent)) return;
     if (!input.hasKeyboardFocus(false) && !clipboardActionsOpen) return;
     // Switching instances is not a cancellation of the global SEARCH edit.
     for (auto* item = event.originalComponent; item != nullptr; item = item->getParentComponent())
@@ -567,6 +572,7 @@ void ControlSearchPanel::ResultCanvas::mouseUp(const juce::MouseEvent& e)
 
 void ControlSearchPanel::ResultCanvas::paint(juce::Graphics& g)
 {
+    ava::manual_text::Scope manualText(*this, g.getClipBounds());
     const auto count = static_cast<int>(owner.results.size());
     marqueeClocks.resize(static_cast<size_t>(count));
     for (int i = 0; i < count; ++i)

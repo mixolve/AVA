@@ -220,6 +220,7 @@ void AnaParameterControl::setSquareStyle(bool enabled)
 
 void AnaParameterControl::paint(juce::Graphics& graphics)
 {
+    ava::manual_text::Scope manualText(*this);
     if(squareStyle) return;
     const auto hoverAmount = titleHover.amount(interactionEnabled && titleHovered);
     AnaControlAppearance style(false, hoverAmount);

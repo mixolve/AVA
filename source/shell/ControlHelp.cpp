@@ -169,7 +169,7 @@ constexpr Hint parameters[] {
     {"output", "DYN OUTPUT. Trims the module output level. Compare bypass at matched loudness to judge the processing."},
     {"true-peak", "TRUE-P. Enables true-peak limiting at the DYN output with a 0 dBTP target. 04, 08 and 16 select the interpolation factor for peak detection."},
     {"true-peak-rate", "TRUE-P RATE. Chooses 4x, 8x or 16x interpolation for output peak detection. Higher settings cost more CPU."},
-    {"bp-compensation-gain", "COMPENS. The third row of BYPASS sets the level offset for dry/processed comparison. Ctrl-click to reset the offset."},
+    {"bp-compensation-gain", "COMPENS. Sets the level offset for dry/processed comparison. Ctrl-click to reset the offset."},
 };
 
 constexpr Hint controls[] {
@@ -182,16 +182,16 @@ constexpr Hint controls[] {
     {"UNDO", "UNDO. Reverts the previous edit in AVA's history."},
     {"REDO", "REDO. Reapplies the last edit reverted by AVA's undo."},
     {"COMPARE", "COMPARE. Selects A or B to compare two versions of the unit settings. CATB copies A to B; CBTA copies B to A."},
-    {"BYPASS", "BYPASS. Switches the processing off for comparison. The third row sets COMPENS to match the comparison level. Ctrl-click the name to pin in DOCK, or a value to reset it."},
+    {"BYPASS", "BYPASS. Switches the processing off for comparison. Use COMPENS to match the comparison level. Ctrl-click the name to pin in DOCK, or a value to reset it."},
     {"COPY", "UNIT COPY. Copies the unit setup to the clipboard, including its routing and processing settings."},
     {"PASTE", "UNIT PASTE. Applies a copied unit setup from the clipboard to this unit."},
     {"ZOOM", "ZOOM. Scales the interface, including the control tiles and their text. 100% is the base scale."},
-    {"WINDOW", "WINDOW. Middle row sets editor width in columns; bottom row sets editor height in rows (6–12). The compact dock keeps its own size."},
+    {"WINDOW", "WINDOW. WIDTH and HEIGHT set the expanded editor size in columns and rows. The compact dock keeps its own size."},
     {"WIDTH", "WIDTH. Sets the expanded editor width in control columns (6–12; default 6)."},
     {"HEIGHT", "HEIGHT. Sets the expanded editor height in control rows (6–12; default 6). The compact dock keeps its own height."},
-    {"DOCK S", "DOCK S. Sets how many pinned-control slots are visible in the collapsed dock, alongside DOCK. The expanded dock follows WINDOW width."},
+    {"DOCK S", "DOCK S. Sets how many pinned-control slots are visible in the collapsed dock, alongside DOCK. The expanded dock follows WIDTH."},
     {"OSC", "OSC. Enables control and feedback via Open Sound Control. FREE/BUSY reports input port availability. SLOTS shows the parameters currently assigned."},
-    {"PORTS", "PORTS. Middle row: incoming OSC UDP port. Bottom row: outgoing OSC destination port. Both are editable."},
+    {"PORTS", "PORTS. INPORT and OUTPORT set the incoming and outgoing OSC UDP ports."},
     {"INPORT", "INPORT. UDP port on which AVA listens for incoming OSC. Match the destination port configured in the sender."},
     {"OUTPORT", "OUTPORT. Destination UDP port for outgoing OSC. Match the listening port of the receiver."},
     {"HOST", "HOST. Destination hostname or IP address for outgoing OSC. Use 127.0.0.1 for a receiver on this computer."},
@@ -204,7 +204,7 @@ constexpr Hint controls[] {
     {"CH IN", "CH IN. Selects the input channel or pair for this processing instance. The selection also applies when SOL is off. MUT mutes this instance; SOL auditions its selected input."},
     {"MUT", "MUT. Removes this instance from the audible mix while leaving its processed signal available as a feed for other instances."},
     {"SOL", "SOL. Auditions the channel selection of this instance. CH IN still applies when solo is off."},
-    {"NOTE S", "NOTE S. HOST follows the session tempo. MANUAL uses the BPM value in the third row of this control. Use MD on an individual time control to select milliseconds or note values."},
+    {"NOTE S", "NOTE S. HOST follows the session tempo. MANUAL uses the separate BPM control. Use MD on an individual time control to select milliseconds or note values."},
     {"BPM", "BPM. Supplies the tempo used by note-synced controls in manual tempo mode."},
     {"XOVERS", "XOVERS. Sets the number of crossover points. Each point adds another frequency band. Zero runs a single full-range chain."},
     {"AUTO S", "AUTO S. Auditions the selected band automatically while you work on its controls."},
@@ -220,13 +220,12 @@ constexpr Hint controls[] {
     {"SYNC", "SBL SYNC. Pairs this SBL with another instance. It takes the selected peer's detector settings when linked, and later detector edits follow both ways. TONAL and S solo and gain stay local. Choose NONE to unlink."},
     {"BP", "BP. Bypasses processing for this module while retaining its settings. Click again to restore the module."},
     {"DROP", "DROP AN AUDIO FILE HERE OR USE THE INTERNAL LOAD BUTTON TO SELECT A FILE. USE START TO RENDER IT."},
-    {"ACTIONS", "START. RENDERS THE LOADED AUDIO FILE. THE INTERNAL STOP ACTION CANCELS A RENDER."},
-    {"nst-render-progress", "INFO. SHOWS CURRENT RENDER PROGRESS AS 00-99 AND ELAPSED RENDER TIME."},
+    {"ACTIONS", "START RENDERS THE LOADED AUDIO FILE. STOP CANCELS A RENDER."},
+    {"nst-render-progress", "INFO. SHOWS ELAPSED RENDER TIME AS MM:SS AND CURRENT PROGRESS AS 00-99."},
     {"WEIGHTS", "LOAD CHOOSES THE MODEL WEIGHTS FOLDER. DWNLOAD OPENS THE MODEL DOWNLOADS."},
     {"dcl-repaired-count", "COUNTER. COUNTS REPAIRED CLICKS. AFTER 9999999 IT RETURNS TO ZERO. CLEAR RESETS THE COUNT."},
-    {"DRAG 1", "DRAG THE FIRST GENERATED VOICE AS A MONO WAV. SAVE WRITES A COPY."},
-    {"DRAG 2", "DRAG THE SECOND GENERATED VOICE AS A MONO WAV AFTER RENDERING IN MODE 2. SAVE WRITES A COPY."},
-    {"DRAG 12", "DRAG A STEREO WAV WITH VOICE 1 ON THE LEFT AND VOICE 2 ON THE RIGHT. SAVE WRITES A COPY."},
+    {"DRAGS", "DRAG 1 OR 2 FOR A MONO WAV, OR BOTH FOR THE STEREO PAIR."},
+    {"SAVES", "SAVE 1 OR 2 FOR A MONO WAV, OR BOTH FOR THE STEREO PAIR."},
     {"FORCE", "SETS HOW MUCH NST CHANGES THE SOURCE DURING GENERATION. THE SCALE RUNS FROM 0 TO 100."},
     {"STEPS", "SETS THE NUMBER OF GENERATION STEPS."},
     {"SEED 1", "SETS THE SEED FOR VOICE 1. RANDOM CHOOSES A RANDOM SEED."},
@@ -271,9 +270,8 @@ constexpr Hint modules[] {
 };
 
 constexpr Hint identities[] {
-    {"modules-view-cat", "CAT. Press ADD to append a module to the active chain. Drag SORT to reorder the catalog. Presets save the order."},
-    {"modules-view-act", "ACT. Shows the active module chain. TL and TR move a module by one position. DL removes it. Drag MOVE to reorder the chain."},
-    {"SEARCH", "SEARCH. Type a control name to find and reveal it in this instance. Enter focuses search or opens the selected result. UP scrolls to the top; COLLAPSE folds open sections."},
+    {"modules-view-cat", "CAT. Press ADD to append a module to the active chain. Drag the name to reorder the catalog. Presets save the order."},
+    {"modules-view-act", "ACT. Shows the active module chain. TL/DL/TR are in the bottom row. Drag the name to reorder the chain."},
     {"control-search-results", "SEARCH RESULTS. Choose a control to reveal and highlight it in the editor. Use the arrow keys and Enter, or click a result."},
     {"dock-sort-overlay", "DOCK SORT MODE. Drag a pinned control into the desired position. Click S in DOCK again to return to normal editing."},
     {"position-readout", "INFO. Displays the current ORT stereo position and right-channel flip state."},
@@ -296,12 +294,12 @@ constexpr Hint identities[] {
     {"routing.containers", "CN. Shows or hides the outlines and controls of parallel containers in ROUTING. This changes the view only."},
     {"unit-clippn", "CLIPPN. Counts processed audio blocks containing at least one sample at or above 0 dBFS. The counter lights white during clipping. After 9999999 it returns to zero. CLEAR resets the count."},
     {"clip-clear", "CLEAR. Resets the CLIPPN counter to zero."},
-    {"unit-link-status", "LSTATE. RCVED lights on incoming synchronized edits, SENT on outgoing edits. Both rows are indicators only."},
+    {"unit-link-status", "LSTATE. RCVED lights on incoming synchronized edits, SENT on outgoing edits. Both fields are indicators only."},
     {"Sort dock", "SORT DOCK. Enables rearrangement of pinned controls. Drag a tile to its new position and turn this off to return to editing."},
     {"Collapse or expand dock", "COLLAPSE / EXPAND. Switches between the full editor and the compact dock. The expanded window size is remembered."},
     {"Vertical dock", "VERTICAL DOCK. Rotates the collapsed dock between a horizontal row and a vertical column. Collapse the dock first."},
     {"window-drag-handle", "WINDOW. Drag the top margin to move the plugin window."},
-    {"vertical-scroll-help-toggle", "?. TOGGLES CONTROL HELP. When enabled, hover over a control to see its explanation. Ctrl-click a control name to pin or unpin in DOCK where supported; Ctrl-click an editable value to reset it. Press ? again to hide control help."},
+    {"vertical-scroll-help-toggle", "?. TOGGLES CONTROL HELP. When enabled, click a control to see its explanation without changing its value or opening anything. Ctrl-drag overflowing text to read a long explanation. Press ? again to exit control help."},
     {"unit-copy-settings", "CP. Copies the entire unit's settings to the clipboard, including its routing and processing state."},
     {"unit-paste-settings", "PT. Pastes an entire unit setup from the clipboard, replacing the current unit settings."},
     {"instance-copy-all", "CP. Copies the current instance's processing settings to the clipboard."},
@@ -403,6 +401,8 @@ juce::String embeddedActionHint(juce::Button& button)
             return copy ? lookup("instance-copy-all", identities) : lookup("instance-paste-all", identities);
         return copy ? lookup("module-copy-settings", identities) : lookup("module-paste-settings", identities);
     }
+    if (label == "RANDOM" && (owner == "SEED 1" || owner == "SEED 2"))
+        return owner + ". Chooses a random seed different from the other voice.";
     if (label == "ADD") return "ADD. Adds a new EQL filter and selects it for editing.";
     if (label == "DEL") return "DEL. Removes the selected EQL filter. At least one filter must remain.";
     if (label == "CN") return lookup("routing.containers", identities);
@@ -412,6 +412,7 @@ juce::String embeddedActionHint(juce::Button& button)
 
 juce::String forControl(juce::Component& component, juce::Point<int> point)
 {
+    if (component.getName() == "SEARCH") return {};
     auto& properties = component.getProperties();
     if (const auto explicitHint = properties["controlHelp"].toString(); explicitHint.isNotEmpty())
         return explicitHint;
@@ -475,16 +476,6 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
         const auto title = caption(field->getTitleText());
         if (dynamic_cast<LocalContinuousControl*>(field) != nullptr) return scrollHint(id, title);
         if (title == "POS") return lookup(title, controls);
-        if (title == "WINDOW")
-        {
-            if (auto* height = field->getBottomValue(); height != nullptr && height->getBounds().contains(point))
-                return lookup("HEIGHT", controls);
-            if (getControlTextBounds(*field, field->getLocalBounds()).contains(point)
-                && point.y >= getControlTextBounds(*field, field->getLocalBounds()).getBottom() - controlContentRowHeight(field->getHeight()))
-                return lookup("WIDTH", controls);
-        }
-        if (title == "HISTORY" && getInternalControlStrip(*field, field->getLocalBounds()).contains(point))
-            return lookup("REDO", controls);
         if (auto* parameter = dynamic_cast<ParameterControl*>(field))
             if (auto hint = parameterHint(parameter->getParameterId()); hint.isNotEmpty()) return hint;
         if (auto* choice = dynamic_cast<ChoiceControl*>(field))
@@ -533,6 +524,8 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
     }
     if (auto* tile = dynamic_cast<BoxTextButton*>(&component))
     {
+        if (tile->isQuickActionButtonAt(point))
+            return "Q. Shows or hides additional button actions.";
         const auto text = tile->getButtonText();
         const auto title = caption(bool(properties.getWithDefault("rowReadout", false))
             ? text.upToFirstOccurrenceOf("\n", false, false) : text);
@@ -553,17 +546,14 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
         const auto catalogTile = id.startsWith("module-type-");
         if (catalogTile || id.startsWith("module-slot-"))
         {
-            if (catalogTile && tile->bottomIndicatorAt(point) == 0)
-                return "SORT. Drag to change this module's position in the catalog.";
-            if (!catalogTile)
+            switch (tile->bottomIndicatorAt(point))
             {
-                switch (tile->bottomIndicatorAt(point))
-                {
-                    case 0: return "TL. Moves this module one position earlier in the processing chain.";
-                    case 1: return "DL. Removes this module instance from the active chain.";
-                    case 2: return "TR. Moves this module one position later in the processing chain.";
-                    default: break;
-                }
+                case 0: return catalogTile ? "TOL. Moves this module one position left in the catalog."
+                    : "TOL. Moves this module one position earlier in the processing chain.";
+                case 1: return "DELETE. Removes this module instance from the active chain.";
+                case 2: return catalogTile ? "TOR. Moves this module one position right in the catalog."
+                    : "TOR. Moves this module one position later in the processing chain.";
+                default: break;
             }
             auto name = title;
             const auto suffix = title.fromLastOccurrenceOf(" ", false, false);
@@ -573,8 +563,8 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
             auto hint = title + ". ";
             if (purpose.isNotEmpty()) hint << purpose << " ";
             return hint + (catalogTile
-                ? "Press ADD to append this module to ACT. Drag SORT to reorder the catalog. Presets save the order."
-                : "TL and TR move this instance in the chain. DL removes it. Drag MOVE within ACT to reorder the chain.");
+                ? "Press ADD to append this module to ACT. Use TOL/TOR or drag the name to reorder the catalog. Presets save the order."
+                : "DELETE removes this module from ACT. Use TOL/TOR or drag the name to reorder the chain. Ctrl-click the name to remove permanently.");
         }
         if (auto hint = lookup(title, controls); hint.isNotEmpty()) return hint;
         if (title.isNotEmpty()) return title + ". Click to select.";
@@ -624,8 +614,6 @@ bool control_help::paint(juce::Graphics& graphics, const juce::String& text,
     const juce::Graphics::ScopedSaveState state(graphics);
     graphics.reduceClipRegion(bounds);
     paintSearchField(graphics, bounds);
-    // Help differs from SEARCH only in marquee timing, never in text layout.
-    const auto elapsedMs = juce::Time::getMillisecondCounterHiRes() - startedAtMs;
-    const auto marqueeTime = juce::jmax(0.0, elapsedMs - 800.0) * 0.002;
-    return drawSearchDisplayText(graphics, text, bounds, makeUiFont(), marqueeTime, true);
+    juce::ignoreUnused(startedAtMs);
+    return drawSearchDisplayText(graphics, text, bounds, makeUiFont(), 0.0, true);
 }

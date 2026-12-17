@@ -270,7 +270,12 @@ void paintControlBlockFrame(juce::Graphics& graphics, juce::Rectangle<int> bound
     ava::ui_svg::paintControlRelief(graphics, header, false);
     graphics.setColour(hovered ? ava::ui_svg::textColourFor(ava::ui_svg::ColourSource::hover)
         : effectiveColour == uiGreyDark ? uiWhite : ava::ui_svg::textColourFor(ava::ui_svg::ColourSource::artwork));
-    paintControlTextInk(graphics, makeControlBlockTitlePath(header, title, centreInkVertically), {});
+    const auto titleArea = header.reduced(uiGap, 0);
+    if (getTextPixelWidth(makeUiFont(), title.toUpperCase()) > titleArea.getWidth())
+        drawLoopingText(graphics, title.toUpperCase(), titleArea, makeUiFont(),
+                        juce::Justification::centred, 0.0, 0.0f, true, true);
+    else
+        paintControlTextInk(graphics, makeControlBlockTitlePath(header, title, centreInkVertically), {});
     if (collapsed) return;
     const auto thickness = juce::jmin(controlBlockFrameThickness, juce::jmin(bounds.getWidth(), bounds.getHeight()));
     graphics.setColour(effectiveColour);
@@ -338,7 +343,7 @@ bool reservesInternalControlRow(const juce::Component& component, juce::Rectangl
 
 juce::Rectangle<int> getControlTextBounds(const juce::Component& component, juce::Rectangle<int> bounds) noexcept
 {
-    if (bool(component.getProperties().getWithDefault("embeddedValueRow", false))) return bounds;
+    const bool embedded = bool(component.getProperties().getWithDefault("embeddedValueRow", false));
     bool top = true, bottom = true, known = false;
     int innerSize = RangeIndicator::bottomControlSize(component, bounds);
     if (bool(component.getProperties().getWithDefault("passiveTextControl", false)))
@@ -376,6 +381,7 @@ juce::Rectangle<int> getControlTextBounds(const juce::Component& component, juce
     const auto bottomInset = bottom ? controlEdgeInset + innerSize + controlInnerGap : controlEdgeInset;
     auto text = juce::Rectangle<int>(bounds.getX() + side, bounds.getY() + topInset,
         juce::jmax(0, bounds.getWidth() - 2 * side), juce::jmax(0, bounds.getHeight() - topInset - bottomInset));
+    if (embedded) text = bounds;
     if (component.getProperties().contains("textTopInset"))
         text.setTop(bounds.getY() + int(component.getProperties()["textTopInset"]));
     if (component.getProperties().contains("textBottomInset"))
@@ -385,5 +391,7 @@ juce::Rectangle<int> getControlTextBounds(const juce::Component& component, juce
         const auto inset = int(component.getProperties()["textSideInset"]);
         text.setLeft(bounds.getX() + inset); text.setRight(bounds.getRight() - inset);
     }
+    if (component.getProperties().contains("textRightInset"))
+        text.setRight(bounds.getRight() - int(component.getProperties()["textRightInset"]));
     return text;
 }

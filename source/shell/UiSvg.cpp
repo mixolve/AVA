@@ -785,32 +785,61 @@ void paintControlTextureTile(juce::Graphics& graphics, juce::Rectangle<int> boun
     const auto raster = controlTextureCache().snapshot();
     if (!raster.isValid() || tileIndex < 0 || fallback.isTransparent()) return;
 
-    // Fixed 4x crop of the shared atlas; the caller supplies a stable
-    // logical slot address.
-    const float side = float(juce::jmin(raster.getWidth(), raster.getHeight())) / controlTextureZoom;
+    // The original 80px tile has a 78px inner texture. Keep that logical
+    // density on every control; a wide control samples more of the atlas,
+    // not a stretched copy of the same square. Very large surfaces are
+    // covered by adjacent crops at the same scale.
+    constexpr int referenceSide = squareControlSize - 2;
+    const auto side = juce::jmax(1, juce::roundToInt(
+        float(juce::jmin(raster.getWidth(), raster.getHeight())) / controlTextureZoom));
+    const float textureScale = float(referenceSide) / float(side);
+    const int maxWidth = juce::jmax(1, int(std::floor(double(raster.getWidth()) * textureScale)));
+    const int maxHeight = juce::jmax(1, int(std::floor(double(raster.getHeight()) * textureScale)));
     constexpr double inverseMax = 1.0 / 4294967295.0;
     const auto seed = textureHash(juce::uint32(tileIndex) + 0x1234fba9u);
-    const float x = float(double(textureHash(seed + 101u)) * inverseMax) * (float(raster.getWidth()) - side);
-    const float y = float(double(textureHash(seed + 233u)) * inverseMax) * (float(raster.getHeight()) - side);
-    const auto left = juce::jlimit(0, raster.getWidth() - 1, juce::roundToInt(x + side * region.getX()));
-    const auto top = juce::jlimit(0, raster.getHeight() - 1, juce::roundToInt(y + side * region.getY()));
-    const auto right = juce::jlimit(left + 1, raster.getWidth(), juce::roundToInt(x + side * region.getRight()));
-    const auto bottom = juce::jlimit(top + 1, raster.getHeight(), juce::roundToInt(y + side * region.getBottom()));
     const auto drawCrop = [&](juce::Graphics& g, juce::Rectangle<int> target)
     {
         g.setOpacity(1.0f);
-
-        g.drawImage(raster, target.getX(), target.getY(), target.getWidth(), target.getHeight(),
-                    left, top, right - left, bottom - top);
+        // Preserve the explicit legacy subregion API (all current control
+        // fills use the full region).
+        if (region != juce::Rectangle<float>(0.0f, 0.0f, 1.0f, 1.0f))
+        {
+            const float x = float(double(textureHash(seed + 101u)) * inverseMax) * float(raster.getWidth() - side);
+            const float y = float(double(textureHash(seed + 233u)) * inverseMax) * float(raster.getHeight() - side);
+            const int left = juce::jlimit(0, raster.getWidth() - 1, juce::roundToInt(x + float(side) * region.getX()));
+            const int top = juce::jlimit(0, raster.getHeight() - 1, juce::roundToInt(y + float(side) * region.getY()));
+            const int right = juce::jlimit(left + 1, raster.getWidth(), juce::roundToInt(x + float(side) * region.getRight()));
+            const int bottom = juce::jlimit(top + 1, raster.getHeight(), juce::roundToInt(y + float(side) * region.getBottom()));
+            g.drawImage(raster, target.getX(), target.getY(), target.getWidth(), target.getHeight(),
+                        left, top, right - left, bottom - top);
+            return;
+        }
+        for (int y = 0; y < target.getHeight(); y += maxHeight)
+            for (int x = 0; x < target.getWidth(); x += maxWidth)
+            {
+                const juce::Rectangle<int> piece(target.getX() + x, target.getY() + y,
+                    juce::jmin(maxWidth, target.getWidth() - x), juce::jmin(maxHeight, target.getHeight() - y));
+                const auto pieceSeed = seed ^ (juce::uint32(x) * 0x9e3779b1u) ^ (juce::uint32(y) * 0x85ebca77u);
+                const auto sourceWidth = juce::jlimit(1, raster.getWidth(), int(std::ceil(double(piece.getWidth()) / textureScale)));
+                const auto sourceHeight = juce::jlimit(1, raster.getHeight(), int(std::ceil(double(piece.getHeight()) / textureScale)));
+                const auto left = juce::roundToInt(double(textureHash(pieceSeed + 101u)) * inverseMax * (raster.getWidth() - sourceWidth));
+                const auto top = juce::roundToInt(double(textureHash(pieceSeed + 233u)) * inverseMax * (raster.getHeight() - sourceHeight));
+                const juce::Graphics::ScopedSaveState clip(g);
+                if (!g.reduceClipRegion(piece)) continue;
+                g.drawImageTransformed(raster, juce::AffineTransform::scale(textureScale)
+                    .translated(float(piece.getX()) - float(left) * textureScale,
+                                float(piece.getY()) - float(top) * textureScale));
+            }
     };
     const auto size = ui_paint_cache::physicalSize(graphics, bounds);
     if (size.usable())
     {
-        // Source coordinates include both the random address and CAT subregion.
-        // The atlas is immutable once published; include the revision anyway.
-        using Key = std::tuple<uint64_t, int, int, int, int, int, int, ava::ui_paint_cache::Size::Key>;
+        // Stable logical address, crop region and destination determine the
+        // sample. Cache the final clipped texture at the physical pixel scale.
+        using Key = std::tuple<uint64_t, int, float, float, float, float, int, int, ava::ui_paint_cache::Size::Key>;
         static ui_paint_cache::Cache<Key> cache(32u * 1024u * 1024u);
-        const Key key { getControlTextureRasterRevision(), left, top, right, bottom,
+        const Key key { getControlTextureRasterRevision(), tileIndex,
+                        region.getX(), region.getY(), region.getWidth(), region.getHeight(),
                         bounds.getWidth(), bounds.getHeight(), size.key() };
         const auto tile = cache.get(key, size.bytes(), [&]
         {

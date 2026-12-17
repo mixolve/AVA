@@ -19,3 +19,4 @@ void preserveEditorWindowState(juce::XmlElement& targetStateElement,
 bool isEditorViewProperty(const juce::Identifier& property);
 bool historySnapshotsMatchIgnoringViews(const juce::MemoryBlock& a, const juce::MemoryBlock& b);
 void preserveEditorViewState(juce::XmlElement& target, const juce::XmlElement& current);
+void preserveAnaWindowState(juce::XmlElement& target, const juce::XmlElement& current);

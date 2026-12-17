@@ -60,7 +60,7 @@ void AvaAudioProcessorEditor::updateHostSlotMoveTargets()
             cell->getProperties().set("osc.move.highlighted", highlighted);
             cell->setDragTargetHighlighted(highlighted);
             cell->setMoveTargetAvailable(target);
-            cell->setInteractionOutlineEnabled(target || source);
+            cell->setInteractionOutlineEnabled(assigned || target || source);
             cell->setState(highlighted?juce::Button::buttonOver:juce::Button::buttonNormal);
         }
     }

@@ -29,6 +29,10 @@ int editorPropertyPolicy(const juce::Identifier& property)
         || property == juce::Identifier(AvaAudioProcessor::editorWidthStateKey)
         || property == juce::Identifier(AvaAudioProcessor::editorHeightStateKey)
         || property == juce::Identifier(ava::modules::ana_module::Processor::editorWindowOpenStateKey)
+        || property == juce::Identifier(ava::modules::ana_module::Processor::editorBoundsStateKey)
+        || property == juce::Identifier(ava::modules::ana_module::Processor::editorWidthStateKey)
+        || property == juce::Identifier(ava::modules::ana_module::Processor::editorHeightStateKey)
+        || property == juce::Identifier(ava::modules::ana_module::Processor::editorPositionStateKey)
         || property == juce::Identifier(ava::modules::ana_module::Processor::editorXStateKey)
         || property == juce::Identifier(ava::modules::ana_module::Processor::editorYStateKey)
         // Root history already omits A/B memories. Nested instances serialize
@@ -86,8 +90,8 @@ EmbeddedState decodeEmbeddedState(const juce::String& value)
     return {};
 }
 
-// ANA positions live inside the JSON module stack, unlike the root editor
-// properties. Strip/preserve them there as well so dragging an ANA window is
+// ANA window geometry lives inside the JSON module stack, unlike the root editor
+// properties. Strip/preserve them there as well so moving or resizing an ANA window is
 // not recorded as an audio edit or reverted by AVA's own history.
 bool transformAnaStackPositions(juce::XmlElement& target, const juce::XmlElement* current)
 {
@@ -108,7 +112,12 @@ bool transformAnaStackPositions(juce::XmlElement& target, const juce::XmlElement
         auto* liveObject = liveItem.getDynamicObject();
         auto live = liveObject != nullptr ? decodeEmbeddedState(liveObject->getProperty(stateKey).toString()) : EmbeddedState {};
         bool changed = false;
-        for (const auto* property : { ava::modules::ana_module::Processor::editorXStateKey,
+        for (const auto* property : { ava::modules::ana_module::Processor::editorWindowOpenStateKey,
+                                      ava::modules::ana_module::Processor::editorBoundsStateKey,
+                                      ava::modules::ana_module::Processor::editorWidthStateKey,
+                                      ava::modules::ana_module::Processor::editorHeightStateKey,
+                                      ava::modules::ana_module::Processor::editorPositionStateKey,
+                                      ava::modules::ana_module::Processor::editorXStateKey,
                                       ava::modules::ana_module::Processor::editorYStateKey })
         {
             if (live.xml != nullptr && live.xml->hasTagName("ANA_PARAMETERS") && live.xml->hasAttribute(property))
@@ -160,42 +169,45 @@ bool transformAnaStackPositions(juce::XmlElement& target, const juce::XmlElement
 
 // Module states are binary XML attributes; routing contains XML with further
 // binary instance states. Traverse both formats so nested windows obey history.
-bool transformEditorViews(juce::XmlElement& target, const juce::XmlElement* current)
+bool transformEditorViews(juce::XmlElement& target, const juce::XmlElement* current, bool onlyAna = false)
 {
     bool changed = transformAnaStackPositions(target, current);
-    const auto canPreserveView = [&target](const juce::String& name, const juce::String& value)
+    if (!onlyAna)
     {
-        if (name != AvaAudioProcessor::activeModuleStateKey) return true;
-        const auto* key = value == AvaAudioProcessor::blockChainModuleId ? AvaAudioProcessor::blockChainModuleStateKey
-            : value == AvaAudioProcessor::dynModuleId ? AvaAudioProcessor::dynModuleStateKey
-            : value == AvaAudioProcessor::eqlModuleId ? AvaAudioProcessor::eqlModuleStateKey : nullptr;
-        return key != nullptr && target.hasAttribute(key);
-    };
-    for (int i = target.getNumAttributes(); --i >= 0;)
-    {
-        const auto name = target.getAttributeName(i);
-        if (current == nullptr && name.startsWith("ava.crossover.") && !target.getBoolAttribute(name)
-            && (name.endsWith(".auto_solo_enabled") || name.endsWith(".manual_solo_inclusive")
-                || name.contains(".manual_solo.")))
-        { target.removeAttribute(name); changed = true; continue; }
-        if (!isEditorViewProperty(juce::Identifier(name))) continue;
-        if (current != nullptr && current->hasAttribute(name))
+        const auto canPreserveView = [&target](const juce::String& name, const juce::String& value)
         {
-            const auto value = current->getStringAttribute(name);
-            if (!canPreserveView(name, value)) continue;
-            if (target.getStringAttribute(name) != value) { target.setAttribute(name, value); changed = true; }
+            if (name != AvaAudioProcessor::activeModuleStateKey) return true;
+            const auto* key = value == AvaAudioProcessor::blockChainModuleId ? AvaAudioProcessor::blockChainModuleStateKey
+                : value == AvaAudioProcessor::dynModuleId ? AvaAudioProcessor::dynModuleStateKey
+                : value == AvaAudioProcessor::eqlModuleId ? AvaAudioProcessor::eqlModuleStateKey : nullptr;
+            return key != nullptr && target.hasAttribute(key);
+        };
+        for (int i = target.getNumAttributes(); --i >= 0;)
+        {
+            const auto name = target.getAttributeName(i);
+            if (current == nullptr && name.startsWith("ava.crossover.") && !target.getBoolAttribute(name)
+                && (name.endsWith(".auto_solo_enabled") || name.endsWith(".manual_solo_inclusive")
+                    || name.contains(".manual_solo.")))
+            { target.removeAttribute(name); changed = true; continue; }
+            if (!isEditorViewProperty(juce::Identifier(name))) continue;
+            if (current != nullptr && current->hasAttribute(name))
+            {
+                const auto value = current->getStringAttribute(name);
+                if (!canPreserveView(name, value)) continue;
+                if (target.getStringAttribute(name) != value) { target.setAttribute(name, value); changed = true; }
+            }
+            else { target.removeAttribute(name); changed = true; }
         }
-        else { target.removeAttribute(name); changed = true; }
+        if (current != nullptr)
+            for (int i = 0; i < current->getNumAttributes(); ++i)
+            {
+                const auto name = current->getAttributeName(i);
+                if (isEditorViewProperty(juce::Identifier(name))
+                    && canPreserveView(name, current->getStringAttribute(name))
+                    && (!target.hasAttribute(name) || target.getStringAttribute(name) != current->getStringAttribute(name)))
+                { target.setAttribute(name, current->getStringAttribute(name)); changed = true; }
+            }
     }
-    if (current != nullptr)
-        for (int i = 0; i < current->getNumAttributes(); ++i)
-        {
-            const auto name = current->getAttributeName(i);
-            if (isEditorViewProperty(juce::Identifier(name))
-                && canPreserveView(name, current->getStringAttribute(name))
-                && (!target.hasAttribute(name) || target.getStringAttribute(name) != current->getStringAttribute(name)))
-            { target.setAttribute(name, current->getStringAttribute(name)); changed = true; }
-        }
     for (int i = 0; i < target.getNumAttributes(); ++i)
     {
         const auto name = target.getAttributeName(i);
@@ -207,7 +219,7 @@ bool transformEditorViews(juce::XmlElement& target, const juce::XmlElement* curr
         auto nested = decodeEmbeddedState(target.getStringAttribute(name));
         if (nested.xml == nullptr) continue;
         auto source = current != nullptr ? decodeEmbeddedState(current->getStringAttribute(name)) : EmbeddedState {};
-        if (!transformEditorViews(*nested.xml, source.xml.get())) continue;
+        if (!transformEditorViews(*nested.xml, source.xml.get(), onlyAna)) continue;
         if (nested.binary)
         {
             juce::MemoryBlock encoded;
@@ -218,7 +230,7 @@ bool transformEditorViews(juce::XmlElement& target, const juce::XmlElement* curr
         changed = true;
     }
     const auto autoSolo = crossover_ui::makeStatePropertyName("crossover", "auto_solo_enabled");
-    if (target.getBoolAttribute(autoSolo) && (current == nullptr || current->getBoolAttribute(autoSolo)))
+    if (!onlyAna && target.getBoolAttribute(autoSolo) && (current == nullptr || current->getBoolAttribute(autoSolo)))
         for (size_t band = 0; band < ava::crossover::Splitter::numRanges; ++band)
         {
             const auto id = AvaAudioProcessor::getCrossoverSoloParameterId(band);
@@ -247,7 +259,7 @@ bool transformEditorViews(juce::XmlElement& target, const juce::XmlElement* curr
                 { source = candidate; break; }
         }
         if (source != nullptr && !source->hasTagName(child->getTagName())) source = nullptr;
-        changed = transformEditorViews(*child, source) || changed;
+        changed = transformEditorViews(*child, source, onlyAna) || changed;
         ++index;
     }
     return changed;
@@ -268,4 +280,9 @@ bool historySnapshotsMatchIgnoringViews(const juce::MemoryBlock& a, const juce::
 void preserveEditorViewState(juce::XmlElement& target, const juce::XmlElement& current)
 {
     transformEditorViews(target, &current);
+}
+
+void preserveAnaWindowState(juce::XmlElement& target, const juce::XmlElement& current)
+{
+    transformEditorViews(target, &current, true);
 }

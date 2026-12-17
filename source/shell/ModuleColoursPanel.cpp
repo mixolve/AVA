@@ -33,12 +33,10 @@ public:
         viewport_scroll::enableClickSteps(verticalScroll, viewport, viewport_scroll::Axis::vertical);
         viewport.onViewChanged = [this] { syncScrollControl(); };
 
-        addControl(*this, cycleEnabled, "CYCLE. ENABLES COLORS BY MODULE POSITION. CUSTOM MODULE COLORS TAKE PRIORITY. THE THIRD ROW SETS THE CYCLE SIZE.");
+        addControl(*this, cycleEnabled, "CYCLE. ENABLES COLORS BY MODULE POSITION. CUSTOM MODULE COLORS TAKE PRIORITY. SIZE SETS THE CYCLE LENGTH.");
         cycleEnabled.setToggleAppearance(true);
-        auto length = std::make_unique<LocalChoiceControl>("SIZE", cycleLengths(), int(module_colours::cycleSize) - 1);
-        cycleLength = length.get();
-        cycleLength->getProperties().set("controlHelp", "SIZE. SETS HOW MANY COLORS REPEAT ALONG THE MODULE CHAIN.");
-        cycleEnabled.setBottomValue(std::move(length));
+        cycleLength = std::make_unique<LocalChoiceControl>("SIZE", cycleLengths(), int(module_colours::cycleSize) - 1);
+        addControl(*this, *cycleLength, "SIZE. SETS HOW MANY COLORS REPEAT ALONG THE MODULE CHAIN.");
         cycleEnabled.onValueChanged = [this]
         {
             auto settings = module_colours::read(windowState());
@@ -134,9 +132,11 @@ public:
         verticalScroll.setBounds(juce::jmax(0, bounds.getWidth() - side), 0, side, side);
         place(back, 0);
         // Keep the last cell of the top row clear for the fixed scroll tile.
-        const auto lastSetting = columns <= 2 ? columns : 1;
-        place(cycleEnabled, lastSetting);
-        bounds.removeFromTop(juce::jmin((lastSetting / columns + 1) * step, bounds.getHeight()));
+        const auto firstSetting = columns <= 2 ? columns : 1;
+        const auto secondSetting = firstSetting == columns - 2 ? columns : firstSetting + 1;
+        place(cycleEnabled, firstSetting);
+        place(*cycleLength, secondSetting);
+        bounds.removeFromTop(juce::jmin((secondSetting / columns + 1) * step, bounds.getHeight()));
         viewport.setBounds(bounds);
 
         const auto roundToNextRow = [columns](int count) { return (count + columns - 1) / columns * columns; };
@@ -219,7 +219,7 @@ private:
     PushControl back { "BACK" };
     LocalContinuousControl verticalScroll { "VSCR" };
     LocalChoiceControl cycleEnabled;
-    LocalChoiceControl* cycleLength = nullptr; // Owned by cycleEnabled's bottom value row.
+    std::unique_ptr<LocalChoiceControl> cycleLength;
     std::array<std::unique_ptr<TextControl>, module_colours::groupLabels.size()> groupTiles;
     std::array<std::unique_ptr<TextControl>, module_colours::cycleSize> cycleTiles;
     std::array<std::unique_ptr<TextControl>, module_order::descriptions.size()> moduleTiles;

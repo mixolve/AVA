@@ -63,8 +63,8 @@ bool Processor::isControlParameterInteractionEnabled(const juce::String& id) con
     return true;
 }
 
-// A dock tile can outlive its source View. Keep parameter-dependent actions
-// with the owning processor, not with a particular editor component.
+// Called on the message thread from the APVTS listener, for UI, DOCK,
+// automation, OSC, clipboard and INSTANCE-link edits alike.
 void Processor::applyControlParameterChange(const juce::String& id)
 {
     if (applyingControlParameterChange) return;
@@ -118,8 +118,10 @@ void Processor::applyControlParameterChange(const juce::String& id)
 }
 
 void Processor::setDisplayChoice(int i) {
-    i = juce::jlimit(0,4,i); setAnalyzerPageState(ana::analyzerPageFromIndex(i<2 ? 0 : i-1));
-    if (i < 2) setSpecMapView(i == 1); setPlainParameter(displayChoiceParameterId,float(i));
+    i = juce::jlimit(0, 4, i);
+    setAnalyzerPageState(ana::analyzerPageFromIndex(i < 2 ? 0 : i - 1));
+    if (i < 2) setSpecMapView(i == 1);
+    setPlainParameter(displayChoiceParameterId, float(i));
 }
 void Processor::requestOfflineAnalysis(size_t columns, bool force, bool map, size_t rows) {
     if (offlineProvider && isOfflineMode()) offlineProvider->request(*this, columns, force, map, rows);
@@ -440,6 +442,8 @@ void Processor::setSpecMapView(const bool shouldUseMap)
     if (view == nullptr || isSpecMapView() == shouldUseMap)
         return;
     view->setValueNotifyingHost(view->convertTo0to1(shouldUseMap ? 1.0f : 0.0f));
+    if (getAnalyzerPageState() == ana::AnalyzerPage::spec)
+        setPlainParameter(displayChoiceParameterId, shouldUseMap ? 1.0f : 0.0f);
 }
 
 void Processor::setScopSingleViewBand(const int bandIndex)

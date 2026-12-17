@@ -109,7 +109,7 @@ void AvaAudioProcessorEditor::AvaLookAndFeel::getIdealPopupMenuItemSizeWithOptio
         return;
     }
 
-    idealWidth = juce::jmax(80, getTextPixelWidth(makeUiFont(), text) + uiGapDouble);
+    idealWidth = juce::jmax(80, getTextPixelWidth(makeUiFont(), text) + uiGapDouble + 2 * ava::ui_svg::controlBevelDepth + 2);
     idealHeight = popupItemHeight;
 }
 

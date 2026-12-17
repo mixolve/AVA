@@ -1,7 +1,35 @@
 #include "Processor.h"
 #include "SubmoduleParameters.h"
+#include "../shared/StateValidation.h"
 namespace ava::modules::ana_module {
-Processor::Processor() : parameters(parameterHost, nullptr, "ANA_PARAMETERS", createParameterLayout()) {}
+Processor::Processor() : parameters(parameterHost, nullptr, "ANA_PARAMETERS", createParameterLayout())
+{
+    for (const auto* id : semanticParameters) parameters.addParameterListener(id, this);
+}
+Processor::~Processor()
+{
+    restoringParameters.store(true, std::memory_order_release);
+    for (const auto* id : semanticParameters) parameters.removeParameterListener(id, this);
+    cancelPendingUpdate();
+}
+void Processor::parameterChanged(const juce::String& id, float)
+{
+    if (restoringParameters.load(std::memory_order_acquire)) return;
+    for (size_t i = 0; i < semanticParameters.size(); ++i)
+        if (id == semanticParameters[i])
+        {
+            if (pendingSemanticParameters.fetch_or(1u << i, std::memory_order_acq_rel) == 0)
+                triggerAsyncUpdate();
+            return;
+        }
+}
+void Processor::handleAsyncUpdate()
+{
+    const auto changed = pendingSemanticParameters.exchange(0, std::memory_order_acq_rel);
+    if (restoringParameters.load(std::memory_order_acquire)) return;
+    for (size_t i = 0; i < semanticParameters.size(); ++i)
+        if ((changed & (1u << i)) != 0) applyControlParameterChange(semanticParameters[i]);
+}
 std::atomic<float>* Processor::getRawParameterValue(const char* id) const noexcept {
     return parameters.getRawParameterValue(ana::submodules::selectedId(id, isSpecMapView(), getCorrModeIndex()));
 }
@@ -38,7 +66,19 @@ void Processor::getStateInformation(juce::MemoryBlock& data) const {
 bool Processor::setStateInformation(const void* data, int size) {
     if (auto xml = juce::AudioProcessor::getXmlFromBinary(data, size)) {
         auto state = juce::ValueTree::fromXml(*xml);
-        if (state.hasType(parameters.state.getType())) { parameters.replaceState(state); return true; }
+        if (!ava::modules::state::hasValidParameterState(state, parameters)) return false;
+        // A complete state already carries graph layout and all parameter
+        // values. Never replay edit callbacks against its half-restored state.
+        restoringParameters.store(true, std::memory_order_release);
+        pendingSemanticParameters.store(0, std::memory_order_release);
+        cancelPendingUpdate();
+        const auto savedDisplay = ava::modules::state::readParameterPlainValue(state, displayChoiceParameterId);
+        parameters.replaceState(state);
+        // Older ANA chunks may have only MODULE/SPEC VIEW; newer chunks can
+        // be saved between a DISPLAY edit and the deferred model callback.
+        setDisplayChoice(savedDisplay ? juce::roundToInt(*savedDisplay) : getDisplayChoiceIndex());
+        restoringParameters.store(false, std::memory_order_release);
+        return true;
     }
     return false;
 }

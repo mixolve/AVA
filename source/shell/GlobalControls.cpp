@@ -20,12 +20,13 @@ void AvaAudioProcessorEditor::setupShellControls()
         AvaAudioProcessor::paramGlobalBypassId, "BYPASS", 0);
     globalBypassButton->getProperties().set(juce::Identifier("oscParameterId"), AvaAudioProcessor::paramGlobalBypassId);
     globalBypassButton->setBottomIndicatorsVisible(false, false);
-    auto compensation = std::make_unique<ParameterControl>(
+    globalCompensationControl = std::make_unique<ParameterControl>(
         audioProcessor.getRoutingOwner().getValueTreeState(),
         AvaAudioProcessor::paramBypassCompensationId, "COMPENS", 2);
-    compensation->getProperties().set(juce::Identifier("oscParameterId"),
+    globalCompensationControl->getProperties().set(juce::Identifier("oscParameterId"),
         AvaAudioProcessor::paramBypassCompensationId);
-    globalBypassButton->setBottomValue(std::move(compensation));
+    globalCompensationControl->setBottomIndicatorsVisible(false, false);
+    unitMainRow.content.addAndMakeVisible(*globalCompensationControl);
 
     globalBypassButton->onValueChanged = [this] {
         const auto bypassActive = globalBypassButton->getValue() >= 0.5;
@@ -78,7 +79,7 @@ void AvaAudioProcessorEditor::setupShellControls()
     juce::StringArray widths;
     for (int columns = shell_editor_ui::minEditorColumns; columns <= shell_editor_ui::maxEditorColumns; ++columns)
         widths.add(juce::String(columns));
-    unitWidthControl = std::make_unique<LocalChoiceControl>("WINDOW", widths,
+    unitWidthControl = std::make_unique<LocalChoiceControl>("WIDTH", widths,
         shell_editor_ui::editorColumns(getWindowGeometryState()) - shell_editor_ui::minEditorColumns);
     unitWidthControl->getProperties().set("unitWideDockControl", true);
     unitWidthControl->setName("WINDOW\nWIDTH"); // Preserve existing dock pins.
@@ -89,17 +90,18 @@ void AvaAudioProcessorEditor::setupShellControls()
             unitWidthControl->getSelectedChoiceIndex() + shell_editor_ui::minEditorColumns, nullptr);
     };
 
-    auto heightControl = std::make_unique<LocalChoiceControl>("HEIGHT",
+    unitHeightControl = std::make_unique<LocalChoiceControl>("HEIGHT",
         shell_editor_ui::windowHeightChoices(), defaultEditorRows - minEditorRows);
-    heightControl->setSelectedChoiceIndex(
+    unitHeightControl->setSelectedChoiceIndex(
         shell_editor_ui::editorRows(getWindowGeometryState()) - minEditorRows, false);
-    heightControl->setName("WINDOW\nHEIGHT"); // Preserve existing dock pins.
-    heightControl->setBottomIndicatorsVisible(false, false);
-    heightControl->onValueChanged = [this, height = heightControl.get()]
+    unitHeightControl->getProperties().set("unitWideDockControl", true);
+    unitHeightControl->setName("WINDOW\nHEIGHT"); // Preserve existing dock pins.
+    unitHeightControl->setBottomIndicatorsVisible(false, false);
+    unitHeightControl->onValueChanged = [this]
     {
-        setExpandedWindowRows(height->getSelectedChoiceIndex() + minEditorRows);
+        setExpandedWindowRows(unitHeightControl->getSelectedChoiceIndex() + minEditorRows);
     };
-    unitWidthControl->setBottomValue(std::move(heightControl));
+    unitMainRow.content.addAndMakeVisible(*unitHeightControl);
     unitMainRow.content.addAndMakeVisible(*unitWidthControl);
 
     juce::StringArray dockSizes;

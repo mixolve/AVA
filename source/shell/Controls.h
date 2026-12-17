@@ -116,6 +116,7 @@ class ControlBlockComponent : public juce::Component
 public:
     void paintOverChildren(juce::Graphics& graphics) override
     {
+        ava::manual_text::Scope manualText(*this);
         // Parent layouts provide the standard 8px inset for nested blocks.
         // Do not shrink only their painted frames: the header, controls and
         // mouse interaction must share the same bounds.
@@ -247,13 +248,12 @@ public:
     void mouseUp(const juce::MouseEvent& event) override { selectionGesture.finish(event); }
     void paint(juce::Graphics& g) override
     {
+        ava::manual_text::Scope manualText(*this);
         const auto background = findColour(backgroundColourId);
         ControlAppearance style;
         style.fillColour = background.isTransparent() ? uiGreyDark : background;
         style.frameColour = isManualControlSelected(*this) ? uiWhite : findColour(outlineColourId);
         style.paint(g, getLocalBounds(), this);
-        if (!bool(getProperties().getWithDefault("multilineStatusText", false)))
-            paintEmptyInternalControlStrip(g, *this, getLocalBounds());
         const auto bounds = getControlTextBounds(*this, getLocalBounds());
         const auto text = getText();
         const auto elapsed = marqueeClock.elapsedSeconds(text);
@@ -266,12 +266,13 @@ public:
             const auto first = remaining.removeFromTop(statusRowHeight);
             remaining.removeFromTop(controlInnerGap);
             const auto lines = juce::StringArray::fromLines(text);
-            const std::array<juce::Rectangle<int>, 3> rows { first, remaining,
-                getInternalControlStrip(*this, getLocalBounds()) };
+            const bool twoValues = lines.size() > 1;
+            const std::array<juce::Rectangle<int>, 3> rows { first,
+                twoValues ? controlStripCell(remaining, 0, 2) : remaining,
+                controlStripCell(remaining, 1, 2) };
             bool scrolling = false;
-            for (int i = 0; i < 3; ++i)
+            for (int i = 0; i < (twoValues ? 3 : 2); ++i)
             {
-                if (i == 2 && clearButton != nullptr) continue;
                 juce::Colour ink;
                 const bool active = i != 0 && statusActivity[static_cast<size_t>(i - 1)];
                 const auto face = paintControlTextButton(g, rows[static_cast<size_t>(i)],
@@ -374,6 +375,9 @@ public:
     void setIdleTextProvider(std::function<juce::String()> provider);
     juce::Rectangle<int> getValueBounds() const;
     bool hasSeparateValueZone() const;
+    bool isTextEditing() const noexcept { return textInputActive; }
+    bool quickActionsOpen() const;
+    bool quickActionsHidden() const;
     // The full tile remains the anchor for the frame and SL/BP strip.
     // Only this rectangle is covered by the inline editor.
     juce::Rectangle<int> getValueEditBounds() const;
@@ -460,6 +464,7 @@ private:
     bool pointerDown = false;
     double pressPreviewPosition = -1.0;
     bool momentaryPressed = false;
+    bool sortNamePointerDown = false;
     bool momentaryDragging = false, dragTargetHighlighted = false;
     juce::MouseCursor momentaryDragCursor;
     bool momentaryRestingState = false;
@@ -496,6 +501,10 @@ public:
     void setDragRequiresControl(bool required) noexcept { dragRequiresControl = required; }
     void setDragFromNameOnly(bool enabled) noexcept { dragFromNameOnly = enabled; }
     void setDragHandleBottomIndicator(int index) noexcept { dragHandleBottomIndicator = index; }
+    bool hasQuickButton() const;
+    bool hasQuickActions() const;
+    bool isQuickActionButtonAt(juce::Point<int> p) const
+    { return hasQuickActions() && getQuickActionBounds().contains(p); }
     enum class ClickOnRelease { none, withoutFlash, withFlash };
     void setClickOnRelease(ClickOnRelease mode) noexcept { clickOnRelease = mode; }
     void setBottomIndicator(int index, ValueBoxComponent::BottomIndicator indicator, juce::String label = {});
@@ -503,6 +512,9 @@ public:
     int bottomIndicatorAt(juce::Point<int> point) const;
     void refreshBottomIndicatorStates();
     void mirrorReadoutIndicators(BoxTextButton& source);
+    // Optional independent push buttons in the second row of a readout tile.
+    void setReadoutActionRow(juce::Component& row);
+    void resized() override;
     juce::MouseCursor getMouseCursor() override;
 
     std::function<void()> onShiftClick;
@@ -537,6 +549,10 @@ private:
     bool dragRequiresControl = true;
     bool dragFromNameOnly = false;
     bool captionPointerDown = false;
+    bool quickActionsOpen = false, quickPointerDown = false;
+    juce::Component::SafePointer<juce::Component> readoutActionRow;
+    bool isQuickIndicator(int index) const;
+    juce::Rectangle<int> getQuickActionBounds() const;
     bool renameClickPending = false;
     ClickOnRelease clickOnRelease = ClickOnRelease::withFlash;
     std::array<ValueBoxComponent::BottomIndicator, 3> bottomIndicators;

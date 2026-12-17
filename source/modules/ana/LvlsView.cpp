@@ -176,6 +176,7 @@ AnaLvlsView::AnaLvlsView(AnaModuleProcessor& processorRef)
 
 void AnaLvlsView::paint(juce::Graphics& graphics)
 {
+    ava::manual_text::Scope manualText(*this);
     graphics.fillAll(ana::ui::windowBackground);
 
     const auto minimumLvlsColumnWidth = std::max(ana::lvls::meterWidth + 2, lvlsReadoutWidth());
@@ -253,15 +254,15 @@ void AnaLvlsView::paint(juce::Graphics& graphics)
                                                           : formatLevelScaleTick(tick);
             graphics.setColour(ana::ui::light);
             if (drawLeftLabels)
-                graphics.drawText(label,
-                                  juce::roundToInt(bounds.getX()) - ana::ui::gap.pixels() - lvlsScaleLabelWidth(),
-                                  labelY, lvlsScaleLabelWidth(), ana::ui::controlHeight,
-                                  juce::Justification::centredRight, true);
+                ana::ui::drawLoopingText(graphics, label,
+                                  juce::Rectangle<int>(juce::roundToInt(bounds.getX()) - ana::ui::gap.pixels() - lvlsScaleLabelWidth(),
+                                  labelY, lvlsScaleLabelWidth(), ana::ui::controlHeight),
+                                  displayFont, juce::Justification::centredRight);
             if (drawRightLabels)
-                graphics.drawText(label,
-                                  juce::roundToInt(bounds.getRight()) + ana::ui::gap.pixels(),
-                                  labelY, lvlsScaleLabelWidth(), ana::ui::controlHeight,
-                                  juce::Justification::centredLeft, true);
+                ana::ui::drawLoopingText(graphics, label,
+                                  juce::Rectangle<int>(juce::roundToInt(bounds.getRight()) + ana::ui::gap.pixels(),
+                                  labelY, lvlsScaleLabelWidth(), ana::ui::controlHeight),
+                                  displayFont, juce::Justification::centredLeft);
         }
     };
     const auto drawPeakRmsLvls = [&] (juce::Rectangle<int> bounds, const size_t channel,
@@ -303,9 +304,9 @@ void AnaLvlsView::paint(juce::Graphics& graphics)
             graphics.setColour(ana::ui::white);
             const auto readoutValue = showPeakLvls
                 ? readoutValues.peakDecibels[channel] : readoutValues.rmsDecibels[channel];
-            graphics.drawText(readoutValue <= -119.95f ? juce::String("-INF")
+            ana::ui::drawLoopingText(graphics, readoutValue <= -119.95f ? juce::String("-INF")
                                                      : formatReadoutLevel(readoutValue), ana::ui::readoutTextBounds(readoutBounds),
-                              juce::Justification::centred, true);
+                              displayFont, juce::Justification::centred);
         }
     };
     const auto drawLufsLvls = [&] (juce::Rectangle<int> bounds, const juce::String& title,
@@ -319,15 +320,15 @@ void AnaLvlsView::paint(juce::Graphics& graphics)
         graphics.setColour(ana::ui::dark); graphics.fillRect(titleBounds);
         graphics.setColour(ana::ui::light); graphics.drawRect(titleBounds, 1);
         graphics.setColour(ana::ui::white);
-        graphics.drawText(title, titleBounds, juce::Justification::centred, true);
+        ana::ui::drawLoopingText(graphics, title, titleBounds, displayFont, juce::Justification::centred);
         ana::ui::gap.removeFromTop(bounds);
         auto maximumBounds = bounds.removeFromTop(ana::ui::controlHeight);
         graphics.setColour(ana::ui::light);
         graphics.setColour(ana::ui::dark); graphics.fillRect(maximumBounds);
         graphics.setColour(ana::ui::light); graphics.drawRect(maximumBounds, 1.0f);
         graphics.setColour(ana::ui::white);
-        graphics.drawText(maximum <= -119.95f ? juce::String("-INF") : formatLufsReadout(maximum),
-                          ana::ui::readoutTextBounds(maximumBounds), juce::Justification::centred, true);
+        ana::ui::drawLoopingText(graphics, maximum <= -119.95f ? juce::String("-INF") : formatLufsReadout(maximum),
+                          ana::ui::readoutTextBounds(maximumBounds), displayFont, juce::Justification::centred);
         ana::ui::gap.removeFromTop(bounds);
         const auto showReadout = bounds.getHeight() >= ana::ui::controlHeight * 4;
         auto readoutBounds = bounds.removeFromBottom(ana::ui::controlHeight);
@@ -355,9 +356,9 @@ void AnaLvlsView::paint(juce::Graphics& graphics)
             graphics.setColour(ana::ui::light); graphics.drawRect(readoutBounds, 1.0f);
             graphics.setFont(displayFont);
             graphics.setColour(ana::ui::white);
-            graphics.drawText(readoutValue <= -119.95f ? juce::String("-INF")
+            ana::ui::drawLoopingText(graphics, readoutValue <= -119.95f ? juce::String("-INF")
                                                 : formatLufsReadout(readoutValue), ana::ui::readoutTextBounds(readoutBounds),
-                              juce::Justification::centred, true);
+                              displayFont, juce::Justification::centred);
         }
     };
 
@@ -381,7 +382,7 @@ void AnaLvlsView::paint(juce::Graphics& graphics)
             graphics.setColour(ana::ui::light); graphics.drawRect(labelBounds, 1.0f);
             graphics.setFont(displayFont);
             graphics.setColour(ana::ui::white);
-            graphics.drawText(label, labelBounds, juce::Justification::centred, true);
+            ana::ui::drawLoopingText(graphics, label, labelBounds, displayFont, juce::Justification::centred);
         }
         ana::ui::gap.removeFromTop(peakRmsBounds);
         auto peakMaximumBounds = peakRmsBounds.removeFromTop(ana::ui::controlHeight);
@@ -397,8 +398,8 @@ void AnaLvlsView::paint(juce::Graphics& graphics)
             graphics.setColour(ana::ui::dark); graphics.fillRect(maximumBounds);
             graphics.setColour(ana::ui::light); graphics.drawRect(maximumBounds, 1.0f);
             graphics.setColour(ana::ui::white);
-            graphics.drawText(maximum <= -119.95f ? juce::String("-INF") : formatReadoutLevel(maximum),
-                              ana::ui::readoutTextBounds(maximumBounds), juce::Justification::centred, true);
+            ana::ui::drawLoopingText(graphics, maximum <= -119.95f ? juce::String("-INF") : formatReadoutLevel(maximum),
+                              ana::ui::readoutTextBounds(maximumBounds), displayFont, juce::Justification::centred);
         }
         ana::ui::gap.removeFromTop(peakRmsBounds);
         peakRmsBounds.setX(peakLvlsHorizontalBounds.getX());
@@ -418,7 +419,7 @@ void AnaLvlsView::paint(juce::Graphics& graphics)
         graphics.setColour(ana::ui::light); graphics.drawRect(loudnessHeader, 1.0f);
         graphics.setFont(displayFont);
         graphics.setColour(ana::ui::white);
-        graphics.drawText("LOUDNESS", loudnessHeader, juce::Justification::centred, true);
+        ana::ui::drawLoopingText(graphics, "LOUDNESS", loudnessHeader, displayFont, juce::Justification::centred);
         lufsBounds.removeFromTop(ana::ui::controlHeight);
         ana::ui::gap.removeFromTop(lufsBounds);
         lufsBounds.setX(lufsLvlsHorizontalBounds.getX());
@@ -443,7 +444,7 @@ void AnaLvlsView::paint(juce::Graphics& graphics)
             graphics.setColour(ana::ui::light);
             graphics.drawRect(bounds, 1);
             graphics.setColour(ana::ui::white);
-            graphics.drawText(title, bounds, juce::Justification::centred, true);
+            ana::ui::drawLoopingText(graphics, title, bounds, displayFont, juce::Justification::centred);
         };
         drawHeader("OTHERS", metrics.header);
         drawHeader("DIFFS", metrics.diffsHeader);
@@ -468,9 +469,9 @@ void AnaLvlsView::paint(juce::Graphics& graphics)
             graphics.setColour(ana::ui::dark); graphics.fillRect(cell.readout);
             graphics.setColour(ana::ui::light); graphics.drawRect(cell.readout, 1.0f);
             graphics.setColour(ana::ui::white);
-            graphics.drawText(metricNames[index], cell.label, juce::Justification::centred, true);
-            graphics.drawText(readouts[index], ana::ui::readoutTextBounds(cell.readout),
-                              juce::Justification::centred, true);
+            ana::ui::drawLoopingText(graphics, metricNames[index], cell.label, displayFont, juce::Justification::centred);
+            ana::ui::drawLoopingText(graphics, readouts[index], ana::ui::readoutTextBounds(cell.readout),
+                              displayFont, juce::Justification::centred);
         }
     }
 

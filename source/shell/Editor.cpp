@@ -56,7 +56,7 @@ public:
     }
     void mouseDown(const juce::MouseEvent& event) override
     {
-        if (!event.mods.isLeftButtonDown()) return;
+        if (!event.mods.isLeftButtonDown() || ava::manual_text::isPresentationTarget(event.originalComponent)) return;
         if (event.eventComponent != nullptr)
         {
             auto* origin = dynamic_cast<AvaAudioProcessorEditor*>(event.eventComponent);
@@ -368,6 +368,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
             safeScroll->setBottomActionEnabled("PT", canPaste);
         };
     }
+    pinnedVerticalScrollControl->setPermanentFooterActions(true);
     pinnedVerticalScrollControl->setBottomActions({
         {"?", [this]
                   {
@@ -451,6 +452,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
         for (auto& item : quickAccessItems)
         {
             item.control->getProperties().remove("arrangementDragging");
+            item.control->getProperties().remove("arrangementHover");
             item.control->repaint();
         }
         dockSortOverlay.setVisible(dockControls.sort.getToggleState());

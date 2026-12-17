@@ -191,6 +191,7 @@ void AvaAudioProcessorEditor::paint(juce::Graphics& g)
 
 void AvaAudioProcessorEditor::paintOverChildren(juce::Graphics& g)
 {
+    ava::manual_text::Scope manualText(*this);
     const auto paintOuterFrame = [this, &g]
     {
         const auto bounds = getLocalBounds();
@@ -368,6 +369,7 @@ void AvaAudioProcessorEditor::finalizeLayout() noexcept
 
 void AvaAudioProcessorEditor::resized()
 {
+    if (controlHelpClickShield != nullptr) controlHelpClickShield->setBounds(getLocalBounds());
     if (presetsSection == nullptr
         || globalBypassButton == nullptr
         || oscPanel == nullptr
@@ -577,7 +579,7 @@ HeaderControlRow::~HeaderControlRow()
     viewport.setViewedComponent(nullptr, false);
 }
 
-void HeaderControlRow::attach(const juce::String& name)
+void HeaderControlRow::attach(const juce::String& name, bool withScrollControl)
 {
     viewport.setName(name + "-row");
     viewport.setViewedComponent(&content, false);
@@ -585,6 +587,7 @@ void HeaderControlRow::attach(const juce::String& name)
     viewport.setWantsKeyboardFocus(false);
     block.addAndMakeVisible(viewport);
     viewport.onViewChanged = [this] { syncScrollControl(); };
+    if (!withScrollControl) return;
 
     // A permanently pinned, non-wrapping continuous scroll tile (00–99).
     // It occupies the first slot even when the row fits the viewport.
@@ -612,9 +615,10 @@ void HeaderControlRow::setModuleActions(const std::function<bool()>& isBypassed,
                                         const std::function<void()>& copy,
                                         const std::function<void()>& paste,
                                         const juce::String& copyId,
-                                        const juce::String& pasteId)
+                                        const juce::String& pasteId, bool permanentFooter)
 {
     if (scrollControl == nullptr) return;
+    scrollControl->setPermanentFooterActions(permanentFooter);
     if (toggle)
         scrollControl->setBottomActions({{"BP", toggle, isBypassed}, {"CP", copy, {}}, {"PT", paste, {}}});
     else
@@ -627,9 +631,10 @@ void HeaderControlRow::setModuleActions(const std::function<bool()>& isBypassed,
         }
 }
 
-void HeaderControlRow::setScrollActions(ScrollAction first, ScrollAction second)
+void HeaderControlRow::setScrollActions(ScrollAction first, ScrollAction second, bool permanentFooter)
 {
     if (scrollControl == nullptr) return;
+    scrollControl->setPermanentFooterActions(permanentFooter);
     // Use the same embedded buttons as the other parameter controls.
     scrollControl->setBottomActions({{first.label, first.trigger, first.isActive},
                                      {second.label, second.trigger, second.isActive}});
@@ -696,24 +701,29 @@ void HeaderControlRow::layoutRow(juce::Rectangle<int> bounds,
         x += cell.getWidth() + gap;
     }
     content.setEmptySlots(std::move(emptySlots));
-    // The first tile belongs to SCROLL unconditionally. It remains visible,
-    // disabled when the following viewport has no horizontal overflow.
-    scrollControl->setBounds(bounds.getX(), bounds.getY(), side, side);
-    scrollControl->setVisible(visible);
-    viewport.setBounds(bounds.getX() + step, bounds.getY(),
-        juce::jmax(0, bounds.getWidth() - step), side);
+    // Rows with a scroll tile reserve the first cell; fixed rows (NST
+    // prompts) use the full width for their controls.
+    const int inset = scrollControl != nullptr ? step : 0;
+    if (scrollControl != nullptr)
+    {
+        scrollControl->setBounds(bounds.getX(), bounds.getY(), side, side);
+        scrollControl->setVisible(visible);
+    }
+    viewport.setBounds(bounds.getX() + inset, bounds.getY(),
+        juce::jmax(0, bounds.getWidth() - inset), side);
     viewport.setVisible(visible);
     if (content.getWidth() <= viewport.getWidth()) viewport.setViewPosition(0, 0);
     syncScrollControl();
     if (visible)
     {
         viewport.toFront(false);
-        scrollControl->toFront(false);
+        if (scrollControl != nullptr) scrollControl->toFront(false);
     }
 }
 
 void HeaderControlRow::scrollToPosition()
 {
+    if (scrollControl == nullptr) return;
     const auto maximum = juce::jmax(0, content.getWidth() - viewport.getWidth());
     viewport.setViewPosition(juce::roundToInt(scrollControl->getValue() * double(maximum)), 0);
 }
@@ -786,6 +796,7 @@ void AvaAudioProcessorEditor::applyDockVisibility()
         for (auto& item : quickAccessItems)
         {
             item.control->getProperties().remove("arrangementDragging");
+            item.control->getProperties().remove("arrangementHover");
             item.control->repaint();
         }
     }

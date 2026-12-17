@@ -9,6 +9,18 @@ class ParameterField : public juce::Component
 public:
     virtual juce::String getTitleText() const = 0;
     void setBottomAccessory(AccessoryButton* accessory);
+    void enableQuickActions(ValueBoxComponent& value);
+    bool hasQuickButton() const noexcept;
+    bool hasQuickActions() const noexcept;
+    bool isQuickIndicator(int index) const noexcept;
+    int getQuickActionCount() const noexcept;
+    juce::Rectangle<int> primaryTextBounds(juce::Rectangle<int> bounds) const;
+    juce::Rectangle<int> secondaryTextBounds(juce::Rectangle<int> bounds) const;
+    bool quickActionsOpen() const noexcept { return hasQuickActions() && quickOpen; }
+    void setQuickEditing(bool editing);
+    bool isQuickActionAt(juce::Point<int> p) const noexcept
+    { return hasQuickActions() && quickButton->isVisible() && quickButton->getBounds().contains(p); }
+    juce::Rectangle<int> quickActionCell(juce::Rectangle<int> bounds, int slot, int count) const;
     const AccessoryButton* getBottomAccessory() const noexcept { return bottomAccessory; }
     void setBottomComponent(juce::Component& component);
     void setBottomValue(std::unique_ptr<ParameterField> component);
@@ -16,6 +28,7 @@ public:
     void mirrorBottomActions(const ParameterField& source);
     struct BottomAction { juce::String label; std::function<void()> action; std::function<bool()> isActive = {}; int slot = -1; bool passive = false; };
     void setBottomActions(std::initializer_list<BottomAction> actions);
+    void setPermanentFooterActions(bool enabled);
     // Temporarily replace the existing indicator row without discarding its
     // actions, state, or callbacks (used by the SEARCH clipboard controls).
     void setTemporaryBottomActions(std::initializer_list<BottomAction> actions);
@@ -64,6 +77,10 @@ protected:
     void layoutBottomAccessory(juce::Rectangle<int> bounds);
 
 private:
+    std::unique_ptr<InternalControlButton> quickButton;
+    juce::Component::SafePointer<ValueBoxComponent> quickValue;
+    bool quickOpen = false, quickEditing = false;
+    bool permanentFooterActions = false;
     bool rangeIndicatorsVisible = true;
     int bottomIndicatorSize = 8;
     AccessoryButton* bottomAccessory = nullptr;

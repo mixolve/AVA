@@ -1,11 +1,15 @@
 #include "View.h"
 #include "../../shell/Editor.h"
+#include "../../shell/AnaHostSlotTargets.h"
 #include "../../shell/ParameterControl.h"
 #include "../../shell/ChoiceControl.h"
 #include "../../shell/UiFrameClock.h"
 #include "../../shell/Style.h"
 #include "../../shell/WindowMoveGesture.h"
 #include <algorithm>
+#include <optional>
+#include <cstdint>
+#include "WindowScreensetState.h"
 #include "SubmoduleParameters.h"
 #include "SpecMonitorMode.h"
 #include "Controls.h"
@@ -66,11 +70,6 @@ public:
         {
             animationOverlay->setBounds(animationBackdrop.getBounds());
             if (animationOverlay->isVisible()) { animationBackdrop.toFront(false); animationOverlay->toFront(false); }
-        }
-        if (getWidth()>0 && getHeight()>0) {
-            auto& state=processor.getParameters().state;
-            state.setProperty(Processor::editorWidthStateKey,getWidth(),nullptr);
-            state.setProperty(Processor::editorHeightStateKey,getHeight(),nullptr);
         }
     }
     void sync() {
@@ -176,8 +175,9 @@ private:
 class ScreenSnapConstrainer final : public juce::ComponentBoundsConstrainer
 {
 public:
-    void resizeStart() override { targets = window_geometry::getScreenSnapTargets(); }
-    void resizeEnd() override { targets.clear(); }
+    std::function<void()> onStart, onEnd;
+    void resizeStart() override { targets = window_geometry::getScreenSnapTargets(); if (onStart) onStart(); }
+    void resizeEnd() override { targets.clear(); if (onEnd) onEnd(); }
     void checkBounds(juce::Rectangle<int>& bounds, const juce::Rectangle<int>& previousBounds,
                      const juce::Rectangle<int>& limits, bool top, bool left, bool bottom, bool right) override
     {
@@ -211,7 +211,10 @@ class BorderlessWindow : public juce::Component, private juce::Timer
 {
 public:
     explicit BorderlessWindow(const juce::String& title)
-        : juce::Component(title), moveGesture(dragHandle, *this, [] { return true; }), resizeBorder(*this, constrainer)
+        : juce::Component(title),
+          moveGesture(dragHandle, *this, [] { return true; },
+                      [this](juce::Point<int> start) { nativeMoveFinished(start); }),
+          resizeBorder(*this, constrainer)
     {
         setVisible(false);
         setOpaque(true);
@@ -223,6 +226,8 @@ public:
         addAndMakeVisible(dragHandle);
         addAndMakeVisible(resizeBorder);
         addMouseListener(this, true);
+        constrainer.onStart = [this] { nativeResizeStarted(); };
+        constrainer.onEnd = [this] { nativeResizeFinished(); };
     }
     ~BorderlessWindow() override
     {
@@ -231,18 +236,19 @@ public:
         if (isOnDesktop()) removeFromDesktop();
     }
     void paint(juce::Graphics& g) override { g.fillAll(ana::ui::windowBackground); }
-    void showWindow(juce::Component& editor, bool alwaysOnTop, bool raise)
+    void showWindow(juce::Component* editor, bool alwaysOnTop, bool raise)
     {
-        owner = &editor;
+        owner = editor;
         pinned = alwaysOnTop;
         if (!isOnDesktop()) addToDesktop(0);
-        restorePositionBeforeShow();
         setVisible(true);
         if (raise) toFront(false);
         syncWindowLevel(raise);
         startTimer(16);
         returnKeyboardFocus();
     }
+    void setOwner(juce::Component* editor) { owner = editor; }
+    void setHostFocusTarget(std::function<void*()> target) { hostFocusTarget = std::move(target); }
     void setPinned(bool shouldPin)
     {
         const bool changed = pinned != shouldPin;
@@ -270,8 +276,10 @@ public:
         else if (isOnDesktop()) startTimer(16);
     }
 protected:
-    virtual void restorePositionBeforeShow() {}
     virtual void syncWindowPosition() {}
+    virtual void nativeMoveFinished(juce::Point<int>) {}
+    virtual void nativeResizeStarted() {}
+    virtual void nativeResizeFinished() {}
     void setWindowLimits(int minWidth, int minHeight, int maxWidth, int maxHeight)
     {
         constrainer.setSizeLimits(minWidth, minHeight, maxWidth, maxHeight);
@@ -291,8 +299,7 @@ private:
     {
         auto* target = owner.getComponent();
         auto* peer = getPeer();
-        if (!isShowing() || target == nullptr || !target->isShowing()
-            || target->getPeer() == nullptr || peer == nullptr) return;
+        if (!isShowing() || peer == nullptr) return;
         // Preserve mouse capture and local text/modal input. All other keys
         // belong to the same host-attached editor as before opening ANA.
         if (juce::ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown()) return;
@@ -300,9 +307,13 @@ private:
             if (isParentOf(focused) && dynamic_cast<juce::TextEditor*>(focused) != nullptr) return;
         if (auto* modal = juce::Component::getCurrentlyModalComponent())
             if (modal == this || isParentOf(modal)) return;
-        window_geometry::returnAuxiliaryKeyboardFocus(*this, *target, pinned);
+        if (target != nullptr && target->isShowing() && target->getPeer() != nullptr)
+            window_geometry::returnAuxiliaryKeyboardFocus(*this, *target, pinned);
+        else if (peer->isFocused() && hostFocusTarget)
+            window_geometry::returnAuxiliaryKeyboardFocusToHost(*this, hostFocusTarget(), pinned);
     }
     juce::Component::SafePointer<juce::Component> owner;
+    std::function<void*()> hostFocusTarget;
     bool pinned = false;
     ScreenSnapConstrainer constrainer;
     juce::Component dragHandle;
@@ -310,97 +321,246 @@ private:
     InvisibleResizeBorder resizeBorder;
 };
 }
+namespace {
+using Position = juce::Point<int>;
+using Size = juce::Point<int>;
+struct AnalyzerPlacement
+{
+    std::optional<Position> position;
+    Size size;
+    bool operator==(const AnalyzerPlacement& other) const { return position == other.position && size == other.size; }
+    bool operator!=(const AnalyzerPlacement& other) const { return !(*this == other); }
+};
+constexpr int maxWindowSize = 32768;
+Size boundedSize(Size size)
+{
+    return {juce::jlimit(ana::ui::minimumMainEditorWidth(), maxWindowSize, size.x),
+            juce::jlimit(ana::scop::minimumEditorHeightForBands(ana::scop::minimumRealtimeBandHeight), maxWindowSize, size.y)};
+}
+std::optional<int> parseCoordinate(const juce::String& text)
+{
+    const auto n = text.getLargeIntValue();
+    if (n < -1000000 || n > 1000000 || juce::String(n) != text) return std::nullopt;
+    return int(n);
+}
+AnalyzerPlacement savedPlacement(const Processor& processor)
+{
+    const auto& state = processor.getParameters().state;
+    const auto minimum = boundedSize({0, 0});
+    AnalyzerPlacement result {std::nullopt, boundedSize({
+        int(state.getProperty(Processor::editorWidthStateKey, minimum.x)),
+        int(state.getProperty(Processor::editorHeightStateKey, minimum.y))})};
+    const auto parts = juce::StringArray::fromTokens(state.getProperty(Processor::editorBoundsStateKey).toString(), ",", "");
+    if (parts.size() == 4)
+    {
+        const auto x = parseCoordinate(parts[0]), y = parseCoordinate(parts[1]);
+        const auto w = parseCoordinate(parts[2]), h = parseCoordinate(parts[3]);
+        if (x && y && w && h && *w > 0 && *h > 0)
+            return {Position {*x, *y}, boundedSize({*w, *h})};
+    }
+    // V3–V5 project chunks kept position and dimensions separately.
+    const auto pos = juce::StringArray::fromTokens(state.getProperty(Processor::editorPositionStateKey).toString(), ",", "");
+    if (pos.size() == 2)
+    {
+        const auto x = parseCoordinate(pos[0]), y = parseCoordinate(pos[1]);
+        if (x && y) result.position = Position {*x, *y};
+    }
+    if (!result.position && state.hasProperty(Processor::editorXStateKey) && state.hasProperty(Processor::editorYStateKey))
+    {
+        const auto x = parseCoordinate(state.getProperty(Processor::editorXStateKey).toString());
+        const auto y = parseCoordinate(state.getProperty(Processor::editorYStateKey).toString());
+        if (x && y) result.position = Position {*x, *y};
+    }
+    return result;
+}
+void storePlacement(Processor& processor, const AnalyzerPlacement& placement)
+{
+    if (!placement.position) return;
+    const auto p = *placement.position;
+    const auto size = boundedSize(placement.size);
+    processor.getParameters().state.setProperty(Processor::editorBoundsStateKey,
+        juce::String(p.x) + "," + juce::String(p.y) + "," + juce::String(size.x) + "," + juce::String(size.y), nullptr);
+}
+}
+
 class AnalyzerWindow final : public BorderlessWindow {
 public:
     AnalyzerWindow(Processor& p, std::function<void()> showSettings)
-        : BorderlessWindow("ANA"), content(p, std::move(showSettings)), processor(p)
+        : BorderlessWindow("ANA"), content(p, std::move(showSettings)), processor(p), observed(savedPlacement(p))
     {
         addAndMakeVisible(content);
-        const auto& state = p.getParameters().state;
-        const auto minWidth = ana::ui::minimumMainEditorWidth();
-        const auto minHeight = ana::scop::minimumEditorHeightForBands(ana::scop::minimumRealtimeBandHeight);
-        constexpr int maxWindowSize = 32768;
-        const auto width = juce::jlimit(minWidth, maxWindowSize,
-            int(state.getProperty(Processor::editorWidthStateKey, minWidth)));
-        const auto height = juce::jlimit(minHeight, maxWindowSize,
-            int(state.getProperty(Processor::editorHeightStateKey, minHeight)));
-        setWindowLimits(minWidth, minHeight, maxWindowSize, maxWindowSize);
-        centreWithSize(width, height);
+        const auto minimum = boundedSize({0, 0});
+        setWindowLimits(minimum.x, minimum.y, maxWindowSize, maxWindowSize);
+        centreWithSize(observed.size.x, observed.size.y);
     }
     ~AnalyzerWindow() override
     {
-        rememberPosition();
+        finishGeometryGesture();
         content.suspendAnimation();
         if (isOnDesktop()) removeFromDesktop();
     }
-    void showWindow(juce::Component& owner, bool pinned, bool raise)
+    void showWindow(juce::Component* owner, bool pinned, bool raise)
     {
-        // Native peer creation can send moved() before the saved position is
-        // applied. Do not let that initial placement overwrite the project.
-        restoringPosition = true;
+        const juce::ScopedValueSetter<bool> guard(restoringGeometry, true);
+        gestureStart.reset();
+        observed = savedPlacement(processor);
+        setSize(observed.size.x, observed.size.y);
+        if (observed.position && !isOnDesktop())
+            setTopLeftPosition(reachablePosition(*observed.position, observed.size));
         BorderlessWindow::showWindow(owner, pinned, raise);
-        restoringPosition = false;
-        rememberPosition();
+        applySavedPlacement();
+        pendingInitialPlacement = true;
     }
-    void moved() override { rememberPosition(); }
     void resized() override
     {
         content.setBounds(getLocalBounds());
         layoutHitTargets();
-        rememberPosition();
+    }
+    AnalyzerPlacement currentPlacement() const
+    {
+        auto& self = const_cast<AnalyzerWindow&>(*this);
+        return {window_geometry::getBounds(self).getPosition(), {getWidth(), getHeight()}};
+    }
+    void mouseDown(const juce::MouseEvent& event) override
+    {
+        beginGeometryGesture();
+        BorderlessWindow::mouseDown(event);
     }
     void mouseUp(const juce::MouseEvent& event) override
     {
-        rememberPosition();
+        finishGeometryGesture();
         BorderlessWindow::mouseUp(event);
     }
-    void closeButtonPressed() { rememberPosition(); content.suspendAnimation(); setVisible(false); }
+    void closeButtonPressed() { finishGeometryGesture(); content.suspendAnimation(); setVisible(false); }
+    void restoreGeometryFromState()
+    {
+        gestureStart.reset();
+        observed = savedPlacement(processor);
+        applySavedPlacement();
+        pendingInitialPlacement = true;
+    }
     AnalyzerContent content;
 private:
-    void restorePositionBeforeShow() override
+    Position reachablePosition(Position position, Size size) const
     {
-        const auto& state = processor.getParameters().state;
-        if (!state.hasProperty(Processor::editorXStateKey) || !state.hasProperty(Processor::editorYStateKey)) return;
-        const juce::Point<int> position { int(state.getProperty(Processor::editorXStateKey)),
-                                          int(state.getProperty(Processor::editorYStateKey)) };
-        // Use the same logical/native coordinate system as the move gesture.
-        // A negative X/Y is valid on a monitor left of/above the primary one.
         const auto screens = window_geometry::getScreenSnapTargets();
-        const auto width = window_geometry::getBounds(*this).getWidth();
-        const juce::Rectangle<int> handle(position.x, position.y, juce::jmax(1, width), ana::ui::gap.pixels());
+        const auto width = juce::jmax(1, size.x);
+        const auto height = juce::jmax(1, ana::ui::gap.pixels());
+        const juce::Rectangle<int> handle(position.x, position.y, width, height);
         const bool reachable = std::any_of(screens.begin(), screens.end(), [&](const auto& screen)
         {
             const auto& b = screen.bounds;
             const auto visible = handle.getIntersection({b.x, b.y, b.width, b.height});
-            return visible.getWidth() >= juce::jmin(32, handle.getWidth())
-                && visible.getHeight() >= handle.getHeight();
+            return visible.getWidth() >= juce::jmin(32, width) && visible.getHeight() > 0;
         });
-        if (screens.empty() || reachable)
-            window_geometry::setPosition(*this, position);
-        else
-            centreWithSize(getWidth(), getHeight()); // monitor removed / layout changed
+        if (!screens.empty() && !reachable)
+        {
+            const auto& b = screens.front().bounds;
+            position = {b.x + juce::jmax(0, (b.width - width) / 2),
+                        b.y + juce::jmax(0, (b.height - size.y) / 2)};
+        }
+        return position;
     }
-    void rememberPosition()
+    void applySavedPlacement()
     {
-        if (restoringPosition || !isVisible() || !isOnDesktop() || getPeer() == nullptr) return;
-        const auto position = window_geometry::getBounds(*this).getPosition();
-        auto& state = processor.getParameters().state;
-        if (!state.hasProperty(Processor::editorXStateKey) || int(state.getProperty(Processor::editorXStateKey)) != position.x)
-            state.setProperty(Processor::editorXStateKey, position.x, nullptr);
-        if (!state.hasProperty(Processor::editorYStateKey) || int(state.getProperty(Processor::editorYStateKey)) != position.y)
-            state.setProperty(Processor::editorYStateKey, position.y, nullptr);
+        const juce::ScopedValueSetter<bool> guard(restoringGeometry, true);
+        setSize(observed.size.x, observed.size.y);
+        if (observed.position)
+        {
+            const auto position = reachablePosition(*observed.position, observed.size);
+            if (getPeer() != nullptr) window_geometry::setPosition(*this, position);
+            else setTopLeftPosition(position);
+        }
     }
-    void syncWindowPosition() override { rememberPosition(); }
+    void beginGeometryGesture()
+    {
+        if (restoringGeometry || !isShowing() || getPeer() == nullptr || gestureStart) return;
+        pendingInitialPlacement = false;
+        gestureStart = currentPlacement();
+    }
+    void nativeResizeStarted() override { beginGeometryGesture(); }
+    void nativeResizeFinished() override { finishGeometryGesture(); }
+    void nativeMoveFinished(Position start) override
+    {
+        if (pendingInitialPlacement) return;
+        const auto before = gestureStart.value_or(AnalyzerPlacement {start, {getWidth(), getHeight()}});
+        gestureStart.reset();
+        commitGeometry(before);
+    }
+    void finishGeometryGesture()
+    {
+        if (!gestureStart) return;
+        const auto start = *gestureStart;
+        gestureStart.reset();
+        commitGeometry(start);
+    }
+    void commitGeometry(const AnalyzerPlacement& start)
+    {
+        if (restoringGeometry || !isOnDesktop() || getPeer() == nullptr || savedPlacement(processor) != observed) return;
+        const auto placement = currentPlacement();
+        if (placement == start || placement == observed) return;
+        storePlacement(processor, placement);
+        observed = savedPlacement(processor);
+    }
+    void syncWindowPosition() override
+    {
+        if (restoringGeometry || !isShowing() || getPeer() == nullptr) return;
+        const auto incoming = savedPlacement(processor);
+        if (incoming != observed)
+        {
+            gestureStart.reset();
+            observed = incoming;
+            pendingInitialPlacement = true;
+        }
+        if (juce::ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown()) return;
+        if (pendingInitialPlacement)
+        {
+            pendingInitialPlacement = false;
+            applySavedPlacement();
+            // Persist even the initial centred frame, so a project saved
+            // without a manual resize still has a complete window placement.
+            if (!observed.position)
+            {
+                storePlacement(processor, currentPlacement());
+                observed = savedPlacement(processor);
+            }
+        }
+        finishGeometryGesture();
+    }
     Processor& processor;
-    bool restoringPosition = true;
+    AnalyzerPlacement observed;
+    std::optional<AnalyzerPlacement> gestureStart;
+    bool restoringGeometry = false;
+    bool pendingInitialPlacement = false;
 };
 
-View::View(std::shared_ptr<Processor> p, const ava::host::TrackContext& host)
-    : processor(std::move(p)), hostContext(host), offline(host)
+WindowSession::WindowSession(std::shared_ptr<Processor> p, const ava::host::TrackContext& host, int instance, int band, int slot)
+    : screensetInstance(instance), screensetBand(band), screensetSlot(slot), processor(std::move(p)), hostContext(host), offline(host)
+{
+    processor->setOfflineProvider(&offline);
+    startTimerHz(15);
+}
+WindowSession::~WindowSession()
+{
+    retire();
+    window.reset();
+}
+void WindowSession::retire()
+{
+    if (retired) return;
+    retired = true;
+    stopTimer();
+    unregisterScreenset();
+    if (window) window->closeButtonPressed();
+    processor->setOfflineProvider(nullptr);
+    offline.stop();
+}
+
+View::View(std::shared_ptr<WindowSession> s)
+    : session(std::move(s)), processor(session->processor), offline(session->offline), window(session->window)
 {
     setOpaque(false);
     getProperties().set("anaDockControl", true);
-    processor->setOfflineProvider(&offline);
     const std::array<const char*, rowCount> names { "ANA", "FREQ", "MAP", "CORR", "LVLS", "SCOP", "ANIM" };
     for (size_t i = 0; i < rows.size(); ++i)
     {
@@ -420,9 +580,6 @@ View::~View()
         if (auto* editor = snapshotsPanel->findParentComponentOfClass<AvaAudioProcessorEditor>())
             editor->detachAnaSnapshotsPage(snapshotsPanel.get());
     snapshotsPanel.reset();
-    window.reset();
-    processor->setOfflineProvider(nullptr);
-    offline.stop();
 }
 
 ParameterField* View::addParameter(Row row, const char* id, const juce::String& title,
@@ -434,9 +591,8 @@ ParameterField* View::addParameter(Row row, const char* id, const juce::String& 
     if (parameter == nullptr) return nullptr;
     // Use the same concrete AVA fields as DYN / CHAIN, attached to this ANA's APVTS.
     std::unique_ptr<ParameterField> field;
-    auto callback = [this, id = juce::String(id), onChanged = std::move(changed)]
+    auto callback = [this, onChanged = std::move(changed)]
     {
-        processor->applyControlParameterChange(id);
         if (onChanged) onChanged();
         settingsChanged();
     };
@@ -454,6 +610,8 @@ ParameterField* View::addParameter(Row row, const char* id, const juce::String& 
         control->onValueChanged = std::move(callback);
         field = std::move(control);
     }
+    field->getProperties().set("anaHostSlotTarget",
+        ava::ana_host_slot_targets::make(size_t(session->screensetBand), session->screensetSlot, id));
     field->setName(title.toLowerCase());
     auto* result = field.get();
     fields[row].push_back({std::move(field), std::move(visible), std::move(enabled)});
@@ -684,6 +842,7 @@ void View::configure(juce::String name, std::function<bool()> readBP, std::funct
                      std::function<void()> copy, std::function<void()> paste)
 {
     caption = std::move(name);
+    session->caption = caption;
     rows[mainRow]->setScrollLabel(caption);
     rows[mainRow]->setModuleActions(readBP, toggleBP, copy, paste);
     if (window) window->setName(caption);
@@ -710,60 +869,153 @@ void View::resized()
     laidOutScopNote = processor->isScopTimeNoteBased();
 }
 
-bool View::alwaysOnTop() const
+bool View::alwaysOnTop() const { return session->alwaysOnTop(); }
+
+bool WindowSession::alwaysOnTop() const
 {
     return bool(processor->getParameters().state.getProperty("ana.settings.alwaysOnTop", false));
 }
 
-void View::ensureAnalyzer()
+// REAPER SDK screenset_registerNew ABI. Register the actual module identity,
+// not the current track number, caption, native pointer or FX chain index.
+void WindowSession::registerScreenset()
 {
-    if (!window)
+    if (!screensetId.empty()) return;
+    using Register = void (*)(char*, decltype(&WindowSession::screensetCallback), void*);
+    const auto reg = reinterpret_cast<Register>(hostContext.getReaperApi("screenset_registerNew"));
+    const auto unreg = reinterpret_cast<ScreensetUnregister>(hostContext.getReaperApi("screenset_unregister"));
+    if (!reg || !unreg) return; // other hosts / unavailable REAPER extension
+    const auto location = hostContext.getFxLocation();
+    if (location.fxGuid.isEmpty()) return;
+    screensetId = ("AVA_ANA_" + location.fxGuid + "_" + juce::String(screensetInstance)
+        + "_" + juce::String(screensetBand)
+        + "_" + juce::String(screensetSlot)).toStdString();
+    screensetUnregister = unreg;
+    const juce::ScopedValueSetter<bool> guard(registeringScreenset, true);
+    reg(screensetId.data(), &WindowSession::screensetCallback, this);
+}
+void WindowSession::unregisterScreenset()
+{
+    if (screensetUnregister && !screensetId.empty()) screensetUnregister(screensetId.data());
+    screensetUnregister = nullptr;
+    screensetId.clear();
+}
+std::intptr_t WindowSession::screensetCallback(int action, const char*, void* user, void* data, int length)
+{
+    if (auto* view = static_cast<WindowSession*>(user)) return view->handleScreenset(action, data, length);
+    return 0;
+}
+std::intptr_t WindowSession::handleScreenset(int action, void* data, int length)
+{
+    using namespace window_screenset;
+    if (retired) return 0;
+    switch (action)
     {
-        window = std::make_unique<AnalyzerWindow>(*processor, [safe = juce::Component::SafePointer<View>(this)] {
-            if (safe) { if (auto* root = safe->getTopLevelComponent()) root->toFront(true); }
-        });
-        window->setName(caption);
+        case getHwnd:
+            return window && window->isVisible() && window->getPeer() != nullptr
+                ? reinterpret_cast<std::intptr_t>(window->getWindowHandle()) : 0;
+        case isDocked:
+        case switchDock: return 0; // ANA is a floating window, not a REAPER docker.
+        case wantStateSize: return bytes;
+        case saveState:
+        {
+            // Read the actual current frame at SAVE, not a cached last resize.
+            const auto placement = window && window->isShowing() && window->getPeer() != nullptr
+                ? window->currentPlacement() : savedPlacement(*processor);
+            const auto p = placement.position.value_or(Position{});
+            return encode({p.x, p.y, placement.size.x, placement.size.y,
+                isAnalyzerRequestedOpen(), placement.position.has_value()}, data, length);
+        }
+        case loadState:
+        {
+            // Registration during project load can replay the previous/global
+            // screenset. The saved project WIND state is authoritative then.
+            // A missing record is not an explicit close request.
+            if (!shouldApplyLoad(registeringScreenset, data, length)) return 0;
+            const auto loaded = decode(data, length);
+            if (!loaded) return 0;
+            auto placement = savedPlacement(*processor);
+            placement.size = boundedSize({loaded->width, loaded->height});
+            if (loaded->positioned) placement.position = Position{loaded->x, loaded->y};
+            if (placement.position) storePlacement(*processor, placement);
+            else
+            {
+                auto& state = processor->getParameters().state;
+                state.setProperty(Processor::editorWidthStateKey, placement.size.x, nullptr);
+                state.setProperty(Processor::editorHeightStateKey, placement.size.y, nullptr);
+            }
+            // The incoming geometry must win over any pending mouse gesture.
+            if (window) window->restoreGeometryFromState();
+            setAnalyzerRequestedOpen(loaded->open);
+            syncAnalyzerWindow();
+            return 0;
+        }
+        default: return 0;
     }
 }
 
-bool View::isAnalyzerRequestedOpen() const
+void WindowSession::ensureAnalyzer()
+{
+    if (!retired && !window)
+    {
+        window = std::make_unique<AnalyzerWindow>(*processor, [this] {
+            if (auto* root = owner.getComponent()) root->toFront(true);
+        });
+        window->setName(caption);
+        window->setHostFocusTarget([this]() -> void* {
+            if (auto getMain = reinterpret_cast<void* (*)()>(hostContext.getReaperApi("GetMainHwnd"))) return getMain();
+            return nullptr;
+        });
+    }
+}
+
+bool WindowSession::isAnalyzerRequestedOpen() const
 {
     return bool(processor->getParameters().state.getProperty(Processor::editorWindowOpenStateKey, false));
 }
 
-void View::setAnalyzerRequestedOpen(bool open)
+void WindowSession::setAnalyzerRequestedOpen(bool open)
 {
     // Only an explicit WIND action changes the saved preference. The View
     // may be destroyed or hidden by the host without closing WIND logically.
-    if (isAnalyzerRequestedOpen() != open)
+    if (!retired && isAnalyzerRequestedOpen() != open)
         processor->getParameters().state.setProperty(Processor::editorWindowOpenStateKey, open, nullptr);
 }
 
-void View::syncAnalyzerWindow(bool raise)
+void WindowSession::setOwner(juce::Component* root)
 {
-    // A restored View is constructed before VST3 attaches its native editor.
-    // Wait until the host window exists so we can restore its Z-order too.
-    auto* root = getTopLevelComponent();
-    const bool ownerReady = root != nullptr && root != this
-        && root->getPeer() != nullptr && root->isShowing();
-    if (isAnalyzerRequestedOpen() && ownerReady)
-    {
-        if (!window || !window->isVisible())
-            openAnalyzer(*root, raise);
-    }
-    else if (window && window->isVisible())
-    {
-        // Temporary host/editor hide: do not change the saved WIND state.
-        window->closeButtonPressed();
-    }
+    if (retired) return;
+    if (root != nullptr && root->getPeer() != nullptr && root->isShowing()) owner = root;
 }
 
-void View::openAnalyzer(juce::Component& owner, bool raise)
+void WindowSession::syncAnalyzerWindow(bool raise)
 {
-    ensureAnalyzer();
-    window->showWindow(owner, alwaysOnTop(), raise);
-    refreshAnalyzer();
-    refreshWindowControls();
+    if (retired) return;
+    auto* root = owner.getComponent();
+    if (root != nullptr && (root->getPeer() == nullptr || !root->isShowing())) root = nullptr;
+    if (isAnalyzerRequestedOpen() && (root != nullptr || !screensetId.empty()))
+    {
+        // Project load may never create an AudioProcessorEditor. The native
+        // ANA peer is independent and can open with no AVA owner attached.
+        if (!window || !window->isVisible())
+        {
+            ensureAnalyzer();
+            window->showWindow(root, alwaysOnTop(), raise);
+            window->content.sync();
+        }
+        else window->setOwner(root);
+    }
+    else if (window && window->isVisible()) window->closeButtonPressed();
+}
+
+void View::ensureAnalyzer() { session->ensureAnalyzer(); }
+bool View::isAnalyzerRequestedOpen() const { return session->isAnalyzerRequestedOpen(); }
+void View::setAnalyzerRequestedOpen(bool open) { session->setAnalyzerRequestedOpen(open); }
+void View::syncAnalyzerWindow(bool raise)
+{
+    auto* root = getTopLevelComponent();
+    if (root != this) session->setOwner(root);
+    session->syncAnalyzerWindow(raise);
 }
 
 void View::refreshWindowControls()
@@ -850,17 +1102,23 @@ void View::refreshControls()
 
 void View::timerCallback()
 {
-    // The graph can also change its FREQ/MAP mode; keep the AVA DISPLAY tile in sync.
-    if (auto* value = processor->getParameters().getRawParameterValue(Processor::displayChoiceParameterId))
-        if (juce::roundToInt(value->load()) != processor->getDisplayChoiceIndex())
-            processor->setPlainParameter(Processor::displayChoiceParameterId, float(processor->getDisplayChoiceIndex()));
-    offline.update(*processor);
+    if (session->isRetired()) return;
     if (snapshotsPanel && snapshotsPanel->isShowing()) snapshotsPanel->refresh();
     syncAnalyzerWindow();
     refreshControls();
     if (laidOutCorrMode != processor->getCorrModeIndex()
         || laidOutMapNote != processor->isSpecMapTimeNoteBased()
         || laidOutScopNote != processor->isScopTimeNoteBased()) resized();
+}
+
+void WindowSession::timerCallback()
+{
+    if (retired) return;
+    if (screensetId.empty()) registerScreenset();
+    syncAnalyzerWindow();
+    auto* root = owner.getComponent();
+    if (!isAnalyzerRequestedOpen() && (root == nullptr || !root->isShowing())) return;
+    offline.update(*processor);
     if (window)
     {
         window->content.setProgress(offline.getProgress());
@@ -890,6 +1148,7 @@ void View::showSnapshots()
     auto* editor = findParentComponentOfClass<AvaAudioProcessorEditor>();
     if (editor == nullptr) return;
     ensureAnalyzer(); // Shared spectrum model; does not show WIND.
+    if (!window) return;
     if (!snapshotsPanel)
         snapshotsPanel = std::make_unique<snapshot_ui::SnapshotsPanel>(window->content.spec,
             [safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(editor)] {

@@ -60,7 +60,7 @@ private:
         bool selectOnMouseUp = false;
         bool helpMarqueePending = false;
         bool emptyLabelMarqueePending = false;
-        MarqueeClock emptyLabelMarquee, statusMarquee;
+        MarqueeClock statusMarquee;
         bool statusMarqueePending = false;
     };
 

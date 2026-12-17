@@ -43,12 +43,12 @@ public:
             {"CAT", "modules-view-cat", [this] { setActiveView(false); },
                 [this] { return !activeView; }},
             {"ACT", "modules-view-act", [this] { setActiveView(true); },
-                [this] { return activeView; }});
+                [this] { return activeView; }}, true);
         chainRow.setScrollActions(
             {"CAT", "modules-view-cat", [this] { setActiveView(false); },
                 [this] { return !activeView; }},
             {"ACT", "modules-view-act", [this] { setActiveView(true); },
-                [this] { return activeView; }});
+                [this] { return activeView; }}, true);
         for (const auto& type : module_order::descriptions)
         {
             auto& tile = catalogTiles[size_t(type.id)];
@@ -132,6 +132,24 @@ private:
         return juce::isPositiveAndBelow(target, int(order.size()));
     }
 
+    bool canMoveCatalogModule(int id, int direction) const
+    {
+        if (dragging) return false;
+        const auto it = std::find(catalogOrder.begin(), catalogOrder.end(), id);
+        return it != catalogOrder.end()
+            && juce::isPositiveAndBelow(int(it - catalogOrder.begin()) + direction, int(catalogOrder.size()));
+    }
+
+    void requestCatalogMove(int id, int direction)
+    {
+        if (!canMoveCatalogModule(id, direction)) return;
+        const auto from = int(std::find(catalogOrder.begin(), catalogOrder.end(), id) - catalogOrder.begin());
+        if (!ava::pinned_routing::moveToIndex(catalogOrder, from, from + direction)) return;
+        viewState.setProperty(shell_editor_ui::inactiveModulesOrderKey,
+                              shell_editor_ui::serialiseCatalogLayout(catalogOrder), nullptr);
+        layoutCatalog();
+    }
+
     void requestChainMove(int id, int direction)
     {
         // The reorder callback can rebuild this tile during editor layout.
@@ -159,13 +177,19 @@ private:
         tile->setButtonText(name);
         tile->setTextJustification(juce::Justification::centred);
         tile->setDragRequiresControl(false);
+        tile->setDragFromNameOnly(true);
         tile->setComponentID(juce::String(fromCatalog ? "module-type-" : "module-slot-") + juce::String(id));
         if (fromCatalog)
         {
             tile->getProperties().set("moduleCatalogTile", true);
-            // SORT is a momentary drag handle, not a separate sorting algorithm.
-            tile->setBottomIndicator(0, { [] { return 0; }, [](bool) {} }, "SORT");
-            tile->setDragHandleBottomIndicator(0);
+            tile->setBottomIndicator(0, {
+                [this, id] { return canMoveCatalogModule(id, -1) ? 0 : -1; },
+                [this, id](bool) { requestCatalogMove(id, -1); }
+            }, "TOL");
+            tile->setBottomIndicator(2, {
+                [this, id] { return canMoveCatalogModule(id, 1) ? 0 : -1; },
+                [this, id](bool) { requestCatalogMove(id, 1); }
+            }, "TOR");
             tile->setClickOnRelease(BoxTextButton::ClickOnRelease::withoutFlash);
             tile->onClick = [this, id]
             {
@@ -183,7 +207,7 @@ private:
             tile->setBottomIndicator(0, {
                 [this, id] { return canMoveChainModule(id, -1) ? 0 : -1; },
                 [this, id](bool) { requestChainMove(id, -1); }
-            }, "TL");
+            }, "TOL");
             // Defer removal because it can destroy the tile handling mouseUp.
             tile->setBottomIndicator(1, {
                 [] { return 0; },
@@ -197,11 +221,11 @@ private:
                         if (safe != nullptr) safe->refreshItemsIfChanged();
                     });
                 }
-            }, "DL");
+            }, "DELETE");
             tile->setBottomIndicator(2, {
                 [this, id] { return canMoveChainModule(id, 1) ? 0 : -1; },
                 [this, id](bool) { requestChainMove(id, 1); }
-            }, "TR");
+            }, "TOR");
             tile->getProperties().set("preserveCtrlClick", true);
             tile->onModifiedClick = [this, id](juce::ModifierKeys modifiers)
             {
@@ -241,7 +265,11 @@ private:
         inactiveBlock.setBounds(0, 0, getWidth(), square);
         catalogRow.layoutInline(inactiveBlock.getLocalBounds(), grid, true, spans);
         for (size_t index = 0; index < catalogOrder.size(); ++index)
-            catalogTiles[size_t(catalogOrder[index])]->setBounds(int(index) * step, 0, square, square);
+        {
+            auto& tile = *catalogTiles[size_t(catalogOrder[index])];
+            tile.setBounds(int(index) * step, 0, square, square);
+            tile.refreshBottomIndicatorStates();
+        }
         catalogGrid.setEmptySlots({});
     }
 
@@ -317,6 +345,8 @@ private:
         if (fromCatalog)
         {
             dragging = false;
+            if (!inside) catalogOrder = catalogBeforeDrag;
+            layoutCatalog();
             if (inside && catalogOrder != catalogBeforeDrag)
                 viewState.setProperty(shell_editor_ui::inactiveModulesOrderKey,
                                       shell_editor_ui::serialiseCatalogLayout(catalogOrder), nullptr);

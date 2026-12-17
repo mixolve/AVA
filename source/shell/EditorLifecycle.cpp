@@ -14,9 +14,11 @@
 #include "../modules/nst/DropPanel.h"
 
 #include <cmath>
+#include <utility>
 
 AvaAudioProcessorEditor::~AvaAudioProcessorEditor()
 {
+    controlHelpClickShield.reset();
     if (pinnedRoutingDragSourceId != 0) juce::Component::beginDragAutoRepeat(0);
     detachAnaSnapshotsPage(anaSnapshotsPanel.getComponent());
     foreignUnitEditor.reset();
@@ -91,13 +93,9 @@ void AvaAudioProcessorEditor::timerCallback()
     if (unitWidthControl != nullptr)
         unitWidthControl->setSelectedChoiceIndex(
             shell_editor_ui::editorColumns(getWindowGeometryState()) - shell_editor_ui::minEditorColumns, false);
-    if (unitWidthControl != nullptr)
-        if (auto* height = dynamic_cast<LocalChoiceControl*>(unitWidthControl->getBottomValue()))
-        {
-            const auto index = shell_editor_ui::editorRows(getWindowGeometryState()) - minEditorRows;
-            if (height->getSelectedChoiceIndex() != index)
-                height->setSelectedChoiceIndex(index, false);
-        }
+    if (unitHeightControl != nullptr)
+        unitHeightControl->setSelectedChoiceIndex(
+            shell_editor_ui::editorRows(getWindowGeometryState()) - minEditorRows, false);
     if (unitDockSizeControl != nullptr)
         unitDockSizeControl->setSelectedChoiceIndex(shell_editor_ui::dockControlCount(getRootWindowState()) - 1, false);
     if (unitZoomControl != nullptr)
@@ -242,97 +240,143 @@ void AvaAudioProcessorEditor::updateNstHoverStatus()
     panel->setHoverStatus({});
 }
 
+namespace
+{
+// A real input target, rather than a MouseListener (which cannot cancel the
+// original JUCE mouse event). The whole gesture goes to the shield, including
+// drag, double click and wheel; underlying controls never see mouseDown/up.
+class HelpClickShield final : public juce::Component
+{
+public:
+    using PassThrough = std::function<bool(juce::Component*, juce::Point<int>)>;
+    using Select = std::function<void(juce::Component*, juce::Point<int>)>;
+    HelpClickShield(juce::Component& ownerIn, PassThrough passIn, Select selectIn)
+        : owner(ownerIn), pass(std::move(passIn)), select(std::move(selectIn))
+    {
+        setComponentID(ava::manual_text::helpShieldId);
+        setAlwaysOnTop(true);
+        setWantsKeyboardFocus(false);
+        setMouseClickGrabsKeyboardFocus(false);
+        setMouseCursor(juce::MouseCursor::PointingHandCursor);
+    }
+    bool hitTest(int x, int y) override
+    {
+        if (lookingThrough) return false;
+        return !pass(underlying({ x, y }), { x, y });
+    }
+    void mouseDown(const juce::MouseEvent& event) override
+    {
+        // Select on release, not on press: a drag is never a help click.
+        pressed = event.mods.isLeftButtonDown() && !event.mods.isPopupMenu();
+    }
+    void mouseUp(const juce::MouseEvent& event) override
+    {
+        const bool click = std::exchange(pressed, false)
+            && !event.mouseWasDraggedSinceMouseDown() && getLocalBounds().contains(event.getPosition());
+        if (!click) return;
+        select(underlying(event.getPosition()), event.getScreenPosition());
+    }
+    void mouseDoubleClick(const juce::MouseEvent&) override {}
+    void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override {}
+private:
+    juce::Component* underlying(juce::Point<int> p)
+    {
+        juce::ScopedValueSetter<bool> guard(lookingThrough, true);
+        return owner.getComponentAt(owner.getLocalPoint(this, p));
+    }
+    juce::Component& owner;
+    PassThrough pass;
+    Select select;
+    bool lookingThrough = false, pressed = false;
+};
+}
+
+void AvaAudioProcessorEditor::selectControlHelp(juce::Component* target, juce::Point<int> screen)
+{
+    juce::String hint;
+    if (auto* drag = dynamic_cast<ava::manual_text::DragTarget*>(target)) target = drag->getTextOwner();
+    for (auto* item = target; item != nullptr && item != this; item = item->getParentComponent())
+        if (item->getName() == "SEARCH") return;
+    for (auto* item = target; item != nullptr && item != this; item = item->getParentComponent())
+    {
+        if (ava::manual_text::isPresentationTarget(item)) continue;
+        hint = control_help::describe(*item, screen);
+        if (hint.isNotEmpty()) break;
+    }
+    // A click on an unrecognised control/background must not run its action.
+    controlHelpText = std::move(hint);
+    controlHelpStartedAtMs = juce::Time::getMillisecondCounterHiRes();
+    updateControlHelp();
+    repaint();
+}
+
 void AvaAudioProcessorEditor::updateControlHelp()
 {
-    // The root owns the gesture even when the hovered control is in a nested
-    // instance editor or a pinned row belonging to the unit.
     if (getNavigationHost() != this) return;
-    updateNstHoverStatus();
-
-    const auto clearPanel = [this]
+    const bool enabled = !isDockOnly() && isShowing() && bool(getRootWindowState().getProperty(
+        shell_editor_ui::key("control_help_enabled"), false));
+    if (!enabled)
     {
-        if (controlHelpPanel != nullptr)
-            controlHelpPanel->setHelpText({});
+        if (controlHelpClickShield != nullptr) controlHelpClickShield->setVisible(false);
+        if (controlHelpPanel != nullptr) controlHelpPanel->setHelpText({});
         controlHelpPanel = nullptr;
-    };
-    const auto showOverlay = [this](bool show)
-    {
-        if (controlHelpOverlayVisible == show) return;
-        controlHelpOverlayVisible = show;
-        repaint();
-    };
-    // The ? action on VSCR controls help mode. Keep the original
-    // hover hit-testing and presentation, without requiring Ctrl+Shift.
-    if (isDockOnly() || !isShowing() || !bool(getRootWindowState().getProperty(
-            shell_editor_ui::key("control_help_enabled"), false)))
-    {
-        clearPanel();
-        showOverlay(false);
         controlHelpText.clear();
-        controlHelpReflowPointer.reset();
+        if (std::exchange(controlHelpOverlayVisible, false)) repaint();
+        updateNstHoverStatus();
         return;
     }
-    if (juce::ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown()) return;
-
-    const auto screen = juce::Desktop::getInstance().getMainMouseSource().getScreenPosition().roundToInt();
+    if (nstStatusPanel != nullptr) nstStatusPanel->setHoverStatus({});
+    if (controlHelpClickShield == nullptr)
+    {
+        controlHelpClickShield = std::make_unique<HelpClickShield>(*this,
+            [this](juce::Component* hit, juce::Point<int> p)
+            {
+                for (auto* item = hit; item != nullptr && item != this; item = item->getParentComponent())
+                    if (item->getComponentID() == "vertical-scroll-help-toggle") return true;
+                // Only the displayed explanation may be dragged while ? is on.
+                if (auto* drag = dynamic_cast<ava::manual_text::DragTarget*>(hit))
+                {
+                    auto* field = drag->getTextOwner();
+                    if (field == nullptr || controlHelpText.isEmpty()) return false;
+                    return (controlHelpPanel != nullptr && controlHelpPanel->isParentOf(field))
+                        || (controlHelpOverlayVisible && field == this
+                            && getLocalBounds().reduced(getUiGap(*this), 0).withTrimmedTop(getUiGap(*this))
+                                .withHeight(controlBlockHeaderHeight).contains(p));
+                }
+                return false;
+            }, [this](juce::Component* hit, juce::Point<int> screen) { selectControlHelp(hit, screen); });
+        addChildComponent(controlHelpClickShield.get());
+    }
+    controlHelpClickShield->setBounds(getLocalBounds());
+    if (!controlHelpClickShield->isVisible())
+    {
+        controlHelpClickShield->setVisible(true);
+        // Prevent a previously active search/numeric field from accepting
+        // keystrokes while mouse input is in inspection mode.
+        grabKeyboardFocus();
+    }
+    if (getNumChildComponents() > 0 && getChildComponent(getNumChildComponents() - 1) != controlHelpClickShield.get())
+        controlHelpClickShield->toFront(false);
     auto* panel = getSharedSearchPanel();
     if (panel != nullptr && !panel->isShowing()) panel = nullptr;
-    const bool destinationChanged = controlHelpPanel != panel
-        || (panel == nullptr && !controlHelpOverlayVisible);
-
-    juce::String text;
-    const bool reevaluate = controlHelpReflowPointer != screen || destinationChanged;
-    if (reevaluate)
+    if (controlHelpPanel != panel)
     {
-        controlHelpReflowPointer.reset();
-        auto* hit = juce::Desktop::getInstance().findComponentAt(screen);
-        if (hit != nullptr && isParentOf(hit))
-            for (auto* target = hit; target != nullptr && target != this; target = target->getParentComponent())
-            {
-                text = control_help::describe(*target, screen);
-                if (text.isNotEmpty()) break;
-            }
-        // Do not leave the previous control's explanation on screen when the
-        // pointer reaches a cell that has no applicable hint.
-        if (text.isEmpty())
-        {
-            if (controlHelpText.isNotEmpty())
-            {
-                controlHelpText.clear();
-                clearPanel();
-                showOverlay(false);
-            }
-            return;
-        }
-    }
-
-    const auto newHint = text.isNotEmpty() && text != controlHelpText;
-    if (!newHint && !destinationChanged) return;
-    if (newHint) controlHelpText = std::move(text);
-    if (controlHelpText.isEmpty()) return;
-
-    if (destinationChanged)
-    {
-        clearPanel();
+        if (controlHelpPanel != nullptr) controlHelpPanel->setHelpText({});
         controlHelpPanel = panel;
     }
-    showOverlay(panel == nullptr);
-    if (panel == nullptr)
+    if (panel != nullptr) panel->setHelpText(controlHelpText);
+    const bool showOverlay = panel == nullptr && controlHelpText.isNotEmpty();
+    if (controlHelpOverlayVisible != showOverlay)
     {
-        controlHelpStartedAtMs = juce::Time::getMillisecondCounterHiRes();
+        controlHelpOverlayVisible = showOverlay;
         repaint();
-        return;
     }
-    // Results disappearing can move a different control under a stationary
-    // pointer. Preserve the hint that opened help until the pointer moves.
-    if (panel->getDisplayedHeight() > controlBlockHeaderHeight)
-        controlHelpReflowPointer = screen;
-    panel->setHelpText(controlHelpText);
 }
 
 void AvaAudioProcessorEditor::paintControlHelpOverlay(juce::Graphics& graphics)
 {
     if (isDockOnly() || !controlHelpOverlayVisible || controlHelpText.isEmpty()) return;
+    ava::manual_text::Scope helpOnly(*this, {}, true);
     const auto gap = getUiGap(*this);
     const auto bounds = getLocalBounds().reduced(gap, 0).withTrimmedTop(gap)
         .withHeight(controlBlockHeaderHeight);
@@ -342,6 +386,8 @@ void AvaAudioProcessorEditor::paintControlHelpOverlay(juce::Graphics& graphics)
 
 bool AvaAudioProcessorEditor::keyPressed(const juce::KeyPress& key)
 {
+    if (bool(getRootWindowState().getProperty(shell_editor_ui::key("control_help_enabled"), false))
+        && !isDockOnly()) return false;
     if (!key.isKeyCode(juce::KeyPress::returnKey)) return false;
 
     // A prompt, text/numeric edit or search input owns its Enter key. Do not

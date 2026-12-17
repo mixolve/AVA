@@ -103,6 +103,19 @@ void returnAuxiliaryKeyboardFocus(juce::Component& component, juce::Component& o
     }
 }
 
+void returnAuxiliaryKeyboardFocusToHost(juce::Component& component, void* hostHandle, bool pinned)
+{
+    auto* window = getWindow(component);
+    if (window == nil || !window.isKeyWindow || hostHandle == nullptr) return;
+    id native = static_cast<id>(hostHandle);
+    NSWindow* host = nil;
+    if ([native isKindOfClass:[NSView class]]) host = [(NSView*) native window];
+    else if ([native isKindOfClass:[NSWindow class]]) host = (NSWindow*) native;
+    if (host == nil || host == window || !host.isVisible || !host.canBecomeKeyWindow) return;
+    [host makeKeyWindow];
+    if (host.isKeyWindow) syncAuxiliaryWindow(component, nullptr, pinned, false);
+}
+
 }
 
 namespace drag_cursor_detail

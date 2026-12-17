@@ -306,9 +306,8 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
         startControlRow(nstControl("nst.file", "DROP")),
         nstControl("nst.start", "ACTIONS"),
         nstControl("nst.progress", "INFO"),
-        nstControl("nst.drag-1", "DRAG 1"),
-        nstControl("nst.drag-2", "DRAG 2"),
-        nstControl("nst.drag-both", "DRAG 12"),
+        nstControl("nst.drags", "DRAGS"),
+        nstControl("nst.saves", "SAVES"),
         nstControl("nst.weights", "WEIGHTS"),
         startControlRow(nstControl("nst.prompt", "PROMPT")),
         nstControl("nst.negative-prompt", "NEGATIVE PROMPT"),
@@ -330,9 +329,8 @@ CrossoverModuleComponent::Config makeBlockChainCrossoverConfig(BlockChainProcess
             return nst::makeStartControl(processor.getNstSession(band), processor.getValueTreeState(), band);
         if (suffix == "nst.progress") return nst::makeProgressControl(processor.getNstSession(band));
         if (suffix == "nst.weights") return nst::makeWeightsControl(processor.getNstSession(band));
-        if (suffix == "nst.drag-1") return nst::makeResultControl(processor.getNstSession(band), nst::Result::first);
-        if (suffix == "nst.drag-2") return nst::makeResultControl(processor.getNstSession(band), nst::Result::second);
-        if (suffix == "nst.drag-both") return nst::makeResultControl(processor.getNstSession(band), nst::Result::both);
+        if (suffix == "nst.drags") return nst::makeDragsControl(processor.getNstSession(band));
+        if (suffix == "nst.saves") return nst::makeSavesControl(processor.getNstSession(band));
         if (suffix == "nst.prompt" || suffix == "nst.negative-prompt")
             return ava::modules::nst_drop::makePrompt(processor.getValueTreeState(), band, suffix == "nst.negative-prompt");
         return suffix=="sibil.sync"?ava::modules::sibil::makeLinkControl(processor,band):nullptr;

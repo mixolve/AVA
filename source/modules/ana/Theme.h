@@ -1,5 +1,6 @@
 #pragma once
 #include "../../shell/UiFrameClock.h"
+#include "../../shell/ManualText.h"
 
 #include <cstddef>
 #include <cmath>
@@ -53,36 +54,29 @@ inline bool drawLoopingText(juce::Graphics& graphics,
 
     // Every text run goes through Graphics::drawText so readouts share the same
     // glyph rasterisation (and therefore the same weight) as the rest of the UI.
+    const juce::Graphics::ScopedSaveState textState(graphics);
+    graphics.setFont(font);
     const auto drawText = [&](const juce::String& value, juce::Rectangle<float> area,
                               juce::Justification alignment)
     {
         graphics.drawText(value, area, alignment, false);
     };
-    const auto textWidth = static_cast<float>(getTextPixelWidth(font, text));
-
-    if (textWidth <= static_cast<float>(bounds.getWidth()))
-    {
-        drawText(text, bounds.toFloat(), justification);
-        return false;
-    }
-
-    constexpr auto pixelsPerSecond = 32.0f;
-    const auto loopText = text + " :: ";
-    const auto loopWidth = static_cast<float>(getTextPixelWidth(font, loopText));
-    const auto elapsed = static_cast<float>(elapsedSeconds >= 0.0
-        ? elapsedSeconds : juce::Time::getMillisecondCounterHiRes() * 0.001);
-    const auto distance = elapsed * pixelsPerSecond - (enterAtQuarter ? static_cast<float>(bounds.getWidth()) * 0.25f : 0.0f);
-    const auto offset = distance < 0.0f ? distance : std::fmod(distance, loopWidth);
-    const auto textY = static_cast<float>(bounds.getY());
-    const auto textHeight = static_cast<float>(bounds.getHeight());
-    const auto firstX = static_cast<float>(bounds.getX()) - offset;
-
-    graphics.saveState();
-    graphics.reduceClipRegion(bounds);
-    drawText(loopText, {firstX, textY, loopWidth + 1.0f, textHeight}, juce::Justification::centredLeft);
-    drawText(loopText, {firstX + loopWidth, textY, loopWidth + 1.0f, textHeight}, juce::Justification::centredLeft);
-    graphics.restoreState();
-    return true;
+    juce::ignoreUnused(elapsedSeconds, enterAtQuarter);
+    return ava::manual_text::draw(text, bounds, justification,
+        [&](const juce::String& value) { return getTextPixelWidth(font, value); },
+        [&](const juce::String& value, juce::Rectangle<int> area, juce::Justification alignment, juce::Rectangle<int> clipBounds)
+        {
+            const juce::Graphics::ScopedSaveState clip(graphics);
+            if (!graphics.reduceClipRegion(clipBounds)) return;
+            const auto width = getTextPixelWidth(font, value);
+            if (width > area.getWidth() && value.length() == 1)
+            {
+                const auto scale = float(area.getWidth()) / float(width);
+                graphics.addTransform(juce::AffineTransform::scale(scale, 1.0f).translated(float(area.getX()) * (1.0f - scale), 0.0f));
+                drawText(value, area.toFloat().withWidth(float(width)), alignment);
+            }
+            else drawText(value, area.toFloat(), alignment);
+        });
 }
 
 inline int readoutVerticalOffset()
@@ -132,18 +126,8 @@ inline void alignInlineEditorText(juce::TextEditor& editor,
 
 inline void scheduleMarqueeRepaint(juce::Component& component, bool& pending)
 {
-    if (pending || ! component.isShowing())
-        return;
-
-    pending = true;
-    ava::ui_frame::request(component, [safeComponent = juce::Component::SafePointer<juce::Component>(&component), &pending]
-    {
-        if (safeComponent == nullptr)
-            return;
-
-        pending = false;
-        safeComponent->repaint();
-    });
+    juce::ignoreUnused(component);
+    pending = false;
 }
 
 

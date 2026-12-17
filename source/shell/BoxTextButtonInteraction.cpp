@@ -7,6 +7,7 @@ void BoxTextButton::enablementChanged()
     if (! isEnabled())
     {
         pointerDown = false;
+        quickPointerDown = false;
         renameClickPending = false;
         dragActive = false;
         pressedBottomIndicator = -1;
@@ -20,8 +21,18 @@ void BoxTextButton::mouseDown(const juce::MouseEvent& event)
     if(bool(getProperties().getWithDefault("passiveIndicator",false)))return;
     renameClickPending = false;
     captionPointerDown = false;
-    if (!hasBottomInternalControls() && reservesInternalControlRow(*this, getLocalBounds())
-        && getInternalControlStrip(*this, getLocalBounds()).contains(event.getPosition())) return;
+    quickPointerDown = false;
+    if (isQuickActionButtonAt(event.getPosition()))
+    {
+        if (isEnabled() && hasQuickActions() && event.mods.isLeftButtonDown() && !event.mods.isAnyModifierKeyDown())
+            quickPointerDown = true;
+        repaint();
+        return;
+    }
+    if (quickActionsOpen && bottomIndicatorAt(event.getPosition()) < 0) return;
+    if (reservesInternalControlRow(*this, getLocalBounds())
+        && getInternalControlStrip(*this, getLocalBounds()).contains(event.getPosition())
+        && bottomIndicatorAt(event.getPosition()) < 0) return;
     if (!bool(getProperties().getWithDefault("preserveCtrlClick", false)) && selectionGesture.begin(*this, event))
     {
         pointerDown = false;
@@ -49,6 +60,9 @@ void BoxTextButton::mouseDown(const juce::MouseEvent& event)
         return;
     }
 
+    if (bool(getProperties().getWithDefault("moduleChainTile", false))
+        && !getDockNameBounds().contains(event.getPosition())) return;
+
     if (bool(getProperties().getWithDefault("rowReadout", false)))
     {
         if (!bool(getProperties().getWithDefault("rowReadoutDrag", false))
@@ -71,10 +85,10 @@ void BoxTextButton::mouseDown(const juce::MouseEvent& event)
         // Pinned navigation tiles drag from the caption, not the action row.
         const bool captionDrag = dragFromNameOnly && onControlDrag != nullptr
             && getDockNameBounds().contains(event.getPosition());
-        // Keep the existing ACT Ctrl-click permanent removal shortcut.
+        // Keep the existing Ctrl-click permanent removal shortcut on the name.
         const bool moduleRemove = bool(getProperties().getWithDefault("moduleChainTile", false))
             && event.mods.isCtrlDown()
-            && getControlTextBounds(*this, getLocalBounds()).contains(event.getPosition());
+            && getDockNameBounds().contains(event.getPosition());
         if (!captionDrag && !moduleRemove) return;
     }
 
@@ -95,14 +109,14 @@ void BoxTextButton::mouseDown(const juce::MouseEvent& event)
 void BoxTextButton::mouseDrag(const juce::MouseEvent& event)
 {
     if(bool(getProperties().getWithDefault("passiveIndicator",false)))return;
-    if (renameClickPending || selectionGesture.isActive()) return;
+    if (quickPointerDown || quickActionsOpen || renameClickPending || selectionGesture.isActive()) return;
     if (! isEnabled())
         return;
 
     if (pressedBottomIndicator >= 0 && pressedBottomIndicator != dragHandleBottomIndicator)
         return;
 
-    // In CAT, only SORT starts a reorder; ADD remains a click action.
+    // Legacy dedicated drag handles, if configured, remain isolated.
     if (dragHandleBottomIndicator >= 0 && pressedBottomIndicator != dragHandleBottomIndicator)
         return;
 
@@ -136,6 +150,16 @@ void BoxTextButton::mouseDrag(const juce::MouseEvent& event)
 void BoxTextButton::mouseUp(const juce::MouseEvent& event)
 {
     if(bool(getProperties().getWithDefault("passiveIndicator",false)))return;
+    if (std::exchange(quickPointerDown, false))
+    {
+        if (isEnabled() && hasQuickActions() && isQuickActionButtonAt(event.getPosition()) && !event.mouseWasDraggedSinceMouseDown())
+        {
+            quickActionsOpen = !quickActionsOpen;
+            resized();
+        }
+        repaint();
+        return;
+    }
     if (selectionGesture.finish(event)) return;
     if (std::exchange(renameClickPending, false))
     {
@@ -174,7 +198,7 @@ void BoxTextButton::mouseUp(const juce::MouseEvent& event)
         }
     }
 
-    if (! isEnabled())
+    if (! isEnabled() || quickActionsOpen)
         return;
 
     if (controlDragActive)
@@ -194,8 +218,8 @@ void BoxTextButton::mouseUp(const juce::MouseEvent& event)
     // onControlDrag gesture suppresses the click.
     const auto actCtrlClick = bool(getProperties().getWithDefault("moduleChainTile", false))
         && clickModifiers.isCtrlDown()
-        && getControlTextBounds(*this, getLocalBounds()).contains(event.getPosition())
-        && getControlTextBounds(*this, getLocalBounds()).contains(event.getMouseDownPosition());
+        && getDockNameBounds().contains(event.getPosition())
+        && getDockNameBounds().contains(event.getMouseDownPosition());
     const auto shouldClick = pointerDown && !dragActive
         && contains(event.getPosition())
         && (!hasActionRow() || actCtrlClick || (getActionBounds().contains(event.getPosition())

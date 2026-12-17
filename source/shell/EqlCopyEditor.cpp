@@ -96,6 +96,10 @@ void AvaAudioProcessorEditor::EqlCopyEditor::initializeControls()
                 if (!released && inRow)
                     rowViewport.autoScroll(juce::roundToInt(rowPoint.x), juce::roundToInt(rowPoint.y),
                         2 * getUiGap(*this), getUiGap(*this));
+                for (int j = 0; j < processor.getActiveFilterCount(); ++j)
+                    if (filters[size_t(j)] != nullptr)
+                        filters[size_t(j)]->header->setDragTargetHighlighted(!released && inRow && j != i
+                            && filters[size_t(j)]->header->getScreenBounds().toFloat().contains(screen));
                 if (released && inRow) {
                     int destination = -1;
                     for (int j = 0; j < processor.getActiveFilterCount(); ++j)
@@ -116,7 +120,10 @@ void AvaAudioProcessorEditor::EqlCopyEditor::initializeControls()
                         }
                     }
                 }
-            }, [] {});
+            }, [this] {
+                for (auto& filter : filters)
+                    if (filter != nullptr) filter->header->setDragTargetHighlighted(false);
+            });
         section->typeControl->onValueChanged = [this, i] {
             if (updating) return;
             filters[size_t(i)]->refreshTypeDependentControls();

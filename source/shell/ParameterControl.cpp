@@ -406,6 +406,7 @@ bool AccessoryButton::isActive() const
 
 void AccessoryButton::paintButton(juce::Graphics& graphics, bool hovered, bool pressed)
 {
+    ava::manual_text::Scope manualText(*this);
     pressed = pressed || (!selectionGesture.isActive() && isMouseButtonDown()
         && juce::ModifierKeys::getCurrentModifiers().isLeftButtonDown());
     const auto textBounds = getLocalBounds();

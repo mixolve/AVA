@@ -1367,7 +1367,7 @@ private:
             const auto isSource = moveSourceId == id;
             const auto isTarget = moveSourceId != 0 && ! isSource;
             instance.name->getProperties().set("routing.instance.dragging", controlDragActive && isSource);
-            instance.name->setDragTargetHighlighted(isTarget || (controlDragActive && isSource));
+            instance.name->setDragTargetHighlighted(controlDragActive && isSource);
             instance.name->setMoveTargetAvailable(isTarget);
             const auto canInsert = moveSourceId == 0
                 ? ava::routing::getInstanceCount(displayedState) < ava::routing::maximumInstanceCount : true;
@@ -1442,7 +1442,7 @@ private:
         };
         for (auto& [id, instance] : controls)
         {
-            juce::ignoreUnused(id);
+            instance.name->setDragTargetHighlighted(instance.name.get() == target || (controlDragActive && id == moveSourceId));
             instance.name->setState(instance.name.get() == target || (controlDragActive && id == moveSourceId)
                 ? juce::Button::buttonOver : juce::Button::buttonNormal);
             for (auto* petal : { instance.addSerial.get(), instance.addSerialBefore.get(),

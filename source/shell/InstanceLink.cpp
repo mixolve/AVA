@@ -8,6 +8,7 @@
 #include "../modules/shared/BlockChainProcessor.h"
 #include "../modules/sbl/Synchronization.h"
 #include "../modules/dyn/Processor.h"
+#include "../modules/ana/Processor.h"
 #include "../modules/eql/RangeBank.h"
 #include "../modules/eql/Processor.h"
 
@@ -315,6 +316,10 @@ Snapshot InstanceLinkAccess::capture(AvaAudioProcessor& p)
             ModuleKey key {int(band), slot.type, slot.created};
             snapshot.order[int(band)].push_back(key);
             snapshot.slots.emplace(key, SlotInfo {slot.uid, slot.enabled, slot.shown});
+            if (slot.type == module_order::ana && slot.uid < ava::module_stack::originalCount)
+                if (const auto& ana = p.anaOriginals[band])
+                    appendParameters(snapshot, ana->getValueTreeState(), 7, key,
+                        "A|" + juce::String(int(band)) + "|");
         }
 
     for (const auto& [uid, copy] : p.moduleCopies)
@@ -333,6 +338,8 @@ Snapshot InstanceLinkAccess::capture(AvaAudioProcessor& p)
         }
         if (copy->dyn)
             appendParameters(snapshot, copy->dyn->getValueTreeState(), 5, key, prefix);
+        if (copy->ana)
+            appendParameters(snapshot, copy->ana->getValueTreeState(), 8, key, prefix);
         if (copy->eql)
         {
             if (auto* eql = copy->eql->getProcessor(size_t(key.band)))
@@ -360,7 +367,14 @@ juce::AudioProcessorValueTreeState* InstanceLinkAccess::destinationState(AvaAudi
                 if (auto* eql = p.eqlProcessorBank->getProcessor(size_t(value.module.band)))
                     return &eql->getValueTreeState();
             return nullptr;
-        case 4: case 5: case 6:
+        case 7:
+        {
+            const auto mapped = mappings.find(value.module);
+            if (mapped == mappings.end()) return nullptr;
+            const auto ana = p.getAnaProcessor(size_t(value.module.band), mapped->second);
+            return ana ? &ana->getValueTreeState() : nullptr;
+        }
+        case 4: case 5: case 6: case 8:
         {
             const auto it = mappings.find(value.module);
             if (it == mappings.end()) return nullptr;
@@ -370,6 +384,8 @@ juce::AudioProcessorValueTreeState* InstanceLinkAccess::destinationState(AvaAudi
                 return &copy->second->blocks->getValueTreeState();
             if (value.owner == 5 && copy->second->dyn)
                 return &copy->second->dyn->getValueTreeState();
+            if (value.owner == 8 && copy->second->ana)
+                return &copy->second->ana->getValueTreeState();
             if (value.owner == 6 && copy->second->eql)
                 if (auto* eql = copy->second->eql->getProcessor(size_t(value.module.band)))
                     return &eql->getValueTreeState();
@@ -516,12 +532,14 @@ void InstanceLinkRegistry::refreshHostLocations()
         for (const auto& [detachedId, saved] : detached)
         {
             auto number = saved.location.trackNumber;
-            const auto status = context.getFxStatus(saved.location, &number);
+            auto position = saved.location.chainPosition;
+            const auto status = context.getFxStatus(saved.location, &number, &position);
             std::lock_guard lock(impl->mutex);
             if (const auto it = impl->detachedUnits.find(detachedId); it != impl->detachedUnits.end())
             {
                 it->second.location.status = status;
                 it->second.location.trackNumber = number;
+                it->second.location.chainPosition = position;
                 if (status.offline != 1 && juce::Time::getMillisecondCounter() - saved.detachedAt >= 2000)
                     impl->detachedUnits.erase(it);
             }
@@ -639,7 +657,7 @@ std::vector<InstanceLinkRegistry::NavigationUnit> InstanceLinkRegistry::navigati
         result.push_back({id, readUnitNumber(entry.processor->getValueTreeState().state),
             fallback ? int(entry.processor->isHostBypassed()) : status.bypass,
             status.offline == 1, status.offline != 1 && (fallback || (status.canSetBypass && status.offline == 0)),
-            entry.pluginUuid(), entry.hostLocation.trackNumber});
+            entry.pluginUuid(), entry.hostLocation.trackNumber, entry.hostLocation.chainPosition});
     };
     append(source, from->second);
     for (const auto& [id, entry] : impl->entries)
@@ -654,7 +672,7 @@ std::vector<InstanceLinkRegistry::NavigationUnit> InstanceLinkRegistry::navigati
                     const auto& location = item.second.hostLocation;
                     return location.project == project && location.fxGuid == saved.location.fxGuid;
                 });
-                if (!duplicate) result.push_back({id, saved.number, saved.location.status.bypass, true, false, saved.uuid, saved.location.trackNumber});
+                if (!duplicate) result.push_back({id, saved.number, saved.location.status.bypass, true, false, saved.uuid, saved.location.trackNumber, saved.location.chainPosition});
             }
     return result;
 }

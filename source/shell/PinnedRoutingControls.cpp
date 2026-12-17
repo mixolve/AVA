@@ -46,6 +46,7 @@ AvaAudioProcessorEditor::UnitConnectPad::UnitConnectPad()
 
 void AvaAudioProcessorEditor::UnitConnectPad::paint(juce::Graphics& g)
 {
+    ava::manual_text::Scope manualText(*this);
     const auto hover = isHoverInversionReady(*this, isMouseHovering(*this), "indicator");
     const auto colour = paintInternalControl(g, getLocalBounds(), isEnabled(), false, dragging, hover);
     if (drawEmbeddedButtonText(g, "LT", getLocalBounds(), colour, marqueeClock.elapsedSeconds("LT")))
@@ -73,6 +74,7 @@ void AvaAudioProcessorEditor::UnitConnectPad::mouseUp(const juce::MouseEvent& ev
 
 AvaAudioProcessorEditor::UnitSyncControls::UnitSyncControls()
 {
+    setInterceptsMouseClicks(false, true);
     pause.setTitle("Pause unit sync");
     pause.setButtonText("LB");
     connect.getProperties().set("controlHelp", "LT. Drag this pad onto a different AVA window to connect the units. The source enables SND and adds the destination to LINK TO; the destination enables RCV.");
@@ -89,7 +91,7 @@ void AvaAudioProcessorEditor::UnitSyncControls::resized()
 {
     const std::array<juce::Component*, 3> pads {&connect, &pause, &mode};
     for (int index = 0; index < int(pads.size()); ++index)
-        pads[size_t(index)]->setBounds(controlStripCell(getLocalBounds(), index, int(pads.size())));
+    { pads[size_t(index)]->setVisible(true); pads[size_t(index)]->setBounds(controlStripCell(getLocalBounds(), index, int(pads.size()))); }
 }
 
 void AvaAudioProcessorEditor::switchPinnedRoutingInstance(const int instanceId)
@@ -395,12 +397,12 @@ void AvaAudioProcessorEditor::refreshPinnedUnitStrip()
     const auto units = ava::pinned_routing::arrangeByIdentity(available, saved,
         [](const auto& unit) { return unit.uuid; });
 
-    // UNIT number / host track number. Selection and ordering still use the
+    // UNIT number / host track number / FX chain slot. Selection and ordering still use the
     // unique session ID, even when two AVA units share the same label.
     juce::String signature = "U:";
     for (const auto& item : units)
         signature << "|" << juce::String(static_cast<juce::int64>(item.id)) << ":" << item.number
-                  << ":" << item.trackNumber << ":" << int(item.canSetBypass);
+                  << ":" << item.trackNumber << ":" << item.chainPosition << ":" << int(item.canSetBypass);
     if (signature == pinnedRoutingSignature)
     {
         for (size_t i = 0; i < units.size() && i < pinnedRoutingButtons.size(); ++i)
@@ -427,14 +429,15 @@ void AvaAudioProcessorEditor::refreshPinnedUnitStrip()
     for (const auto& item : units)
     {
         auto tile = std::make_unique<BoxTextButton>();
-        const auto track = item.trackNumber >= 0 ? juce::String(item.trackNumber).paddedLeft('0', 3)
-                                                 : juce::String("---");
-        tile->setButtonText(InstanceLinkRegistry::formatUnitNumber(item.number) + "/" + track);
+        const auto track = item.trackNumber >= 0 ? juce::String(item.trackNumber).paddedLeft('0', 2)
+                                                 : juce::String("--");
+        const auto position = item.chainPosition >= 1 ? juce::String(item.chainPosition) : juce::String("-");
+        tile->setButtonText(InstanceLinkRegistry::formatUnitNumber(item.number) + "/" + track + "/" + position);
         tile->setTextJustification(juce::Justification::centred);
         tile->getProperties().set("routingPinnedTile", true);
         tile->getProperties().set("unitNavigationTile", true);
         tile->getProperties().set("disableDockSelection", true);
-        tile->getProperties().set("controlHelp", "PICK. Opens this UNIT directly. Drag the name to change the visual order. BP: host bypass. Offline UNITs cannot be selected.");
+        tile->getProperties().set("controlHelp", "UNIT / track / FX slot (one-based). PICK: opens this UNIT. Drag the name to change the visual order. BP: host bypass. Offline UNITs cannot be selected.");
         tile->setEnabled(!item.offline);
         tile->setSelectionHighlighted(!item.offline && item.id == selected);
         ValueBoxComponent::BottomIndicator bp;

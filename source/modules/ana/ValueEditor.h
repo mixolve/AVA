@@ -32,6 +32,7 @@ public:
     }
 
     void setSquareControl(bool enabled) { squareControl=enabled; }
+    void setSquareFooterActionCount(int count) { squareFooterActionCount = count; }
     void setInlineClipboardBounds(juce::Rectangle<int> bounds)
     {
         inlineClipboardBounds = bounds;
@@ -47,7 +48,7 @@ public:
         if(squareControl)
         {
             if(!event.mods.isLeftButtonDown()
-                || !ana::ui::square::marker(bounds,AnaValueRange::rangePosition(*target)).contains(event.getPosition())) return false;
+                || !ana::ui::square::marker(bounds,AnaValueRange::rangePosition(*target), squareFooterActionCount).contains(event.getPosition())) return false;
             squareIndicator.begin(*target,0);
         }
         else if(!indicator.begin(event,bounds,*target)) return false;
@@ -65,7 +66,7 @@ public:
     void paintOverChildren(juce::Graphics& graphics) override
     {
         AnaCopyPasteTextEditor::paintOverChildren(graphics);
-        if (canResetUsingHandle())
+        if (canResetUsingHandle() && !inlineClipboard.isVisible())
         {
             const auto handle = getResetHandleBounds();
             const auto pointerOnReset = ana::ui::isMouseHovering(*this, handle);
@@ -176,7 +177,7 @@ public:
         {
             const auto bounds=indicatorAnchor!=nullptr
                 ? getLocalArea(indicatorAnchor,indicatorAnchor->getLocalBounds()) : getLocalBounds();
-            const auto rail=ana::ui::square::rail(bounds);
+            const auto rail=ana::ui::square::rail(bounds, squareFooterActionCount);
             squareIndicator.drag(event,rail.getWidth()-rail.getHeight());
         }
         else indicator.drag(event);
@@ -219,8 +220,9 @@ private:
     {
         const auto bounds = indicatorAnchor != nullptr
             ? getLocalArea(indicatorAnchor, indicatorAnchor->getLocalBounds()) : getLocalBounds();
-        return ana::ui::square::rail(bounds);
+        return ana::ui::square::rail(bounds, squareFooterActionCount);
     }
+    int squareFooterActionCount = 0;
     bool canResetUsingHandle() const
     {
         return squareControl && target != nullptr && onResetRequested != nullptr
@@ -232,7 +234,7 @@ private:
         const auto bounds = indicatorAnchor != nullptr
             ? getLocalArea(indicatorAnchor, indicatorAnchor->getLocalBounds()) : getLocalBounds();
         return canResetUsingHandle()
-            ? ana::ui::square::marker(bounds, AnaValueRange::rangePosition(*target))
+            ? ana::ui::square::marker(bounds, AnaValueRange::rangePosition(*target), squareFooterActionCount)
             : juce::Rectangle<int>();
     }
     void refreshNumericTextPreservingSelection()
@@ -285,7 +287,8 @@ private:
         explicit ExternalListener(AnaValueEditor& editor) : owner(editor) {}
         bool accepts(const juce::MouseEvent& e) const
         {
-            return owner.isShowing() && e.originalComponent != nullptr && e.originalComponent != &owner
+            return !ava::manual_text::isPresentationTarget(e.originalComponent)
+                && owner.isShowing() && e.originalComponent != nullptr && e.originalComponent != &owner
                 && !owner.isParentOf(e.originalComponent)
                 && e.originalComponent->getTopLevelComponent() == owner.getTopLevelComponent();
         }

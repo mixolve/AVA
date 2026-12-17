@@ -1,5 +1,6 @@
 #include "Processor.h"
 #include "Editor.h"
+#include "../modules/ana/View.h"
 #include "UiSvg.h"
 #include "InstanceLink.h"
 #include "EditorStateSchema.h"
@@ -146,6 +147,9 @@ void AvaAudioProcessor::removeContentEditor(AvaAudioProcessorEditor* editor)
 
 AvaAudioProcessor::~AvaAudioProcessor()
 {
+    const bool hasAnaWindowWork = isTimerRunning() || anaSessionsActive.load(std::memory_order_acquire);
+    stopTimer();
+    cancelPendingUpdate();
     if (linkSessionId != 0)
     {
         // Unpublish before closing borrowed views, so no new view can bind
@@ -158,6 +162,16 @@ AvaAudioProcessor::~AvaAudioProcessor()
             if (uiLock.lockWasGained())
                 for (auto* view : getContentEditors())
                     view->releaseForeignUnitView();
+            else jassertfalse;
+        }
+    }
+    if (hasAnaWindowWork)
+    {
+        if (juce::MessageManager::getInstance()->isThisTheMessageThread()) clearAnaWindows();
+        else
+        {
+            const juce::MessageManagerLock uiLock;
+            if (uiLock.lockWasGained()) clearAnaWindows();
             else jassertfalse;
         }
     }

@@ -151,15 +151,15 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
     // at the left; MAIN / OSC / SYNC controls all share one horizontal canvas.
     std::vector<juce::Component*> unitControls {
         routingControl.get(), slotsControl.get(), historyControl.get(),
-        abControl.get(), globalBypassButton.get(),
-        unitZoomControl.get(), unitWidthControl.get(), unitDockSizeControl.get(),
+        abControl.get(), globalBypassButton.get(), globalCompensationControl.get(),
+        unitZoomControl.get(), unitWidthControl.get(), unitHeightControl.get(), unitDockSizeControl.get(),
         unitSampleRateLabel.get(), clipCountControl.get(), coloursControl.get()
     };
     std::vector<int> unitSpans(unitControls.size(), 1);
     const auto oscControls = oscPanel->getControls();
     unitControls.insert(unitControls.end(), oscControls.begin(), oscControls.end());
     // HOST retains the two-column width from the former OSC row.
-    unitSpans.insert(unitSpans.end(), {1, 1, 2});
+    unitSpans.insert(unitSpans.end(), {1, 1, 1, 2});
     for (auto* control : std::array<juce::Component*, 3> {
              unitNumberControl.get(), linkStatusControl.get(), linksCountControl.get() })
     {
@@ -179,7 +179,7 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
     const auto instanceY = squareSize + unitGap;
 
     std::vector<juce::Component*> instanceControls {
-        linkInstanceControl.get(), settings.secondary[0], sync[0]
+        linkInstanceControl.get(), settings.secondary[0], sync[0], sync[1]
     };
     instanceControls.insert(instanceControls.end(), settings.splits.begin(), settings.splits.end());
     instanceControls.insert(instanceControls.end(), bands.begin(), bands.end());
@@ -223,8 +223,8 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
     }
     originals[size_t(module_order::eql)] = &eqlContent;
 
-    // ANA views use shared ownership of the specific slot processor. Only active
-    // tiles create an editor/accessor session; changing bands detaches stale views.
+    // Tiles borrow the persistent ANA window session. Rebuilding or hiding
+    // a tile must not destroy a saved native window or its screenset callback.
     std::set<int> requiredAnaEditors;
     for (const auto& slot : slots) {
         if (slot.type != module_order::ana || !slot.shown) continue;
@@ -235,7 +235,7 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
         if (found != anaModuleEditors.end() && static_cast<ava::modules::ana_module::View*>(found->second.get())->identity() != processor.get())
             found = anaModuleEditors.erase(found);
         if (found == anaModuleEditors.end()) {
-            auto editor = std::make_unique<ava::modules::ana_module::View>(processor, audioProcessor.getHostTrackContext());
+            auto editor = std::make_unique<ava::modules::ana_module::View>(audioProcessor.getAnaWindowSession(activeBand, slot.uid, processor));
             instanceContent.addChildComponent(*editor);
             found = anaModuleEditors.emplace(slot.uid, std::move(editor)).first;
         }

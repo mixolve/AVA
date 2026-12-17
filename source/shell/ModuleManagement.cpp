@@ -1,5 +1,6 @@
 #include "Processor.h"
 #include "../modules/ana/Processor.h"
+#include "../modules/ana/View.h"
 #include "Editor.h"
 #include "HostChangeDetails.h"
 #include "../modules/eql/RangeBank.h"
@@ -286,6 +287,12 @@ void AvaAudioProcessor::parameterChanged(const juce::String& parameterID, const 
 
 void AvaAudioProcessor::handleAsyncUpdate()
 {
+    if (!routingInstance && anaRestorePending.exchange(false, std::memory_order_acq_rel))
+    {
+        anaHostWaitTicks = 0;
+        anaHostReady = false;
+        if (!isTimerRunning()) startTimer(250);
+    }
     { const juce::ScopedLock lock(processingLock); collectRetiredRenderGraphs(); }
     if (soloStatePending.exchange(false, std::memory_order_acq_rel))
     {
@@ -317,6 +324,102 @@ void AvaAudioProcessor::handleAsyncUpdate()
     }
     syncHostSlotValues();
     applyPendingShellUpdates();
+}
+
+std::shared_ptr<ava::modules::ana_module::WindowSession> AvaAudioProcessor::getAnaWindowSession(
+    size_t band, int uid, std::shared_ptr<ava::modules::ana_module::Processor> module)
+{
+    auto& root = getRoutingOwner();
+    const AnaWindowKey key {getRoutingInstanceId(), band, uid};
+    // One native window, offline provider and screenset callback per module,
+    // even when AVA creates more than one editor for the same UNIT.
+    auto found = root.anaWindows.find(key);
+    if (found != root.anaWindows.end() && found->second->identity() == module.get()) return found->second;
+    if (found != root.anaWindows.end())
+    {
+        found->second->retire();
+        root.anaWindows.erase(found);
+    }
+    // A routing root promotion can change a module's instance ID.
+    for (auto it = root.anaWindows.begin(); it != root.anaWindows.end(); )
+        if (it->second->identity() == module.get())
+        {
+            it->second->retire();
+            it = root.anaWindows.erase(it);
+        }
+        else ++it;
+    auto session = std::make_shared<ava::modules::ana_module::WindowSession>(
+        std::move(module), root.hostTrackContext, std::get<0>(key), int(band), uid);
+    root.anaWindows.emplace(key, session);
+    root.anaSessionsActive.store(true, std::memory_order_release);
+    if (!root.isTimerRunning()) root.startTimer(250);
+    return session;
+}
+
+void AvaAudioProcessor::timerCallback()
+{
+    if (routingInstance || isRestoringState()) return;
+    if (!anaHostReady)
+    {
+        // The VST3 state chunk can arrive before REAPER assigns the FX GUID.
+        // Do not open a window for a headless render clone / non-REAPER host.
+        const bool reaperAvailable = hostTrackContext.getReaperApi("screenset_registerNew") != nullptr;
+        if (reaperAvailable) anaHostReady = hostTrackContext.getFxLocation().fxGuid.isNotEmpty();
+        if (!anaHostReady)
+        {
+            if (!reaperAvailable && ++anaHostWaitTicks >= 40 && anaWindows.empty()) stopTimer();
+            return;
+        }
+    }
+    reconcileAnaWindows();
+}
+
+void AvaAudioProcessor::reconcileAnaWindows()
+{
+    // Gather identities without constructing GUI objects under the DSP lock.
+    struct Wanted { AvaAudioProcessor* unit; std::shared_ptr<AvaAudioProcessor> hold;
+        size_t band; int uid; std::shared_ptr<ava::modules::ana_module::Processor> module; };
+    std::map<AnaWindowKey, Wanted> wanted;
+    {
+        const juce::ScopedLock lock(processingLock);
+        const auto topology = ava::routing::readState(parameters.state);
+        for (const auto& node : topology.nodes)
+        {
+            if (node.container) continue;
+            auto child = node.id == getRoutingInstanceId() ? nullptr : getRoutingInstanceHandle(node.id);
+            auto* unit = node.id == getRoutingInstanceId() ? this : child.get();
+            if (unit == nullptr || unit->isRestoringState()) continue;
+            const auto count = unit->getCrossoverSettings().activeSplitCount + 1;
+            for (size_t band = 0; band < size_t(count); ++band)
+                for (const auto& slot : unit->getModuleStackForRange(band))
+                    if (slot.shown && slot.type == module_order::ana)
+                        if (auto module = unit->getAnaProcessor(band, slot.uid))
+                            wanted.emplace(AnaWindowKey{node.id, band, slot.uid},
+                                Wanted{unit, child, band, slot.uid, std::move(module)});
+        }
+    }
+    for (auto it = anaWindows.begin(); it != anaWindows.end(); )
+    {
+        const auto found = wanted.find(it->first);
+        if (found == wanted.end() || found->second.module.get() != it->second->identity())
+        {
+            it->second->retire();
+            it = anaWindows.erase(it);
+        }
+        else ++it;
+    }
+    for (auto& [key, entry] : wanted)
+        if (!anaWindows.contains(key))
+            entry.unit->getAnaWindowSession(entry.band, entry.uid, entry.module);
+    anaSessionsActive.store(!anaWindows.empty(), std::memory_order_release);
+}
+
+void AvaAudioProcessor::clearAnaWindows()
+{
+    stopTimer();
+    for (auto& [key, session] : anaWindows) session->retire();
+    anaWindows.clear();
+    anaSessionsActive.store(false, std::memory_order_release);
 }
 
 void AvaAudioProcessor::applyPendingShellUpdates()
@@ -392,7 +495,24 @@ void AvaAudioProcessor::valueTreePropertyChanged(juce::ValueTree& tree, const ju
     // isEditorViewProperty still excludes navigation/collapse from audio undo.
     if (!tree.hasType("PARAM"))
     {
-        if (isEditorViewProperty(property)) notifyHostOfViewChange();
+        if (isEditorViewProperty(property))
+        {
+            notifyHostOfViewChange();
+            // The final native ANA geometry is project state, not a DSP edit.
+            // REAPER can keep an older chunk until a non-parameter change is
+            // announced. Notify once per completed move/resize (one bounds property),
+            // but do not increment the audio/history revision. WIND must be
+            // announced too, otherwise REAPER may retain a closed chunk.
+            if ((property == juce::Identifier(ava::modules::ana_module::Processor::editorPositionStateKey)
+                 || property == juce::Identifier(ava::modules::ana_module::Processor::editorBoundsStateKey)
+                 || property == juce::Identifier(ava::modules::ana_module::Processor::editorWindowOpenStateKey))
+                && !suppressHostStateNotifications.load(std::memory_order_relaxed))
+            {
+                auto& owner = getRoutingOwner();
+                if (!owner.suppressHostStateNotifications.load(std::memory_order_relaxed))
+                    owner.queueHostStateNotification();
+            }
+        }
         else notifyHostOfStateChange();
     }
 }

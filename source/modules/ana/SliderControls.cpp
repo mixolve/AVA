@@ -22,6 +22,7 @@ void AnaSliderLookAndFeel::drawLinearSlider(juce::Graphics& graphics,
                                             const float maximumSliderPosition,
                                             const juce::Slider::SliderStyle style, juce::Slider& slider)
 {
+    ava::manual_text::Scope manualText(slider);
     if (style == juce::Slider::LinearBarVertical)
     {
         const auto frameBounds = juce::Rectangle<int>(x, y, width, height);
@@ -86,9 +87,9 @@ void AnaSliderLookAndFeel::drawLinearSlider(juce::Graphics& graphics,
     {
         graphics.setColour(ana::ui::white);
         graphics.setFont(ana::ui::makeFont());
-        graphics.drawText(slider.getTextFromValue(slider.getValue()),
+        ana::ui::drawLoopingText(graphics, slider.getTextFromValue(slider.getValue()),
                           ana::ui::readoutTextBounds(bounds.toNearestInt().reduced(ana::ui::gap.pixels(), 1)),
-                          juce::Justification::centred, true);
+                          ana::ui::makeFont(), juce::Justification::centred);
     }
 }
 

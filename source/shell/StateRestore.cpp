@@ -43,6 +43,11 @@ void AvaAudioProcessor::setStateInformation(const void* data, int sizeInBytes)
 {
     const auto xml = getXmlFromBinary(data, sizeInBytes);
     if (!restoreStateInformation(data, sizeInBytes, true, true, true)) return;
+    if (!routingInstance)
+    {
+        anaRestorePending.store(true, std::memory_order_release);
+        triggerAsyncUpdate();
+    }
     if (hostBypassParameter != nullptr && xml != nullptr && xml->hasAttribute(hostBypassStateKey))
     {
         const auto value = xml->getStringAttribute(hostBypassStateKey);
@@ -71,7 +76,8 @@ bool AvaAudioProcessor::restoreStateInformation(const void* data,
     // There are no GUI components to protect when no editor is attached, and
     // requiring the message-thread lock there can reject the host's chunk.
     std::unique_ptr<juce::MessageManagerLock> uiLock;
-    if (getRoutingOwner().getContentEditor() != nullptr)
+    if (getRoutingOwner().getContentEditor() != nullptr
+        || getRoutingOwner().anaSessionsActive.load(std::memory_order_acquire))
     {
         uiLock = std::make_unique<juce::MessageManagerLock>();
         if (!uiLock->lockWasGained()) return false;

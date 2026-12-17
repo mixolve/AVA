@@ -38,7 +38,7 @@ public:
         resized();
         repaint();
     }
-    void bindHostSlots(AnaHostSlots* slots,std::function<juce::String()> targetId) { slotIndicator.bind(slots,std::move(targetId)); }
+    void bindHostSlots(AnaHostSlots* slots,std::function<juce::String()> targetId) { slotIndicator.bind(slots,std::move(targetId)); resized(); }
     std::unique_ptr<AnaNumericValueBox> createDockCopy()
     {
         auto copy=std::make_unique<AnaNumericValueBox>(target);
@@ -89,7 +89,7 @@ public:
         scrollTilePresentation = true;
         keepScrollCaptionActive = keepCaptionWhenInactive;
         hideEditor(true);
-        repaint();
+        resized(); repaint();
     }
     bool isScrollTile() const noexcept { return scrollTilePresentation; }
     // Like AVA, a horizontal scroll tile keeps its readable caption when the
@@ -164,7 +164,7 @@ public:
     bool isInteractionEnabled() const noexcept { return interactive; }
     void paint(juce::Graphics& g) override
     {
-        if (isSquare()) { ana::ui::square::paintBody(g,getLocalBounds()); paintSquare(g);
+        if (isSquare()) { ava::manual_text::Scope manualText(*this); ana::ui::square::paintBody(g,getLocalBounds(),*this); paintSquare(g);
             if(isMarked && isMarked()) { g.setColour(ana::ui::white); g.drawRect(getLocalBounds(),1); } return; }
         const auto editing = editor != nullptr;
         const auto hoverAmount = editing ? 0.0f : hover.amount(interactive && ana::ui::isMouseHovering(*this));
@@ -173,6 +173,7 @@ public:
     void paintOverChildren(juce::Graphics& g) override
     {
         if (isSquare()) return;
+        ava::manual_text::Scope manualText(*this);
         const auto editing=editor!=nullptr;
         AnaControlAppearance style(false,editing?0.0f:hover.amount(interactive && ana::ui::isMouseHovering(*this)),editing);
         style.paintFrame(g,getLocalBounds());
@@ -188,24 +189,23 @@ public:
     }
     void resized() override
     {
-        slotIndicator.layout(getLocalBounds(),isSquare() && bottomSlotVisible);
+        const auto bounds = getLocalBounds();
+        const bool showSlot = isSquare() && bottomSlotVisible && slotIndicator.hasTarget();
+        const int actions = int(showSlot) + int(footerToggle != nullptr);
+        const int columns = isSquare() && (numeric || choiceCount > 1) ? 3 : juce::jmax(1, actions);
+        slotIndicator.layout(bounds, showSlot);
+        if (showSlot) slotIndicator.setBounds(ana::ui::square::footerCell(bounds, 0, columns));
         if (footerToggle != nullptr)
         {
-            auto footer = ana::ui::square::footerBounds(getLocalBounds());
-            if (bottomSlotVisible)
-            {
-                const int switchWidth = (footer.getWidth() - 1) / 2;
-                footerToggle->setBounds(footer.removeFromLeft(switchWidth));
-                slotIndicator.setBounds(footer.withTrimmedLeft(1));
-            }
-            else
-                footerToggle->setBounds(footer);
-            footerToggle->toFront(false);
+            footerToggle->setVisible(true);
+            footerToggle->setBounds(isSquare() ? ana::ui::square::footerCell(bounds, int(showSlot), columns)
+                                              : ana::ui::square::footerBounds(bounds));
         }
         if(editor)
         {
             // AnaSlotIndicator::layout raises SL on every resize. The modal text
             // editor (and its temporary CP/PST footer) must remain above it.
+            editor->setSquareFooterActionCount(squareFooterActionCount());
             editor->toFront(false);
             if(isSquare())
             {
@@ -216,8 +216,7 @@ public:
                 editor->setBorder(juce::BorderSize<int>(text.getY(),text.getX(),
                     getHeight()-text.getBottom(),getWidth()-text.getRight()));
                 editor->setBounds(getLocalBounds());
-                editor->setInlineClipboardBounds(bottomSlotVisible || squareFooterVisible
-                    ? ana::ui::square::footerBounds(getLocalBounds()) : juce::Rectangle<int>());
+                editor->setInlineClipboardBounds(ana::ui::square::footerBounds(getLocalBounds()));
             }
             else ana::ui::alignInlineEditorText(*editor,getLocalBounds(),
                 getLocalBounds().getCentreY()+ana::ui::readoutVerticalOffset());
@@ -240,7 +239,7 @@ public:
         // Match AVA: the entire top potentiometer rail is inert for dragging.
         // Only a plain left click on the moving marker may request a reset.
         if (isSquare() && (numeric || choiceCount > 1)
-            && ana::ui::square::rail(getLocalBounds()).contains(event.getPosition()))
+            && ana::ui::square::rail(getLocalBounds(), squareFooterActionCount()).contains(event.getPosition()))
         {
             // Do not start a parameter gesture from a passive handle.
             if (canResetUsingHandle() && onInteractionBegin) onInteractionBegin();
@@ -252,6 +251,8 @@ public:
             if (resetHandlePressed) repaint(getResetHandleBounds());
             return;
         }
+        if(isSquare() && !ana::ui::square::nameBounds(getLocalBounds()).contains(event.getPosition())
+            && !squareCaptionBounds().contains(event.getPosition())) return;
         if(isSquare() && onMark && event.mods.isCtrlDown()
             && !event.mods.isShiftDown() && !event.mods.isAltDown() && !event.mods.isCommandDown()
             && (event.mods.isLeftButtonDown() || event.mods.isRightButtonDown()))
@@ -259,7 +260,8 @@ public:
         if(onInteractionBegin) onInteractionBegin();
         if(isSquare())
         {
-            if(!interactive || !isEnabled() || editor || event.originalComponent!=this || !event.mods.isLeftButtonDown()) return;
+            if(!interactive || !isEnabled() || editor || event.originalComponent!=this || !event.mods.isLeftButtonDown()
+                || !squareCaptionBounds().contains(event.getPosition())) return;
             if (event.mods.isPopupMenu()) return;
             pressed=true;
             // AVA-style two-position choices (including discrete lists
@@ -286,7 +288,7 @@ public:
                 return;
             }
             if (!squareDrag.active()) return;
-            squareDrag.drag(event,ana::ui::square::rail(getLocalBounds()).getWidth()-ana::ui::square::indicatorSize);
+            squareDrag.drag(event,getLocalBounds().reduced(ana::ui::square::edgeInset).getWidth()-ana::ui::square::indicatorSize);
             repaint(); return;
         }
         if(!direct.isActive()) return;
@@ -321,7 +323,7 @@ public:
             const auto twoChoiceList = isTwoPositionDiscrete() && !binaryToggle;
             const auto releasedInActionArea = isTwoPositionDiscrete()
                 ? squareCaptionBounds().contains(event.getPosition())
-                : getLocalBounds().contains(event.getPosition());
+                : squareCaptionBounds().contains(event.getPosition());
             const auto clicked = pressed && interactive && isEnabled() && !dragged
                 && !event.mods.isPopupMenu()
                 && (twoChoiceList || (releasedInActionArea && !event.mouseWasDraggedSinceMouseDown()));
@@ -373,7 +375,7 @@ public:
         if (onInteractionBegin) onInteractionBegin(); // Refresh dynamic parameter bindings.
 
         const auto railTravel = isSquare()
-            ? ana::ui::square::rail(getLocalBounds()).getWidth() - ana::ui::square::indicatorSize
+            ? getLocalBounds().reduced(ana::ui::square::edgeInset).getWidth() - ana::ui::square::indicatorSize
             : getWidth() - 4;
         // One wheel delta equals 1/4 of an 80px
         // control's drag, with exactly the same Shift fine-adjustment factor.
@@ -420,6 +422,7 @@ public:
         }
         editor->setIndicatorAnchor(this);
         editor->setSquareControl(isSquare());
+        editor->setSquareFooterActionCount(squareFooterActionCount());
         if (isSquare()) editor->onResetRequested = onResetRequested;
         if(numeric) editor->setNumericControl(&target);
         // Keep the live editor and its caret in the same coordinates as hit testing.
@@ -463,6 +466,7 @@ public:
             target.setValue(juce::jlimit(target.getMinimum(),target.getMaximum(),target.getValueFromText(text)),
                             juce::sendNotificationSync);
         }
+        resized();
         if(onEditorVisibilityChanged) onEditorVisibilityChanged(false);
         sliderValueChanged(&target);
     }
@@ -534,16 +538,17 @@ private:
         }
         void paint(juce::Graphics& g) override
         {
+            ava::manual_text::Scope manualText(*this);
             const bool active = isOn && isOn();
-            const bool hovered = hover.ready();
-            g.fillAll(pressed ? ana::ui::white : hovered ? ana::ui::square::panelBackground
+            const bool hovered = hover.ready(isEnabled());
+            g.fillAll(!isEnabled() ? ana::ui::square::disabled : pressed ? ana::ui::white : hovered ? ana::ui::square::panelBackground
                          : active ? ana::ui::white : ana::ui::light);
             ana::ui::square::drawEmbeddedButtonText(g, label, getLocalBounds(),
                 hovered && !pressed ? ana::ui::white : ana::ui::background, true);
         }
         void mouseDown(const juce::MouseEvent& event) override
         {
-            pressed = event.mods.isLeftButtonDown() && !event.mods.isAnyModifierKeyDown();
+            pressed = isEnabled() && event.mods.isLeftButtonDown() && !event.mods.isAnyModifierKeyDown();
             repaint();
         }
         void mouseUp(const juce::MouseEvent& event) override
@@ -561,6 +566,8 @@ private:
             else juce::Component::mouseWheelMove(event, wheel);
         }
     };
+    int squareFooterActionCount() const
+    { return isSquare() ? int(bottomSlotVisible && slotIndicator.hasTarget()) + int(footerToggle != nullptr) : 0; }
     std::unique_ptr<InlineFooterToggle> footerToggle;
     std::function<std::optional<double>()> displayValueOverride;
     AnaSlotIndicator slotIndicator;
@@ -569,8 +576,7 @@ private:
     double squareDragScale=1.0;
     juce::Rectangle<int> squareCaptionBounds() const
     {
-        return ana::ui::square::textBounds(getLocalBounds(), numeric || choiceCount > 1,
-                                            bottomSlotVisible || squareFooterVisible);
+        return ana::ui::square::valueBounds(getLocalBounds());
     }
     bool canResetUsingHandle() const
     {
@@ -583,7 +589,7 @@ private:
     {
         return canResetUsingHandle()
             ? ana::ui::square::marker(getLocalBounds(),
-                AnaValueRange::rangePosition(target))
+                AnaValueRange::rangePosition(target), squareFooterActionCount())
             : juce::Rectangle<int>();
     }
     void paintSquare(juce::Graphics& g)
@@ -616,45 +622,39 @@ private:
             const auto resetPressed = pointerOnReset && resetHandlePressed && mouseButtonDown;
             const auto resetHovered = pointerOnReset && (!mouseButtonDown || resetHandlePressed);
             ana::ui::square::paintRail(g, getLocalBounds(), position, markerEnabled,
-                                       interacting, isMarked && isMarked());
+                                       interacting, isMarked && isMarked(), squareFooterActionCount());
             // The R button belongs to the moving marker, not to the caption.
             // While editing, AnaValueEditor paints the same glyph above its overlay.
             if (editor == nullptr && resetAvailable)
                 ana::ui::square::paintResetHandle(g,
-                    ana::ui::square::marker(getLocalBounds(), position),
+                    ana::ui::square::marker(getLocalBounds(), position, squareFooterActionCount()),
                     resetHovered, resetPressed);
         }
         const auto textArea = squareCaptionBounds();
         const auto hovered = squareHover->ready(textArea,
             enabled && (!scrollTilePresentation || scrollOverflowAvailable));
-        const auto valueVisible = hovered || interacting;
         const bool arranging = bool(getProperties()["arrangementDragging"])
             || (getParentComponent() != nullptr && bool(getParentComponent()->getProperties()["arrangementDragging"]));
         // Keep non-vertical viewport captions readable even without overflow,
         // but do not allow hover feedback on a disabled scroll tile.
         const auto captionEnabled = enabled || (scrollTilePresentation && keepScrollCaptionActive && isEnabled());
+        const bool arrangeHover = bool(getProperties()["arrangementHover"])
+            || (getParentComponent() != nullptr && bool(getParentComponent()->getProperties()["arrangementHover"]));
+        const auto nameArea = ana::ui::square::nameBounds(getLocalBounds());
+        ana::ui::square::paintTextButton(g, nameArea, arrangeHover, arranging, captionEnabled);
+        ana::ui::square::drawCaption(g, idleText(), nameArea, 0.0);
         ana::ui::square::paintTextButton(g, textArea, hovered,
-            arranging || (enabled && (pressed || editor != nullptr)), captionEnabled);
+            enabled && (pressed || editor != nullptr), captionEnabled);
         if (editor) return;
-        juce::String text;
-        if (scrollTilePresentation)
-            text = idleText();
-        else
-        {
-            const auto previewing = commitDiscreteOnRelease && choiceCount > 1
-                && squareDrag.active() && squareDrag.wasDragged();
-            const auto previewPosition = squareDrag.visualPosition();
-            const auto previewChoice = choiceCount > 1
-                ? juce::roundToInt(juce::jlimit(0.0, 1.0, previewPosition) * double(choiceCount - 1)) : 0;
-            const auto value = previewing
-                ? target.getTextFromValue(target.proportionOfLengthToValue(double(previewChoice) / double(choiceCount - 1)))
-                : overrideValue ? target.getTextFromValue(*overrideValue)
-                : displayTextProvider ? displayTextProvider() : target.getTextFromValue(target.getValue());
-            const auto binary = choiceCount == 2 && (value.equalsIgnoreCase("ON") || value.equalsIgnoreCase("OFF"));
-            const auto invertShow = choiceCount != 2 && (numeric || choiceCount > 2)
-                && ana::ui::square::isShowInverted(*this);
-            text = !binary && (valueVisible != invertShow) ? value : idleText();
-        }
+        const auto previewing = commitDiscreteOnRelease && choiceCount > 1
+            && squareDrag.active() && squareDrag.wasDragged();
+        const auto previewPosition = squareDrag.visualPosition();
+        const auto previewChoice = choiceCount > 1
+            ? juce::roundToInt(juce::jlimit(0.0, 1.0, previewPosition) * double(choiceCount - 1)) : 0;
+        const auto text = previewing
+            ? target.getTextFromValue(target.proportionOfLengthToValue(double(previewChoice) / double(choiceCount - 1)))
+            : overrideValue ? target.getTextFromValue(*overrideValue)
+            : displayTextProvider ? displayTextProvider() : target.getTextFromValue(target.getValue());
         if(ana::ui::square::drawCaption(g,text,textArea,captionClock.elapsed(text))) ana::ui::scheduleMarqueeRepaint(*this,marqueePending);
     }
     bool markerVisible() const
@@ -688,7 +688,7 @@ private:
     public:
         explicit ExternalListener(AnaNumericValueBox& field):owner(field) {}
         bool accepts(const juce::MouseEvent& e) const
-        { return !owner.isSquare() && owner.isShowing() && e.originalComponent && e.originalComponent!=&owner && !owner.isParentOf(e.originalComponent)
+        { return !ava::manual_text::isPresentationTarget(e.originalComponent) && !owner.isSquare() && owner.isShowing() && e.originalComponent && e.originalComponent!=&owner && !owner.isParentOf(e.originalComponent)
             && e.originalComponent->getTopLevelComponent()==owner.getTopLevelComponent(); }
         void mouseDown(const juce::MouseEvent& e) override { if(e.mods.isCtrlDown() && accepts(e)) owner.mouseDown(e); }
         void mouseDrag(const juce::MouseEvent& e) override { if(owner.direct.isActive() && accepts(e)) owner.mouseDrag(e); }

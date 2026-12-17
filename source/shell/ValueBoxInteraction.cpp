@@ -10,6 +10,18 @@ void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
     const auto point = event.getEventRelativeTo(this).getPosition();
     resetClickPending = false;
     reverseStepClickPending = false;
+    sortNamePointerDown = false;
+    if (quickActionsOpen())
+    {
+        pointerDown = false;
+        const auto bottom = bottomIndicatorAt(point);
+        if (bottom >= 0 && canUseBottomIndicator(bottom) && event.mods.isLeftButtonDown() && !event.mods.isPopupMenu())
+        {
+            pressedBottomIndicator = bottom;
+            repaintValueOverlay(*this);
+        }
+        return;
+    }
     const bool ctrlClick = (event.mods.isLeftButtonDown() || event.mods.isRightButtonDown())
         && event.mods.isCtrlDown() && !event.mods.isShiftDown()
         && !event.mods.isAltDown() && !event.mods.isCommandDown();
@@ -32,8 +44,10 @@ void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
     const auto* fieldForStrip = findParentComponentOfClass<ParameterField>();
     const auto emptyStrip = !hasBottomInternalControls()
         && (fieldForStrip == nullptr || fieldForStrip->getBottomComponentCount() == 0);
-    if (emptyStrip && reservesInternalControlRow(*this, getValueBounds())
-        && getInternalControlStrip(*this, getValueBounds()).contains(point)) return;
+    const bool inFooter = reservesInternalControlRow(*this, getValueBounds())
+        && getInternalControlStrip(*this, getValueBounds()).contains(point);
+    if (inFooter && (emptyStrip || (fieldForStrip != nullptr && fieldForStrip->hasQuickButton()))
+        && bottomIndicatorAt(point) < 0) return;
     if (selectionGesture.begin(*this, event))
     {
         pointerDown = false;
@@ -63,6 +77,7 @@ void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
         repaintValueOverlay(*this);
         return;
     }
+    if (inFooter) return;
     // A physical secondary click on the value face steps a discrete list
     // or a viewport scroll backwards. Keep Ctrl-click reset/docking and
     // text popup gestures intact; do not start a continuous drag.
@@ -75,6 +90,19 @@ void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
             && momentaryAction == nullptr && hasSteps && canAdjustValue()
             && getValueEditBounds().contains(point) && isValueInteractionAt(point);
         return;
+    }
+    if (onMomentaryDrag != nullptr && momentaryAction != nullptr && canAdjustValue()
+        && hasSeparateValueZone() && event.originalComponent == this && event.mods.isLeftButtonDown()
+        && !event.mods.isAnyModifierKeyDown() && !event.mods.isPopupMenu())
+    {
+        auto name = getControlTextBounds(*this, getValueBounds());
+        name.setBottom(getValueEditBounds().getY() - controlInnerGap);
+        if (name.contains(point))
+        {
+            sortNamePointerDown = pointerDown = momentaryPressed = true;
+            repaintValueOverlay(*this);
+            return;
+        }
     }
     if (!event.mods.isLeftButtonDown() || event.originalComponent != this
         || !isValueInteractionAt(point))
@@ -147,6 +175,7 @@ void ValueBoxComponent::cancelMomentaryPress()
         const auto cancelled = onMomentaryDragCancelled;
         if (cancelled) cancelled();
     }
+    sortNamePointerDown = false;
     if (!momentaryPressed) return;
     momentaryPressed = pointerDown = false;
     slider.setValue(momentaryRestingState ? slider.getMaximum() : slider.getMinimum(), juce::sendNotificationSync);
@@ -155,7 +184,7 @@ void ValueBoxComponent::cancelMomentaryPress()
 
 void ValueBoxComponent::mouseDrag(const juce::MouseEvent& event)
 {
-    if (resetClickPending || reverseStepClickPending || selectionGesture.isActive()) return;
+    if (quickActionsOpen() || resetClickPending || reverseStepClickPending || selectionGesture.isActive()) return;
     if (onMomentaryDrag && momentaryPressed && (momentaryDragging || event.getDistanceFromDragStart() >= 4)) {
         if (!momentaryDragging) {
             momentaryDragging = true;
@@ -242,7 +271,7 @@ void ValueBoxComponent::mouseUp(const juce::MouseEvent& event)
     }
     if (momentaryPressed)
     {
-        const auto clicked = isValueInteractionAt(event.getEventRelativeTo(this).getPosition())
+        const auto clicked = !sortNamePointerDown && isValueInteractionAt(event.getEventRelativeTo(this).getPosition())
             && !event.mods.isPopupMenu() && interactionEnabled && isEnabled();
         const auto action = momentaryAction;
         cancelMomentaryPress();
@@ -263,6 +292,7 @@ void ValueBoxComponent::mouseUp(const juce::MouseEvent& event)
         return;
     }
 
+    if (quickActionsOpen()) return;
     const auto bodyWasHeld = std::exchange(pointerDown, false);
     if (bodyWasHeld) repaintValueOverlay(*this);
     if (directIndicator->isActive())
@@ -424,7 +454,7 @@ void ValueBoxComponent::mouseWheelMove(const juce::MouseEvent& event,
                                        const juce::MouseWheelDetails& wheel)
 {
     const auto point = event.getEventRelativeTo(this).getPosition();
-    if (!isValueInteractionAt(point)) return;
+    if (quickActionsOpen() || !isValueInteractionAt(point)) return;
     // The scroll tiles already implement wheel and trackpad navigation.
     if (auto* scroll = findParentComponentOfClass<LocalContinuousControl>(); scroll != nullptr)
     {

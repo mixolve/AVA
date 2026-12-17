@@ -11,6 +11,7 @@
 #include <optional>
 #include <vector>
 #include <utility>
+#include <tuple>
 
 #include "../crossover/BufferRouter.h"
 #include "../modules/shared/ChannelRouting.h"
@@ -22,7 +23,7 @@ class EqlModuleProcessor;
 class EqlProcessorBank;
 class BlockChainProcessor;
 class DynModuleProcessor;
-namespace ava::modules::ana_module { class Processor; }
+namespace ava::modules::ana_module { class Processor; class WindowSession; }
 class OscController;
 struct FilterParameterDomain;
 class AvaAudioProcessorEditor;
@@ -33,7 +34,8 @@ namespace ava::routing { class Runtime; class ParallelWorkerPool; }
 class AvaAudioProcessor final : public juce::AudioProcessor,
                                private juce::AudioProcessorValueTreeState::Listener,
                                private juce::ValueTree::Listener,
-                               private juce::AsyncUpdater
+                               private juce::AsyncUpdater,
+                               private juce::Timer
 {
 public:
     void updateTrackProperties(const TrackProperties& properties) override
@@ -169,6 +171,8 @@ public:
     BlockChainProcessor* getCopiedBlockChainProcessor(int uid) noexcept;
     DynModuleProcessor* getCopiedDynProcessor(int uid) noexcept;
     std::shared_ptr<ava::modules::ana_module::Processor> getAnaProcessor(size_t band, int uid) const;
+    std::shared_ptr<ava::modules::ana_module::WindowSession> getAnaWindowSession(
+        size_t band, int uid, std::shared_ptr<ava::modules::ana_module::Processor>);
     EqlModuleProcessor* getCopiedEqlProcessor(int uid, size_t band) noexcept;
     bool isOriginalModuleBypassed(size_t rangeIndex, int moduleId) const noexcept;
     void setOriginalModuleBypassed(size_t rangeIndex, int moduleId, bool bypassed);
@@ -353,6 +357,9 @@ private:
                                   const juce::Identifier& property) override;
     void valueTreeRedirected(juce::ValueTree&) override;
     void handleAsyncUpdate() override;
+    void timerCallback() override;
+    void reconcileAnaWindows();
+    void clearAnaWindows();
     void ensureActiveCrossoverRangeCount(size_t rangeCount);
     void recordClippedBlock(const juce::AudioBuffer<float>& buffer) noexcept;
     void processOwnBlock(juce::AudioBuffer<float>&, const juce::AudioBuffer<float>* routingInputs);
@@ -460,6 +467,13 @@ private:
     int routingNodeId = 0;
     std::function<void()> parentStateChanged;
     ava::host::TrackContext hostTrackContext;
+    // Owned by the host-facing UNIT; only accessed on the message thread.
+    using AnaWindowKey = std::tuple<int, size_t, int>;
+    std::map<AnaWindowKey, std::shared_ptr<ava::modules::ana_module::WindowSession>> anaWindows;
+    std::atomic<bool> anaRestorePending {false};
+    std::atomic<bool> anaSessionsActive {false};
+    int anaHostWaitTicks = 0;
+    bool anaHostReady = false;
     mutable juce::CriticalSection processingLock;
     struct ObservedModuleState
     {

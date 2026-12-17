@@ -43,6 +43,7 @@ public:
 
     void paint(juce::Graphics& g) override
     {
+    ava::manual_text::Scope manualText(*this);
         // Explicitly erase every original internal control in the strip,
         // including any intermediate actions between its two edge markers.
         paintControlFill(g, getLocalBounds(), uiGreyDark);
@@ -314,6 +315,7 @@ public:
         if (checkingBackground) return false;
         if (inlineClipboard.isVisible() && inlineClipboard.getBounds().contains(x, y)) return true;
         auto* target = underlyingComponentAt({x, y});
+        if (isQuickActionAt(target, {x, y})) return true;
         if (auto* field = target != nullptr ? target->findParentComponentOfClass<ParameterField>() : nullptr;
             field != nullptr && bool(field->getProperties().getWithDefault("unitPageBack", false)))
             return false;
@@ -340,7 +342,7 @@ public:
 
     void mouseDown(const juce::MouseEvent& event) override
     {
-        if (closePending) return;
+        if (closePending || ava::manual_text::isPresentationTarget(event.originalComponent)) return;
 
         // Copy/Paste opens its own nested popup. Choosing an item in that popup
         // is still part of the current edit and must not dismiss this editor.
@@ -354,6 +356,7 @@ public:
         // On macOS it can run AFTER the editor opens CP/PT. Never treat that
         // popup gesture as an outside click and close the menu immediately.
         const auto position = getLocalPoint(nullptr, event.getScreenPosition());
+        if (isQuickActionAt(underlyingComponentAt(position), position)) return;
         const auto editArea = anchorBounds.isEmpty()
             ? getLocalArea(&textEditor, textEditor.getLocalBounds()).getIntersection(editorClip.getBounds())
             : editorClip.getBounds();
@@ -400,8 +403,9 @@ private:
             field != nullptr && field->hasBottomInternalControls())
         {
             const auto local = field->getLocalBounds();
-            const auto strip = field->getBottomSideZone(local, 0)
-                                   .getUnion(field->getBottomSideZone(local, 1));
+            auto strip = field->hasQuickButton() ? getInternalControlStrip(*field, local)
+                : field->getBottomSideZone(local, 0).getUnion(field->getBottomSideZone(local, 1));
+            if (field->hasQuickActions()) strip.setLeft(controlStripCell(strip, 1, 3).getX());
             return getLocalArea(field, strip).getIntersection(getVisibleControlBounds(*field, *this));
         }
         if (auto* box = dynamic_cast<BoxTextButton*>(anchor);
@@ -420,6 +424,14 @@ private:
             return getLocalArea(value, strip).getIntersection(getVisibleControlBounds(*value, *this));
         }
         return {};
+    }
+
+    bool isQuickActionAt(juce::Component* target, juce::Point<int> position) const
+    {
+        for (auto* c = target; c != nullptr; c = c->getParentComponent())
+            if (auto* field = dynamic_cast<ParameterField*>(c))
+                if (field->isQuickActionAt(field->getLocalPoint(this, position))) return true;
+        return false;
     }
 
     juce::Component* underlyingComponentAt(juce::Point<int> position)

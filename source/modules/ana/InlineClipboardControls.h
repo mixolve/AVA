@@ -38,6 +38,7 @@ public:
 
     void paint(juce::Graphics& g) override
     {
+        ava::manual_text::Scope manualText(*this);
         // Erase all of the original footer, not just the two button cells.
         g.fillAll(ana::ui::dark);
         for (int index = 0; index < 2; ++index)

@@ -23,6 +23,10 @@ bool AvaAudioProcessorEditor::restoreABStateSnapshot(const juce::MemoryBlock& sn
         return false;
 
     preserveEditorWindowState(*stateXml, valueTreeState.state);
+    juce::MemoryBlock currentState;
+    audioProcessor.getStateInformationForABCompareSnapshot(currentState);
+    if (auto currentXml = AvaAudioProcessor::getXmlFromBinary(currentState.getData(), int(currentState.getSize())))
+        preserveAnaWindowState(*stateXml, *currentXml);
 
     juce::MemoryBlock restoredSnapshot;
     AvaAudioProcessor::copyXmlToBinary(*stateXml, restoredSnapshot);

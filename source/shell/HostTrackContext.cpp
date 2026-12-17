@@ -212,6 +212,55 @@ static FxContext findFx(const ReaperHostContext& host)
     return context;
 }
 
+static int fxChainPosition(const ReaperHostContext& host, const FxContext& fx)
+{
+    if (fx.index < 0) return -1;
+    // REAPER encodes input/monitor FX with a high bit; it is not part of
+    // the displayed slot number. Ordinary chains are zero-based internally.
+    if (fx.index < 2 * recordFxOffset) return (fx.index & ~recordFxOffset) + 1;
+
+    // Container addresses are encoded, not linear slot numbers. Find the
+    // immediate parent's child slot using the same API as FX discovery.
+    const auto trackConfig = api<bool (*)(MediaTrack*, int, const char*, char*, int)>(host, "TrackFX_GetNamedConfigParm");
+    const auto takeConfig = api<bool (*)(MediaItem_Take*, int, const char*, char*, int)>(host, "TakeFX_GetNamedConfigParm");
+    const auto config = [&](int index, const char* key, char* text, int size)
+    {
+        return fx.take != nullptr ? takeConfig && takeConfig(fx.take, index, key, text, size)
+                                  : trackConfig && fx.track != nullptr && trackConfig(fx.track, index, key, text, size);
+    };
+    std::vector<int> pending;
+    if (fx.take != nullptr)
+    {
+        if (const auto count = api<int (*)(MediaItem_Take*)>(host, "TakeFX_GetCount"))
+            for (int i = 0, n = count(fx.take); i < n; ++i) pending.push_back(i);
+    }
+    else if (fx.track != nullptr)
+    {
+        if (const auto count = api<int (*)(MediaTrack*)>(host, "TrackFX_GetCount"))
+            for (int i = 0, n = count(fx.track); i < n; ++i) pending.push_back(i);
+        if (const auto count = api<int (*)(MediaTrack*)>(host, "TrackFX_GetRecCount"))
+            for (int i = 0, n = count(fx.track); i < n; ++i) pending.push_back(recordFxOffset | i);
+    }
+    for (size_t cursor = 0; cursor < pending.size() && cursor < 4096; ++cursor)
+    {
+        const auto index = pending[cursor];
+        std::array<char, 32> text {};
+        if (!config(index, "container_count", text.data(), int(text.size()))) continue;
+        const auto count = juce::jlimit(0, 4096, juce::String(text.data()).getIntValue());
+        for (int child = 0; child < count; ++child)
+        {
+            const auto key = "container_item." + juce::String(child);
+            std::array<char, 32> address {};
+            if (!config(index, key.toRawUTF8(), address.data(), int(address.size()))) continue;
+            const auto childIndex = juce::String(address.data()).getIntValue();
+            if (childIndex == fx.index) return child + 1;
+            if (pending.size() < 4096 && childIndex >= 2 * recordFxOffset)
+                pending.push_back(childIndex);
+        }
+    }
+    return -1;
+}
+
 static FxStatus readFxStatus(const ReaperHostContext& host, const FxContext& fx)
 {
     FxStatus result;
@@ -452,6 +501,7 @@ FxLocation TrackContext::getFxLocation() const
         result.index = fx.index;
         result.status = readFxStatus(*host, fx);
         result.trackNumber = trackNumber(*host, fx.track);
+        result.chainPosition = fxChainPosition(*host, fx);
         result.trackName = numberTrackName(fx.monitoring ? juce::String("Hardware Output") : ava::host::trackName(*host, fx.track), fx);
     }
 #endif
@@ -463,7 +513,7 @@ FxLocation TrackContext::getFxLocation() const
     return result;
 }
 
-FxStatus TrackContext::getFxStatus(const FxLocation& location, int* number) const
+FxStatus TrackContext::getFxStatus(const FxLocation& location, int* number, int* chainPosition) const
 {
 #if JucePlugin_Build_VST3
     if (const auto host = getReaperHost())
@@ -471,10 +521,12 @@ FxStatus TrackContext::getFxStatus(const FxLocation& location, int* number) cons
         const auto fx = resolveFx(*host, location);
         if (number != nullptr && fx.index >= 0)
             *number = trackNumber(*host, fx.track);
+        if (chainPosition != nullptr && fx.index >= 0)
+            *chainPosition = fxChainPosition(*host, fx);
         return readFxStatus(*host, fx);
     }
 #else
-    juce::ignoreUnused(location, number);
+    juce::ignoreUnused(location, number, chainPosition);
 #endif
     return {};
 }

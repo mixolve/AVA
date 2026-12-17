@@ -36,6 +36,7 @@ void InternalControlButton::mouseUp(const juce::MouseEvent& event)
 
 void InternalControlButton::paintButton(juce::Graphics& graphics, bool hovered, bool pressed)
 {
+    ava::manual_text::Scope manualText(*this);
     pressed = pressed || (!passive && isMouseButtonDown()
         && juce::ModifierKeys::getCurrentModifiers().isLeftButtonDown());
     const auto active = readActive ? readActive() : getToggleState();

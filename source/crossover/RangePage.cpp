@@ -123,8 +123,8 @@ void CrossoverRangePage::ParameterGroup::enableHorizontalLayout()
         secondaryRow->attach(isNst ? "nst-actions" : "sat-dynamics");
         secondaryRow->setScrollLabel(isNst ? "ACTIONS" : "DMCS");
         tertiaryRow = std::make_unique<HeaderControlRow>(*this);
-        tertiaryRow->attach(isNst ? "nst-prompts" : "sat-harmonics");
-        tertiaryRow->setScrollLabel(isNst ? "PROMPTS" : "HARMNCS");
+        tertiaryRow->attach(isNst ? "nst-prompts" : "sat-harmonics", !isNst);
+        if (!isNst) tertiaryRow->setScrollLabel("HARMNCS");
     }
 }
 
@@ -182,13 +182,10 @@ void CrossoverRangePage::ParameterGroup::resized()
         const auto bounds = getLocalBounds().withTrimmedTop(2 * (side + gap)).withHeight(side);
         if (blockIndex == int(ava::modules::chain::blocks::Id::nst) && tertiaryControls.size() == 2)
         {
-            const auto columnGap = getUiGap(*this);
-            const auto step = side + columnGap;
-            const auto available = juce::jmax(0, bounds.getWidth() - step - columnGap);
-            const auto columns = (available + 2 * columnGap) / step;
-            const auto first = columns >= 2 ? ((columns + 1) / 2) * step - columnGap : (available + 1) / 2;
-            const std::array widths{first, available - first};
-            tertiaryRow->layoutModuleControls(bounds, tertiaryControls, {}, widths);
+            // Both text fields occupy exactly three standard cells, with
+            // no reserved PROMPTS scroll tile.
+            const std::array spans{3, 3};
+            tertiaryRow->layoutModuleControls(bounds, tertiaryControls, spans);
         }
         else tertiaryRow->layoutModuleControls(bounds, tertiaryControls, tertiarySpans);
     }
@@ -212,7 +209,8 @@ void CrossoverRangePage::configureModuleScrollTile(juce::Component& block, const
     if (row != nullptr)
     {
         row->setScrollLabel(caption);
-        row->setModuleActions(isBypassed, includeBypass ? toggle : std::function<void()>{}, copy, paste);
+        row->setModuleActions(isBypassed, includeBypass ? toggle : std::function<void()>{}, copy, paste,
+                              "module-copy-settings", "module-paste-settings", !includeBypass);
     }
 }
 

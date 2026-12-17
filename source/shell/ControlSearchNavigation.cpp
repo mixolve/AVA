@@ -81,17 +81,12 @@ std::vector<ControlSearchEntry> AvaAudioProcessorEditor::findControls(const juce
                 append("RCV", path.joinIntoString(" / ") + " / RCV", component);
                 append("SND", path.joinIntoString(" / ") + " / SND", component);
             }
-            if (title == "WINDOW")
-                for (auto alias : {"WIDTH", "HEIGHT"}) append(alias, path.joinIntoString(" / ") + " / " + alias, component);
+            if (title == "WIDTH") append("WINDOW", path.joinIntoString(" / "), component);
             if (title == "HISTORY")
                 for (auto alias : {"UNDO", "REDO"}) append(alias, path.joinIntoString(" / ") + " / " + alias, component);
-            if (title == "PORTS")
-                for (auto alias : {"INPORT", "OUTPORT"}) append(alias, path.joinIntoString(" / ") + " / " + alias, component);
+            if (title == "INPORT" || title == "OUTPORT") append("PORTS", path.joinIntoString(" / "), component);
             if (title == "CH IN")
                 for (auto alias : {"MUT", "SOL"}) append(alias, path.joinIntoString(" / ") + " / " + alias, component);
-            if (title == "BYPASS" && control->getBottomValue() != nullptr)
-                append("COMPENS", path.joinIntoString(" / ") + " / COMPENS", component);
-            if (title == "NOTE S") append("BPM", path.joinIntoString(" / ") + " / BPM", component);
             if (title == "MODE S") append("AUTO S", path.joinIntoString(" / ") + " / AUTO S", component);
             return;
         }

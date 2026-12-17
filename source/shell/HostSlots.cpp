@@ -10,6 +10,7 @@
 #include "FilterOrderState.h"
 #include "OscController.h"
 #include "ModuleCopyTargets.h"
+#include "AnaHostSlotTargets.h"
 #include "ModuleSlotTargets.h"
 #include "../routing/Runtime.h"
 #include "../crossover/ModuleBindings.h"
@@ -195,7 +196,14 @@ juce::String AvaAudioProcessor::getHostSlotDisplayName(const int slot) const
         }
         if (controlName.isEmpty()) controlName = getOscDisplayName(copyLocal);
     }
-    else controlName = getOscDisplayName(local);
+    else
+    {
+        size_t anaBand = 0;
+        juce::String anaParameter;
+        if (ava::ana_host_slot_targets::parseOriginal(local, anaBand, anaParameter))
+            controlName = "ANA / BAND " + juce::String(int(anaBand) + 1) + " / " + getOscDisplayName(anaParameter);
+        else controlName = getOscDisplayName(local);
+    }
     return ava::routing::getDisplayName(topology, instance) + " / " + controlName;
 }
 
@@ -332,6 +340,14 @@ juce::RangedAudioParameter* AvaAudioProcessor::findLocalHostSlotTarget(const juc
         || parameterId.startsWith("instance-") || isNstParameterTarget(parameterId)) return nullptr;
     if (auto* parameter = parameters.getParameter(parameterId))
         return parameter;
+
+    size_t anaBand = 0;
+    juce::String anaParameter;
+    if (ava::ana_host_slot_targets::parseOriginal(parameterId, anaBand, anaParameter))
+    {
+        if (anaBand >= anaOriginals.size() || anaOriginals[anaBand] == nullptr) return nullptr;
+        return anaOriginals[anaBand]->getValueTreeState().getParameter(anaParameter);
+    }
 
     int copyUid = -1;
     juce::String local;

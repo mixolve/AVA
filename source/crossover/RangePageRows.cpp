@@ -6,6 +6,7 @@
 
 #include "../shell/EditorSetup.h"
 #include "../modules/shared/BlockParameters.h"
+#include "../modules/nst/DropPanel.h"
 #include "../modules/dyn/Parameters.h"
 
 #include <algorithm>
@@ -48,24 +49,8 @@ CrossoverRangePage::ParameterRow::ParameterRow(CrossoverRangePage& pageIn,
 
     bindAuxiliary(*control, owner.valueTreeState, auxiliaryToggleParameterId, policy, control.get());
     const juce::String suffix(spec.suffix);
-    if (suffix == "nst.seed-left" || suffix == "nst.seed-right")
-    {
-        auxiliaryIndicator = std::make_unique<AccessoryButton>("RANDOM");
-        auxiliaryIndicator->getProperties().set("disableDockSelection", true);
-        const auto otherSuffix = suffix == "nst.seed-left" ? "nst.seed-right" : "nst.seed-left";
-        auto* seed = owner.valueTreeState.getParameter(parameterId);
-        auto* other = owner.valueTreeState.getRawParameterValue(owner.config.makeRangeParameterId(page.rangeIndex, otherSuffix));
-        auxiliaryIndicator->onClick = [seed, other]
-        {
-            if (seed == nullptr || other == nullptr) return;
-            auto value = juce::Random::getSystemRandom().nextInt(100000);
-            if (value == juce::roundToInt(other->load())) value = (value + 1) % 100000;
-            seed->beginChangeGesture();
-            seed->setValueNotifyingHost(seed->convertTo0to1(float(value)));
-            seed->endChangeGesture();
-        };
-        control->setBottomAccessory(auxiliaryIndicator.get());
-    }
+    if (ava::modules::nst_drop::isSeedParameter(suffix))
+        ava::modules::nst_drop::configureSeed(*control, owner.valueTreeState);
     if (auxiliaryIndicator != nullptr) auxiliaryIndicator->onValueChanged = [this] { refreshInteractionState(); };
     refreshInteractionState();
 }
@@ -92,6 +77,8 @@ void CrossoverRangePage::ParameterRow::refreshInteractionState()
         control->setInteractionEnabled(policy.enabled);
         control->setValuePresentation(policy.presentation);
         control->setTitleText(policy.title != nullptr ? policy.title : controlSpec.label);
+        if (ava::modules::nst_drop::isSeedParameter(controlSpec.suffix))
+            ava::modules::nst_drop::refreshSeed(*control, policy.enabled);
     }
     if (auxiliaryIndicator != nullptr) auxiliaryIndicator->setEnabled(policy.enabled);
 }

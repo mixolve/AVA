@@ -49,6 +49,7 @@ public:
     }
     void paint(juce::Graphics& g) override
     {
+        ava::manual_text::Scope manualText(*this);
         const auto id=target?target():juce::String(); const bool available=slots && id.isNotEmpty();
         const bool assigned=available && slots->assigned(id);
         const bool hovering = hover.ready(available);

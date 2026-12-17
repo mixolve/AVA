@@ -3,6 +3,8 @@
 #include "ReaperSourceProvider.h"
 #include "../../shell/Controls.h"
 #include <array>
+#include <cstdint>
+#include <string>
 #include <functional>
 #include <vector>
 
@@ -15,12 +17,46 @@ class PushControl;
 namespace ava::modules::ana_module {
 class AnalyzerWindow;
 namespace snapshot_ui { class SnapshotsPanel; }
+// A native ANA window belongs to the plugin instance, not its transient editor.
+class WindowSession final : private juce::Timer {
+public:
+    WindowSession(std::shared_ptr<Processor>, const ava::host::TrackContext&, int instance, int band, int slot);
+    ~WindowSession() override;
+    Processor* identity() const noexcept { return processor.get(); }
+    void setOwner(juce::Component*);
+    void retire();
+    bool isRetired() const noexcept { return retired; }
+    void syncAnalyzerWindow(bool raise = false);
+private:
+    friend class View;
+    void timerCallback() override;
+    void ensureAnalyzer();
+    void registerScreenset();
+    void unregisterScreenset();
+    static std::intptr_t screensetCallback(int, const char*, void*, void*, int);
+    std::intptr_t handleScreenset(int, void*, int);
+    using ScreensetUnregister = void (*)(char*);
+    ScreensetUnregister screensetUnregister = nullptr;
+    std::string screensetId;
+    bool registeringScreenset = false;
+    bool retired = false;
+    const int screensetInstance, screensetBand, screensetSlot;
+    bool isAnalyzerRequestedOpen() const;
+    void setAnalyzerRequestedOpen(bool open);
+    bool alwaysOnTop() const;
+    std::shared_ptr<Processor> processor;
+    const ava::host::TrackContext& hostContext;
+    ReaperSourceProvider offline;
+    std::unique_ptr<AnalyzerWindow> window;
+    juce::Component::SafePointer<juce::Component> owner;
+    juce::String caption = "ANA";
+};
 // Native AVA module rows. The standalone graph window is a separate component.
 class View final : public ControlBlockComponent, private juce::Timer {
 public:
-    View(std::shared_ptr<Processor>, const ava::host::TrackContext&);
+    explicit View(std::shared_ptr<WindowSession>);
     ~View() override;
-    Processor* identity() const noexcept { return processor.get(); }
+    Processor* identity() const noexcept { return session->isRetired() ? nullptr : processor.get(); }
     void configure(juce::String caption, std::function<bool()> readBP, std::function<void()> toggleBP,
                    std::function<void()> copy, std::function<void()> paste);
     void resized() override;
@@ -45,7 +81,6 @@ private:
     bool isAnalyzerRequestedOpen() const;
     void setAnalyzerRequestedOpen(bool open);
     void syncAnalyzerWindow(bool raise = false);
-    void openAnalyzer(juce::Component& owner, bool raise);
     void refreshWindowControls();
     void refreshAnalyzer();
     void settingsChanged();
@@ -53,12 +88,12 @@ private:
     bool alwaysOnTop() const;
     bool isFrozen() const;
     void setFrozen(bool);
+    std::shared_ptr<WindowSession> session;
     std::shared_ptr<Processor> processor;
-    const ava::host::TrackContext& hostContext;
-    ReaperSourceProvider offline;
+    ReaperSourceProvider& offline;
+    std::unique_ptr<AnalyzerWindow>& window;
     std::array<std::vector<Setting>, rowCount> fields;
     std::array<std::unique_ptr<HeaderControlRow>, rowCount> rows;
-    std::unique_ptr<AnalyzerWindow> window;
     std::unique_ptr<snapshot_ui::SnapshotsPanel> snapshotsPanel;
     PushControl* windowButton = nullptr;
     PushControl* snapshotsButton = nullptr;

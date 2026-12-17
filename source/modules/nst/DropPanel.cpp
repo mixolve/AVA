@@ -1,6 +1,7 @@
 #include "DropPanel.h"
 #include "../../shell/Controls.h"
 #include "../../shell/ChoiceControl.h"
+#include "../../shell/ParameterControl.h"
 #include "../../shell/TextControl.h"
 #include "../../crossover/ParameterIds.h"
 #include "../../shell/MacFilePromiseDrop.h"
@@ -11,6 +12,7 @@
 #endif
 
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <optional>
 #include <limits>
@@ -412,7 +414,9 @@ public:
         tile.setClickOnRelease(BoxTextButton::ClickOnRelease::none);
         tile.setInteractionOutlineEnabled(false); // Passive drop body; LOAD keeps its own hover.
         tile.getProperties().set("rowReadout", true);
-        tile.setBottomIndicator(0, {[] { return 0; }, [this](bool) { chooseSource(); }}, "LOAD");
+        tile.getProperties().set("readoutFooterAction", true);
+        tile.setBottomIndicator(0, { [this] { return session->isBusy() ? -1 : 0; },
+            [this](bool) { chooseSource(); }}, "LOAD");
         tile.getProperties().set("controlHelp", "DROP AN AUDIO FILE HERE, OR PRESS LOAD TO OPEN A FILE. START RENDERS THE SELECTED FILE.");
         getProperties().set("disableDockSelection", true);
         timerCallback();
@@ -557,6 +561,43 @@ private:
 
 std::shared_ptr<Session> makeSession() { return std::make_shared<Session>(); }
 
+void configureSeed(ParameterControl& control, juce::AudioProcessorValueTreeState& state)
+{
+    const auto id = control.getParameterId();
+    const bool second = id.endsWith("nst.seed-right");
+    const auto prefix = id.upToLastOccurrenceOf("nst.seed-", false, false);
+    auto* seed = state.getParameter(id);
+    auto* other = state.getRawParameterValue(prefix + (second ? "nst.seed-left" : "nst.seed-right"));
+    auto* mode = state.getRawParameterValue(prefix + "nst.mode");
+    if (seed == nullptr || other == nullptr || mode == nullptr) return;
+    control.setTitleText(second ? "SEED 2" : "SEED 1");
+    control.setBottomIndicatorsVisible(false, false);
+    control.setPermanentFooterActions(true);
+    control.setBottomActions({{"RANDOM", [seed, other, mode, second]
+    {
+        if (second && mode->load() < .5f) return;
+        auto value = juce::Random::getSystemRandom().nextInt(100000);
+        if (value == juce::roundToInt(other->load())) value = (value + 1) % 100000;
+        seed->beginChangeGesture();
+        seed->setValueNotifyingHost(seed->convertTo0to1(float(value)));
+        seed->endChangeGesture();
+    }}});
+    refreshSeed(control, control.isInteractionEnabled());
+}
+
+void refreshSeed(ParameterControl& control, bool enabled)
+{
+    if (control.getParameterId().endsWith("nst.seed-right"))
+    {
+        const auto* state = control.getBoundState();
+        const auto prefix = control.getParameterId().upToLastOccurrenceOf("nst.seed-", false, false);
+        const auto* mode = state != nullptr ? state->getRawParameterValue(prefix + "nst.mode") : nullptr;
+        enabled = enabled && mode != nullptr && mode->load() >= .5f;
+    }
+    control.setInteractionEnabled(enabled);
+    control.setBottomActionEnabled("RANDOM", enabled);
+}
+
 std::unique_ptr<juce::Component> makePanel(std::shared_ptr<Session> session,
                                            juce::AudioProcessorValueTreeState& state, size_t band)
 {
@@ -564,25 +605,76 @@ std::unique_ptr<juce::Component> makePanel(std::shared_ptr<Session> session,
     return std::make_unique<DropPanel>(std::move(session));
 }
 
-// START with its internal STOP action, following the original NST action tile.
+// A row of independent push buttons, using the same three-cell geometry as Q.
+class ActionRow final : public juce::Component
+{
+public:
+    ActionRow() { setInterceptsMouseClicks(false, true); }
+
+    template <typename Button>
+    Button& add(std::unique_ptr<Button> button)
+    {
+        auto& added = *button;
+        added.getProperties().set("disableDockSelection", true);
+        addAndMakeVisible(added);
+        buttons.push_back(std::move(button));
+        resized();
+        return added;
+    }
+
+    void resized() override
+    {
+        const auto count = int(buttons.size());
+        for (int index = 0; index < count; ++index)
+            buttons[size_t(index)]->setBounds(controlStripCell(getLocalBounds(), index, count));
+    }
+
+    juce::Button& at(size_t index) { return *buttons[index]; }
+
+private:
+    std::vector<std::unique_ptr<juce::Button>> buttons;
+};
+
+void configureActionTile(BoxTextButton& tile, ActionRow& row, const juce::String& title)
+{
+    tile.getProperties().set("disableDockSelection", true);
+    tile.setButtonText(title);
+    tile.setClickOnRelease(BoxTextButton::ClickOnRelease::none);
+    tile.setInteractionOutlineEnabled(false);
+    tile.setReadoutActionRow(row);
+}
+
+InternalControlButton& addPush(ActionRow& row, const juce::String& label, const juce::String& help,
+                               std::function<void()> action)
+{
+    auto button = std::make_unique<InternalControlButton>(label);
+    button->setButtonText(label);
+    button->getProperties().set("controlHelp", help);
+    button->onClick = std::move(action);
+    return row.add(std::move(button));
+}
+
+// START and STOP remain independent so STOP works while rendering.
 class StartAction final : public juce::Component, private juce::Timer
 {
 public:
     StartAction(std::shared_ptr<Session> sessionIn, juce::AudioProcessorValueTreeState& stateIn, size_t bandIn)
         : session(std::move(sessionIn)), state(stateIn), band(bandIn)
     {
+        getProperties().set("disableDockSelection", true);
         addAndMakeVisible(tile);
-        tile.setBottomIndicatorsVisible(false, false);
-        tile.getProperties().set("disableDockSelection", true);
-        tile.getProperties().set("pushActionLabel", "START");
-        tile.setBottomActions({{"STOP",
-            [owner = session] { if (owner->isBusy()) owner->stop(); },
-            [owner = session] { return owner->isBusy(); }}});
-        tile.onTrigger = [this]
+        configureActionTile(tile, row, "ACTIONS");
+        addPush(row, "START", "START. RENDERS THE LOADED AUDIO FILE.", [this]
         {
             if (session->canStart()) session->start(readSettings(state, band));
             timerCallback();
-        };
+        });
+        tile.getProperties().set("readoutFooterAction", true);
+        tile.setBottomIndicator(0, { [this] { return session->isBusy() ? 0 : -1; }, [this](bool)
+        {
+            if (session->isBusy()) session->stop();
+            timerCallback();
+        }}, "STOP");
         timerCallback();
         startTimerHz(8);
     }
@@ -592,21 +684,18 @@ public:
 private:
     void timerCallback() override
     {
-        // Keep the parent enabled so the STOP action can work while START is
-        // inactive. The main PushControl value box is independently disabled.
-        tile.setInteractionEnabled(session->canStart());
-        for (auto* child : tile.getChildren())
-            if (child->getComponentID() == "sort-STOP")
-                child->setEnabled(session->isBusy());
+        row.at(0).setEnabled(session->canStart());
+        tile.refreshBottomIndicatorStates();
     }
 
     std::shared_ptr<Session> session;
     juce::AudioProcessorValueTreeState& state;
     const size_t band;
-    PushControl tile {"ACTIONS"};
+    BoxTextButton tile;
+    ActionRow row;
 };
 
-// INFO / numeric progress / elapsed time share the standard three rows.
+// INFO / numeric progress / elapsed time in the full-width footer.
 // ARA item counters are not applicable to AVA's single-file render.
 class RenderProgress final : public juce::Component, private juce::Timer
 {
@@ -658,92 +747,121 @@ std::unique_ptr<juce::Component> makeProgressControl(std::shared_ptr<Session> se
 class FileAction final : public juce::Component, private juce::Timer
 {
 public:
-    FileAction(std::shared_ptr<Session> sessionIn, std::optional<Result> resultIn)
-        : session(std::move(sessionIn)), result(resultIn)
+    enum class Kind { weights, drags, saves };
+
+    FileAction(std::shared_ptr<Session> sessionIn, Kind kindIn)
+        : session(std::move(sessionIn)), kind(kindIn)
     {
         getProperties().set("disableDockSelection", true);
-        if (result)
+        addAndMakeVisible(tile);
+        configureActionTile(tile, row, kind == Kind::weights ? "WEIGHTS" : kind == Kind::drags ? "DRAGS" : "SAVES");
+        if (kind == Kind::weights)
         {
-            addAndMakeVisible(tile);
-            tile.getProperties().set("disableDockSelection", true);
-            constexpr const char* labels[] {"DRAG 1\nHERE", "DRAG 2\nHERE", "DRAG 12\nHERE"};
-            tile.getProperties().set("rowReadout", true);
-            tile.getProperties().set("rowReadoutDrag", true);
-            tile.setButtonText(labels[size_t(*result)]);
-            tile.setClickOnRelease(BoxTextButton::ClickOnRelease::none);
-            tile.setDragRequiresControl(false);
-            // BoxTextButton starts a drag only when onControlDrag exists. With
-            // only onControlDragStarted assigned, DRAG 1/2/BOTH never fired.
-            tile.onControlDrag = [](const juce::MouseEvent&, bool) {};
-            tile.onControlDragStarted = [this]
+            addPush(row, "LOAD", "LOAD. CHOOSES THE MODEL WEIGHTS FOLDER.",
+                    [this] { chooseFile(std::nullopt); });
+            tile.getProperties().set("readoutFooterAction", true);
+            tile.setBottomIndicator(0, { [this]
             {
-                const auto file = session->result(*result);
-                if (file.existsAsFile()
-                    && ! juce::DragAndDropContainer::performExternalDragDropOfFiles(
-                        {file.getFullPathName()}, false, &tile))
-                    session->reportImportStatus("DRAG ERROR");
-            };
-            tile.setBottomIndicator(0, {[] { return 0; }, [this](bool) { chooseFile(); }}, "SAVE");
-        }
-        else
-        {
-            // WEIGHTS uses the standard push action row.
-            weightsTile = std::make_unique<PushControl>("WEIGHTS");
-            weightsTile->getProperties().set("pushOpensWindow", true);
-            weightsTile->getProperties().set("pushActionLabel", "LOAD");
-            weightsTile->setBottomIndicatorsVisible(false, false);
-            weightsTile->getProperties().set("disableDockSelection", true);
-            weightsTile->onTrigger = [this] { chooseFile(); };
-           #if AVA_NST_RENDERER
-            weightsTile->setBottomActions({{"DWNLOAD", []
+               #if AVA_NST_RENDERER
+                return session->isBusy() ? -1 : 0;
+               #else
+                juce::ignoreUnused(this);
+                return -1;
+               #endif
+            }, [](bool)
             {
+               #if AVA_NST_RENDERER
                 constexpr auto base = "https://huggingface.co/stabilityai/stable-audio-3-optimized/resolve/main/MLX/";
                 for (const auto* file : ::nst::modelFiles)
                     juce::URL(juce::String(base) + file + "?download=true").launchInDefaultBrowser();
-            }}});
-           #endif
-            addAndMakeVisible(*weightsTile);
+               #endif
+            }}, "DWNLOAD");
         }
-       #if AVA_NST_RENDERER
-        timerCallback();
-        startTimerHz(8);
-       #else
-        if (weightsTile != nullptr)
+        else
         {
-            weightsTile->getProperties().set("controlHelp", "WEIGHTS. " + session->weightsState() + ". LOAD CHOOSES THE WEIGHTS FOLDER. DWNLOAD OPENS THE MODEL DOWNLOADS.");
-            weightsTile->setEnabled(false);
+            constexpr const char* labels[] {"1", "2", "BOTH"};
+            tile.addAndMakeVisible(footer);
+            constexpr const char* hints[] {
+                "DRAG 1. DRAG THE FIRST GENERATED VOICE AS A MONO WAV.",
+                "DRAG 2. DRAG THE SECOND GENERATED VOICE AS A MONO WAV.",
+                "BOTH. DRAG THE TWO VOICES AS A STEREO WAV."};
+            for (size_t index = 0; index < 3; ++index)
+            {
+                const auto result = static_cast<Result>(index);
+                auto& targetRow = index == 2 ? footer : row;
+                if (kind == Kind::saves)
+                {
+                    addPush(targetRow, labels[index], juce::String("SAVE ") + labels[index] + ". SAVES THE GENERATED WAV FILE.",
+                            [this, result] { chooseFile(result); });
+                    continue;
+                }
+                auto button = std::make_unique<BoxTextButton>();
+                button->setButtonText(labels[index]);
+                button->getProperties().set("compactActionFace", true);
+                button->getProperties().set("embeddedControlButton", true);
+                button->getProperties().set("controlHelp", hints[index]);
+                button->setClickOnRelease(BoxTextButton::ClickOnRelease::none);
+                button->setDragRequiresControl(false);
+                // Use the existing drag threshold and native external file drag.
+                button->onControlDrag = [](const juce::MouseEvent&, bool) {};
+                button->onControlDragStarted = [this, result, source = button.get()]
+                {
+                    const auto file = session->result(result);
+                    if (file.existsAsFile()
+                        && !juce::DragAndDropContainer::performExternalDragDropOfFiles(
+                            {file.getFullPathName()}, false, source))
+                        session->reportImportStatus("DRAG ERROR");
+                };
+                targetRow.add(std::move(button));
+            }
         }
-        else tile.setEnabled(false);
+        timerCallback();
+       #if AVA_NST_RENDERER
+        startTimerHz(8);
        #endif
     }
 
     void resized() override
     {
-        if (weightsTile != nullptr) weightsTile->setBounds(getLocalBounds());
-        else tile.setBounds(getLocalBounds());
+        tile.setBounds(getLocalBounds());
+        if (kind != Kind::weights)
+            footer.setBounds(getInternalControlStrip(tile, tile.getLocalBounds()));
     }
 
 private:
     void timerCallback() override
     {
-        if (weightsTile != nullptr)
+        if (kind == Kind::weights)
         {
             const auto state = session->weightsState();
             if (state != displayedWeightsState)
             {
                 displayedWeightsState = state;
-                weightsTile->getProperties().set("controlHelp", "WEIGHTS. " + state + ". LOAD CHOOSES THE WEIGHTS FOLDER. DWNLOAD OPENS THE MODEL DOWNLOADS.");
+                tile.getProperties().set("controlHelp", "WEIGHTS. " + state + ". LOAD CHOOSES THE WEIGHTS FOLDER. DWNLOAD OPENS THE MODEL DOWNLOADS.");
             }
-            weightsTile->setEnabled(!session->isBusy());
+           #if AVA_NST_RENDERER
+            const bool available = !session->isBusy();
+           #else
+            const bool available = false;
+           #endif
+            row.setEnabled(available);
+            tile.refreshBottomIndicatorStates();
         }
-        else tile.setEnabled(session->result(*result).existsAsFile());
+        else
+        {
+            for (size_t index = 0; index < 3; ++index)
+                (index == 2 ? footer.at(0) : row.at(index))
+                    .setEnabled(session->result(static_cast<Result>(index)).existsAsFile());
+            tile.refreshBottomIndicatorStates();
+        }
     }
 
-    void chooseFile()
+    void chooseFile(std::optional<Result> result)
     {
         if (chooser != nullptr) return;
         const auto file = result ? session->result(*result) : juce::File();
         if (result && !file.existsAsFile()) return;
+        if (!result && session->isBusy()) return;
         auto initial = file;
         if (!result)
         {
@@ -757,13 +875,13 @@ private:
             ? juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
                 | juce::FileBrowserComponent::warnAboutOverwriting
             : juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories;
-        chooser->launchAsync(flags, [safe = juce::Component::SafePointer<FileAction>(this), file](const auto& picker)
+        chooser->launchAsync(flags, [safe = juce::Component::SafePointer<FileAction>(this), file, result](const auto& picker)
         {
             if (safe == nullptr) return;
             const auto selected = picker.getResult();
             if (selected != juce::File())
             {
-                if (safe->result)
+                if (result)
                 {
                     const auto destination = selected.withFileExtension(".wav");
                     if (file != destination && !file.copyFileTo(destination))
@@ -777,21 +895,26 @@ private:
     }
 
     std::shared_ptr<Session> session;
-    const std::optional<Result> result;
+    const Kind kind;
     BoxTextButton tile;
-    std::unique_ptr<PushControl> weightsTile;
+    ActionRow row, footer;
     juce::String displayedWeightsState;
     std::unique_ptr<juce::FileChooser> chooser;
 };
 
 std::unique_ptr<juce::Component> makeWeightsControl(std::shared_ptr<Session> session)
 {
-    return std::make_unique<FileAction>(std::move(session), std::nullopt);
+    return std::make_unique<FileAction>(std::move(session), FileAction::Kind::weights);
 }
 
-std::unique_ptr<juce::Component> makeResultControl(std::shared_ptr<Session> session, Result result)
+std::unique_ptr<juce::Component> makeDragsControl(std::shared_ptr<Session> session)
 {
-    return std::make_unique<FileAction>(std::move(session), result);
+    return std::make_unique<FileAction>(std::move(session), FileAction::Kind::drags);
+}
+
+std::unique_ptr<juce::Component> makeSavesControl(std::shared_ptr<Session> session)
+{
+    return std::make_unique<FileAction>(std::move(session), FileAction::Kind::saves);
 }
 
 juce::String getStatusText(Session& session)

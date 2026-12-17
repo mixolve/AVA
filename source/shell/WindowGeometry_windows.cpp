@@ -100,6 +100,17 @@ void returnAuxiliaryKeyboardFocus(juce::Component& component, juce::Component& o
         syncAuxiliaryWindow(component, &owner, pinned, true);
 }
 
+void returnAuxiliaryKeyboardFocusToHost(juce::Component& component, void* hostHandle, bool pinned)
+{
+    auto* window = getWindow(component);
+    auto* target = static_cast<HWND>(hostHandle);
+    if (window == nullptr || target == nullptr || !IsWindow(target)
+        || GetAncestor(target, GA_ROOT) == window || GetAncestor(GetFocus(), GA_ROOT) != window) return;
+    SetForegroundWindow(GetAncestor(target, GA_ROOT));
+    SetFocus(target);
+    if (GetAncestor(GetFocus(), GA_ROOT) != window) syncAuxiliaryWindow(component, nullptr, pinned, true);
+}
+
 }
 #elif ! JUCE_MAC
 namespace window_geometry
@@ -135,6 +146,8 @@ void returnAuxiliaryKeyboardFocus(juce::Component& component, juce::Component& o
             if (!peer->isFocused()) syncAuxiliaryWindow(component, &owner, pinned, true);
         }
 }
+
+void returnAuxiliaryKeyboardFocusToHost(juce::Component&, void*, bool) {}
 
 }
 #endif

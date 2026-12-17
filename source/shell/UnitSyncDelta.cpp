@@ -1,6 +1,8 @@
 #include "UnitSyncDelta.h"
 #include "Processor.h"
+#include "ModuleStackCore.h"
 #include "EditorStateSchema.h"
+#include "../modules/ana/Processor.h"
 
 #include <algorithm>
 #include <map>
@@ -29,10 +31,23 @@ juce::String encode(const juce::ValueTree& state)
 
 namespace
 {
+bool isAnaGeometry(const juce::Identifier& key)
+{
+    using Ana = ava::modules::ana_module::Processor;
+    return key == juce::Identifier(Ana::editorWindowOpenStateKey)
+        || key == juce::Identifier(Ana::editorBoundsStateKey)
+        || key == juce::Identifier(Ana::editorWidthStateKey)
+        || key == juce::Identifier(Ana::editorHeightStateKey)
+        || key == juce::Identifier(Ana::editorPositionStateKey)
+        || key == juce::Identifier(Ana::editorXStateKey)
+        || key == juce::Identifier(Ana::editorYStateKey);
+}
+
 bool isLocalNavigation(const juce::Identifier& key)
 {
     const auto name = key.toString();
-    return key == shell_editor_ui::controlTextureSeedKey
+    return isAnaGeometry(key)
+        || key == shell_editor_ui::controlTextureSeedKey
         || key == shell_editor_ui::inactiveModulesOrderKey
         || key == shell_editor_ui::pinnedUnitOrderKey
         || key == module_colours::stateKey
@@ -79,6 +94,30 @@ juce::var mergeJson(const juce::var& before, const juce::var& after, const juce:
                 auto nested = decode(current->getProperty(entry.name).toString());
                 if (merge(decode(previous.toString()), decode(entry.value.toString()), nested))
                     object.setProperty(entry.name, encode(nested));
+            }
+            else if (entry.name == juce::Identifier("anaState"))
+            {
+                // Original ANA is binary XML inside a band's JSON record.
+                // Merge its actual fields; never copy a sender's screen position.
+                auto previousState = decode(previous.toString());
+                auto freshState = decode(entry.value.toString());
+                auto localState = decode(current->getProperty(entry.name).toString());
+                if (previousState.isValid() && localState.isValid())
+                {
+                    if (merge(previousState, freshState, localState))
+                        object.setProperty(entry.name, encode(localState));
+                }
+                else if (freshState.isValid())
+                {
+                    removeLocalNavigation(freshState);
+                    if (localState.isValid())
+                        for (int i = 0; i < localState.getNumProperties(); ++i)
+                        {
+                            const auto key = localState.getPropertyName(i);
+                            if (isAnaGeometry(key)) freshState.setProperty(key, localState.getProperty(key), nullptr);
+                        }
+                    object.setProperty(entry.name, encode(freshState));
+                }
             }
             else if (!old->hasProperty(entry.name)) object.setProperty(entry.name, entry.value);
             else object.setProperty(entry.name, mergeJson(previous, entry.value, current->getProperty(entry.name)));
@@ -231,6 +270,14 @@ juce::String mergeStacks(const juce::String& before, const juce::String& after, 
     {
         const int uid = slot.getProperty("id", -1);
         if (uids.contains(uid)) return;
+        // Original IDs are fixed by type and recur across bands. Allocating
+        // a copy UID for a missing original leaves a slot without copy state
+        // and invalidates the whole serialized stack (including ANA -6).
+        if (uid < ava::module_stack::originalCount)
+        {
+            uids.emplace(uid, uid);
+            return;
+        }
         const auto slots = localBands[band].getProperty("slots", {});
         for (int i = 0; i < slots.size(); ++i)
             if (slots[i].getProperty("type", {}) == slot.getProperty("type", {})

@@ -8,6 +8,7 @@
 #include "EditorSetup.h"
 #include "../modules/shared/BlockChainProcessor.h"
 #include "../modules/dyn/Processor.h"
+#include "../modules/ana/Processor.h"
 #include "../modules/eql/Processor.h"
 #include "../modules/eql/RangeBank.h"
 
@@ -239,6 +240,17 @@ void AvaAudioProcessorEditor::refreshModuleStateListeners()
     if (auto* bank = audioProcessor.getEqlProcessorBank())
         for (size_t band = 0; band < bank->getCreatedRangeCount(); ++band) observeModule(bank->getProcessor(band));
 
+    for (size_t band = 0; band < ava::crossover::BufferRouter::numRanges; ++band)
+        for (const auto& slot : audioProcessor.getModuleStackForRange(band))
+            if (slot.type == module_order::ana)
+                if (auto processor = audioProcessor.getAnaProcessor(band, slot.uid))
+                {
+                    auto& state = processor->getValueTreeState();
+                    registerObservedModuleParameterListeners(state);
+                    state.state.addListener(this);
+                    observedAnaProcessors.push_back(std::move(processor));
+                }
+
     // A copy has its own APVTS. The original three listeners do not observe
     // changes to the added instances, so ALL can retain stale controls even
     // when the MODULES stack is already updated.
@@ -274,6 +286,9 @@ void AvaAudioProcessorEditor::clearModuleStateListeners()
             state.removeListener(this);
 
     observedModuleStates.clear();
+    for (const auto& processor : observedAnaProcessors)
+        processor->getValueTreeState().state.removeListener(this);
+    observedAnaProcessors.clear();
 }
 
 void AvaAudioProcessorEditor::detachModuleEditorBindings()

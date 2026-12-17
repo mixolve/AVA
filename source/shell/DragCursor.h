@@ -52,6 +52,20 @@ public:
         source->hideCursor();
         if (!isTimerRunning()) startTimer(50);
     }
+    // Text panning uses the same drag lifetime but keeps the pointer visible.
+    void holdVisibleHand(const juce::MouseEvent& event)
+    {
+        if (source.has_value()) return;
+        source = event.source;
+        component = event.eventComponent;
+        if (component != nullptr)
+        {
+            original = component->getMouseCursor();
+            component->setMouseCursor(juce::MouseCursor::DraggingHandCursor);
+        }
+        source->forceMouseCursorUpdate();
+        startTimer(50);
+    }
     bool isHeld() const noexcept { return source.has_value() && !revealPending; }
 
     void setReturnPosition(juce::Point<float> position)

@@ -117,12 +117,17 @@ public:
 class DockSortOverlay final : public juce::Component
 {
 public:
-    DockSortOverlay() { setMouseCursor(juce::MouseCursor::NormalCursor); }
+    DockSortOverlay() { setMouseCursor(juce::MouseCursor::DraggingHandCursor); }
     ~DockSortOverlay() override { if (dragging) beginDragAutoRepeat(0); }
     std::function<void(const juce::MouseEvent&, int)> onGesture;
+    void mouseMove(const juce::MouseEvent& event) override
+    { if (!dragging && onGesture) onGesture(event, 3); }
+    void mouseEnter(const juce::MouseEvent& event) override { mouseMove(event); }
+    void mouseExit(const juce::MouseEvent& event) override
+    { if (!dragging && onGesture) onGesture(event, 4); }
     void mouseDown(const juce::MouseEvent& event) override
     {
-        if (!event.mods.isLeftButtonDown()) return;
+        if (!event.mods.isLeftButtonDown() || event.mods.isAnyModifierKeyDown()) return;
         dragging = true;
         beginDragAutoRepeat(40);
         if (onGesture) onGesture(event, 0);
@@ -135,8 +140,9 @@ public:
     }
     void mouseUp(const juce::MouseEvent& event) override
     {
+        if (!dragging) return;
         dragging = false;
-        setMouseCursor(juce::MouseCursor::NormalCursor);
+        setMouseCursor(juce::MouseCursor::DraggingHandCursor);
         beginDragAutoRepeat(0);
         if (onGesture) onGesture(event, 2);
     }
@@ -158,21 +164,22 @@ public:
     explicit HeaderControlRow(ControlBlockComponent& blockIn);
     ~HeaderControlRow();
 
-    void attach(const juce::String& name);
+    void attach(const juce::String& name, bool withScrollControl = true);
     void layoutInline(juce::Rectangle<int> bounds, std::span<juce::Component* const> controls,
                       bool visible = true, std::span<const int> columnSpans = {});
     void setScrollLabel(const juce::String& label);
     void setModuleActions(const std::function<bool()>& isBypassed, const std::function<void()>& toggle,
                           const std::function<void()>& copy, const std::function<void()>& paste,
                           const juce::String& copyId = "module-copy-settings",
-                          const juce::String& pasteId = "module-paste-settings");
+                          const juce::String& pasteId = "module-paste-settings",
+                          bool permanentFooter = false);
     struct ScrollAction
     {
         juce::String label, componentId;
         std::function<void()> trigger;
         std::function<bool()> isActive = {};
     };
-    void setScrollActions(ScrollAction first, ScrollAction second);
+    void setScrollActions(ScrollAction first, ScrollAction second, bool permanentFooter = false);
     void setScrollActionEnabled(const juce::String& label, bool enabled);
     void layoutModuleControls(juce::Rectangle<int> bounds, std::vector<juce::Component*>& controls,
                               std::span<const int> columnSpans = {},
@@ -260,6 +267,7 @@ private:
     void pasteAllEqlFilters();
 
 public:
+    bool hasActiveTextPrompt() const noexcept { return textPromptOverlay != nullptr; }
     bool isHostSlotAssigned(const juce::String& parameterId) const;
     bool handleHostSlotAssignRequest(const juce::String& parameterId);
     void showTextPrompt(const juce::String& currentText,
@@ -404,6 +412,8 @@ private:
     juce::AudioProcessorValueTreeState& valueTreeState;
     std::vector<juce::ValueTree> observedModuleStates;
     std::vector<ObservedModuleParameterListeners> observedModuleParameterListeners;
+    // Keep ANA's independently allocated APVTS alive until listeners detach.
+    std::vector<std::shared_ptr<ava::modules::ana_module::Processor>> observedAnaProcessors;
     std::unique_ptr<AvaLookAndFeel> lookAndFeel;
     std::unique_ptr<juce::Component> windowDragHandle;
     std::unique_ptr<LocalChoiceControl> unitNumberControl;
@@ -425,11 +435,11 @@ private:
     std::unique_ptr<PresetsSection> presetsSection;
     bool restoringEditorUiState = true;
     bool layingOutEditor = false;
-    std::unique_ptr<ParameterControl> globalBypassButton;
+    std::unique_ptr<ParameterControl> globalBypassButton, globalCompensationControl;
     std::unique_ptr<PushControl> historyControl;
     std::unique_ptr<LocalChoiceControl> abControl;
     std::unique_ptr<LocalChoiceControl> unitZoomControl;
-    std::unique_ptr<LocalChoiceControl> unitWidthControl;
+    std::unique_ptr<LocalChoiceControl> unitWidthControl, unitHeightControl;
     std::unique_ptr<LocalChoiceControl> unitDockSizeControl;
     std::unique_ptr<SquareTextLabel> unitSampleRateLabel, clipCountControl, linkStatusControl;
     std::unique_ptr<PushControl> sortFiltersButton;
@@ -506,7 +516,8 @@ private:
     juce::String quickAccessOrderCache;
     std::unique_ptr<juce::TooltipWindow> dockTooltipWindow;
     juce::Component::SafePointer<ControlSearchPanel> controlHelpPanel, nstStatusPanel;
-    std::optional<juce::Point<int>> controlHelpReflowPointer;
+    std::unique_ptr<juce::Component> controlHelpClickShield;
+    void selectControlHelp(juce::Component* target, juce::Point<int> screen);
     juce::String controlHelpText;
     double controlHelpStartedAtMs = 0.0;
     bool controlHelpOverlayVisible = false;

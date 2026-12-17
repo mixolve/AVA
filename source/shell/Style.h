@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Metrics.h"
+#include "ManualText.h"
 #include "UiSvg.h"
 #include "../modules/shared/ParameterFormatting.h"
 
@@ -111,11 +112,7 @@ class MarqueeClock
 {
 public:
     double elapsedSeconds(const juce::String& text);
-    void reset() { lastText.clear(); }
-
-private:
-    juce::String lastText;
-    double startedAtMs = 0.0;
+    void reset() {}
 };
 
 bool drawSquareControlText(juce::Graphics& graphics, const juce::String& text,
@@ -158,14 +155,8 @@ inline juce::Rectangle<int> getInternalControlStrip(const juce::Component& compo
     return strip;
 }
 
-inline void paintEmptyInternalControlStrip(juce::Graphics& g, const juce::Component& component,
-                                           juce::Rectangle<int> bounds)
-{
-    if (!reservesInternalControlRow(component, bounds)) return;
-    const auto strip = getInternalControlStrip(component, bounds);
-    if (!strip.isEmpty())
-        paintInternalControl(g, strip, false, false, false, false, true);
-}
+bool drawEmbeddedButtonText(juce::Graphics&, const juce::String&, juce::Rectangle<int>,
+                            juce::Colour colour, double elapsedSeconds);
 
 inline juce::Rectangle<int> controlStripCell(juce::Rectangle<int> strip, int slot, int columns)
 {

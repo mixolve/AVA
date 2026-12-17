@@ -40,6 +40,7 @@ public:
         bool canSetBypass = false;
         juce::String uuid;
         int trackNumber = -1;
+        int chainPosition = -1;
     };
     std::vector<NavigationUnit> navigationUnits(uint64_t source);
     bool isUnitOffline(uint64_t unit);

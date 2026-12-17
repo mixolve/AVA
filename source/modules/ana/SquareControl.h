@@ -3,6 +3,7 @@
 #include "ValueRange.h"
 #include "PointerInput.h"
 #include "ValueDragCursor.h"
+#include "../../shell/UiSvg.h"
 #include <limits>
 
 namespace ana::ui::square
@@ -27,17 +28,54 @@ inline constexpr int contentWidth = columns * size + (columns - 1) * spacing;
 inline constexpr int windowWidth = contentWidth + 4 * spacing + 40;
 inline const juce::Colour panelBackground { 0xff666666 };
 inline const juce::Colour disabled { 0xff888888 };
-inline juce::Rectangle<int> rail(juce::Rectangle<int> bounds)
+inline int rowHeight(juce::Rectangle<int> bounds)
 {
-    return bounds.reduced(edgeInset).withHeight(indicatorSize);
+    return juce::jmax(0, (bounds.getHeight() - 2 * edgeInset - 2 * innerGap) / 3);
 }
-
+inline juce::Rectangle<int> footerBounds(juce::Rectangle<int> bounds)
+{
+    return bounds.reduced(edgeInset).removeFromBottom(rowHeight(bounds));
+}
+inline juce::Rectangle<int> quickBounds(juce::Rectangle<int> bounds)
+{
+    auto footer = footerBounds(bounds);
+    return footer.withWidth(juce::jmax(0, footer.getWidth() - 2 * innerGap) / 3);
+}
+inline juce::Rectangle<int> footerCell(juce::Rectangle<int> bounds, int index, int count)
+{
+    const auto footer = footerBounds(bounds);
+    count = juce::jmax(1, count);
+    index = juce::jlimit(0, count - 1, index);
+    const int gap = count > 1 ? juce::jmin(innerGap, footer.getWidth() / (count - 1)) : 0;
+    const auto usable = juce::jmax(0, footer.getWidth() - gap * (count - 1));
+    const auto left = footer.getX() + usable * index / count + gap * index;
+    const auto right = footer.getX() + usable * (index + 1) / count + gap * index;
+    return {left, footer.getY(), right - left, footer.getHeight()};
+}
+inline juce::Rectangle<int> rail(juce::Rectangle<int> bounds, int actionCells = 0)
+{
+    auto track = footerBounds(bounds);
+    if (actionCells > 0) track.setLeft(footerCell(bounds, juce::jlimit(1, 2, actionCells), 3).getX());
+    const auto height = juce::jmax(0, juce::jmin(indicatorSize, juce::jmin(track.getHeight(), track.getWidth())));
+    return track.withY(track.getCentreY() - height / 2).withHeight(height);
+}
 inline juce::Rectangle<int> textBounds(juce::Rectangle<int> bounds, bool hasRail, bool hasFooter = false)
 {
+    juce::ignoreUnused(hasRail, hasFooter);
     auto text = bounds.reduced(edgeInset);
-    if (hasRail) text.removeFromTop(indicatorSize + innerGap);
-    if (hasFooter) text.removeFromBottom(indicatorSize + innerGap);
+    text.setBottom(footerBounds(bounds).getY() - innerGap);
     return text;
+}
+inline juce::Rectangle<int> valueBounds(juce::Rectangle<int> bounds)
+{
+    auto area = textBounds(bounds, false, true);
+    return area.removeFromBottom(juce::jmin(rowHeight(bounds), area.getHeight()));
+}
+inline juce::Rectangle<int> nameBounds(juce::Rectangle<int> bounds)
+{
+    auto area = textBounds(bounds, false, true);
+    area.setBottom(valueBounds(bounds).getY() - innerGap);
+    return area;
 }
 
 class CaptionClock
@@ -45,18 +83,10 @@ class CaptionClock
 public:
     double elapsed(const juce::String& text)
     {
-        const auto now = juce::Time::getMillisecondCounterHiRes();
-        if (text != lastText)
-        {
-            lastText = text;
-            startedAt = now;
-        }
-        return (now - startedAt) * 0.001;
+        juce::ignoreUnused(text);
+        return 0.0;
     }
 
-private:
-    juce::String lastText;
-    double startedAt = 0.0;
 };
 
 inline bool drawCaption(juce::Graphics& g, const juce::String& source, juce::Rectangle<int> bounds,
@@ -110,9 +140,11 @@ inline bool drawCaption(juce::Graphics& g, const juce::String& source, juce::Rec
     return scrolling;
 }
 
-inline void paintBody(juce::Graphics& g, juce::Rectangle<int> bounds)
+inline void paintBody(juce::Graphics& g, juce::Rectangle<int> bounds, const juce::Component& owner)
 {
-    g.setColour(dark); g.fillRect(bounds);
+    const auto position = owner.getTopLevelComponent()->getLocalPoint(&owner, bounds.getPosition());
+    const auto index = (juce::uint32(position.x) * 0x9e3779b1u ^ juce::uint32(position.y) * 0x85ebca77u) & 0x7fffffffu;
+    ava::ui_svg::paintControlTextureTile(g, bounds.reduced(1), dark, int(index), 1, 1);
     g.setColour(light); g.drawRect(bounds, 1);
 }
 
@@ -144,29 +176,41 @@ inline bool drawEmbeddedButtonText(juce::Graphics& g, const juce::String& text, 
         const auto cap = capInk.getBounds();
         if (cap.isEmpty()) return false;
         const auto heightScale = zone.getHeight() / cap.getHeight();
-        const auto scale = fitWidth ? juce::jmin(heightScale, zone.getWidth() / shape.getWidth()) : heightScale;
+        const auto scale = heightScale;
+        juce::ignoreUnused(fitWidth);
         const auto width = shape.getWidth() * scale;
-        const auto overflow = !fitWidth && width > zone.getWidth();
-        const auto period = width + 8.0f;
-        const auto offset = overflow ? float(std::fmod(juce::Time::getMillisecondCounterHiRes() * 0.024, double(period))) : 0.0f;
-        const auto x = overflow ? zone.getX() - offset : zone.getCentreX() - width * 0.5f;
+        const auto overflow = width > zone.getWidth();
         const auto y = zone.getCentreY() - cap.getCentreY() * scale;
         const juce::Graphics::ScopedSaveState saved(g);
         g.reduceClipRegion(bounds.reduced(1));
-        g.fillPath(ink, juce::AffineTransform::scale(scale).translated(x - shape.getX() * scale, y));
         if (overflow)
         {
-            g.fillPath(ink, juce::AffineTransform::scale(scale).translated(x + period - shape.getX() * scale, y));
-            return true;
+            const auto font = makeFont().withHeight(makeFont().getHeight() * scale);
+            g.setFont(font);
+            return drawLoopingText(g, text.trim(), bounds.reduced(1), font);
         }
+        g.fillPath(ink, juce::AffineTransform::scale(scale).translated(zone.getCentreX() - width * 0.5f - shape.getX() * scale, y));
     }
     return false;
 }
 
-inline juce::Rectangle<int> footerBounds(juce::Rectangle<int> bounds)
+class QuickButton final : public juce::Button
 {
-    return bounds.reduced(edgeInset).removeFromBottom(indicatorSize);
-}
+public:
+    QuickButton() : juce::Button("Q")
+    {
+        setButtonText("Q"); setComponentID("ana-parameter-quick-actions");
+        setWantsKeyboardFocus(false); setMouseClickGrabsKeyboardFocus(false);
+        setClickingTogglesState(true);
+    }
+    void paintButton(juce::Graphics& g, bool hover, bool down) override
+    {
+        const bool on = isEnabled() && getToggleState();
+        const bool hovered = isEnabled() && hover;
+        g.fillAll(!isEnabled() ? disabled : down || on ? white : hovered ? panelBackground : light);
+        drawEmbeddedButtonText(g, "Q", getLocalBounds(), hovered && !down && !on ? white : background);
+    }
+};
 
 inline const juce::Identifier invertShowProperty { "ana.settings.invertShow" };
 
@@ -178,9 +222,9 @@ inline bool isShowInverted(const juce::Component& component)
     return false;
 }
 
-inline juce::Rectangle<int> marker(juce::Rectangle<int> bounds, double position)
+inline juce::Rectangle<int> marker(juce::Rectangle<int> bounds, double position, int actionCells = 0)
 {
-    const auto track = rail(bounds);
+    const auto track = rail(bounds, actionCells);
     const auto x = track.getX() + juce::roundToInt((track.getWidth() - track.getHeight())
         * juce::jlimit(0.0, 1.0, position));
     return { x, track.getY(), track.getHeight(), track.getHeight() };
@@ -295,9 +339,9 @@ inline void paintResetHandle(juce::Graphics& g, juce::Rectangle<int> bounds,
 }
 
 inline void paintRail(juce::Graphics& g, juce::Rectangle<int> bounds, double position, bool enabled,
-                      bool interacting, bool marked)
+                      bool interacting, bool marked, int actionCells = 0)
 {
-    const auto track = rail(bounds);
+    const auto track = rail(bounds, actionCells);
     if (marked)
     {
         g.setColour(white);
@@ -311,7 +355,7 @@ inline void paintRail(juce::Graphics& g, juce::Rectangle<int> bounds, double pos
     // AVA: the upper potentiometer marker is a position indicator, not a
     // hoverable button. Its optional R reset is handled on mouse-up only.
     g.setColour(enabled && interacting ? white : marked ? white : enabled ? light : disabled);
-    g.fillRect(marker(bounds, position));
+    g.fillRect(marker(bounds, position, actionCells));
 }
 
 // Lock to one drag axis; Shift fine-adjusts using the same travel scale.

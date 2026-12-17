@@ -110,9 +110,9 @@ public:
         resized();
         repaint();
     }
-    void setSquareRailVisible(bool visible) { squareRailVisible=visible; repaint(); }
+    void setSquareRailVisible(bool visible) { squareRailVisible=visible; resized(); repaint(); }
     bool hasSquareRail() const { return squareRailVisible || getClickingTogglesState(); }
-    void resized() override { slotIndicator.layout(getLocalBounds(),squareStyle && bottomSlotVisible); }
+    void resized() override;
     void setSlotIndicatorVisible(bool visible) { bottomSlotVisible=visible; resized(); repaint(); }
     void bindHostSlots(AnaHostSlots* slots,std::function<juce::String()> id) { slotIndicator.bind(slots,std::move(id)); resized(); }
     std::function<juce::String()> valueTextProvider;
@@ -129,8 +129,9 @@ public:
 private:
     void timerCallback() override;
     juce::Rectangle<int> squareCaptionBounds() const
-    { return ana::ui::square::textBounds(getLocalBounds(), hasSquareRail(), bottomSlotVisible); }
+    { return ana::ui::square::valueBounds(getLocalBounds()); }
     AnaSlotIndicator slotIndicator;
+    int squareFooterActionCount() const { return int(squareStyle && bottomSlotVisible && slotIndicator.hasTarget()); }
     int textHorizontalInset=8;
     bool interactionEnabled=true;
     bool bottomSlotVisible=true;

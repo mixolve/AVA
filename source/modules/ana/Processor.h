@@ -13,7 +13,7 @@
 namespace ava::modules::ana_module {
 class ReaperSourceProvider;
 const char* resolveParameterId(const juce::AudioProcessorValueTreeState&, const char*) noexcept;
-class Processor final {
+class Processor final : private juce::AudioProcessorValueTreeState::Listener, private juce::AsyncUpdater {
 public:
     static constexpr const char* scopEqualHeightParameterId="scop/equal-height";
     static constexpr const char* scopOverallFullParameterId="scop/overall-full";
@@ -129,6 +129,11 @@ public:
     static constexpr const char* editorWindowOpenStateKey = "ana.editor.open";
     static constexpr const char* editorWidthStateKey = "ana.editor.width";
     static constexpr const char* editorHeightStateKey = "ana.editor.height";
+    // One atomic property for the native window position. The X/Y keys are
+    // read for compatibility with V3 project chunks.
+    static constexpr const char* editorPositionStateKey = "ana.editor.position";
+    // Canonical project geometry (native logical X/Y, component width/height).
+    static constexpr const char* editorBoundsStateKey = "ana.editor.bounds";
     static constexpr const char* editorXStateKey = "ana.editor.x";
     static constexpr const char* editorYStateKey = "ana.editor.y";
     static constexpr const char* scopSingleViewStateKey = "ana.scop.singleView";
@@ -183,7 +188,6 @@ public:
     void setSelectedOfflineTakeNumber(int);
     void forceOfflineRefresh();
     void cancelOfflineAnalysis();
-    void applyControlParameterChange(const juce::String& id);
     bool isControlParameterInteractionEnabled(const juce::String& id) const;
     void setPlainParameter(const char*, float);
     void setDisplayChoice(int);
@@ -223,6 +227,7 @@ public:
     void setScopLinkedNormalized(bool);
     void setHostTempo(double bpm) noexcept { if (bpm > 0.0) hostTempoBpm.store(bpm, std::memory_order_relaxed); }
     Processor();
+    ~Processor() override;
     void prepareToPlay(double, int);
     void releaseResources();
     void resetRealtimeAnalysis();
@@ -245,6 +250,22 @@ public:
     ana::lvls::LvlsProcessor& getLvlsProcessor() noexcept { return lvlsProcessor; }
     ana::MultibandScop& getMultibandScop() noexcept { return multibandScop; }
 private:
+    // These controls have model-side consequences in addition to the APVTS
+    // value itself. A fixed bitset lets automation defer UI/REAPER work without
+    // allocating a queue or executing it inside a parameter callback.
+    inline static constexpr std::array<const char*, 16> semanticParameters {
+        displayChoiceParameterId, analysisModeParameterId, offlineMonitorParameterId,
+        offlineKeepSecondTakeParameterId, corrModeParameterId, scopOverallFullParameterId,
+        scopEqualHeightParameterId, lvlsPeakRmsVisibleParameterId, lvlsLoudnessVisibleParameterId,
+        lvlsMetricsVisibleParameterId, crossoverCountParameterId,
+        crossoverParameterIds[0], crossoverParameterIds[1], crossoverParameterIds[2],
+        crossoverParameterIds[3], crossoverParameterIds[4]
+    };
+    void parameterChanged(const juce::String&, float) override;
+    void handleAsyncUpdate() override;
+    void applyControlParameterChange(const juce::String& id);
+    std::atomic<unsigned> pendingSemanticParameters {0};
+    std::atomic<bool> restoringParameters {false};
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
     ava::ModuleParameterHost parameterHost;
     juce::AudioProcessorValueTreeState parameters;

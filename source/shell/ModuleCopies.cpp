@@ -5,6 +5,7 @@
 #include "../modules/dyn/Processor.h"
 #include "../modules/eql/RangeBank.h"
 #include "ModuleCopyTargets.h"
+#include "AnaHostSlotTargets.h"
 #include "ModuleSlotTargets.h"
 #include "ModuleStackState.h"
 #include "../routing/State.h"
@@ -67,6 +68,8 @@ std::shared_ptr<ava::modules::ana_module::Processor> AvaAudioProcessor::getAnaPr
 {
     const juce::ScopedLock lock(processingLock);
     if (band >= anaOriginals.size()) return {};
+    const auto* slot = ava::module_stack::find(moduleStacks[band], uid);
+    if (slot == nullptr || slot->type != module_order::ana) return {};
     if (uid == ava::module_stack::originalUid(module_order::ana)) return anaOriginals[band];
     const auto it = moduleCopies.find(uid);
     return it != moduleCopies.end() && it->second->range == int(band) ? it->second->ana : nullptr;
@@ -215,6 +218,7 @@ bool AvaAudioProcessor::deleteModuleSlot(size_t band,int uid)
         juce::String local;
         const auto qualified = ava::routing::parseParameterTarget(assigned, instanceId, local);
         if (qualified && instanceId != getRoutingInstanceId()) continue;
+        if (!qualified && routingInstance) continue;
         if (!qualified) local = assigned;
         int copyUid = -1;
         juce::String copyParameter;
@@ -224,7 +228,11 @@ bool AvaAudioProcessor::deleteModuleSlot(size_t band,int uid)
             && ava::module_copy_targets::parse(local, copyUid, copyParameter) && copyUid == uid;
         const bool isDeletedModuleBypass = ava::module_slot_targets::parse(local, moduleBand, moduleUid)
             && moduleBand == band && moduleUid == uid;
-        if (isDeletedCopyParameter || isDeletedModuleBypass)
+        size_t anaBand = 0;
+        juce::String anaParameter;
+        const bool isDeletedOriginalAnaParameter = uid == ava::module_stack::originalUid(module_order::ana)
+            && ava::ana_host_slot_targets::parseOriginal(local, anaBand, anaParameter) && anaBand == band;
+        if (isDeletedCopyParameter || isDeletedModuleBypass || isDeletedOriginalAnaParameter)
             owner.clearHostSlotAssignment(index);
     }
     moduleSlotBypassTargets.erase(std::make_pair(band, uid));
@@ -250,6 +258,7 @@ bool AvaAudioProcessor::setModuleSlotShown(size_t band, int uid, bool shown)
     {
         anaOriginals[band] = createAnaProcessor();
         registerLoadedModuleStateListeners();
+        refreshHostSlotTargets();
     }
     slot->shown = shown;
     publishRenderGraph();
@@ -482,7 +491,17 @@ bool AvaAudioProcessor::restoreModuleCopies(const juce::ValueTree& state)
         }
         clearLoadedModuleStateListeners();
     }
-    if (copySetChanged || std::any_of(moduleSlotBypassTargets.begin(), moduleSlotBypassTargets.end(), removesBypassTarget))
+    const bool anaSetChanged = [&]
+    {
+        for (size_t band = 0; band < nextStacks.size(); ++band)
+        {
+            const auto* slot = ava::module_stack::find(nextStacks[band], ava::module_stack::originalUid(module_order::ana));
+            const bool needsProcessor = slot != nullptr && (slot->shown || !decoded->anaOriginalStates[band].isEmpty());
+            if (needsProcessor != bool(anaOriginals[band])) return true;
+        }
+        return false;
+    }();
+    if (copySetChanged || anaSetChanged || std::any_of(moduleSlotBypassTargets.begin(), moduleSlotBypassTargets.end(), removesBypassTarget))
         invalidateHostSlotTargets();
     std::erase_if(moduleSlotBypassTargets, removesBypassTarget);
     for (size_t band = 0; band < nextStacks.size(); ++band)

@@ -109,6 +109,9 @@ bool drawCompactControlText(juce::Graphics& graphics, const juce::String& text,
                             juce::Rectangle<int> bounds, juce::Justification justification,
                             std::optional<juce::Colour> cacheColour)
 {
+    if (getTextPixelWidth(makeUiFont(), text.trim()) > bounds.reduced(1).getWidth())
+        return drawLoopingText(graphics, text.trim(), bounds.reduced(1), makeUiFont(), justification,
+                               0.0, 0.0f, true, true, cacheColour);
     if (cacheColour && !text.isEmpty() && text.length() <= 256)
     {
         const auto size = ava::ui_paint_cache::physicalSize(graphics, bounds);
@@ -159,13 +162,8 @@ juce::String visibleControlCaption(const juce::String& source)
 
 double MarqueeClock::elapsedSeconds(const juce::String& text)
 {
-    const auto now = juce::Time::getMillisecondCounterHiRes();
-    if (text != lastText)
-    {
-        lastText = text;
-        startedAtMs = now;
-    }
-    return (now - startedAtMs) * 0.001;
+    juce::ignoreUnused(text);
+    return 0.0;
 }
 
 bool drawSquareControlText(juce::Graphics& graphics, const juce::String& source,
@@ -299,14 +297,6 @@ int getTextPixelWidth(const juce::Font& font, const juce::String& text)
     return width;
 }
 
-static float marqueeOffset(double elapsedSeconds, double pixelsPerSecond, double zoneWidth, double period)
-{
-    const auto distance = elapsedSeconds * pixelsPerSecond - zoneWidth * 0.25;
-    // The first pass enters from the quarter mark. Later passes use the
-    // regular period so the gap between repetitions stays continuous.
-    return float(distance < 0.0 ? distance : std::fmod(distance, period));
-}
-
 static bool drawLoopingTextUncached(juce::Graphics& graphics,
                      const juce::String& text,
                      const juce::Rectangle<int>& bounds,
@@ -328,7 +318,7 @@ static bool drawLoopingTextUncached(juce::Graphics& graphics,
         // Align horizontally by advance width, and vertically to one fixed H
         // cap baseline for every rendered string, including marquee copies.
         const auto line = makeUiTextLine(font, value, area, alignment,
-                                         area.getCentreY() + verticalOffset, true);
+                                         area.getCentreY() + verticalOffset, false);
         if (line.ink.isEmpty()) return;
         if (withRelief)
         {
@@ -339,30 +329,22 @@ static bool drawLoopingTextUncached(juce::Graphics& graphics,
         else
             graphics.fillPath(line.ink, line.transform);
     };
-    const auto textWidth = static_cast<float>(getTextPixelWidth(font, text));
-
-    if (textWidth <= static_cast<float>(bounds.getWidth()))
-    {
-        drawText(text, bounds.toFloat(), justification);
-        return false;
-    }
-
-    constexpr auto pixelsPerSecond = 32.0f;
-    const auto loopText = text + " :: ";
-    const auto loopWidth = static_cast<float>(getTextPixelWidth(font, loopText));
-    const auto offset = startAtBeginning
-        ? float(std::fmod(juce::jmax(0.0, elapsedSeconds) * pixelsPerSecond, double(loopWidth)))
-        : marqueeOffset(elapsedSeconds, pixelsPerSecond, bounds.getWidth(), loopWidth);
-    const auto textY = static_cast<float>(bounds.getY());
-    const auto textHeight = static_cast<float>(bounds.getHeight());
-    const auto firstX = static_cast<float>(bounds.getX()) - offset;
-
-    graphics.saveState();
-    graphics.reduceClipRegion(bounds);
-    drawText(loopText, {firstX, textY, loopWidth + 1.0f, textHeight}, juce::Justification::centredLeft);
-    drawText(loopText, {firstX + loopWidth, textY, loopWidth + 1.0f, textHeight}, juce::Justification::centredLeft);
-    graphics.restoreState();
-    return true;
+    juce::ignoreUnused(elapsedSeconds, startAtBeginning);
+    return ava::manual_text::draw(text, bounds, justification,
+        [&](const juce::String& value) { return getTextPixelWidth(font, value); },
+        [&](const juce::String& value, juce::Rectangle<int> area, juce::Justification alignment, juce::Rectangle<int> clipBounds)
+        {
+            const juce::Graphics::ScopedSaveState clip(graphics);
+            if (!graphics.reduceClipRegion(clipBounds)) return;
+            const auto width = getTextPixelWidth(font, value);
+            if (width > area.getWidth() && value.length() == 1)
+            {
+                const auto scale = float(area.getWidth()) / float(width);
+                graphics.addTransform(juce::AffineTransform::scale(scale, 1.0f).translated(float(area.getX()) * (1.0f - scale), 0.0f));
+                drawText(value, area.toFloat().withWidth(float(width)), alignment);
+            }
+            else drawText(value, area.toFloat(), alignment);
+        });
 }
 
 bool drawLoopingText(juce::Graphics& graphics, const juce::String& text,
@@ -418,21 +400,8 @@ bool drawSearchDisplayText(juce::Graphics& graphics, const juce::String& text,
 
 void scheduleMarqueeRepaint(juce::Component& component, bool& pending)
 {
-    if (pending || ! component.isShowing())
-        return;
-
-    pending = true;
-    ava::ui_frame::request(component, [safeComponent = juce::Component::SafePointer<juce::Component>(&component), &pending]
-    {
-        if (safeComponent == nullptr)
-            return;
-
-        pending = false;
-        if (safeComponent->isShowing())
-        {
-            safeComponent->repaint();
-        }
-    });
+    juce::ignoreUnused(component);
+    pending = false; // manual text drag targets repaint only when their offset changes
 }
 
 double findNearestChoiceIndex(const double targetValue, const juce::StringArray& choices, const juce::String& enteredText)

@@ -22,4 +22,7 @@ void syncAuxiliaryWindow(juce::Component& window, juce::Component* owner,
 // the auxiliary graph or imposing a permanent native child relationship.
 void returnAuxiliaryKeyboardFocus(juce::Component& window, juce::Component& owner,
                                   bool pinned);
+// Fallback when the graph is restored without a host-attached AVA editor.
+void returnAuxiliaryKeyboardFocusToHost(juce::Component& window, void* hostHandle,
+                                        bool pinned);
 }

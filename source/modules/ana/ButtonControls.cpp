@@ -17,6 +17,14 @@ AnaControlButton::AnaControlButton(juce::String text)
     setWantsKeyboardFocus(false);
 }
 
+void AnaControlButton::resized()
+{
+    const auto bounds = getLocalBounds();
+    const bool showSlot = squareFooterActionCount() != 0;
+    slotIndicator.layout(bounds, showSlot);
+    if (showSlot && hasSquareRail()) slotIndicator.setBounds(ana::ui::square::footerCell(bounds, 0, 3));
+}
+
 int AnaControlButton::getPreferredWidth() const noexcept
 {
     return ana::ui::textControlWidth(getButtonText());
@@ -28,16 +36,18 @@ bool AnaControlButton::hitTest(int x, int y)
 {
     return juce::Button::hitTest(x, y)
         && !(squareStyle && hasSquareRail()
-             && ana::ui::square::rail(getLocalBounds()).contains(x, y));
+             && ana::ui::square::rail(getLocalBounds(), squareFooterActionCount()).contains(x, y));
 }
 
 void AnaControlButton::mouseDown(const juce::MouseEvent& event)
 {
+    if (squareStyle && !squareCaptionBounds().contains(event.getPosition())
+        && !ana::ui::square::nameBounds(getLocalBounds()).contains(event.getPosition())) return;
     if(squareStyle && onMark && event.mods.isCtrlDown() && !event.mods.isShiftDown()
        && !event.mods.isAltDown() && !event.mods.isCommandDown()
        && (event.mods.isLeftButtonDown() || event.mods.isRightButtonDown())) { marking=true; return; }
     marking=false;
-    if (!interactionEnabled) return;
+    if (!interactionEnabled || (squareStyle && !squareCaptionBounds().contains(event.getPosition()))) return;
     if (isEnabled() && event.mods.isLeftButtonDown())
     {
         // Start one white flash on press, not a second one on release.
@@ -84,10 +94,11 @@ void AnaControlButton::paintButton(juce::Graphics& graphics,
                                  const bool,
                                  const bool)
 {
+    ava::manual_text::Scope manualText(*this);
     const auto bounds = getLocalBounds();
     if(squareStyle)
     {
-        ana::ui::square::paintBody(graphics,bounds);
+        ana::ui::square::paintBody(graphics,bounds,*this);
         const auto marked = isMarked && isMarked();
         if(marked) { graphics.setColour(ana::ui::white); graphics.drawRect(bounds,1); }
         const auto enabled = isEnabled() && interactionEnabled;
@@ -96,22 +107,18 @@ void AnaControlButton::paintButton(juce::Graphics& graphics,
         if (hasRail)
         {
             const auto position = (held ? !getToggleState() : getToggleState()) ? 1.0 : 0.0;
-            ana::ui::square::paintRail(graphics, bounds, position, enabled, held, marked);
+            ana::ui::square::paintRail(graphics, bounds, position, enabled, held, marked, squareFooterActionCount());
         }
         const auto textArea = squareCaptionBounds();
+        const auto nameArea = ana::ui::square::nameBounds(bounds);
         const auto hovered = squareHover->ready(textArea, enabled);
-        ana::ui::square::paintTextButton(graphics,textArea,hovered,
-            bool(getProperties()["arrangementDragging"]) || (enabled && held), enabled);
-        const auto invertShow = valueTextProvider != nullptr && !getClickingTogglesState()
-            && ana::ui::square::isShowInverted(*this);
-        const auto caption = valueTextProvider != nullptr && (hovered != invertShow)
-            ? valueTextProvider() : getButtonText();
-        // L TO R uses the normal 22px font, on a single line, with the full
-        // square available instead of shrinking or splitting the caption.
-        const auto captionBounds = caption == "L TO R"
-            ? juce::Rectangle<int>(bounds.getX(), textArea.getY(), bounds.getWidth(), textArea.getHeight())
-            : textArea;
-        if(ana::ui::square::drawCaption(graphics,caption,captionBounds,captionClock.elapsed(caption)))
+        ana::ui::square::paintTextButton(graphics, nameArea, bool(getProperties()["arrangementHover"]),
+            bool(getProperties()["arrangementDragging"]), enabled);
+        ana::ui::square::drawCaption(graphics, getButtonText(), nameArea, 0.0);
+        ana::ui::square::paintTextButton(graphics,textArea,hovered, enabled && held, enabled);
+        const auto caption = valueTextProvider != nullptr ? valueTextProvider()
+            : getClickingTogglesState() ? juce::String(getToggleState() ? "ON" : "OFF") : juce::String("PUSH");
+        if(ana::ui::square::drawCaption(graphics,caption,textArea,captionClock.elapsed(caption)))
             ana::ui::scheduleMarqueeRepaint(*this,marqueePending);
         return;
     }

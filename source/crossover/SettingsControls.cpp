@@ -54,10 +54,9 @@ public:
         syncTypeControl = std::make_unique<ChoiceControl>(owner.valueTreeState,
             owner.config.makeCrossoverParameterId("sync-type"), "NOTE S");
         syncTypeControl->setBottomIndicatorsVisible(false, false);
-        auto bpm = std::make_unique<ParameterControl>(owner.valueTreeState,
+        bpmControl = std::make_unique<ParameterControl>(owner.valueTreeState,
             owner.config.makeCrossoverParameterId("bpm"), "BPM", 2);
-        bpmControl = bpm.get();
-        syncTypeControl->setBottomValue(std::move(bpm));
+        bpmControl->setBottomIndicatorsVisible(false, false);
         if (processingInputControl != nullptr)
         {
             const auto toggle = [](ParameterControl* control) { if (control != nullptr) control->setValue(control->getValue() >= 0.5 ? 0.0 : 1.0, true); };
@@ -78,7 +77,7 @@ public:
 
     std::array<juce::Component*, 2> getMainSyncControls() const override
     {
-        return {syncTypeControl.get(), nullptr};
+        return {syncTypeControl.get(), bpmControl.get()};
     }
 
     InstanceMainRows getInstanceMainRows() const override
@@ -124,7 +123,7 @@ public:
 private:
     CrossoverModuleComponent& owner;
     std::unique_ptr<ChoiceControl> processingInputControl, syncTypeControl;
-    ParameterControl* bpmControl = nullptr;
+    std::unique_ptr<ParameterControl> bpmControl;
     std::unique_ptr<ParameterControl> splitCountControl, soloChannelControl, outputMuteControl, autoSoloControl;
     std::unique_ptr<LocalChoiceControl> soloModeControl;
     std::array<std::unique_ptr<ParameterControl>, splitControlCount> splitControls;

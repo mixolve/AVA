@@ -1,5 +1,7 @@
 #include "ClipboardTransfer.h"
 #include "Processor.h"
+#include "UnitSyncDelta.h"
+#include "EditorPreferences.h"
 #include "../modules/ana/Processor.h"
 #include "../crossover/ParameterIds.h"
 #include "../modules/dyn/Processor.h"
@@ -131,8 +133,87 @@ bool isInstanceProperty(const juce::String& name)
         || name.startsWith("ava.editor.ui.collapsed.");
 }
 
+void mergeAnaInstanceSettings(const juce::ValueTree& source, juce::ValueTree& target)
+{
+    // ANA's state is stored in the module stack, not a top-level module
+    // property. Transfer matching modules without replacing local UIDs/order.
+    const auto key = AvaAudioProcessor::moduleStackStateKey;
+    const auto sourceStack = juce::JSON::parse(source.getProperty(key).toString());
+    auto targetStack = juce::JSON::parse(target.getProperty(key).toString());
+    auto* src = sourceStack.getDynamicObject();
+    auto* dst = targetStack.getDynamicObject();
+    if (src == nullptr || dst == nullptr) return;
+    const auto sourceBands = src->getProperty("bands"), targetBands = dst->getProperty("bands");
+    const auto* sb = sourceBands.getArray();
+    const auto* tb = targetBands.getArray();
+    if (sb == nullptr || tb == nullptr) return;
+    const auto sourceCopies = src->getProperty("copies"), targetCopies = dst->getProperty("copies");
+    const auto findCopy = [](const juce::var& copies, int uid) -> juce::DynamicObject*
+    {
+        if (const auto* items = copies.getArray())
+            for (const auto& item : *items)
+                if (auto* object = item.getDynamicObject(); object != nullptr
+                    && object->hasProperty("id") && int(object->getProperty("id")) == uid)
+                    return object;
+        return nullptr;
+    };
+    const auto transfer = [](const juce::DynamicObject& from, juce::DynamicObject& to, const char* property)
+    {
+        auto next = ava::unit_sync::decode(from.getProperty(property).toString());
+        if (!next.hasType("ANA_PARAMETERS")) return false;
+        const auto local = ava::unit_sync::decode(to.getProperty(property).toString());
+        for (int i = next.getNumProperties(); --i >= 0;)
+        {
+            const auto name = next.getPropertyName(i);
+            if (isEditorViewProperty(name)) next.removeProperty(name, nullptr);
+        }
+        if (local.hasType("ANA_PARAMETERS"))
+            for (int i = 0; i < local.getNumProperties(); ++i)
+            {
+                const auto name = local.getPropertyName(i);
+                if (isEditorViewProperty(name)) next.setProperty(name, local.getProperty(name), nullptr);
+            }
+        const auto encoded = ava::unit_sync::encode(next);
+        if (encoded.isEmpty() || to.getProperty(property).toString() == encoded) return false;
+        to.setProperty(property, encoded);
+        return true;
+    };
+    bool changed = false;
+    for (int band = 0; band < juce::jmin(sb->size(), tb->size()); ++band)
+    {
+        auto* from = sb->getReference(band).getDynamicObject();
+        auto* to = tb->getReference(band).getDynamicObject();
+        if (from == nullptr || to == nullptr) continue;
+        changed |= transfer(*from, *to, "anaState");
+        const auto fromSlots = from->getProperty("slots"), toSlots = to->getProperty("slots");
+        const auto* fs = fromSlots.getArray();
+        const auto* ts = toSlots.getArray();
+        if (fs == nullptr || ts == nullptr) continue;
+        for (const auto& item : *ts)
+        {
+            auto* slot = item.getDynamicObject();
+            if (slot == nullptr || int(slot->getProperty("type")) != module_order::ana
+                || int(slot->getProperty("id")) < ava::module_stack::originalCount) continue;
+            auto* targetCopy = findCopy(targetCopies, int(slot->getProperty("id")));
+            if (targetCopy == nullptr) continue;
+            for (const auto& candidate : *fs)
+            {
+                auto* other = candidate.getDynamicObject();
+                if (other == nullptr || int(other->getProperty("type")) != module_order::ana
+                    || int(other->getProperty("id")) < ava::module_stack::originalCount
+                    || other->getProperty("created") != slot->getProperty("created")) continue;
+                if (auto* sourceCopy = findCopy(sourceCopies, int(other->getProperty("id"))))
+                    changed |= transfer(*sourceCopy, *targetCopy, "state");
+                break;
+            }
+        }
+    }
+    if (changed) target.setProperty(key, juce::JSON::toString(targetStack, true), nullptr);
+}
+
 void mergeInstanceSettings(const juce::ValueTree& source, juce::ValueTree& target)
 {
+    mergeAnaInstanceSettings(source, target);
     for (int index = target.getNumProperties() - 1; index >= 0; --index)
     {
         const auto property = target.getPropertyName(index);

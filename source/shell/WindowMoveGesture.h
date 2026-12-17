@@ -9,8 +9,10 @@ class WindowMoveGesture final : public juce::MouseListener
 {
 public:
     WindowMoveGesture(juce::Component& handleIn, juce::Component& editorIn,
-                      std::function<bool()> shouldSnapIn = {})
-        : handle(&handleIn), editor(&editorIn), shouldSnap(std::move(shouldSnapIn))
+                      std::function<bool()> shouldSnapIn = {},
+                      std::function<void(juce::Point<int>)> moveFinishedIn = {})
+        : handle(&handleIn), editor(&editorIn), shouldSnap(std::move(shouldSnapIn)),
+          moveFinished(std::move(moveFinishedIn))
     {
         for (auto* parent = editorIn.getParentComponent(); parent != nullptr; parent = parent->getParentComponent())
             if (dynamic_cast<juce::AudioProcessorEditor*>(parent) != nullptr) editor = parent;
@@ -53,15 +55,21 @@ public:
     }
     void mouseUp(const juce::MouseEvent&) override
     {
+        const bool didMove = moving;
         armed = moving = false;
         snapTargets.clear();
         cursor.end();
+        // Optional native-window completion hook: do not rely on JUCE moved()
+        // when the platform window was moved through SetWindowPos/AppKit.
+        if (didMove && editor != nullptr && moveFinished)
+            moveFinished(windowStart.getPosition());
     }
 private:
     juce::Component::SafePointer<juce::Component> handle, editor;
     juce::Point<float> start;
     juce::Rectangle<int> windowStart;
     std::function<bool()> shouldSnap;
+    std::function<void(juce::Point<int>)> moveFinished;
     std::vector<window_geometry::SnapTarget> snapTargets;
     bool armed = false, moving = false;
     DragCursor cursor;
