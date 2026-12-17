@@ -91,12 +91,16 @@ public:
 
     void setActive(bool active) { setToggleState(active, juce::dontSendNotification); }
     void mouseMove(const juce::MouseEvent&) override;
+    void mouseDown(const juce::MouseEvent&) override;
+    void mouseDrag(const juce::MouseEvent&) override;
     void mouseUp(const juce::MouseEvent&) override;
     void paintButton(juce::Graphics&, bool hovered, bool pressed) override;
 
     std::function<bool()> readActive;
+    std::function<void(juce::Point<int>)> onDrop;
 
 private:
+    bool dropDragging = false;
     MarqueeClock marqueeClock;
     bool marqueePending = false;
     const bool passive;
@@ -222,7 +226,7 @@ public:
     {
         clearButton = std::make_unique<InternalControlButton>("clip-clear");
         clearButton->setButtonText("CLEAR");
-        clearButton->getProperties().set("controlHelp", "CLEAR. Resets the CLIPPN counter to zero.");
+        clearButton->getProperties().set("controlHelp", "CLEAR. Resets this clipping counter to zero.");
         clearButton->onClick = std::move(action);
         addAndMakeVisible(*clearButton);
         resized();
@@ -248,7 +252,7 @@ public:
     void mouseUp(const juce::MouseEvent& event) override { selectionGesture.finish(event); }
     void paint(juce::Graphics& g) override
     {
-        ava::manual_text::Scope manualText(*this);
+        ava::manual_text::Scope manualText(*this, {}, false, ava::manual_text::isSingleCell(*this));
         const auto background = findColour(backgroundColourId);
         ControlAppearance style;
         style.fillColour = background.isTransparent() ? uiGreyDark : background;

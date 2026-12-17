@@ -562,7 +562,7 @@ void ValueBoxComponent::paintRangeActivityOverlays(juce::Graphics& g, juce::Comp
 
 void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
 {
-    ava::manual_text::Scope manualText(*this);
+    ava::manual_text::Scope manualText(*this, {}, false, ava::manual_text::isInsideSingleCell(*this));
     if (quickActionsOpen())
     {
         ControlAppearance style;
@@ -656,6 +656,9 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
         ? displayTextProvider ? displayTextProvider() : slider.getTextFromValue(getDisplayedValue()) : juce::String();
     const auto* actionOwner = getParentComponent();
     const bool pickRow = selectsByName();
+    // Selection is still visible when the only available item cannot be changed.
+    // In particular BAND-1 stays selected at XOVERS=0 without enabling SOLO/SL.
+    const bool selectedName = pickRow && selectionHighlighted && isEnabled();
     const bool opensWindow = pushRow && actionOwner != nullptr
         && bool(actionOwner->getProperties().getWithDefault("pushOpensWindow", false));
     const bool windowOpen = opensWindow && momentaryRestingState;
@@ -684,19 +687,21 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
         && getWidth() <= getCompactControlSize(*this) + 2;
     const bool squareCaption = std::abs(getHeight() - getSquareControlSize(*this)) <= 1;
     const bool dockMarked = isManualControlSelected(*this);
+    const bool plainActionRows = actionOwner != nullptr && bool(actionOwner->getProperties().getWithDefault("plainActionRows", false));
     const auto nameAccent = informationalReadout && !splitValue && !dockMarked ? juce::Colours::transparentBlack : controlNameAccent(*this);
     const auto drawCaption = [&](juce::Graphics& target) -> bool
     {
         juce::Colour captionColour;
         const auto textBounds = paintControlTextButton(target, captionBounds,
             (!splitValue && captionHovered) || sortNameHover || arrangementHover,
-            interactionEnabled && isEnabled() && (!actionRow ? (compactOn || latchedToggleOn) : pushRow && selectionHighlighted),
+            selectedName || (interactionEnabled && isEnabled()
+                && (!actionRow ? (compactOn || latchedToggleOn) : pushRow && selectionHighlighted)),
             (!splitValue && captionPressed) || sortNamePressed || arrangementDragging,
             informationalReadout && splitValue ? uiGreyLight
                 : (captionActive || customActionLabel.isNotEmpty()) && !informationalReadout
-                    ? juce::Colour(juce::uint32(juce::int64(base))) : uiIndicatorDisabled,
+                    ? (plainActionRows ? uiGreyLight : juce::Colour(juce::uint32(juce::int64(base)))) : uiIndicatorDisabled,
             (pickRow && selectionHighlighted) || (!actionRow && latchedToggleOn), informationalReadout && !splitValue, &captionColour,
-            splitValue || dockMarked || (idleTextProvider != nullptr && showIdleContent) ? nameAccent : juce::Colours::transparentBlack,
+            (dockMarked || (!plainActionRows && (splitValue || (idleTextProvider != nullptr && showIdleContent)))) ? nameAccent : juce::Colours::transparentBlack,
             dockMarked);
         const auto cacheColour = std::optional<juce::Colour>{captionColour};
         if (splitValue)
@@ -772,10 +777,10 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
             captionBounds.getWidth(), captionBounds.getHeight(), juce::int64(base), nameAccent.getARGB(),
             isManualControlSelected(*this), captionHovered, interactionEnabled && isEnabled() && (compactOn || latchedToggleOn),
             captionPressed, sortNameHover, sortNamePressed, arrangementDragging, arrangementHover, captionActive, latchedToggleOn, informationalReadout,
-            pushRow, toggleRow, pickRow, selectionHighlighted, windowOpen, momentaryPressed, momentaryDragging,
+            pushRow, toggleRow, pickRow, selectionHighlighted, selectedName, windowOpen, momentaryPressed, momentaryDragging,
             pressPreviewPosition >= 0.0, bodyHeld,
             fittedText, compact, squareCaption, getUiGap(*this), idleTextProvider != nullptr && showIdleContent,
-            splitValue, valueBounds.getY(), valueBounds.getHeight(), text, singleLineValue);
+            splitValue, valueBounds.getY(), valueBounds.getHeight(), ava::manual_text::limitCellLines, text, singleLineValue);
         using Key = std::decay_t<decltype(key)>;
         static ava::ui_paint_cache::Cache<Key> cache(24u * 1024u * 1024u, 768);
         const auto image = cache.get(key, size.bytes(), [&]

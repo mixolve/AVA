@@ -174,8 +174,9 @@ constexpr Hint parameters[] {
 
 constexpr Hint controls[] {
     {"COLORS", "COLORS. OPENS THE PALETTE FOR UNIT, INSTANCE, MODULES, DOCK AND INDIVIDUAL MODULES. SET THE CYCLE LENGTH OR GIVE EACH MODULE TYPE ITS OWN COLOR. DOCK SETS THE NAME FILL OF PINNED SOURCE CONTROLS (DEFAULT FFFFFF). COLORS FILL THE NAME ROW OF CONTROLS. THE PALETTE IS SAVED IN HOST PRESETS."},
+    {"CONNECT", "CONNECT. Opens UNIT link and OSC settings: OSC, HOST&PORTS, SLOTS, UNIT-N, LSTATE and LINKING. Use BACK to return."},
     {"ROUTING", "ROUTING. Opens the signal flow editor. Left to right is serial processing. Parallel branches are summed where they rejoin. Use BACK to return."},
-    {"SLOTS", "SLOTS. Opens host automation and OSC assignments. Use SL on a parameter to assign it, then manage the assignments here. Use BACK to return."},
+    {"SLOTS", "SLOTS. Scrolls host automation and OSC assignments horizontally in CONNECT. Use SL on a parameter to assign it, then manage the assignments here. Use BACK to return."},
     {"ABOUT", "ABOUT. Opens information about AVA. Use BACK to return."},
     {"ABT", "ABT. Opens information about AVA. Use BACK to return."},
     {"HISTORY", "HISTORY. UNDO reverts the previous edit; REDO reapplies a reverted edit."},
@@ -192,16 +193,16 @@ constexpr Hint controls[] {
     {"HEIGHT", "HEIGHT. Sets the expanded editor height in control rows (6–12; default 6). The compact dock keeps its own height."},
     {"DOCK-S", "DOCK-S. Sets how many pinned-control slots are visible in the collapsed dock, alongside DOCK. HIDE hides or restores the entire dock without removing pins."},
     {"OSC", "OSC. Enables control and feedback via Open Sound Control. FREE/BUSY reports input port availability. SLOTS shows the parameters currently assigned."},
-    {"PORTS", "PORTS. INPORT and OUTPORT set the incoming and outgoing OSC UDP ports."},
-    {"PORTS", "PORTS. IN is the incoming OSC port; OUT is the destination port. Both are independently editable."},
+    {"HOST&PORTS", "HOST&PORTS. Destination host in the middle row; incoming and outgoing OSC UDP ports, left and right, in the bottom row."},
     {"INPORT", "INPORT. UDP port on which AVA listens for incoming OSC. Match the destination port configured in the sender."},
     {"OUTPORT", "OUTPORT. Destination UDP port for outgoing OSC. Match the listening port of the receiver."},
     {"HOST", "HOST. Destination hostname or IP address for outgoing OSC. Use 127.0.0.1 for a receiver on this computer."},
-    {"UNIT-N", "UNIT-N. Sets this unit's visible identifier. The number helps identify units in LINK-TO."},
-    {"SND", "SND. Sends subsequent changes from this unit to the selected LINK-TO targets. Receiving is controlled separately."},
+    {"UNIT-N", "UNIT-N. Sets this unit's visible identifier. The number helps identify units in LINKING."},
+    {"SND", "SND. Click to toggle sending. Drag onto another AVA window to link the units and enable receiving there."},
     {"RCV", "RCV. Allows this unit to apply incoming edits from linked units. Enable it on the destination."},
-    {"LINKS", "LINKS. Sets how many LINK-TO selectors are available. The same destination can only be selected once."},
-    {"LINK-TO", "LINK-TO. Chooses a destination for outgoing edits. Turn on SND here and RCV at the destination. NONE clears this destination."},
+    {"LINKING", "LINKING. Displays outgoing and incoming unit links. Drag SND onto another AVA window to add an outgoing link."},
+    {"SENT", "SENT. Read-only outgoing unit link: unit number and track name."},
+    {"RCVED", "RCVED. Read-only incoming unit link: unit number and track name."},
     {"INSLINK", "INSLINK. Select a named peer to toggle its link to this instance. LINK-A toggles all peers together. NONE leaves existing links in place."},
     {"CH-IN", "CH-IN. Selects the input channel or pair for this processing instance. The selection also applies when SOL is off. MUT mutes this instance; SOL auditions its selected input."},
     {"MUT", "MUT. Removes this instance from the audible mix while leaving its processed signal available as a feed for other instances."},
@@ -294,7 +295,9 @@ constexpr Hint identities[] {
     {"module-copy-settings", "MODULE COPY. Copies the settings of this module. Use PASTE on a module of the same type."},
     {"module-paste-settings", "MODULE PASTE. Applies the copied settings to this module. The clipboard must contain settings for the same module type."},
     {"routing.containers", "CN. Shows or hides the outlines and controls of parallel containers in ROUTING. This changes the view only."},
-    {"unit-clippn", "CLIPPN. Counts processed audio blocks containing at least one sample at or above 0 dBFS. The counter lights white during clipping. After 9999999 it returns to zero. CLEAR resets the count."},
+    {"unit-clippn", "CL-UNIT. Counts processed output blocks with a sample at or above 0 dBFS. CLEAR resets the unit counter."},
+    {"instance-clippn", "CL-INS. Counts blocks with a sample at or above 0 dBFS at the selected instance output. CLEAR resets only this instance."},
+    {"copy-slot-osc", "CP-OSC. Copies the OSC address of the selected assigned slot. Remains active while that address matches the clipboard."},
     {"clip-clear", "CLEAR. Resets the CLIPPN counter to zero."},
     {"unit-link-status", "LSTATE. RCVED lights on incoming synchronized edits, SENT on outgoing edits. Both fields are indicators only."},
     {"Sort dock", "SORT DOCK. Enables rearrangement of pinned controls. Drag a tile to its new position and turn this off to return to editing."},
@@ -309,9 +312,7 @@ constexpr Hint identities[] {
     {"dock-sort", "S. Enters or exits dock sort mode. Drag pinned tiles to rearrange them while sorting is enabled."},
     {"dock-collapse", "C. Collapses the editor to the compact dock or expands it back to the full editor."},
     {"dock-vertical", "V. Switches the compact dock between horizontal and vertical orientation. Available only while the dock is collapsed."},
-    {"unit-sync-pause", "LB. Temporarily pauses sending and receiving synced edits without removing the existing links. Click again to resume."},
     {"routing-back", "BACK. Returns from ROUTING to the UNIT controls."},
-    {"slots-back", "BACK. Returns from SLOTS to the UNIT controls."},
     {"about-back", "BACK. Returns from ABOUT to the UNIT controls."},
     {"colors-back", "BACK. Returns from COLORS to the UNIT controls."},
     {"routing-vertical-scroll", "VSCR. Moves the routing graph vertically. Drag, or use the mouse wheel and trackpad over this control."},
@@ -349,7 +350,7 @@ juce::String parameterHint(const juce::String& id)
 
 juce::String slotHint()
 {
-    return "SL. Assigns this parameter to the first free host automation slot. If already assigned, it removes that assignment. Open SLOTS to inspect or move assignments.";
+    return "SL. Assigns this parameter to the first free host automation slot. If already assigned, it removes that assignment. Open CONNECT to inspect or move assignments in SLOTS.";
 }
 
 juce::String scrollHint(const juce::String& id, const juce::String& title)
@@ -357,7 +358,7 @@ juce::String scrollHint(const juce::String& id, const juce::String& title)
     juce::String target = "Moves the controls in this row horizontally.";
     if (id == "pinned-routing-scroll") target = "Moves the pinned INSTANCE or UNIT list horizontally. LT connects units by dragging; LB pauses unit synchronization. Click the INSTS / UNITS name to switch lists.";
     else if (id == "quick-access-scroll") target = "Moves through the pinned dock controls along the dock orientation.";
-    else if (id == "slots-vertical-scroll") target = "Moves through the automation slots vertically.";
+    else if (id == "host-slots-scroll") target = "Moves through the automation slots horizontally. CP-OSC copies the address of the selected slot.";
     else if (id == "pinned-instance-vertical-scroll") target = "Moves the current page vertically through its full content.";
     else if (title == "DMCS") target = "Moves through the SAT dynamics controls horizontally.";
     else if (title == "HARMNCS") target = "Moves through the SAT harmonic controls horizontally.";
@@ -495,7 +496,7 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
         {
             if (auto* choice = dynamic_cast<ChoiceField*>(field);
                 choice != nullptr && (title == "DOCK-S" || title == "WINDOW" || title == "WIDTH" || title == "HEIGHT"
-                    || title == juce::String::fromUTF8("UNIT-N") || title == "LINKS"))
+                    || title == juce::String::fromUTF8("UNIT-N")))
             {
                 const auto& items = choice->getChoiceItems();
                 if (items.size() > 1)
@@ -525,8 +526,8 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
     }
 
     if (id.startsWith("host-slot-"))
-        return "AUTOMATION SLOT. Shows the assigned parameter, or a blank if unused. Drag to another slot to move the assignment. "
-               "Ctrl-click copies its OSC address. Ctrl+Shift-click clears the slot.";
+        return "AUTOMATION SLOT. Shows the assigned parameter, or a blank if unused. Drag the slot name to another slot name to move the assignment. "
+               "Click an assigned slot name to select it, then use CP-OSC to copy its address. Ctrl+Shift-click the name to clear the slot. Empty slots are drop destinations only.";
     if (id.startsWith("routing.compensation."))
         return "C. Enables gain compensation for this parallel container. With compensation on, each branch input is divided by the number of branches before summing. Ctrl-click assigns the switch to a slot.";
     if (id.startsWith("routing.petal."))
@@ -545,15 +546,23 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
             ? text.upToFirstOccurrenceOf("\n", false, false) : text);
         if (bool(properties["routingPinnedTile"]) || id.startsWith("routing.instance."))
         {
+            if (bool(properties["routingPinnedTile"]))
+            {
+                switch (tile->bottomIndicatorAt(point))
+                {
+                    case 0: return "MUTE. Mutes the output of this instance in the routing graph.";
+                    case 1: return "TOL. Moves this instance one position left in the list.";
+                    case 2: return "TOR. Moves this instance one position right in the list.";
+                    default: break;
+                }
+                return title + ". Click the name to select this instance. Drag the name or use TOL/TOR to change the display order without changing the routing graph.";
+            }
             switch (tile->bottomIndicatorAt(point))
             {
-                case 0: return "S. Solos this instance for monitoring.";
                 case 1: return "MT. Mutes this instance in the routing graph. For a silent sidechain feed, use MUT in CH-IN.";
                 case 2: return "BP. Bypasses processing in this instance so you can compare the incoming signal.";
                 default: break;
             }
-            if (bool(properties["routingPinnedTile"]))
-                return title + ". Click the name to select this instance. Drag the name to change the pinned display order.";
             return title + ". Click OPEN to open. Shift-click the name row to rename it. Ctrl-click removes it where permitted. Ctrl+Alt-click toggles bypass. "
                 "Drag it to an insertion petal to move it in the signal graph.";
         }

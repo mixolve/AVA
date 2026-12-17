@@ -1,6 +1,7 @@
 #pragma once
 #include <JuceHeader.h>
 #include "DragCursor.h"
+#include "Metrics.h"
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -235,22 +236,49 @@ inline juce::Component* targetParent(juce::Component& owner)
 }
 inline thread_local juce::Component* paintOwner = nullptr;
 inline thread_local bool paintPanOnly = false;
+inline thread_local bool limitCellLines = false;
+
+// The cap is a display rule for one-cell tiles, not a value formatter.
+// Do not infer it from the width of a text rectangle: a narrow button inside
+// a multi-cell tile or an analyzer readout is not a one-cell tile.
+inline bool isSingleCell(const juce::Component& component) noexcept
+{
+    return component.getWidth() == squareControlSize
+        && component.getHeight() == squareControlSize;
+}
+inline bool isInsideSingleCell(const juce::Component& component) noexcept
+{
+    for (auto* c = &component; c != nullptr; c = c->getParentComponent())
+    {
+        if (isSingleCell(*c)) return true;
+        if (c->getWidth() > squareControlSize || c->getHeight() > squareControlSize) return false;
+    }
+    return false;
+}
+inline juce::String displayLine(const juce::String& text)
+{
+    return limitCellLines && text.length() > 7 ? text.substring(0, 6) + "*" : text;
+}
 // Scope a real component paint, not a temporary glyph/image cache. The target
 // is installed asynchronously: never mutate the component tree during paint.
 class Scope final
 {
 public:
-    explicit Scope(juce::Component& c, juce::Rectangle<int> clip = {}, bool panOnly = false)
-        : previous(paintOwner), owner(c), outer(previous != &c), previousPanOnly(paintPanOnly)
+    explicit Scope(juce::Component& c, juce::Rectangle<int> clip = {}, bool panOnly = false,
+                   bool singleCellLines = false)
+        : previous(paintOwner), owner(c), outer(previous != &c), previousPanOnly(paintPanOnly),
+          previousCellLimit(limitCellLines)
     {
         paintOwner = &c;
         paintPanOnly = panOnly || (!outer && previousPanOnly);
+        limitCellLines = !paintPanOnly && (singleCellLines || (!outer && previousCellLimit));
         if (outer) if (auto* s = stateFor(c)) for (auto& f : s->fields) f.seen = !clip.isEmpty() && !clip.intersects(f.bounds);
     }
     ~Scope()
     {
         paintOwner = previous;
         paintPanOnly = previousPanOnly;
+        limitCellLines = previousCellLimit;
         if (!outer) return;
         auto* s = stateFor(owner);
         if (s == nullptr) return;
@@ -285,7 +313,7 @@ public:
 private:
     juce::Component* previous;
     juce::Component& owner;
-    bool outer, previousPanOnly;
+    bool outer, previousPanOnly, previousCellLimit;
 };
 inline bool isPresentationTarget(const juce::Component* c)
 {
@@ -304,7 +332,9 @@ inline bool draw(const juce::String& text, juce::Rectangle<int> bounds,
 {
     if (text.isEmpty() || bounds.isEmpty()) return false;
     const int width = juce::jmax(0, int(std::ceil(double(measure(text)))));
-    if (width <= bounds.getWidth())
+    // A capped readout has no hidden horizontal run or drag target. If
+    // seven glyphs are wider than the face, the renderer fits the ink.
+    if (limitCellLines || width <= bounds.getWidth())
     { paint(text, bounds, justification, bounds); return false; }
     Field local; local.bounds = bounds; local.text = text;
     Field* field = &local;

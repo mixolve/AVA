@@ -236,26 +236,12 @@ void AvaAudioProcessor::parameterChanged(const juce::String& parameterID, const 
             break;
         }
 
-    // Child BP controls an instance; the owner's BP is the global plugin bypass
-    // and must remain available while another instance is soloed.
-    if (parameterID == paramGlobalBypassId && routingInstance && newValue < 0.5f
-        && acceptedInstanceBypassed.load(std::memory_order_relaxed)
-        && !suppressHostStateNotifications.load(std::memory_order_relaxed) && isInstanceSoloBypassed())
-    {
-        if (auto* bypass = parameters.getParameter(paramGlobalBypassId))
-            bypass->setValueNotifyingHost(1.0f);
-        return;
-    }
-
-    if (parameterID == paramGlobalBypassId)
-        acceptedInstanceBypassed.store(newValue >= 0.5f, std::memory_order_relaxed);
-
-    if (parameterID == paramSoloInstanceId || parameterID == paramSoloChannelId)
+    if (parameterID == paramSoloChannelId)
     {
         auto& owner = getRoutingOwner();
         if (updatingSoloOwner != &owner)
         {
-            auto& selected = owner.requestedSolo[parameterID == paramSoloChannelId ? 1u : 0u];
+            auto& selected = owner.requestedChannelSolo;
             const auto id = routingInstance ? routingNodeId : 0;
             if (newValue >= 0.5f) selected.store(id, std::memory_order_release);
             else {

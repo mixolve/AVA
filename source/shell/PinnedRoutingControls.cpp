@@ -37,59 +37,6 @@ std::vector<int> pinnedInstanceIds(const ava::routing::State& topology, const ju
 }
 }
 
-AvaAudioProcessorEditor::UnitConnectPad::UnitConnectPad()
-{
-    setName("unit-connect");
-    setTitle("Connect units");
-    setMouseCursor(juce::MouseCursor::DraggingHandCursor);
-}
-
-void AvaAudioProcessorEditor::UnitConnectPad::paint(juce::Graphics& g)
-{
-    ava::manual_text::Scope manualText(*this);
-    const auto hover = isHoverInversionReady(*this, isMouseHovering(*this), "indicator");
-    const auto colour = paintInternalControl(g, getLocalBounds(), isEnabled(), false, dragging, hover);
-    if (drawEmbeddedButtonText(g, "LT", getLocalBounds(), colour, marqueeClock.elapsedSeconds("LT")))
-        scheduleMarqueeRepaint(*this, marqueePending);
-}
-
-void AvaAudioProcessorEditor::UnitConnectPad::mouseDown(const juce::MouseEvent&)
-{
-    dragging = false;
-}
-
-void AvaAudioProcessorEditor::UnitConnectPad::mouseDrag(const juce::MouseEvent& event)
-{
-    if (dragging || !event.mods.isLeftButtonDown() || !event.mouseWasDraggedSinceMouseDown()) return;
-    dragging = true;
-    repaint();
-}
-
-void AvaAudioProcessorEditor::UnitConnectPad::mouseUp(const juce::MouseEvent& event)
-{
-    if (!std::exchange(dragging, false)) return;
-    repaint();
-    if (onDrop != nullptr) onDrop(event.getScreenPosition());
-}
-
-AvaAudioProcessorEditor::UnitSyncControls::UnitSyncControls()
-{
-    setInterceptsMouseClicks(false, true);
-    pause.setTitle("Pause unit sync");
-    pause.setButtonText("LB");
-    connect.getProperties().set("controlHelp", "LT. Drag this pad onto a different AVA window to connect the units. The source enables SND and adds the destination to LINK TO; the destination enables RCV.");
-    pause.getProperties().set("controlHelp", "LB. Pauses outgoing and incoming synchronized edits without deleting the links. Click again to resume with the same link settings.");
-    addAndMakeVisible(connect);
-    addAndMakeVisible(pause);
-}
-
-void AvaAudioProcessorEditor::UnitSyncControls::resized()
-{
-    const std::array<juce::Component*, 2> pads {&connect, &pause};
-    for (int index = 0; index < int(pads.size()); ++index)
-    { pads[size_t(index)]->setVisible(true); pads[size_t(index)]->setBounds(controlStripCell(getLocalBounds(), index, int(pads.size()))); }
-}
-
 void AvaAudioProcessorEditor::switchPinnedRoutingInstance(const int instanceId)
 {
     // A nested editor may be destroyed when a different routing node opens.
@@ -172,7 +119,7 @@ void AvaAudioProcessorEditor::handlePinnedRoutingDrag(const uint64_t sourceId,
         if (sourceIndex != targetIndex)
         {
             // unique_ptr moves preserve the source button under the mouse,
-            // including all Solo/Mute/Bypass callbacks and their parameter IDs.
+            // including the MUTE callback and its parameter ID.
             ava::pinned_routing::moveToIndex(pinnedRoutingButtons, sourceIndex, targetIndex);
             ava::pinned_routing::moveToIndex(pinnedRoutingButtonIds, sourceIndex, targetIndex);
             for (int i = 0, x = firstX; i < count; ++i, x += step)
@@ -199,31 +146,46 @@ void AvaAudioProcessorEditor::handlePinnedRoutingDrag(const uint64_t sourceId,
         return;
     }
 
-    std::vector<int> order;
-    order.reserve(pinnedRoutingButtonIds.size());
-    for (const auto id : pinnedRoutingButtonIds) order.push_back(static_cast<int>(id));
     const auto session = getDisplayedUnitView()->audioProcessor.getLinkSessionId();
     juce::MessageManager::callAsync(
-        [safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this), order, session]
+        [safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this), ids = pinnedRoutingButtonIds, session]
         {
-            if (safe == nullptr) return;
-            if (safe->unitNavigation || safe->getDisplayedUnitView()->audioProcessor.getLinkSessionId() != session) return;
-            auto* unit = safe->getDisplayedUnitView();
-            auto& rootState = unit->getRootWindowState();
-            const auto topology = ava::routing::readState(rootState);
-            std::vector<int> available;
-            for (const auto& node : topology.nodes)
-                if (!node.container) available.push_back(node.id);
-            const auto reconciled = ava::pinned_routing::arrange(available, order);
-            if (reconciled != pinnedInstanceIds(topology, rootState))
-            {
-                juce::StringArray tokens;
-                for (const auto id : reconciled) tokens.add(juce::String(id));
-                rootState.setProperty(shell_editor_ui::key("pinned_routing_order"),
-                                      tokens.joinIntoString("|"), nullptr);
-            }
-            safe->refreshPinnedRoutingStrip();
+            if (safe != nullptr && !safe->unitNavigation
+                && safe->getDisplayedUnitView()->audioProcessor.getLinkSessionId() == session)
+                safe->persistPinnedInstanceOrder(ids);
         });
+}
+
+void AvaAudioProcessorEditor::persistPinnedInstanceOrder(const std::vector<uint64_t>& ids)
+{
+    if (unitNavigation) return;
+    auto* unit = getDisplayedUnitView();
+    auto& rootState = unit->getRootWindowState();
+    const auto topology = ava::routing::readState(rootState);
+    std::vector<int> available, order;
+    for (const auto& node : topology.nodes)
+        if (!node.container) available.push_back(node.id);
+    order.reserve(ids.size());
+    for (const auto id : ids) order.push_back(static_cast<int>(id));
+    const auto reconciled = ava::pinned_routing::arrange(available, order);
+    if (reconciled != pinnedInstanceIds(topology, rootState))
+    {
+        juce::StringArray tokens;
+        for (const auto id : reconciled) tokens.add(juce::String(id));
+        rootState.setProperty(shell_editor_ui::key("pinned_routing_order"), tokens.joinIntoString("|"), nullptr);
+        unit->audioProcessor.notifyHostOfStateChange();
+    }
+    refreshPinnedRoutingStrip();
+}
+
+void AvaAudioProcessorEditor::movePinnedInstanceByStep(uint64_t id, int delta)
+{
+    if (unitNavigation || pinnedRoutingDragSourceId != 0) return;
+    auto order = pinnedRoutingButtonIds;
+    const auto found = std::find(order.begin(), order.end(), id);
+    if (found == order.end()) return;
+    const auto from = int(found - order.begin());
+    if (ava::pinned_routing::moveToIndex(order, from, from + delta)) persistPinnedInstanceOrder(order);
 }
 
 void AvaAudioProcessorEditor::refreshPinnedRoutingStrip()
@@ -263,7 +225,7 @@ void AvaAudioProcessorEditor::refreshPinnedRoutingStrip()
                 auto& button = *pinnedRoutingButtons[index];
                 button.setSelectionHighlighted(id == selected);
                 // These switches read parameters directly rather than using
-                // attachments. A peer solo/automation change must repaint an
+                // attachments. A peer automation change must repaint an
                 // otherwise unchanged tile as well as update its audio state.
                 button.refreshBottomIndicatorStates();
             }
@@ -321,9 +283,31 @@ void AvaAudioProcessorEditor::refreshPinnedRoutingStrip()
                 }
             }, switchLabel);
         };
-        bindSwitch(0, AvaAudioProcessor::paramSoloInstanceId, "S");
-        bindSwitch(1, AvaAudioProcessor::paramInstanceMuteId, "MT");
-        bindSwitch(2, AvaAudioProcessor::paramGlobalBypassId, "BP");
+        bindSwitch(0, AvaAudioProcessor::paramInstanceMuteId, "MUTE");
+        const auto bindMove = [this, id, unitView, tile = button.get()](int index, int delta, const char* caption)
+        {
+            tile->setBottomIndicator(index, {
+                [this, id, unitView, delta]
+                {
+                    if (unitNavigation || unitView == nullptr || getDisplayedUnitView() != unitView.getComponent()) return -1;
+                    const auto found = std::find(pinnedRoutingButtonIds.begin(), pinnedRoutingButtonIds.end(), static_cast<uint64_t>(id));
+                    if (found == pinnedRoutingButtonIds.end()) return -1;
+                    const auto to = int(found - pinnedRoutingButtonIds.begin()) + delta;
+                    return juce::isPositiveAndBelow(to, int(pinnedRoutingButtonIds.size())) ? 0 : -1;
+                },
+                [safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this), id, unitView, delta](bool)
+                {
+                    juce::MessageManager::callAsync([safe, id, unitView, delta]
+                    {
+                        if (safe != nullptr && !safe->unitNavigation && unitView != nullptr
+                            && safe->getDisplayedUnitView() == unitView.getComponent())
+                            safe->movePinnedInstanceByStep(static_cast<uint64_t>(id), delta);
+                    });
+                }
+            }, caption);
+        };
+        bindMove(1, -1, "TOL");
+        bindMove(2, 1, "TOR");
         button->setBounds(x, 0, side, side);
         pinnedRoutingContent.addAndMakeVisible(*button);
         pinnedRoutingButtons.push_back(std::move(button));

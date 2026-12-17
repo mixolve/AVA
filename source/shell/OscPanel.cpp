@@ -37,19 +37,21 @@ OscPanel::OscPanel(Actions actionsIn) : actions(std::move(actionsIn))
         };
         return control;
     };
-    inputPortControl = makePortControl("PORTS", true, OscSettings::defaultInputPort);
-    inputPortControl->setName("IN-PORT");
-    inputPortControl->getProperties().set("unitWideDockControl", true);
+    auto input = makePortControl("INPORT", true, OscSettings::defaultInputPort);
     auto output = makePortControl("OUTPORT", false, OscSettings::defaultOutputPort);
+    inputPortControl = input.get();
     outputPortControl = output.get();
+    inputPortControl->setName("IN-PORT");
     outputPortControl->setName("OUT-PORT");
-    outputPortControl->getProperties().set("unitWideDockControl", true);
-    inputPortControl->getProperties().set("sharedValueTitle", true);
-    inputPortControl->getProperties().set("footerValue", true);
-    inputPortControl->setBottomValue(std::move(output));
-    addAndMakeVisible(*inputPortControl);
 
-    outputHostControl = std::make_unique<TextControl>("HOST", OscSettings().outputHost);
+    outputHostControl = std::make_unique<TextControl>("HOST&PORTS", OscSettings().outputHost);
+    outputHostControl->setName("HOST");
+    outputHostControl->getProperties().set("unitWideDockControl", true);
+    outputHostControl->getProperties().set("sharedValueTitle", true);
+    outputHostControl->getProperties().set("footerValue", true);
+    outputHostControl->getProperties().set("layoutCellSpan", 5);
+    outputHostControl->setBottomValue(std::move(input));
+    outputHostControl->setSecondBottomValue(std::move(output));
     outputHostControl->setFittedText();
     outputHostControl->setBottomIndicatorsVisible(false, false);
     outputHostControl->onValueChanged = [this](const juce::String& text)
@@ -64,9 +66,9 @@ OscPanel::OscPanel(Actions actionsIn) : actions(std::move(actionsIn))
     refresh();
 }
 
-std::array<juce::Component*, 3> OscPanel::getControls() const noexcept
+std::array<juce::Component*, 2> OscPanel::getControls() const noexcept
 {
-    return { enableControl.get(), inputPortControl.get(), outputHostControl.get() };
+    return { enableControl.get(), outputHostControl.get() };
 }
 
 void OscPanel::refresh()

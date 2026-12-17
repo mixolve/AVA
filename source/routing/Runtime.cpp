@@ -174,38 +174,6 @@ std::shared_ptr<AvaAudioProcessor> Runtime::getInstanceHandle(const int id) noex
     return found == instances.end() ? nullptr : found->second.processor;
 }
 
-bool Runtime::needsUpstreamForListen(const AvaAudioProcessor& processor) const noexcept
-{
-    const auto found = instances.find(processor.getRoutingInstanceId());
-    const auto* graph = &processor == &owner ? AvaAudioProcessor::renderingGraph
-        : found != instances.end() ? found->second.render.get() : nullptr;
-    if (graph == nullptr || graph->buffers == nullptr || graph->buffers->globalBypass
-        || graph->buffers->instanceBypass || (processor.getModuleBypassMask() & 4u) != 0)
-        return false;
-
-    const auto& buffers = *graph->buffers;
-    for (size_t band = 0; band <= buffers.settings.activeSplitCount; ++band)
-        for (const auto& slot : graph->moduleStacks[band])
-        {
-            if (slot.type != module_order::dyn || !ava::module_stack::processingActive(slot))
-                continue;
-            if (slot.uid < ava::module_stack::originalCount)
-            {
-                const auto* dyn = graph->dyn.get();
-                if (dyn != nullptr && !processor.isOriginalModuleBypassed(band, slot.type)
-                    && dyn->listensToOtherInput(band, buffers.inputChoice))
-                    return true;
-            }
-            else if (const auto copy = graph->moduleCopies.find(slot.uid); copy != graph->moduleCopies.end())
-            {
-                const auto* dyn = copy->second->dyn.get();
-                if (dyn != nullptr && dyn->listensToOtherInput(band, buffers.inputChoice))
-                    return true;
-            }
-        }
-    return false;
-}
-
 unsigned Runtime::process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     owner.syncAudioModuleParameters();
@@ -226,26 +194,6 @@ unsigned Runtime::process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& mi
         latencySnapshotReady = true;
     }
     planGroupDelays(topology.entryInstanceId);
-    auto* solo = getSoloProcessor(false);
-    const bool soloListen = solo != nullptr && needsUpstreamForListen(*solo);
-    if (solo != nullptr && !soloListen)
-    {
-        juce::AudioBuffer<float> routing(buffer.getArrayOfWritePointers(), preparedChannels, buffer.getNumSamples());
-        solo->setPlayHead(owner.getPlayHead());
-        solo->setNonRealtime(owner.isNonRealtime());
-        if (solo == &owner)
-        {
-            const auto mask = solo->processOwnChannels(routing);
-            owner.writeOutputChannels(buffer, mask, solo->audioBuffers().outputMuted);
-            return mask;
-        }
-        const auto found = instances.find(solo->getRoutingInstanceId());
-        AvaAudioProcessor::RenderingScope scope(*solo, found != instances.end() ? found->second.render.get() : nullptr);
-        if (!scope) return 0;
-        const auto mask = solo->processChannelBlock(routing, midi);
-        owner.writeOutputChannels(buffer, mask, solo->audioBuffers().outputMuted);
-        return mask;
-    }
     if (preparedChannels <= 0 || preparedBlockSize <= 0) return 0;
     const auto channels = 2 * preparedChannels;
     jassert(channels == buffer.getNumChannels());
@@ -257,8 +205,7 @@ unsigned Runtime::process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& mi
         for (int channel = 0; channel < channels; ++channel)
             channelData[static_cast<size_t>(channel)] = buffer.getWritePointer(channel, offset);
         juce::AudioBuffer<float> chunk(channelData.data(), channels, samples);
-        SoloListen listen {chunk, soloListen ? solo->getRoutingInstanceId() : 0};
-        processedMask |= processGroup(topology.entryInstanceId, chunk, chunk, midi, soloListen ? &listen : nullptr);
+        processedMask |= processGroup(topology.entryInstanceId, chunk, chunk, midi);
     }
     return processedMask;
 }
@@ -294,7 +241,7 @@ unsigned Runtime::processBranch(const State::Node& node,
                                 juce::AudioBuffer<float>& groupInput,
                                 const int channels, const int samples,
                                 const float inputGain, const int maximumLatency,
-                                juce::MidiBuffer& midi, SoloListen* soloListen)
+                                juce::MidiBuffer& midi)
 {
     // A local worker has no parent JUCE RenderingScope in its TLS. Pin
     // the already-retained root graph for ALL branch operations, including
@@ -335,19 +282,9 @@ unsigned Runtime::processBranch(const State::Node& node,
             owner.writeOutputChannels(work, branchMask, processor.audioBuffers().outputMuted);
         }
     }
-    if (soloListen != nullptr && node.id == soloListen->instanceId)
-    {
-        for (int channel = 0; channel < channels; ++channel)
-            soloListen->output.copyFrom(channel, 0, work, channel, 0, samples);
-        soloListen->captured = true;
-        return branchMask;
-    }
     if (node.serialNext != 0)
     {
-        const auto nextMask = processGroup(node.serialNext, work, work, midi, soloListen);
-        if (soloListen != nullptr && soloListen->captured)
-            return nextMask;
-        branchMask |= nextMask;
+        branchMask |= processGroup(node.serialNext, work, work, midi);
     }
     const auto branchLatency = blockBranchLatency(node);
     if (maximumLatency > branchLatency)
@@ -372,7 +309,7 @@ void Runtime::processParallelJob(const uint32_t workerIndex) noexcept
         auto& job = parallelJobs[jobOrder[rank]];
         const auto begin = schedulerNowNs();
         job.result = processBranch(*job.node, *job.input, job.channels, job.samples,
-                                   job.inputGain, job.maximumLatency, *job.midi, nullptr);
+                                   job.inputGain, job.maximumLatency, *job.midi);
         job.elapsedNs = schedulerNowNs() - begin;
     }
     AvaAudioProcessor::renderingControlsFrozen = previousFrozen;
@@ -383,8 +320,7 @@ void Runtime::processParallelJob(const uint32_t workerIndex) noexcept
 unsigned Runtime::processGroup(const int firstId,
                                juce::AudioBuffer<float>& input,
                                juce::AudioBuffer<float>& output,
-                               juce::MidiBuffer& midi,
-                               SoloListen* soloListen)
+                               juce::MidiBuffer& midi)
 {
     const auto* first = findNode(firstId);
     if (first == nullptr) return 0;
@@ -404,7 +340,7 @@ unsigned Runtime::processGroup(const int firstId,
     // Do not recursively invoke the host's thread pool. Nested groups retain
     // their independent cost histories, which also inform the outer branch's
     // measured workload (including its nested Crossover/Routing cost).
-    bool eligible = branchCount > 1 && soloListen == nullptr && samples >= 64
+    bool eligible = branchCount > 1 && samples >= 64
                     && activeJobCount == 0 && AvaAudioProcessor::parallelJobDepth == 0
                     && branchCount <= static_cast<int>(parallelJobs.size());
     uint32_t selectedWorkers = 0;
@@ -458,7 +394,6 @@ unsigned Runtime::processGroup(const int firstId,
     }
 
     // Phase one: render every branch without touching the shared input.
-    // This also preserves the input for the solo/listen traversal.
     std::array<unsigned, 2 * maximumInstanceCount> branchMasks;
     auto index = 0u;
     for (auto* node = first; node != nullptr; node = findNode(node->parallelNext), ++index)
@@ -470,10 +405,9 @@ unsigned Runtime::processGroup(const int firstId,
         {
             const auto started = schedulerNowNs();
             branchMask = processBranch(*node, input, channels, samples, inputGain,
-                                       maximumLatency, midi, soloListen);
+                                       maximumLatency, midi);
             branchHistory[static_cast<std::size_t>(node - topology.nodes.data())].observe(schedulerNowNs() - started, samples);
         }
-        if (soloListen != nullptr && soloListen->captured) return branchMask;
         branchMasks[index] = branchMask;
     }
 
@@ -497,9 +431,7 @@ unsigned Runtime::processGroup(const int firstId,
     }
     if (first->groupNext != 0)
     {
-        const auto nextMask = processGroup(first->groupNext, output, output, midi, soloListen);
-        if (soloListen != nullptr && soloListen->captured) return nextMask;
-        processedMask |= nextMask;
+        processedMask |= processGroup(first->groupNext, output, output, midi);
     }
     return processedMask;
 }
@@ -676,18 +608,18 @@ void Runtime::applyDelay(const int id, juce::AudioBuffer<float>& buffer)
     }
 }
 
-AvaAudioProcessor* Runtime::getSoloProcessor(const bool channelSolo) const noexcept
+AvaAudioProcessor* Runtime::getChannelSoloProcessor() const noexcept
 {
-    const auto selected = owner.requestedSolo[channelSolo ? 1u : 0u].load(std::memory_order_acquire);
+    const auto selected = owner.requestedChannelSolo.load(std::memory_order_acquire);
     if (selected == -2) return nullptr;
     if (selected == 0) return &owner;
     if (selected > 0) {
         const auto found = instances.find(selected);
         return found != instances.end() ? found->second.processor.get() : nullptr;
     }
-    const auto active = [channelSolo] (const AvaAudioProcessor& processor)
+    const auto active = [] (const AvaAudioProcessor& processor)
     {
-        const auto* value = channelSolo ? processor.soloChannelParam : processor.soloInstanceParam;
+        const auto* value = processor.soloChannelParam;
         return value != nullptr && value->load(std::memory_order_relaxed) >= 0.5f;
     };
     if (active(owner)) return &owner;
@@ -702,62 +634,36 @@ AvaAudioProcessor* Runtime::getSoloProcessor(const bool channelSolo) const noexc
 void Runtime::synchronizeSoloSelection()
 {
     const juce::ScopedValueSetter<AvaAudioProcessor*> guard(AvaAudioProcessor::updatingSoloOwner, &owner);
-    for (size_t mode = 0; mode < owner.requestedSolo.size(); ++mode)
+    auto selected = owner.requestedChannelSolo.load(std::memory_order_acquire);
+    if (selected == -1)
     {
-        auto selected = owner.requestedSolo[mode].load(std::memory_order_acquire);
-        if (selected == -1) {
-            auto* active = getSoloProcessor(mode == 1);
-            const auto restored = active == nullptr ? -2 : active == &owner ? 0 : active->routingNodeId;
-            auto expected = -1;
-            owner.requestedSolo[mode].compare_exchange_strong(expected, restored, std::memory_order_acq_rel);
-            selected = owner.requestedSolo[mode].load(std::memory_order_acquire);
-        }
-        const auto apply = [&](AvaAudioProcessor& processor, int id)
-        {
-            if (owner.requestedSolo[mode].load(std::memory_order_acquire) != selected) return;
-            auto* parameter = processor.parameters.getParameter(mode == 1
-                ? AvaAudioProcessor::paramSoloChannelId : AvaAudioProcessor::paramSoloInstanceId);
-            const float wanted = selected == id ? 1.0f : 0.0f;
-            if (parameter != nullptr && (parameter->getValue() >= 0.5f) != (wanted >= 0.5f))
-                parameter->setValueNotifyingHost(wanted);
-        };
-        apply(owner, 0);
-        for (auto& [id, instance] : instances)
-            if (instance.processor != nullptr) apply(*instance.processor, id);
-        if (owner.requestedSolo[mode].load(std::memory_order_acquire) != selected) {
-            owner.soloStatePending.store(true, std::memory_order_release);
-            owner.triggerAsyncUpdate();
-        }
+        auto* active = getChannelSoloProcessor();
+        const auto restored = active == nullptr ? -2 : active == &owner ? 0 : active->routingNodeId;
+        auto expected = -1;
+        owner.requestedChannelSolo.compare_exchange_strong(expected, restored, std::memory_order_acq_rel);
+        selected = owner.requestedChannelSolo.load(std::memory_order_acquire);
+    }
+    const auto apply = [&](AvaAudioProcessor& processor, int id)
+    {
+        if (owner.requestedChannelSolo.load(std::memory_order_acquire) != selected) return;
+        auto* parameter = processor.parameters.getParameter(AvaAudioProcessor::paramSoloChannelId);
+        const float wanted = selected == id ? 1.0f : 0.0f;
+        if (parameter != nullptr && (parameter->getValue() >= 0.5f) != (wanted >= 0.5f))
+            parameter->setValueNotifyingHost(wanted);
+    };
+    apply(owner, 0);
+    for (auto& [id, instance] : instances)
+        if (instance.processor != nullptr) apply(*instance.processor, id);
+    if (owner.requestedChannelSolo.load(std::memory_order_acquire) != selected)
+    {
+        owner.soloStatePending.store(true, std::memory_order_release);
+        owner.triggerAsyncUpdate();
     }
 }
 
 int Runtime::getLatencySamples() const noexcept
 {
-    if (auto* solo = getSoloProcessor(false))
-    {
-        if (needsUpstreamForListen(*solo))
-            if (const auto latency = latencyToInstance(topology.entryInstanceId, solo->getRoutingInstanceId()); latency >= 0)
-                return latency;
-        return solo == &owner ? nodeLatency(topology.rootInstanceId)
-            : solo->globalBypassParam != nullptr && solo->globalBypassParam->load() >= 0.5f
-                ? 0 : solo->getModuleChainLatencySamples();
-    }
     return groupLatency(topology.entryInstanceId);
-}
-
-int Runtime::latencyToInstance(const int firstId, const int instanceId) const noexcept
-{
-    const auto* first = findNode(firstId);
-    if (first == nullptr) return -1;
-    for (auto* node = first; node != nullptr; node = findNode(node->parallelNext))
-    {
-        if (node->id == instanceId) return nodeLatency(node->id);
-        if (const auto latency = latencyToInstance(node->serialNext, instanceId); latency >= 0)
-            return nodeLatency(node->id) + latency;
-    }
-    if (const auto latency = latencyToInstance(first->groupNext, instanceId); latency >= 0)
-        return parallelLatency(firstId) + latency;
-    return -1;
 }
 
 uint64_t Runtime::getRenderControlSignature() const noexcept

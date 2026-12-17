@@ -86,12 +86,10 @@ public:
     static constexpr int routingChannelCount = ava::channels::count;
     inline static constexpr auto paramProcessingInputId = "process-input";
     inline static constexpr auto paramOutputMuteId = "out-mute";
-    inline static constexpr auto paramSoloInstanceId = "solo-ins";
     inline static constexpr auto paramSoloChannelId = "solo-ch";
     static juce::StringArray getProcessingInputChoices();
     bool isProcessingInputAvailable(int choiceIndex) const;
     std::array<int, 2> getProcessingInputChannels() const noexcept;
-    bool isInstanceSoloBypassed() const;
 
     enum class ActiveModule {
         none,
@@ -251,7 +249,7 @@ public:
     std::vector<OscParameterInfo> getAssignedOscParameters() const;
     int getRoutingInstanceId() const noexcept;
     juce::String getHostSlotTargetId(int slotIndex) const;
-    juce::String getHostSlotDisplayName(int slotIndex) const;
+    juce::String getHostSlotDisplayName(int slotIndex, juce::String* instanceName = nullptr) const;
     juce::String getHostSlotOscAddress(int slotIndex) const;
     bool isHostParameterAssigned(const juce::String& parameterId) const;
     bool toggleHostSlotAssignment(const juce::String& parameterId);
@@ -282,6 +280,15 @@ public:
     void clearGlobalClipCount() noexcept
     {
         globalClipCount.exchange(0, std::memory_order_relaxed);
+    }
+    uint64_t getInstanceClipCount() const noexcept
+    { return instanceClipCount.load(std::memory_order_relaxed); }
+    void clearInstanceClipCount() noexcept
+    { instanceClipCount.exchange(0, std::memory_order_relaxed); }
+    bool isInstanceClipActive(uint32_t now) const noexcept
+    {
+        const auto last = instanceClipTimeMs.load(std::memory_order_relaxed);
+        return last != 0 && now - last < 50;
     }
 private:
     struct RenderGraph;
@@ -361,7 +368,8 @@ private:
     void reconcileAnaWindows();
     void clearAnaWindows();
     void ensureActiveCrossoverRangeCount(size_t rangeCount);
-    void recordClippedBlock(const juce::AudioBuffer<float>& buffer) noexcept;
+    void recordClippedBlock(const juce::AudioBuffer<float>& buffer, int offset, int samples) noexcept;
+    void recordInstanceClippedBlock(const juce::AudioBuffer<float>& buffer, unsigned mask) noexcept;
     void processOwnBlock(juce::AudioBuffer<float>&, const juce::AudioBuffer<float>* routingInputs);
     unsigned processChannelBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&,
                                  juce::AudioBuffer<float>* routingAndOutput = nullptr);
@@ -452,9 +460,7 @@ private:
     void syncAudioModuleParameters();
     bool isGlobalBypassed() const noexcept;
     std::atomic<float>* processingInputParam = nullptr;
-    std::atomic<float>* soloInstanceParam = nullptr;
     std::atomic<float>* soloChannelParam = nullptr;
-    std::atomic<bool> acceptedInstanceBypassed { false };
 
     juce::AudioProcessorValueTreeState parameters;
     juce::AudioParameterBool* hostBypassParameter = nullptr; // owned by AudioProcessor
@@ -490,7 +496,7 @@ private:
     std::array<std::atomic<float>*, ava::crossover::BufferRouter::numRanges> crossoverSoloParams {};
     std::atomic<bool> manualSoloStatePending { false };
     // -1: restored/default flags; -2: no solo; 0: owner; positive: routing node.
-    std::array<std::atomic<int>, 2> requestedSolo {{-1, -1}};
+    std::atomic<int> requestedChannelSolo { -1 };
     std::atomic<bool> soloStatePending { false };
     static thread_local AvaAudioProcessor* updatingSoloOwner;
     bool synchronisingHostSlots = false; // Protected by processingLock.
@@ -513,6 +519,8 @@ private:
     std::map<int, std::unique_ptr<juce::RangedAudioParameter>> routingCompensationTargets;
     std::atomic<uint32_t> globalClipEventCount { 0 };
     std::atomic<uint64_t> globalClipCount { 0 };
+    std::atomic<uint64_t> instanceClipCount { 0 };
+    std::atomic<uint32_t> instanceClipTimeMs { 0 };
     std::shared_ptr<EqlProcessorBank> eqlProcessorBank;
     std::shared_ptr<BlockChainProcessor> blockChainModuleProcessor;
     std::shared_ptr<DynModuleProcessor> dynModuleProcessor;

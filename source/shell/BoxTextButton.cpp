@@ -102,7 +102,7 @@ juce::Rectangle<int> BoxTextButton::getBottomIndicatorBounds(int index) const
 {
     if (hasQuickButton())
     {
-        if (bool(getProperties().getWithDefault("unitNavigationTile", false)))
+        if (bool(getProperties().getWithDefault("routingPinnedTile", false)))
             return index == 0 ? getActionBounds()
                 : controlStripCell(getInternalControlStrip(*this, getLocalBounds()), index - 1, 2);
         // CAT and ACT share the two ordering buttons; DELETE uses row two.
@@ -177,7 +177,9 @@ juce::MouseCursor BoxTextButton::getMouseCursor()
     const bool sortHover = isEnabled() && onControlDrag != nullptr && !quickActionsOpen
         && (!dragFromNameOnly || getDockNameBounds().contains(getMouseXYRelative()))
         && bottomIndicatorAt(getMouseXYRelative()) < 0 && !isQuickActionButtonAt(getMouseXYRelative());
-    return (controlDragActive || moveTargetAvailable || sortHover) ? moveCursor : juce::TextButton::getMouseCursor();
+    const bool targetHover = moveTargetAvailable
+        && (!getProperties().contains("hostSlotTileTitle") || getDockNameBounds().contains(getMouseXYRelative()));
+    return (controlDragActive || targetHover || sortHover) ? moveCursor : juce::TextButton::getMouseCursor();
 }
 
 void BoxTextButton::setMoveTargetAvailable(const bool available)
@@ -272,7 +274,8 @@ void BoxTextButton::resized()
 bool BoxTextButton::selectsByName() const
 {
     return bool(getProperties().getWithDefault("routingPinnedTile", false))
-        || bool(getProperties().getWithDefault("pushPicksItem", false));
+        || bool(getProperties().getWithDefault("pushPicksItem", false))
+        || getProperties().contains("hostSlotTileTitle");
 }
 
 bool BoxTextButton::hasActionRow() const
@@ -290,6 +293,11 @@ bool BoxTextButton::hasActionRow() const
 
 juce::Rectangle<int> BoxTextButton::getDockNameBounds() const
 {
+    if (getProperties().contains("hostSlotTileTitle"))
+    {
+        auto area = getLocalBounds().reduced(controlEdgeInset);
+        return area.removeFromTop(juce::jmin(area.getHeight(), controlContentRowHeight(getHeight())));
+    }
     auto area = getControlTextBounds(*this, getLocalBounds());
     if (hasActionRow() || bool(getProperties().getWithDefault("rowReadout", false)))
         area.setBottom(getActionBounds().getY() - controlInnerGap);
@@ -305,7 +313,7 @@ juce::Rectangle<int> BoxTextButton::getActionBounds() const
 
 void BoxTextButton::paintButton(juce::Graphics& graphics, const bool shouldDrawButtonAsHighlighted, const bool shouldDrawButtonAsDown)
 {
-    ava::manual_text::Scope manualText(*this);
+    ava::manual_text::Scope manualText(*this, {}, false, ava::manual_text::isSingleCell(*this));
     if (!hasQuickActions() && quickActionsOpen)
     {
         quickActionsOpen = false;
@@ -314,6 +322,39 @@ void BoxTextButton::paintButton(juce::Graphics& graphics, const bool shouldDrawB
     const auto active = hasActiveHighlight();
     juce::ignoreUnused(shouldDrawButtonAsHighlighted);
     const auto text = getButtonText();
+    if (getProperties().contains("hostSlotTileTitle"))
+    {
+        ControlAppearance style;
+        style.fillColour = fillColour;
+        style.paint(graphics, getLocalBounds(), this);
+        auto area = getLocalBounds().reduced(controlEdgeInset);
+        const auto name = getDockNameBounds();
+        area.setTop(name.getBottom());
+        area.removeFromTop(juce::jmin(area.getHeight(), controlInnerGap));
+        const bool hover = isEnabled() && (isMouseHovering(*this, name) || dragTargetHighlighted);
+        const bool pressed = isEnabled() && (pointerDown || shouldDrawButtonAsDown || confirmationFlashActive);
+        juce::Colour ink;
+        const auto titleFace = paintControlTextButton(graphics, name, hover, active, pressed,
+            uiGreyLight, false, false, &ink, controlNameAccent(*this));
+        drawLoopingText(graphics, getProperties()["hostSlotTileTitle"].toString(), titleFace,
+            makeUiFont(), juce::Justification::centred, 0.0, 0.0f, false, true, ink);
+        const auto instance = getProperties()["hostSlotInstanceName"].toString();
+        if (text.isNotEmpty() || instance.isNotEmpty())
+        {
+            auto instanceRow = area.removeFromTop(juce::jmin(area.getHeight(), controlContentRowHeight(getHeight())));
+            area.removeFromTop(juce::jmin(area.getHeight(), controlInnerGap));
+            const auto drawRow = [&](const juce::String& value, juce::Rectangle<int> row)
+            {
+                if (row.isEmpty()) return;
+                const auto face = paintControlTextButton(graphics, row, false, false, false,
+                    uiGreyLight, false, true, &ink);
+                drawLoopingText(graphics, value, face, makeUiFont(), juce::Justification::centred, 0.0, 0.0f, false, true, ink);
+            };
+            drawRow(instance, instanceRow);
+            drawRow(text, area);
+        }
+        return;
+    }
     const bool pinned = bool(getProperties().getWithDefault("routingPinnedTile", false));
     if (hasActionRow())
     {

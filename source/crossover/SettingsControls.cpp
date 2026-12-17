@@ -61,7 +61,6 @@ public:
             owner.config.makeCrossoverParameterId("bpm"), "BPM", 2);
         bpmControl = bpm.get();
         bpm->setRangeIndicatorsVisible(false);
-        bpm->getProperties().set("valueDisplayPrefix", "BPM ");
         syncTypeControl->getProperties().set("sharedValueTitle", true);
         syncTypeControl->getProperties().set("footerValue", true);
         syncTypeControl->setBottomValue(std::move(bpm));

@@ -462,7 +462,6 @@ public:
                     }
                 }, caption);
             };
-            bindSwitch(0, AvaAudioProcessor::paramSoloInstanceId, "S");
             bindSwitch(1, AvaAudioProcessor::paramInstanceMuteId, "MT");
             bindSwitch(2, AvaAudioProcessor::paramGlobalBypassId, "BP");
             const auto removeAction = [this, id]
@@ -810,23 +809,13 @@ private:
         });
     }
 
-    bool isSoloBypassed(const int id) const
-    {
-        const auto instance = id == displayedState.rootInstanceId
-            ? std::shared_ptr<AvaAudioProcessor> {} : processor.getRoutingInstanceHandle(id);
-        const auto* target = id == displayedState.rootInstanceId ? &processor : instance.get();
-        return target != nullptr && target->isInstanceSoloBypassed();
-    }
-
     float getBypassValue(const int id) const
     {
-        if (isSoloBypassed(id)) return 1.0f;
         return processor.getRoutingInstanceBypassValue(id);
     }
 
     void toggleBypass(const int id)
     {
-        if (isSoloBypassed(id)) return;
         if (auto* parameter = processor.findHostSlotTarget(ava::routing::bypassTargetId(id)))
         {
             const auto value = getBypassValue(id) < 0.5f ? 1.0f : 0.0f;

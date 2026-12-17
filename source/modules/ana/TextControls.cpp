@@ -150,7 +150,7 @@ void AnaExplicitCommitTextEditor::inputAttemptWhenModal()
 
 void AnaEllipsisLabel::paint(juce::Graphics& graphics)
 {
-    ava::manual_text::Scope manualText(*this);
+    ava::manual_text::Scope manualText(*this, {}, false, ava::manual_text::isInsideSingleCell(*this));
     if (isBeingEdited())
     {
         getLookAndFeel().drawLabel(graphics, *this);

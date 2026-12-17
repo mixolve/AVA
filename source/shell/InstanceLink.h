@@ -19,6 +19,7 @@ public:
         juce::String name;
         bool linked = false;
         juce::String uuid, pluginUuid;
+        bool incoming = false;
 
         bool matchesTarget(const juce::String& saved) const
         {
@@ -54,8 +55,6 @@ public:
     Activity activity(uint64_t unit);
     bool isReceiveEnabled(uint64_t unit);
     void setReceiveEnabled(uint64_t unit, bool enabled);
-    bool isPaused(uint64_t unit);
-    void setPaused(uint64_t unit, bool paused);
     static constexpr int maxUnitNumber = 99;
     int unitNumber(uint64_t unit);
     void setUnitNumber(uint64_t unit, int number);

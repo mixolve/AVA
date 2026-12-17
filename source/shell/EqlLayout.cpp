@@ -151,43 +151,28 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
     const auto squareSize = getSquareControlSize(*this);
     // UNIT, INSTANCE and XOVER share one row but retain separate horizontal viewports.
     std::vector<juce::Component*> unitControls {
-        routingControl.get(), slotsControl.get(), historyControl.get(),
+        opens1Control.get(), historyControl.get(),
         abControl.get(), globalBypassButton.get(),
         unitZoomControl.get(), unitWidthControl.get(), unitDockSizeControl.get(),
-        unitSampleRateLabel.get(), clipCountControl.get(), coloursControl.get()
+        unitSampleRateLabel.get(), clipCountControl.get()
     };
-    std::vector<int> unitSpans(unitControls.size(), 1);
-    const auto oscControls = oscPanel->getControls();
-    unitControls.insert(unitControls.end(), oscControls.begin(), oscControls.end());
-    // HOST retains the two-column width from the former OSC row.
-    unitSpans.insert(unitSpans.end(), {1, 1, 2});
-    for (auto* control : std::array<juce::Component*, 3> {
-             unitNumberControl.get(), linkStatusControl.get(), linksCountControl.get() })
-    {
-        unitControls.push_back(control);
-        unitSpans.push_back(1);
-    }
-    for (int index = 0; index < linkDestinationCount; ++index)
-    {
-        unitControls.push_back(linkToControls[size_t(index)].get());
-        unitSpans.push_back(1);
-    }
     unitMainContent.controlBlockFrames.clear();
     unitMainContent.setBounds(instanceInset, 0, innerBlockWidth, squareSize);
     unitMainRow.layoutInline({0, 0, innerBlockWidth, squareSize},
-                             unitControls, true, unitSpans);
+                             unitControls, true);
     const auto instanceY = squareSize + unitGap;
 
     std::vector<juce::Component*> instanceControls {
-        linkInstanceControl.get(), settings.secondary[0], sync[0], sync[1]
+        linkInstanceControl.get(), settings.secondary[0], sync[0], sync[1], instanceClipCountControl.get()
     };
     std::erase(instanceControls, nullptr);
     mainContent.setBounds(instanceInset, 0, innerBlockWidth, squareSize);
     instanceMainRow.layoutInline(mainContent.getLocalBounds(), instanceControls);
 
-    // XOVER contains all six fixed BAND selectors followed by crossover settings.
-    auto xoverControls = bands;
-    xoverControls.insert(xoverControls.end(), settings.splits.begin(), settings.splits.end());
+    // XOVERS first; then the six BAND selectors and the cycling SPLIT cell.
+    std::vector<juce::Component*> xoverControls { settings.splits[0] };
+    xoverControls.insert(xoverControls.end(), bands.begin(), bands.end());
+    xoverControls.push_back(settings.splits[1]);
     xoverControls.insert(xoverControls.end(), settings.actions.begin(), settings.actions.end());
     std::erase(xoverControls, nullptr);
     xoverMainContent.setBounds(instanceInset, 0, innerBlockWidth, squareSize);

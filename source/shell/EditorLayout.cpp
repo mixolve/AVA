@@ -9,6 +9,7 @@
 #include "../routing/Panel.h"
 #include "OscPanel.h"
 #include "EditorStateSchema.h"
+#include "ModuleColourSettings.h"
 
 #include <algorithm>
 
@@ -246,7 +247,13 @@ void AvaAudioProcessorEditor::paintOverChildren(juce::Graphics& g)
         if (auto* target = searchFlashTarget.getComponent(); target != nullptr && target->isShowing())
         {
             auto region = getLocalArea(target, target->getLocalBounds());
-            const auto clip = unitPage == UnitPage::slots ? slotsViewport.getBounds() : filterViewport.getBounds();
+            auto clip = unitPage == UnitPage::linking
+                    ? linkingViewport.getBounds()
+                    : filterViewport.getBounds();
+            if (unitPage == UnitPage::linking && slotsRow.content.isParentOf(target))
+                clip = clip.getIntersection(getLocalArea(&slotsRow.viewport, slotsRow.viewport.getLocalBounds()));
+            if (unitPage == UnitPage::linking && linkingRow.content.isParentOf(target))
+                clip = clip.getIntersection(getLocalArea(&linkingRow.viewport, linkingRow.viewport.getLocalBounds()));
             if (!clip.isEmpty() && clip.intersects(region))
             {
                 const juce::Graphics::ScopedSaveState searchFlashClip(g);
@@ -375,9 +382,7 @@ void AvaAudioProcessorEditor::resized()
         || oscPanel == nullptr
         || historyControl == nullptr
         || abControl == nullptr
-        || coloursControl == nullptr
-        || routingControl == nullptr
-        || slotsControl == nullptr)
+        || opens1Control == nullptr)
         return;
 
     if (addFilterButton == nullptr)
@@ -460,24 +465,39 @@ void AvaAudioProcessorEditor::layoutUnitPage(juce::Rectangle<int> bounds)
     const auto side = getSquareControlSize(*this);
     const auto gap = getUiGap(*this);
     const auto scrollRow = bounds.removeFromTop(juce::jmin(side, bounds.getHeight()));
-    slotsBackControl->setBounds(scrollRow.withWidth(juce::jmin(side, scrollRow.getWidth())));
-    slotsVerticalScrollControl->setBounds(scrollRow.withTrimmedLeft(juce::jmax(0, scrollRow.getWidth() - side)));
-    bounds.removeFromTop(juce::jmin(gap, bounds.getHeight()));
-    slotsViewport.setBounds(bounds);
-    const auto count = static_cast<int>(hostSlotButtons.size());
-    const auto step = side + getUiRowGap(*this);
-    const auto height = count * step - getUiRowGap(*this);
-    const auto width = bounds.getWidth();
-    // The SLOTS list keeps its own height as the window grows. Extra vertical
-    // space belongs to the canvas before the pinned dock, not to the list.
-    slotsContent.setSize(width, height);
-    const auto labelX = side + gap;
-    syncSlotsVerticalScrollControl();
-    for (int index = 0; index < count; ++index)
+    if (unitPage == UnitPage::linking)
     {
-        const auto y = index * step;
-        hostSlotNameFields[size_t(index)]->setBounds(0, y, side, side);
-        hostSlotButtons[size_t(index)]->setBounds(labelX, y, juce::jmax(0, width - labelX), side);
+        linkingBackControl->setBounds(scrollRow.withWidth(juce::jmin(side, scrollRow.getWidth())));
+        linkingVerticalScrollControl->setBounds(scrollRow.withTrimmedLeft(juce::jmax(0, scrollRow.getWidth() - side)));
+        bounds.removeFromTop(juce::jmin(gap, bounds.getHeight()));
+        const auto previousY = linkingViewport.getViewPositionY();
+        linkingViewport.setBounds(bounds);
+        ControlAppearance::setGroupRangeAccent(linkingContent, juce::Colours::transparentBlack);
+        const int step = side + gap;
+        const int columns = juce::jmax(1, (bounds.getWidth() + gap) / step);
+        // OSC and HOST&PORTS occupy the first row (one + five cells).
+        const auto oscControls = oscPanel->getControls();
+        oscControls[0]->setBounds(0, 0, side, side);
+        const auto hostSpan = juce::jmin(5, juce::jmax(1, columns - 1));
+        const auto oscRows = columns > 1 ? 1 : 2;
+        oscControls[1]->setBounds(columns > 1 ? step : 0, columns > 1 ? 0 : step,
+                                  hostSpan * step - gap, side);
+        std::vector<juce::Component*> slotControls;
+        slotControls.reserve(hostSlotButtons.size());
+        for (auto& slot : hostSlotButtons) slotControls.push_back(slot.get());
+        std::vector<juce::Component*> links {unitNumberControl.get(), linkStatusControl.get()};
+        for (int index : visibleOutgoingLinks) links.push_back(linkToControls[size_t(index)].get());
+        for (auto& incoming : incomingLinkControls) links.push_back(incoming.get());
+        // Fill only the available complete cells; placeholders never create overflow.
+        links.resize(juce::jmax(links.size(), size_t(juce::jmax(0, columns - 1))), nullptr);
+        const int slotsY = oscRows * step;
+        const int linksY = (oscRows + 1) * step;
+        linkingContent.setSize(bounds.getWidth(), linksY + side);
+        slotsRow.layoutInline({0, slotsY, bounds.getWidth(), side}, slotControls);
+        linkingRow.layoutInline({0, linksY, bounds.getWidth(), side}, links);
+        linkingViewport.setViewPosition(0, previousY);
+        syncLinkingVerticalScrollControl();
+        return;
     }
 }
 
@@ -561,10 +581,10 @@ void AvaAudioProcessorEditor::syncVerticalScrollControl()
         && visibleEditor->filterViewport.isVisible() && maximum > 0);
 }
 
-void AvaAudioProcessorEditor::syncSlotsVerticalScrollControl()
+void AvaAudioProcessorEditor::syncLinkingVerticalScrollControl()
 {
-    if (slotsVerticalScrollControl != nullptr)
-        viewport_scroll::sync(*slotsVerticalScrollControl, slotsViewport, viewport_scroll::Axis::vertical);
+    if (linkingVerticalScrollControl != nullptr)
+        viewport_scroll::sync(*linkingVerticalScrollControl, linkingViewport, viewport_scroll::Axis::vertical);
 }
 
 HeaderControlRow::HeaderControlRow(ControlBlockComponent& blockIn)
@@ -630,6 +650,16 @@ void HeaderControlRow::setModuleActions(const std::function<bool()>& isBypassed,
         }
 }
 
+void HeaderControlRow::setScrollAction(ScrollAction action)
+{
+    if (scrollControl == nullptr) return;
+    scrollControl->setPermanentFooterActions(true);
+    scrollControl->setBottomActions({{action.label, action.trigger, action.isActive}});
+    for (auto* child : scrollControl->getChildren())
+        if (auto* button = dynamic_cast<juce::Button*>(child); button != nullptr && button->getButtonText() == action.label)
+            button->setComponentID(action.componentId);
+}
+
 void HeaderControlRow::setScrollActions(ScrollAction first, ScrollAction second, bool permanentFooter)
 {
     if (scrollControl == nullptr) return;
@@ -675,6 +705,14 @@ void HeaderControlRow::setScrollActions(ScrollAction first, ScrollAction second,
 void HeaderControlRow::setScrollActionEnabled(const juce::String& label, bool enabled)
 {
     if (scrollControl != nullptr) scrollControl->setBottomActionEnabled(label, enabled);
+}
+
+void HeaderControlRow::repaintScrollAction(const juce::String& label)
+{
+    if (scrollControl == nullptr) return;
+    for (auto* child : scrollControl->getChildren())
+        if (auto* button = dynamic_cast<juce::Button*>(child); button != nullptr && button->getButtonText() == label)
+            button->repaint();
 }
 
 void HeaderControlRow::layoutModuleControls(juce::Rectangle<int> bounds,
@@ -844,9 +882,9 @@ void AvaAudioProcessorEditor::applyDockVisibility()
     if (coloursPanel != nullptr) coloursPanel->setVisible(false);
     if (anaSnapshotsPanel != nullptr) anaSnapshotsPanel->setVisible(false);
     if (routingPanel != nullptr) routingPanel->setVisible(false);
-    slotsViewport.setVisible(false);
-    if (slotsBackControl != nullptr) slotsBackControl->setVisible(false);
-    if (slotsVerticalScrollControl != nullptr) slotsVerticalScrollControl->setVisible(false);
+    linkingViewport.setVisible(false);
+    if (linkingBackControl != nullptr) linkingBackControl->setVisible(false);
+    if (linkingVerticalScrollControl != nullptr) linkingVerticalScrollControl->setVisible(false);
     if (crossoverEditor != nullptr) crossoverEditor->setVisible(false);
     if (blockChainModuleEditor != nullptr) blockChainModuleEditor->setVisible(false);
     if (dynModuleEditor != nullptr) dynModuleEditor->setVisible(false);

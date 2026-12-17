@@ -113,14 +113,6 @@ void AvaAudioProcessorEditor::updateEqlSectionStates(const int activeFilterCount
     if (filterDragSourceIndex >= activeFilterCount) cancelFilterDrag();
 }
 
-juce::String AvaAudioProcessorEditor::getInstanceDisplayName() const
-{
-    const auto& owner = audioProcessor.getRoutingOwner();
-    const auto routing = ava::routing::readState(owner.getValueTreeState().state);
-    return ava::routing::getDisplayName(routing,
-                                         routingInstanceId != 0 ? routingInstanceId : routing.rootInstanceId);
-}
-
 void AvaAudioProcessorEditor::cycleMainHeaderPage()
 {
     switch (mainHeaderPage)
@@ -142,11 +134,7 @@ void AvaAudioProcessorEditor::updateMainHeaderVisibility()
 
 void AvaAudioProcessorEditor::updateInstanceScrollLabel()
 {
-    auto name = getInstanceDisplayName();
-    // Default routing names are INS-1, INS-2, etc. Show them as INS 1.
-    if (name.startsWithIgnoreCase("INS-"))
-        name = "INS " + name.substring(4);
-    instanceMainRow.setScrollLabel(name.toUpperCase());
+    instanceMainRow.setScrollLabel("INST");
 }
 
 void AvaAudioProcessorEditor::updateSectionStates()
@@ -161,15 +149,16 @@ void AvaAudioProcessorEditor::updateSectionStates()
     setComponentVisible(coloursPanel.get(), showPage && unitPage == UnitPage::colours);
     setComponentVisible(anaSnapshotsPanel.getComponent(), showPage && unitPage == UnitPage::anaSnapshots);
     setComponentVisible(routingPanel.get(), showPage && unitPage == UnitPage::routing);
-    const auto showSlots = showPage && unitPage == UnitPage::slots;
-    slotsViewport.setVisible(showSlots);
-    setComponentVisible(slotsBackControl.get(), showSlots);
-    setComponentVisible(slotsVerticalScrollControl.get(), showSlots);
-
+    const auto showLinking = showPage && unitPage == UnitPage::linking;
+    const bool linkingVisibilityChanged = linkingViewport.isVisible() != showLinking;
+    linkingViewport.setVisible(showLinking);
+    if (linkingVisibilityChanged) refreshHostSlotClipboardState();
+    setComponentVisible(linkingBackControl.get(), showLinking);
+    setComponentVisible(linkingVerticalScrollControl.get(), showLinking);
     updateInstanceScrollLabel();
 
     const auto modulePageVisible = !hasUnitPage();
-    if (!slotsViewport.isVisible() && hostSlotMoveSourceIndex >= 0) cancelHostSlotMove();
+    if (!showLinking && hostSlotMoveSourceIndex >= 0) cancelHostSlotMove();
     setComponentVisible(crossoverEditor.get(), modulePageVisible);
     const auto moduleContentVisible = modulePageVisible && crossoverEditor != nullptr;
 

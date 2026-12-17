@@ -179,11 +179,13 @@ public:
         std::function<void()> trigger;
         std::function<bool()> isActive = {};
     };
+    void setScrollAction(ScrollAction action);
     void setScrollActions(ScrollAction first, ScrollAction second, bool permanentFooter = false);
     void setScrollActions(ScrollAction first, ScrollAction second, ScrollAction third);
     void setNameAction(std::function<void()> action);
     bool containsTarget(const juce::Component* target) const;
     void setScrollActionEnabled(const juce::String& label, bool enabled);
+    void repaintScrollAction(const juce::String& label);
     void layoutModuleControls(juce::Rectangle<int> bounds, std::vector<juce::Component*>& controls,
                               std::span<const int> columnSpans = {},
                               std::span<const int> cellWidths = {});
@@ -251,7 +253,7 @@ private:
     class EqlCopyEditor;
 
     juce::Identifier controlSelectionStateKey(const juce::Component& component) const;
-    enum class UnitPage { main, about, routing, slots, colours, anaSnapshots };
+    enum class UnitPage { main, about, routing, colours, anaSnapshots, linking };
     bool hasUnitPage() const noexcept { return unitPage != UnitPage::main; }
     void showUnitPage(UnitPage page);
     void layoutUnitPage(juce::Rectangle<int> bounds);
@@ -293,7 +295,6 @@ private:
     void ensureModuleList();
     void refreshInstanceLinkControls();
     void configureUnitLinkActions(ChoiceField& field);
-    void changeLinkDestination(int index);
     void refreshReaperSidechainControls();
     std::vector<juce::Component::SafePointer<ChoiceControl>> reaperSidechainControls;
     juce::StringArray reaperSidechainLabels;
@@ -326,7 +327,6 @@ private:
     void restoreEditorUiState();
     void resetFilterSectionUiState(int filterIndex);
     void updateSectionStates();
-    juce::String getInstanceDisplayName() const;
     void updateInstanceScrollLabel();
     void setPresetsVisible(bool shouldShow);
     void updateEqlSectionStates(int activeFilterCount);
@@ -396,6 +396,8 @@ private:
     void handlePinnedRoutingDrag(uint64_t sourceId, const juce::MouseEvent& event, bool released);
     void persistPinnedUnitOrder(const std::vector<uint64_t>& ids);
     void movePinnedUnitByStep(uint64_t id, int delta);
+    void movePinnedInstanceByStep(uint64_t id, int delta);
+    void persistPinnedInstanceOrder(const std::vector<uint64_t>& ids);
     void layoutEqlModuleSections(juce::Rectangle<int>& bounds);
     juce::Rectangle<int> getModuleViewportBounds() const;
     void clearHostSlot(int slotIndex);
@@ -404,6 +406,7 @@ private:
     void armHostSlotMove(int slotIndex);
     void cancelHostSlotMove();
     void updateHostSlotMoveTargets();
+    void refreshHostSlotClipboardState();
     void applyHostSlotMove(int destinationIndex);
     void handleHostSlotControlDrag(const juce::MouseEvent& event, bool released);
 
@@ -422,16 +425,15 @@ private:
     std::unique_ptr<AvaLookAndFeel> lookAndFeel;
     std::unique_ptr<juce::Component> windowDragHandle;
     std::unique_ptr<LocalChoiceControl> unitNumberControl;
-    std::unique_ptr<LocalChoiceControl> linksCountControl;
-    std::array<std::unique_ptr<LocalChoiceControl>, 12> linkToControls;
-    int linkDestinationCount = 1;
+    std::vector<std::unique_ptr<SquareTextLabel>> incomingLinkControls;
+    juce::StringArray incomingLinkNames;
+    std::vector<int> visibleOutgoingLinks;
+    std::array<std::unique_ptr<SquareTextLabel>, 12> linkToControls;
     std::unique_ptr<LocalChoiceControl> linkInstanceControl;
     std::vector<uint64_t> routingPeerIds;
     juce::StringArray routingPeerNames;
     uint64_t focusedRoutingPeerId = 0;
     bool focusedRoutingAll = false;
-    std::array<std::vector<uint64_t>, 12> linkPeerIds;
-    std::array<juce::StringArray, 12> linkPeerNames;
     std::unique_ptr<juce::Component> crossoverEditor;
     std::unique_ptr<PushControl> addFilterButton;
     std::unique_ptr<PushControl> deleteFilterButton;
@@ -447,16 +449,17 @@ private:
     std::unique_ptr<LocalChoiceControl> unitWidthControl;
     LocalChoiceControl* unitHeightControl = nullptr; // owned by WIN-S
     std::unique_ptr<LocalChoiceControl> unitDockSizeControl;
-    std::unique_ptr<SquareTextLabel> unitSampleRateLabel, clipCountControl, linkStatusControl;
-    std::array<std::unique_ptr<BoxTextButton>, AvaAudioProcessor::hostAutomationSlotCount> hostSlotNameFields;
+    std::unique_ptr<SquareTextLabel> unitSampleRateLabel, clipCountControl, instanceClipCountControl, linkStatusControl;
     std::array<std::unique_ptr<BoxTextButton>, AvaAudioProcessor::hostAutomationSlotCount> hostSlotButtons;
     std::array<std::unique_ptr<FilterSection>, EqlModuleProcessor::maxFilterCount> filterSections;
     juce::AudioProcessorValueTreeState* boundEqlState = nullptr;
-    BackgroundClickComponent slotsContent;
-    UiScrollViewport slotsViewport;
-    std::unique_ptr<PushControl> slotsBackControl;
-    std::unique_ptr<LocalContinuousControl> slotsVerticalScrollControl;
-    void syncSlotsVerticalScrollControl();
+    BackgroundClickComponent linkingContent;
+    HeaderControlRow slotsRow {linkingContent};
+    HeaderControlRow linkingRow {linkingContent};
+    UiScrollViewport linkingViewport;
+    std::unique_ptr<PushControl> linkingBackControl;
+    std::unique_ptr<LocalContinuousControl> linkingVerticalScrollControl;
+    void syncLinkingVerticalScrollControl();
     void syncVerticalScrollControl();
     int getVerticalScrollMaximum() const;
     UiScrollViewport filterViewport;
@@ -470,28 +473,6 @@ private:
         InternalControlButton collapse {"dock-collapse", InternalControlButton::Mode::toggle};
         InternalControlButton vertical {"dock-vertical", InternalControlButton::Mode::toggle};
     } dockControls;
-    struct UnitConnectPad final : juce::Component
-    {
-        UnitConnectPad();
-        void paint(juce::Graphics&) override;
-        void mouseEnter(const juce::MouseEvent&) override { repaint(); }
-        void mouseExit(const juce::MouseEvent&) override { repaint(); }
-        void mouseDown(const juce::MouseEvent&) override;
-        void mouseDrag(const juce::MouseEvent&) override;
-        void mouseUp(const juce::MouseEvent&) override;
-
-        std::function<void(juce::Point<int>)> onDrop;
-        MarqueeClock marqueeClock;
-        bool marqueePending = false;
-        bool dragging = false;
-    };
-    struct UnitSyncControls final : juce::Component
-    {
-        UnitSyncControls();
-        void resized() override;
-        UnitConnectPad connect;
-        InternalControlButton pause {"unit-sync-pause", InternalControlButton::Mode::toggle};
-    } unitSyncControls;
     DockSortOverlay dockSortOverlay;
     int dockDragSource = -1;
     int dockDropTarget = -1;
@@ -571,9 +552,7 @@ private:
     BackgroundClickComponent filterContent;
     std::unique_ptr<juce::MouseListener> hostStateActionTracker;
     std::unique_ptr<juce::MouseListener> windowMoveGesture;
-    std::unique_ptr<PushControl> coloursControl;
-    std::unique_ptr<PushControl> routingControl;
-    std::unique_ptr<PushControl> slotsControl;
+    std::unique_ptr<PushControl> opens1Control;
     std::unique_ptr<juce::Component> aboutPanel;
     std::unique_ptr<juce::Component> coloursPanel;
     juce::Component::SafePointer<juce::Component> anaSnapshotsPanel;
@@ -626,6 +605,9 @@ private:
     bool clipIndicatorShown = false;
 
     int hostSlotMoveSourceIndex = -1;
+    int selectedHostSlot = -1;
+    bool hostSlotClipboardMatches = false;
+    uint32_t lastHostSlotClipboardCheckMs = 0;
 
     int getFilterIndexForOrderPosition(int orderIndex) const noexcept;
     int getFilterOrderPositionForIndex(int filterIndex) const noexcept;

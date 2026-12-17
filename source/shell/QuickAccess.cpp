@@ -118,10 +118,17 @@ void removeObsoleteDockPins(juce::ValueTree& dockState)
             }
         }
         juce::String combined;
-        if (id.endsWithIgnoreCase(hexIdentity("shell:IN-PORT")))
-            combined = hexIdentity("shell:IN-PORT");
-        else if (id.endsWithIgnoreCase(hexIdentity("shell:OUT-PORT")))
-            combined = hexIdentity("shell:IN-PORT");
+        if (id.endsWithIgnoreCase(hexIdentity("shell:IN-PORT"))
+            || id.endsWithIgnoreCase(hexIdentity("shell:OUT-PORT"))
+            || id.endsWithIgnoreCase(hexIdentity("shell:HOST")))
+            combined = hexIdentity("shell:HOST");
+        else if (id.endsWithIgnoreCase(hexIdentity("shell:routing"))
+            || id.endsWithIgnoreCase(hexIdentity("shell:slots"))
+            || id.endsWithIgnoreCase(hexIdentity("shell:opens-2")))
+            combined = hexIdentity("shell:opens-1");
+        else if (id.endsWithIgnoreCase(hexIdentity("shell:colors"))
+            || id.endsWithIgnoreCase(hexIdentity("shell:linking")))
+            combined = hexIdentity("shell:opens-1");
         else if (id.endsWithIgnoreCase(hexIdentity("shell:SEND"))
             || id.endsWithIgnoreCase(hexIdentity("shell:RECEIVE"))
             || id.endsWithIgnoreCase(hexIdentity("shell:UNIT\nNUMBER")))
@@ -235,8 +242,9 @@ void removeObsoleteDockPins(juce::ValueTree& dockState)
             }
         }
         const bool removedAbout = id.endsWithIgnoreCase(hexIdentity("shell:info"));
+        const bool removedLinks = id.endsWithIgnoreCase(hexIdentity("shell:LINKS"));
         if (!parameterId.startsWith("filter-") && !auxiliaryId.startsWith("filter-")
-            && !removedCompareCopy && !removedPresetAction && !removedAbout)
+            && !removedCompareCopy && !removedPresetAction && !removedAbout && !removedLinks)
             continue;
         dockState.removeProperty(shell_editor_ui::key("selected." + id), nullptr);
         dockState.removeProperty(metadataKey, nullptr);
@@ -324,7 +332,7 @@ juce::var dockMetadata(const juce::Component& source, int instanceId, int select
     {
         data->setProperty("kind", "readout");
         const auto name = label->getName();
-        data->setProperty("id", name == "sample-rate" || name == "unit-clippn" || name == "unit-link-status"
+        data->setProperty("id", name == "sample-rate" || name == "unit-clippn" || name == "instance-clippn" || name == "unit-link-status"
             ? name : juce::String("position-readout"));
         data->setProperty("readoutParam", label->getProperties()["oscParameterId"].toString());
         data->setProperty("readoutFlip", label->getProperties()["oscParameterId2"].toString());
@@ -498,6 +506,8 @@ juce::String dockReadoutText(AvaAudioProcessor& processor, const juce::var& meta
     const auto id = metadata.getProperty("id", {}).toString();
     if (id == "unit-clippn")
         return juce::String(static_cast<juce::int64>(processor.getRoutingOwner().getGlobalClipCount()));
+    if (id == "instance-clippn")
+        return juce::String(static_cast<juce::int64>(processor.getInstanceClipCount()));
     if (id == "unit-link-status") return "RCVED\nSENT";
     if (id == "sample-rate")
     {
@@ -535,7 +545,7 @@ juce::String dockReadoutText(AvaAudioProcessor& processor, const juce::var& meta
 std::unique_ptr<juce::Component> makeDockReadout(AvaAudioProcessor& processor, const juce::var& metadata)
 {
     const auto id = metadata.getProperty("id", {}).toString();
-    if (id == "sample-rate" || id == "position-readout" || id == "unit-clippn" || id == "unit-link-status")
+    if (id == "sample-rate" || id == "position-readout" || id == "unit-clippn" || id == "instance-clippn" || id == "unit-link-status")
     {
         auto control = std::make_unique<SquareTextLabel>();
         control->setText(dockReadoutText(processor, metadata), juce::dontSendNotification);
@@ -553,13 +563,15 @@ std::unique_ptr<juce::Component> makeDockReadout(AvaAudioProcessor& processor, c
             control->setStatusTitle("INFO");
             control->getProperties().set("controlHelpIdentity", "position-readout");
         }
-        else if (id == "unit-clippn" || id == "unit-link-status")
+        else if (id == "unit-clippn" || id == "instance-clippn" || id == "unit-link-status")
         {
             control->setName(id);
-            control->setStatusTitle(id == "unit-clippn" ? "CLIPPN" : "LSTATE");
-            control->getProperties().set("unitWideDockControl", true);
+            control->setStatusTitle(id == "unit-clippn" ? "CL-UNIT" : id == "instance-clippn" ? "CL-INS" : "LSTATE");
+            control->getProperties().set("unitWideDockControl", id != "instance-clippn");
             if (id == "unit-clippn")
                 control->setStatusClearAction([root = &processor.getRoutingOwner()] { root->clearGlobalClipCount(); });
+            else if (id == "instance-clippn")
+                control->setStatusClearAction([instance = &processor] { instance->clearInstanceClipCount(); });
         }
         return control;
     }
@@ -938,6 +950,9 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
         for (auto* child : component.getChildren()) self(self, *child);
     };
     scan(scan, moduleContent);
+    // The page can be closed, but its active selectors must remain valid DOCK sources.
+    for (auto* child : linkingContent.getChildren())
+        if (child->isVisible()) scan(scan, *child);
     bool changed = metadataChanged || rawOrder != quickAccessOrderCache;
     if (!changed)
     {
@@ -1197,6 +1212,11 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
                     control->getProperties().set(property, true);
             if (bool(control->getProperties().getWithDefault("pushPicksItem", false)))
                 control->setSelectionHighlighted(push->isSelectionHighlighted());
+            if (bool(push->getProperties().getWithDefault("plainActionRows", false)))
+            {
+                control->getProperties().set("plainActionRows", true);
+                control->setNameAction([this] { if (isDockOnly()) setDockOnly(false); showUnitPage(UnitPage::routing); });
+            }
             if (push == historyControl.get())
             {
                 control->getProperties().set("pushActionLabel", "UNDO");
@@ -1293,7 +1313,6 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
                 auto bpm = std::make_unique<ParameterControl>(*sync->getBoundState(),
                     AvaAudioProcessor::paramBpmId, "BPM", 2);
                 bpm->setRangeIndicatorsVisible(false);
-                bpm->getProperties().set("valueDisplayPrefix", "BPM ");
                 bpm->setInteractionEnabled(sync->getSelectedChoiceIndex() == 1);
                 mirror->getProperties().set("sharedValueTitle", true);
                 mirror->getProperties().set("footerValue", true);
@@ -1329,6 +1348,13 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
                     footerCopy->getProperties().set("valueDisplayPrefix", footer->getProperties()["valueDisplayPrefix"]);
                     footerCopy->setRangeIndicatorsVisible(footer->areRangeIndicatorsVisible());
                     mirror->setBottomValue(std::move(footerCopy));
+                }
+                if (auto* text = dynamic_cast<TextControl*>(original->getSecondBottomValue()))
+                {
+                    auto control = std::make_unique<TextControl>(text->getTitleText(), text->getValue(), text->isEditable());
+                    control->onValueChanged = [safe = juce::Component::SafePointer<TextControl>(text)](const juce::String& entered)
+                    { return safe != nullptr && safe->setValue(entered, true); };
+                    mirror->setSecondBottomValue(std::move(control));
                 }
             }
         }
@@ -1596,6 +1622,7 @@ void AvaAudioProcessorEditor::syncQuickAccessControls()
                 if (label->getText() != text) label->setText(text, juce::dontSendNotification);
                 const auto id = metadata.getProperty("id", {}).toString();
                 if (id == "unit-clippn") label->setStatusActivity(clipIndicatorShown);
+                else if (id == "instance-clippn") label->setStatusActivity(processor->isInstanceClipActive(juce::Time::getMillisecondCounter()));
                 else if (id == "unit-link-status")
                 {
                     const auto traffic = InstanceLinkRegistry::instance().activity(processor->getRoutingOwner().getLinkSessionId());
@@ -1719,6 +1746,9 @@ void AvaAudioProcessorEditor::syncQuickAccessControls()
                     }
                 if (auto* text = dynamic_cast<TextControl*>(originalFooter))
                     if (auto* proxy = dynamic_cast<TextControl*>(mirrorFooter))
+                        if (proxy->getValue() != text->getValue()) proxy->setValue(text->getValue());
+                if (auto* text = dynamic_cast<TextControl*>(original->getSecondBottomValue()))
+                    if (auto* proxy = dynamic_cast<TextControl*>(mirror->getSecondBottomValue()))
                         if (proxy->getValue() != text->getValue()) proxy->setValue(text->getValue());
             }
         if (auto* original = dynamic_cast<LocalChoiceControl*>(source))

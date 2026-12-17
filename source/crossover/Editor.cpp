@@ -86,6 +86,10 @@ CrossoverModuleComponent::CrossoverModuleComponent(Config configIn)
                 button->bindParameterIndicators(&valueTreeState, id);
                 auto indicator = std::make_unique<AccessoryButton>("SOLO");
                 indicator->bindParameter(valueTreeState, id);
+                // BAND and SOLO refer to the same parameter for SL. Pin the
+                // complete BAND tile, never its embedded SOLO face separately.
+                indicator->getProperties().set("independentDockSelection", false);
+                indicator->getProperties().set("disableDockSelection", true);
                 indicator->onClick = [this, range] { toggleManualSolo(range); };
                 button->getProperties().set("middleBandSolo", true);
                 button->setBottomAccessory(indicator.get());

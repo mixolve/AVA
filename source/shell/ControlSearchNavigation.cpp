@@ -78,6 +78,9 @@ std::vector<ControlSearchEntry> AvaAudioProcessorEditor::findControls(const juce
             auto path = ancestors;
             path.add(title);
             append(title, path.joinIntoString(" / "), component);
+            if (bool(control->getProperties().getWithDefault("plainActionRows", false)))
+                for (auto alias : {"CONNECT", "COLORS"})
+                    append(alias, path.joinIntoString(" / ") + " / " + alias, component);
             if (title == "OSC")
                 append("FREE/BUSY", path.joinIntoString(" / ") + " / FREE/BUSY", component);
             if (title == "UNIT-N")
@@ -93,8 +96,8 @@ std::vector<ControlSearchEntry> AvaAudioProcessorEditor::findControls(const juce
                 append("COMPENS", path.joinIntoString(" / ") + " / COMPENS", component);
             if (title == "HISTORY")
                 for (auto alias : {"UNDO", "REDO"}) append(alias, path.joinIntoString(" / ") + " / " + alias, component);
-            if (title == "PORTS")
-                for (auto alias : {"INPORT", "OUTPORT"}) append(alias, path.joinIntoString(" / "), component);
+            if (title == "HOST&PORTS")
+                for (auto alias : {"HOST", "PORTS", "INPORT", "OUTPORT"}) append(alias, path.joinIntoString(" / "), component);
             if (title == "CH-IN")
                 for (auto alias : {"MUT", "SOL"}) append(alias, path.joinIntoString(" / ") + " / " + alias, component);
             if (title == "MODE-S") append("AUTO-S", path.joinIntoString(" / ") + " / AUTO S", component);
@@ -103,6 +106,18 @@ std::vector<ControlSearchEntry> AvaAudioProcessorEditor::findControls(const juce
         if (auto* button = dynamic_cast<BoxTextButton*>(&component))
         {
             const auto text = button->getButtonText();
+            if (button->getProperties().contains("hostSlotTileTitle"))
+            {
+                auto path = ancestors;
+                path.add("SLOTS");
+                const auto slot = button->getProperties()["hostSlotTileTitle"].toString();
+                path.add(slot);
+                append(slot, path.joinIntoString(" / "), component);
+                const auto instance = button->getProperties()["hostSlotInstanceName"].toString();
+                if (instance.isNotEmpty()) append(instance, path.joinIntoString(" / ") + " / " + instance, component);
+                if (text.isNotEmpty()) append(text, path.joinIntoString(" / ") + " / " + text, component);
+                return;
+            }
             const auto title = visibleControlCaption(bool(button->getProperties().getWithDefault("rowReadout", false))
                 ? text.upToFirstOccurrenceOf("\n", false, false) : text).replaceCharacter('\n', ' ');
             auto path = ancestors;
@@ -122,7 +137,7 @@ std::vector<ControlSearchEntry> AvaAudioProcessorEditor::findControls(const juce
                 append("SAMPLE RATE / LATENCY", path.joinIntoString(" / ") + " / SAMPLE RATE / LATENCY", component);
             else if (component.getProperties()["controlHelpIdentity"].toString() == "position-readout")
                 append("POS", path.joinIntoString(" / ") + " / POS", component);
-            else if (component.getName() == "unit-clippn")
+            else if (component.getName() == "unit-clippn" || component.getName() == "instance-clippn")
                 append("CLIPPING / CLEAR", path.joinIntoString(" / ") + " / CLIPPING / CLEAR", component);
             else if (component.getName() == "unit-link-status")
                 append("LINK ACTIVITY / RCVED / SENT", path.joinIntoString(" / ") + " / LINK ACTIVITY / RCVED / SENT", component);
@@ -134,8 +149,7 @@ std::vector<ControlSearchEntry> AvaAudioProcessorEditor::findControls(const juce
     };
 
     visit(moduleContent, {});
-    for (auto* child : slotsContent.getChildren())
-        visit(*child, {"UNIT", "SLOTS"});
+    visit(linkingContent, {"UNIT", "CONNECT"});
     std::stable_sort(matches.begin(), matches.end(), [](const auto& left, const auto& right)
     {
         return left.location.compareIgnoreCase(right.location) < 0;
@@ -200,11 +214,24 @@ void AvaAudioProcessorEditor::navigateToSearchResult(ControlSearchEntry result)
     searchFlashTarget = nullptr;
     searchFlashBlockTitle.clear();
 
-    if (slotsContent.isParentOf(target))
+    if (linkingContent.isParentOf(target))
     {
-        showUnitPage(UnitPage::slots);
-        const auto rect = slotsContent.getLocalArea(target, target->getLocalBounds());
-        slotsViewport.setViewPosition(0, rect.getCentreY() - slotsViewport.getHeight() / 2);
+        showUnitPage(UnitPage::linking);
+        if (linkingContent.isParentOf(target))
+        {
+            if (slotsRow.content.isParentOf(target))
+            {
+                const auto slotRect = slotsRow.content.getLocalArea(target, target->getLocalBounds());
+                slotsRow.viewport.setViewPosition(slotRect.getCentreX() - slotsRow.viewport.getWidth() / 2, 0);
+            }
+            if (linkingRow.content.isParentOf(target))
+            {
+                const auto rect = linkingRow.content.getLocalArea(target, target->getLocalBounds());
+                linkingRow.viewport.setViewPosition(rect.getCentreX() - linkingRow.viewport.getWidth() / 2, 0);
+            }
+            const auto rect = linkingContent.getLocalArea(target, target->getLocalBounds());
+            linkingViewport.setViewPosition(0, rect.getCentreY() - linkingViewport.getHeight() / 2);
+        }
         searchFlashTarget = target;
         searchFlashStarted = juce::Time::getMillisecondCounter();
         searchFlashFrame.start();

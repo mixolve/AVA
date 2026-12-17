@@ -42,13 +42,14 @@ inline int getTextPixelWidth(const juce::Font& font, const juce::String& text)
 }
 
 inline bool drawLoopingText(juce::Graphics& graphics,
-                     const juce::String& text,
+                     const juce::String& source,
                      const juce::Rectangle<int>& bounds,
                      const juce::Font& font,
                      const juce::Justification justification = juce::Justification::centred,
                      const double elapsedSeconds = -1.0,
                      const bool enterAtQuarter = false)
 {
+    const auto text = ava::manual_text::displayLine(source);
     if (text.isEmpty() || bounds.isEmpty())
         return false;
 
@@ -69,7 +70,7 @@ inline bool drawLoopingText(juce::Graphics& graphics,
             const juce::Graphics::ScopedSaveState clip(graphics);
             if (!graphics.reduceClipRegion(clipBounds)) return;
             const auto width = getTextPixelWidth(font, value);
-            if (width > area.getWidth() && value.length() == 1)
+            if (width > area.getWidth() && (value.length() == 1 || ava::manual_text::limitCellLines))
             {
                 const auto scale = float(area.getWidth()) / float(width);
                 graphics.addTransform(juce::AffineTransform::scale(scale, 1.0f).translated(float(area.getX()) * (1.0f - scale), 0.0f));

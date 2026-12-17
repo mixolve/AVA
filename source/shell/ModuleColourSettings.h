@@ -13,7 +13,7 @@ enum class Group { unit, instance, modules, count };
 // Retain the retired fourth colour token solely for old project compatibility.
 inline constexpr size_t storedGroupCount = size_t(Group::count) + 1;
 inline constexpr std::array<const char*, size_t(Group::count) + 1> groupLabels {
-    "UNIT", "INST", "MODULES", "DOCK"
+    "UNIT", "INST&X", "MODULES", "TO-DOCK"
 };
 inline constexpr juce::uint32 defaultDockColour = 0xffffffffu;
 inline constexpr size_t dockColourIndex = size_t(Group::count);

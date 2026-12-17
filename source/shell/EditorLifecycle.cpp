@@ -41,7 +41,9 @@ AvaAudioProcessorEditor::~AvaAudioProcessorEditor()
     pinnedRoutingViewport.onViewChanged = {};
     quickAccessViewport.onViewChanged = {};
     pinnedRoutingViewport.setViewedComponent(nullptr, false);
-    slotsViewport.setViewedComponent(nullptr, false);
+    if (hostSlotMoveSourceIndex >= 0) cancelHostSlotMove();
+    linkingViewport.onViewChanged = {};
+    linkingViewport.setViewedComponent(nullptr, false);
     setLookAndFeel(nullptr);
 }
 
@@ -128,6 +130,8 @@ void AvaAudioProcessorEditor::timerCallback()
         moduleList->refreshItemsIfChanged();
     const auto clipEventCount = audioProcessor.getRoutingOwner().getGlobalClipEventCount();
     const auto now = juce::Time::getMillisecondCounter();
+    if (linkingViewport.isShowing() && now - lastHostSlotClipboardCheckMs >= 500)
+        refreshHostSlotClipboardState();
     if (controlSearchPanel != nullptr && controlSearchPanel->isShowing()
         && now - lastHostTrackNameRefreshMs >= 250)
     {
@@ -156,6 +160,13 @@ void AvaAudioProcessorEditor::timerCallback()
                 clipCountControl->setText(count, juce::dontSendNotification);
             clipCountControl->setStatusActivity(showClipIndicator);
         }
+    }
+    if (instanceClipCountControl != nullptr)
+    {
+        const auto count = juce::String(static_cast<juce::int64>(audioProcessor.getInstanceClipCount()));
+        if (instanceClipCountControl->getText() != count)
+            instanceClipCountControl->setText(count, juce::dontSendNotification);
+        instanceClipCountControl->setStatusActivity(audioProcessor.isInstanceClipActive(now));
     }
     syncQuickAccessControls();
 

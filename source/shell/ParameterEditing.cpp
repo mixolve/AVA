@@ -291,6 +291,25 @@ void ParameterField::setBottomValue(std::unique_ptr<ParameterField> component)
     setBottomComponent(*ownedBottomValue);
 }
 
+void ParameterField::setSecondBottomValue(std::unique_ptr<ParameterField> component)
+{
+    secondBottomValue = std::move(component);
+    if (secondBottomValue != nullptr)
+    {
+        secondBottomValue->getProperties().set("embeddedValueRow", true);
+        secondBottomValue->setBottomIndicatorsVisible(false, false);
+        for (auto* child : secondBottomValue->getChildren())
+            if (auto* box = dynamic_cast<ValueBoxComponent*>(child))
+            {
+                box->getProperties().set("embeddedValueRow", true);
+                box->getProperties().set("embeddedValueOnly", true);
+            }
+        addAndMakeVisible(*secondBottomValue);
+    }
+    resized();
+    repaint();
+}
+
 void ParameterField::mirrorBottomActions(const ParameterField& source)
 {
     // Copy the existing callbacks and active-state readers, not a new action.
@@ -319,6 +338,19 @@ void ParameterField::mirrorBottomActions(const ParameterField& source)
         auto* original = static_cast<InternalControlButton*>(source.bottomActions[i].get());
         auto safe = juce::Component::SafePointer<InternalControlButton>(original);
         button.onClick = [safe] { if (safe != nullptr && safe->isEnabled() && safe->onClick) safe->onClick(); };
+        if (original->onDrop)
+        {
+            button.onDrop = [safe](juce::Point<int> screen)
+            {
+                if (safe != nullptr && safe->isEnabled() && safe->onDrop) safe->onDrop(screen);
+            };
+            button.setMouseCursor(juce::MouseCursor::DraggingHandCursor);
+        }
+        else
+        {
+            button.onDrop = {};
+            button.setMouseCursor(juce::MouseCursor::NormalCursor);
+        }
         button.readActive = [safe] { return safe != nullptr && (safe->readActive ? safe->readActive() : safe->getToggleState()); };
         button.setEnabled(original->isEnabled());
         button.getProperties().set("passiveBottomAction", original->getProperties()["passiveBottomAction"]);
@@ -355,7 +387,7 @@ int ParameterField::getBottomComponentCount() const noexcept
     const auto& actions = temporaryBottomActions.empty() ? bottomActions : temporaryBottomActions;
     return int(actions.size()) + (temporaryBottomActions.empty()
         ? int(bottomAccessory != nullptr && !bool(getProperties().getWithDefault("middleBandSolo", false)))
-            + int(bottomComponent != nullptr) : 0);
+            + int(bottomComponent != nullptr) + int(secondBottomValue != nullptr) : 0);
 }
 
 namespace
@@ -472,11 +504,19 @@ void ParameterField::layoutBottomAccessory(juce::Rectangle<int> bounds)
         }
         if (bottomComponent != nullptr)
         {
-            const auto area = bottomComponent == ownedBottomValue.get() && showQ
-                ? secondaryTextBounds(bounds) : getBottomTextZone(bounds, count - 1, count);
+            const auto area = secondBottomValue != nullptr
+                ? getBottomTextZone(bounds, juce::jmax(0, count - 2), count)
+                : bottomComponent == ownedBottomValue.get() && showQ
+                    ? secondaryTextBounds(bounds) : getBottomTextZone(bounds, count - 1, count);
             bottomComponent->getProperties().set("quickActionsOpen", false);
             bottomComponent->setBounds(area);
             bottomComponent->setVisible(!editingFooter); bottomComponent->toFront(false);
+        }
+        if (secondBottomValue != nullptr)
+        {
+            secondBottomValue->setBounds(getBottomTextZone(bounds, count - 1, count));
+            secondBottomValue->setVisible(!editingFooter);
+            secondBottomValue->toFront(false);
         }
         return;
     }

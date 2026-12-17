@@ -105,10 +105,11 @@ static bool drawCompactControlTextUncached(juce::Graphics& graphics, const juce:
     return false;
 }
 
-bool drawCompactControlText(juce::Graphics& graphics, const juce::String& text,
+bool drawCompactControlText(juce::Graphics& graphics, const juce::String& source,
                             juce::Rectangle<int> bounds, juce::Justification justification,
                             std::optional<juce::Colour> cacheColour)
 {
+    const auto text = ava::manual_text::displayLine(source);
     if (getTextPixelWidth(makeUiFont(), text.trim()) > bounds.reduced(1).getWidth())
         return drawLoopingText(graphics, text.trim(), bounds.reduced(1), makeUiFont(), justification,
                                0.0, 0.0f, true, true, cacheColour);
@@ -320,12 +321,10 @@ static bool drawLoopingTextUncached(juce::Graphics& graphics,
         const auto line = makeUiTextLine(font, value, area, alignment,
                                          area.getCentreY() + verticalOffset, false);
         if (line.ink.isEmpty()) return;
+        // The outer callback clips in unscaled face coordinates. A second
+        // clip here would cut off the right edge of a horizontally fitted run.
         if (withRelief)
-        {
-            const juce::Graphics::ScopedSaveState clip(graphics);
-            graphics.reduceClipRegion(bounds);
             paintControlTextInk(graphics, line.ink, line.transform);
-        }
         else
             graphics.fillPath(line.ink, line.transform);
     };
@@ -337,7 +336,7 @@ static bool drawLoopingTextUncached(juce::Graphics& graphics,
             const juce::Graphics::ScopedSaveState clip(graphics);
             if (!graphics.reduceClipRegion(clipBounds)) return;
             const auto width = getTextPixelWidth(font, value);
-            if (width > area.getWidth() && value.length() == 1)
+            if (width > area.getWidth() && (value.length() == 1 || ava::manual_text::limitCellLines))
             {
                 const auto scale = float(area.getWidth()) / float(width);
                 graphics.addTransform(juce::AffineTransform::scale(scale, 1.0f).translated(float(area.getX()) * (1.0f - scale), 0.0f));
@@ -347,12 +346,13 @@ static bool drawLoopingTextUncached(juce::Graphics& graphics,
         });
 }
 
-bool drawLoopingText(juce::Graphics& graphics, const juce::String& text,
+bool drawLoopingText(juce::Graphics& graphics, const juce::String& source,
                      const juce::Rectangle<int>& bounds, const juce::Font& font,
                      juce::Justification justification, double elapsedSeconds,
                      float verticalOffset, bool startAtBeginning, bool withRelief,
                      std::optional<juce::Colour> cacheColour)
 {
+    const auto text = ava::manual_text::displayLine(source);
     // Only cache static captions using the immutable UI typeface. The
     // animated marquee retains the exact original fractional positioning.
     if (cacheColour && withRelief && !text.isEmpty() && text.length() <= 256

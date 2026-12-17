@@ -65,7 +65,6 @@ AvaAudioProcessor::AvaAudioProcessor(const bool routingInstanceIn)
     instanceMuteParam = parameters.getRawParameterValue(paramInstanceMuteId);
     outputMuteParam = parameters.getRawParameterValue(paramOutputMuteId);
     processingInputParam = parameters.getRawParameterValue(paramProcessingInputId);
-    soloInstanceParam = parameters.getRawParameterValue(paramSoloInstanceId);
     soloChannelParam = parameters.getRawParameterValue(paramSoloChannelId);
     crossoverActiveSplitCountParam = parameters.getRawParameterValue(paramCrossoverActiveSplitCountId);
 
@@ -206,14 +205,6 @@ void AvaAudioProcessor::setHostBypassed(bool bypass)
         parameter->setValueNotifyingHost(bypass ? 1.0f : 0.0f);
         parameter->endChangeGesture();
     }
-}
-
-bool AvaAudioProcessor::isInstanceSoloBypassed() const
-{
-    const auto& owner = getRoutingOwner();
-    const juce::ScopedLock lock(owner.processingLock);
-    const auto* solo = owner.routingRuntime != nullptr ? owner.routingRuntime->getSoloProcessor(false) : nullptr;
-    return solo != nullptr && solo != this;
 }
 
 void AvaAudioProcessor::synchronizeRouting()
@@ -462,13 +453,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout AvaAudioProcessor::createPar
         getProcessingInputChoices(), 0,
         juce::AudioParameterChoiceAttributes().withAutomatable(false).withMeta(true)));
 
-    for (const auto* id : { paramSoloInstanceId, paramSoloChannelId })
-        parameterLayout.push_back(std::make_unique<juce::AudioParameterBool>(
-            juce::ParameterID { id, 1 }, "CROSSOVER / " + juce::String(id).toUpperCase(), false,
-            juce::AudioParameterBoolAttributes().withAutomatable(false).withMeta(true)));
+    parameterLayout.push_back(std::make_unique<juce::AudioParameterBool>(
+        juce::ParameterID { paramSoloChannelId, 1 }, "CROSSOVER / " + juce::String(paramSoloChannelId).toUpperCase(), false,
+        juce::AudioParameterBoolAttributes().withAutomatable(false).withMeta(true)));
 
     parameterLayout.push_back(std::make_unique<juce::AudioParameterBool>(
-        juce::ParameterID { paramInstanceMuteId, 1 }, "INSTANCE / MT", false,
+        juce::ParameterID { paramInstanceMuteId, 1 }, "INSTANCE / MUTE", false,
         juce::AudioParameterBoolAttributes().withAutomatable(false).withMeta(true)));
 
     constexpr std::array<float, 5> splitFrequencyDefaults { 134.0f, 523.0f, 2093.0f, 5000.0f, 10000.0f };

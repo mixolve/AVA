@@ -94,7 +94,7 @@ void AnaControlButton::paintButton(juce::Graphics& graphics,
                                  const bool,
                                  const bool)
 {
-    ava::manual_text::Scope manualText(*this);
+    ava::manual_text::Scope manualText(*this, {}, false, squareStyle && ava::manual_text::isSingleCell(*this));
     const auto bounds = getLocalBounds();
     if(squareStyle)
     {

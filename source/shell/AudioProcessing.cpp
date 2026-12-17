@@ -348,7 +348,7 @@ void AvaAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
         applyRenderTransition(channels);
         auto sourceOffset = routingChannelCount;
         auto* runtime = getRenderRouting();
-        auto* monitor = runtime != nullptr ? runtime->getSoloProcessor(true)
+        auto* monitor = runtime != nullptr ? runtime->getChannelSoloProcessor()
             : soloChannelParam != nullptr && soloChannelParam->load() >= 0.5f ? this : nullptr;
         if (monitor != nullptr && !isGlobalBypassed())
         {
@@ -386,6 +386,8 @@ void AvaAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
                     output.addFrom(channel, offset, channels, sourceOffset + (hasLeft ? left : right), 0, samples);
             }
         }
+        // Meter the actual summed host output, not an intermediate routing branch.
+        recordClippedBlock(output, offset, samples);
     }
 
 }
@@ -417,6 +419,7 @@ unsigned AvaAudioProcessor::processChannelBlock(juce::AudioBuffer<float>& buffer
             const auto selected = getProcessingInputChannels();
             const auto mask = (1u << selected[0]) | (selected[1] >= 0 ? 1u << selected[1] : 0u);
             applyInstanceMute(buffer, mask);
+            recordInstanceClippedBlock(buffer, mask);
             return mask;
         }
         if (routingAndOutput != nullptr) writeOutputChannels(*routingAndOutput, 0b11u, false);
@@ -426,9 +429,6 @@ unsigned AvaAudioProcessor::processChannelBlock(juce::AudioBuffer<float>& buffer
     if (routingAndOutput != nullptr && getRenderRouting() != nullptr && getRenderRouting()->hasMultipleInstances())
     {
         const auto mask = getRenderRouting()->process(*routingAndOutput, midi);
-        juce::AudioBuffer<float> audible(routingAndOutput->getArrayOfWritePointers() + routingChannelCount,
-                                         routingChannelCount, buffer.getNumSamples());
-        recordClippedBlock(audible);
 
         updateShellLatency();
         return mask;
@@ -503,6 +503,8 @@ unsigned AvaAudioProcessor::processOwnChannels(juce::AudioBuffer<float>& channel
         channels.applyGain(selected[0], 0, samples, 0.5f);
         channels.addFrom(selected[0], 0, audioBuffers().selectedInputBuffer, 1, 0, samples, 0.5f);
     }
+    // Only channels contributed by this instance, after its MUTE/mono mix.
+    recordInstanceClippedBlock(channels, mask);
     delayUnselectedChannels(channels, mask, isInstanceBypassed() ? 0 : getModuleChainLatencySamples());
     return mask;
 }
@@ -640,23 +642,40 @@ void AvaAudioProcessor::processOwnBlock(juce::AudioBuffer<float>& buffer,
             && dispatchCrossoverJobs(count, context, run, sampleCount);
     });
 
-    recordClippedBlock(buffer);
     updateShellLatency();
 }
 
-void AvaAudioProcessor::recordClippedBlock(const juce::AudioBuffer<float>& buffer) noexcept
+namespace
 {
-    for (int channel = 0; channel < juce::jmin(buffer.getNumChannels(), preparedNumChannels); ++channel)
-        if (buffer.getMagnitude(channel, 0, buffer.getNumSamples()) >= 1.0f)
+void incrementClipCounter(std::atomic<uint64_t>& counter) noexcept
+{
+    constexpr uint64_t maxClipCount = 9999999;
+    auto count = counter.load(std::memory_order_relaxed);
+    while (!counter.compare_exchange_weak(count,
+        count >= maxClipCount ? uint64_t{0} : count + 1,
+        std::memory_order_relaxed, std::memory_order_relaxed)) {}
+}
+}
+
+void AvaAudioProcessor::recordClippedBlock(const juce::AudioBuffer<float>& buffer, int offset, int samples) noexcept
+{
+    for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
+        if (buffer.getMagnitude(channel, offset, samples) >= 1.0f)
         {
-            // Keep the stored count within seven decimal digits. A concurrent
-            // CLEAR must not be overwritten by a stale audio-thread increment.
-            constexpr uint64_t maxClipCount = 9999999;
-            auto count = globalClipCount.load(std::memory_order_relaxed);
-            while (!globalClipCount.compare_exchange_weak(count,
-                count >= maxClipCount ? uint64_t{0} : count + 1,
-                std::memory_order_relaxed, std::memory_order_relaxed)) {}
+            incrementClipCounter(globalClipCount);
             globalClipEventCount.fetch_add(1, std::memory_order_relaxed);
+            return;
+        }
+}
+
+void AvaAudioProcessor::recordInstanceClippedBlock(const juce::AudioBuffer<float>& buffer, unsigned mask) noexcept
+{
+    if (audioBuffers().outputMuted) return;
+    for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
+        if ((mask & (1u << channel)) != 0 && buffer.getMagnitude(channel, 0, buffer.getNumSamples()) >= 1.0f)
+        {
+            incrementClipCounter(instanceClipCount);
+            instanceClipTimeMs.store(juce::Time::getMillisecondCounter(), std::memory_order_relaxed);
             return;
         }
 }

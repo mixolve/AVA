@@ -164,7 +164,7 @@ public:
     bool isInteractionEnabled() const noexcept { return interactive; }
     void paint(juce::Graphics& g) override
     {
-        if (isSquare()) { ava::manual_text::Scope manualText(*this); ana::ui::square::paintBody(g,getLocalBounds(),*this); paintSquare(g);
+        if (isSquare()) { ava::manual_text::Scope manualText(*this, {}, false, ava::manual_text::isSingleCell(*this)); ana::ui::square::paintBody(g,getLocalBounds(),*this); paintSquare(g);
             if(isMarked && isMarked()) { g.setColour(ana::ui::white); g.drawRect(getLocalBounds(),1); } return; }
         const auto editing = editor != nullptr;
         const auto hoverAmount = editing ? 0.0f : hover.amount(interactive && ana::ui::isMouseHovering(*this));

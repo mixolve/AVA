@@ -28,9 +28,33 @@ void InternalControlButton::mouseMove(const juce::MouseEvent& event)
         field->repaintBottomHover(*this);
 }
 
+void InternalControlButton::mouseDown(const juce::MouseEvent& event)
+{
+    dropDragging = false;
+    juce::Button::mouseDown(event);
+}
+
+void InternalControlButton::mouseDrag(const juce::MouseEvent& event)
+{
+    if (onDrop && isEnabled() && event.mods.isLeftButtonDown()
+        && !event.mods.isAnyModifierKeyDown() && event.mouseWasDraggedSinceMouseDown())
+        dropDragging = true;
+    if (!dropDragging) juce::Button::mouseDrag(event);
+    else repaintValueOverlay(*this);
+}
+
 void InternalControlButton::mouseUp(const juce::MouseEvent& event)
 {
     repaintValueOverlay(*this);
+    if (std::exchange(dropDragging, false))
+    {
+        // Release outside the button to end JUCE's pressed state without a click.
+        auto action = onDrop;
+        setState(juce::Button::buttonNormal);
+        juce::Button::mouseUp(event.withNewPosition(juce::Point<float>{-1.0f, -1.0f}));
+        if (action && isEnabled()) action(event.getScreenPosition());
+        return;
+    }
     juce::Button::mouseUp(event);
 }
 

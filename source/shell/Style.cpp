@@ -337,7 +337,8 @@ bool reservesInternalControlRow(const juce::Component& component, juce::Rectangl
     // not standard parameter/action tiles.
     if (bounds.getHeight() < getSquareControlSize(component) - 1
         || bounds.getWidth() <= getCompactControlSize(component) + 2
-        || bool(component.getProperties().getWithDefault("threeLineStatusText", false))) return false;
+        || bool(component.getProperties().getWithDefault("threeLineStatusText", false))
+        || component.getProperties().contains("hostSlotTileTitle")) return false;
     return dynamic_cast<const ValueBoxComponent*>(&component) != nullptr
         || dynamic_cast<const ParameterField*>(&component) != nullptr
         || dynamic_cast<const BoxTextButton*>(&component) != nullptr
@@ -396,5 +397,7 @@ juce::Rectangle<int> getControlTextBounds(const juce::Component& component, juce
     }
     if (component.getProperties().contains("textRightInset"))
         text.setRight(bounds.getRight() - int(component.getProperties()["textRightInset"]));
+    if (bool(component.getProperties().getWithDefault("singleRowTextFace", false)))
+        text.setHeight(juce::jmin(text.getHeight(), controlContentRowHeight(bounds.getHeight())));
     return text;
 }

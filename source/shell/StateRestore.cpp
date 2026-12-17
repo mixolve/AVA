@@ -389,7 +389,7 @@ bool AvaAudioProcessor::restoreStateInformation(const void* data,
     if (!routingInstance) {
         // Restore may change values without emitting all parameter callbacks.
         // Rebuild solo selection from the restored flags, not a prior request.
-        for (auto& selected : requestedSolo) selected.store(-1, std::memory_order_release);
+        requestedChannelSolo.store(-1, std::memory_order_release);
         soloStatePending.store(true, std::memory_order_release);
     }
     refreshHostSlotTargets();

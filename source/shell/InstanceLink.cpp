@@ -101,8 +101,7 @@ int readUnitNumber(const juce::ValueTree& state)
 
 bool canTransfer(const juce::ValueTree& state, const char* direction)
 {
-    return bool(state.getProperty(direction, false))
-        && !bool(state.getProperty(AvaAudioProcessor::linkPausedStateKey, false));
+    return bool(state.getProperty(direction, false));
 }
 }
 
@@ -743,7 +742,7 @@ std::vector<InstanceLinkRegistry::Peer> InstanceLinkRegistry::peers(uint64_t sou
             if (entry.hostLocation.project != 0 && track.isNotEmpty())
                 name += "\n" + track.toUpperCase();
             result.push_back({id, std::move(name), sender->second.linked.contains(id),
-                sender->second.linkIdentity(entry), entry.pluginUuid()});
+                sender->second.linkIdentity(entry), entry.pluginUuid(), entry.linked.contains(source)});
         }
     return result;
 }
@@ -993,42 +992,6 @@ void InstanceLinkRegistry::setUnitNumber(uint64_t unit, int number)
     const auto next = juce::jlimit(1, maxUnitNumber, number);
     if (readUnitNumber(state) != next)
         state.setProperty(AvaAudioProcessor::linkUnitNumberStateKey, next, nullptr);
-}
-
-bool InstanceLinkRegistry::isPaused(uint64_t unit)
-{
-    std::lock_guard lock(impl->mutex);
-    const auto it = impl->entries.find(unit);
-    return it != impl->entries.end() && !it->second.internal
-        && bool(it->second.processor->parameters.state.getProperty(AvaAudioProcessor::linkPausedStateKey, false));
-}
-
-void InstanceLinkRegistry::setPaused(uint64_t unit, bool paused)
-{
-    std::lock_guard lock(impl->mutex);
-    reconcileSavedLinks();
-    const auto it = impl->entries.find(unit);
-    if (it == impl->entries.end() || it->second.internal) return;
-    auto& state = it->second.processor->parameters.state;
-    if (bool(state.getProperty(AvaAudioProcessor::linkPausedStateKey, false)) == paused) return;
-    state.setProperty(AvaAudioProcessor::linkPausedStateKey, paused, nullptr);
-    it->second.activity = {};
-    // Drop changes across both sides of the pause boundary, including edits
-    // made between the last registry tick and an immediate resume.
-    for (auto& [source, entry] : impl->entries)
-    {
-        if (entry.internal) continue;
-        juce::ValueTree baseline;
-        for (auto& [destination, relation] : entry.linked)
-        {
-            if (source != unit && destination != unit) continue;
-            const auto peer = impl->entries.find(destination);
-            if (peer == impl->entries.end() || peer->second.internal) continue;
-            if (!baseline.isValid()) baseline = InstanceLinkAccess::captureUnit(*entry.processor);
-            relation.unitBaseline = baseline;
-            relation.routingEdits.clear();
-        }
-    }
 }
 
 void InstanceLinkRegistry::linkUnlocked(uint64_t source, uint64_t target)
@@ -1593,8 +1556,7 @@ void InstanceLinkRegistry::poll(uint64_t source)
             // Mirroring MT silences every linked branch instead of just the
             // node selected in the pinned strip. UNIT-to-UNIT sync is separate.
             if (value.owner == 0
-                && (value.id == AvaAudioProcessor::paramSoloInstanceId
-                    || value.id == AvaAudioProcessor::paramInstanceMuteId
+                && (value.id == AvaAudioProcessor::paramInstanceMuteId
                     || value.id == AvaAudioProcessor::paramSoloChannelId)) continue;
             // The root's BP is the global plugin bypass; a nested node's BP
             // bypasses only that node. Never equate the two during routing sync.

@@ -153,7 +153,7 @@ void AvaAudioProcessorEditor::setupShellControls()
 
     clipCountControl = std::make_unique<SquareTextLabel>();
     clipCountControl->setName("unit-clippn");
-    clipCountControl->setStatusTitle("CLIPPN");
+    clipCountControl->setStatusTitle("CL-UNIT");
     clipCountControl->getProperties().set("unitWideDockControl", true);
     clipCountControl->setColour(juce::Label::outlineColourId, uiGreyLight);
     clipCountControl->setJustificationType(juce::Justification::centred);
@@ -165,46 +165,41 @@ void AvaAudioProcessorEditor::setupShellControls()
     });
     unitMainRow.content.addAndMakeVisible(*clipCountControl);
 
+    instanceClipCountControl = std::make_unique<SquareTextLabel>();
+    instanceClipCountControl->setName("instance-clippn");
+    instanceClipCountControl->setStatusTitle("CL-INS");
+    instanceClipCountControl->setColour(juce::Label::outlineColourId, uiGreyLight);
+    instanceClipCountControl->setJustificationType(juce::Justification::centred);
+    instanceClipCountControl->setWantsKeyboardFocus(false);
+    instanceClipCountControl->setText(juce::String(static_cast<juce::int64>(audioProcessor.getInstanceClipCount())), juce::dontSendNotification);
+    instanceClipCountControl->setStatusClearAction([this] { audioProcessor.clearInstanceClipCount(); });
+    instanceMainRow.content.addAndMakeVisible(*instanceClipCountControl);
+
     for (int slotIndex = 0; slotIndex < static_cast<int>(hostSlotButtons.size()); ++slotIndex)
     {
-        auto slotNameField = std::make_unique<BoxTextButton>();
-        slotNameField->setComponentID("host-slot-number-" + juce::String(slotIndex + 1));
-        slotNameField->setButtonText(juce::String::formatted("%02d-",slotIndex+1)+AvaAudioProcessor::getHostSlotLetterLabel(slotIndex));
-        slotNameField->setTextJustification(juce::Justification::centred);
-        slotNameField->setInteractionOutlineEnabled(false);
-        const auto copyOscAddress = [this, slotIndex](juce::ModifierKeys modifiers)
-        {
-            if (!modifiers.isCtrlDown() || modifiers.isShiftDown() || modifiers.isAltDown()) return;
-            const auto address = audioProcessor.getHostSlotOscAddress(slotIndex);
-            if (address.isNotEmpty())
-            {
-                juce::SystemClipboard::copyTextToClipboard(address);
-                hostSlotButtons[size_t(slotIndex)]->flashConfirmation();
-            }
-        };
-
+        const auto slotTitle = juce::String::formatted("%02d-",slotIndex+1)+AvaAudioProcessor::getHostSlotLetterLabel(slotIndex);
         auto slotButton = std::make_unique<BoxTextButton>();
         slotButton->setComponentID("host-slot-name-" + juce::String(slotIndex + 1));
-        slotButton->getProperties().set("textContentInset", getUiGap(*this));
-        slotButton->getProperties().set("singleLineText", true);
-        slotButton->setTextJustification(juce::Justification::centredLeft);
+        slotButton->getProperties().set("hostSlotTileTitle", slotTitle);
+        slotButton->getProperties().set("disableDockSelection", true);
+        slotButton->setTextJustification(juce::Justification::centred);
         slotButton->setButtonText({});
-        slotButton->onClick = [this, slotIndex] { applyHostSlotMove(slotIndex); };
-        slotButton->onModifiedClick = [this, slotIndex, copyOscAddress](juce::ModifierKeys modifiers)
+        slotButton->onClick = [this, slotIndex]
+        {
+            if (hostSlotMoveSourceIndex >= 0) applyHostSlotMove(slotIndex);
+            else if (audioProcessor.getHostSlotTargetId(slotIndex).isNotEmpty())
+                { selectedHostSlot = slotIndex; updateHostSlotMoveTargets(); }
+        };
+        slotButton->onModifiedClick = [this, slotIndex](juce::ModifierKeys modifiers)
         {
             if (modifiers.isCtrlDown() && modifiers.isShiftDown() && !modifiers.isAltDown())
                 clearHostSlot(slotIndex);
-            else
-                copyOscAddress(modifiers);
         };
-        slotNameField->onClick=slotButton->onClick;
-        slotNameField->onModifiedClick=slotButton->onModifiedClick;
-        for (auto* button : { slotNameField.get(), slotButton.get() })
+        for (auto* button : { slotButton.get() })
         {
-            button->getProperties().set("suppressPressFeedback",true);
-            button->getProperties().set("textSurfaceInset",8);
             button->getProperties().set("preserveCtrlClick", true);
             button->setDragRequiresControl(false);
+            button->setDragFromNameOnly(true);
             button->onControlDragStarted = [this, slotIndex] { armHostSlotMove(slotIndex); };
             button->onControlDrag = [this] (const juce::MouseEvent& event, const bool released)
             {
@@ -212,9 +207,7 @@ void AvaAudioProcessorEditor::setupShellControls()
             };
         }
 
-        slotsContent.addAndMakeVisible(*slotNameField);
-        slotsContent.addAndMakeVisible(*slotButton);
-        hostSlotNameFields[static_cast<size_t>(slotIndex)] = std::move(slotNameField);
+        slotsRow.content.addAndMakeVisible(*slotButton);
         hostSlotButtons[static_cast<size_t>(slotIndex)] = std::move(slotButton);
     }
 }

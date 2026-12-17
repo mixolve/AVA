@@ -23,6 +23,26 @@
 
 namespace
 {
+// Both link directions use the same read-only, framed three-row control.
+juce::String linkReadoutText(const juce::String& peerName)
+{
+    const auto split = peerName.indexOfChar('\n');
+    const auto number = split < 0 ? peerName : peerName.substring(0, split);
+    const auto track = split < 0 ? juce::String() : peerName.substring(split + 1);
+    return number + "\n" + (track.isEmpty() ? juce::String::charToString(0x2014) : track);
+}
+
+std::unique_ptr<SquareTextLabel> makeLinkReadout(const juce::String& title)
+{
+    auto label = std::make_unique<SquareTextLabel>();
+    label->setStatusTitle(title);
+    label->setColour(juce::Label::outlineColourId, uiGreyLight);
+    label->setJustificationType(juce::Justification::centred);
+    label->getProperties().set("disableDockSelection", true);
+    label->setWantsKeyboardFocus(false);
+    return label;
+}
+
 // Component mouse listeners also receive the synthetic right-click that macOS
 // creates from Ctrl+click, so modifier gestures placed on buttons stay reliable.
 class SidebarFocusHandle final : public juce::Component
@@ -229,31 +249,48 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     routingPanel->setOnBack([this] { showUnitPage(UnitPage::main); });
     addChildComponent(*routingPanel);
 
-    slotsContent.setCollapsible(false);
-    slotsViewport.setName("unit-slots");
-    slotsViewport.setViewedComponent(&slotsContent, false);
-    slotsViewport.setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::never);
-    slotsViewport.setWantsKeyboardFocus(false);
-    addChildComponent(slotsViewport);
-    slotsBackControl = std::make_unique<PushControl>("BACK");
-    slotsBackControl->setComponentID("slots-back");
-    slotsBackControl->getProperties().set("unitPageBack", true);
-    slotsBackControl->setBottomIndicatorsVisible(false, false);
-    slotsBackControl->getProperties().set("disableDockSelection", true);
-    slotsBackControl->getProperties().set("controlHelp", "BACK. RETURNS TO THE UNIT CONTROLS.");
-    slotsBackControl->onTrigger = [this] { showUnitPage(UnitPage::main); };
-    addChildComponent(*slotsBackControl);
-    slotsVerticalScrollControl = std::make_unique<LocalContinuousControl>("VSCR");
-    slotsVerticalScrollControl->setName("VSCR");
-    slotsVerticalScrollControl->setComponentID("slots-vertical-scroll");
-    slotsVerticalScrollControl->getProperties().set("disableDockSelection", true);
-    slotsVerticalScrollControl->onValueChanged = [this]
+    linkingContent.setCollapsible(false);
+    ControlAppearance::setGroupRangeAccent(linkingContent, juce::Colours::transparentBlack);
+    linkingRow.attach("unit-links");
+    linkingRow.setScrollLabel("LINKING");
+    slotsRow.attach("host-slots");
+    slotsRow.setScrollLabel("SLOTS");
+    slotsRow.setScrollAction({"CP-OSC", "copy-slot-osc", [this]
     {
-        viewport_scroll::scroll(slotsViewport, *slotsVerticalScrollControl, viewport_scroll::Axis::vertical);
+        if (!juce::isPositiveAndBelow(selectedHostSlot, AvaAudioProcessor::hostAutomationSlotCount)) return;
+        const auto address = audioProcessor.getHostSlotOscAddress(selectedHostSlot);
+        if (address.isNotEmpty())
+        {
+            juce::SystemClipboard::copyTextToClipboard(address);
+            refreshHostSlotClipboardState();
+        }
+    }, [this] { return hostSlotClipboardMatches; }});
+    slotsRow.setScrollActionEnabled("CP-OSC", false);
+    linkingContent.setName("linking-content");
+    linkingContent.getProperties().set("searchVisibleChildrenOnly", true);
+    linkingViewport.setName("unit-linking");
+    linkingViewport.setViewedComponent(&linkingContent, false);
+    linkingViewport.setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::never);
+    linkingViewport.setWantsKeyboardFocus(false);
+    addChildComponent(linkingViewport);
+    linkingBackControl = std::make_unique<PushControl>("BACK");
+    linkingBackControl->setComponentID("linking-back");
+    linkingBackControl->getProperties().set("unitPageBack", true);
+    linkingBackControl->getProperties().set("disableDockSelection", true);
+    linkingBackControl->getProperties().set("controlHelp", "BACK. RETURNS TO THE UNIT CONTROLS.");
+    linkingBackControl->setBottomIndicatorsVisible(false, false);
+    linkingBackControl->onTrigger = [this] { showUnitPage(UnitPage::main); };
+    addChildComponent(*linkingBackControl);
+    linkingVerticalScrollControl = std::make_unique<LocalContinuousControl>("VSCR");
+    linkingVerticalScrollControl->setComponentID("linking-vertical-scroll");
+    linkingVerticalScrollControl->getProperties().set("disableDockSelection", true);
+    linkingVerticalScrollControl->onValueChanged = [this]
+    {
+        viewport_scroll::scroll(linkingViewport, *linkingVerticalScrollControl, viewport_scroll::Axis::vertical);
     };
-    viewport_scroll::enableClickSteps(*slotsVerticalScrollControl, slotsViewport, viewport_scroll::Axis::vertical);
-    slotsViewport.onViewChanged = [this] { syncSlotsVerticalScrollControl(); };
-    addChildComponent(*slotsVerticalScrollControl);
+    viewport_scroll::enableClickSteps(*linkingVerticalScrollControl, linkingViewport, viewport_scroll::Axis::vertical);
+    linkingViewport.onViewChanged = [this] { syncLinkingVerticalScrollControl(); };
+    addChildComponent(*linkingVerticalScrollControl);
     OscPanel::Actions oscActions;
     oscActions.getSettings = [this] { return audioProcessor.getOscSettings(); };
     oscActions.setSettings = [this] (const OscSettings& settings)
@@ -261,8 +298,11 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
         return audioProcessor.setOscSettings(settings);
     };
     oscActions.isInputPortBusy = [this] { return audioProcessor.isOscInputPortBusy(); };
-    // OSC owns its controls, which are reparented into the UNIT row by layout.
+    // Keep OSC controls in CONNECT even while that page is closed, so
+    // SEARCH and DOCK can resolve the original components.
     oscPanel = std::make_unique<OscPanel>(std::move(oscActions));
+    for (auto* control : oscPanel->getControls())
+        linkingContent.addAndMakeVisible(*control);
     // INSTANCE LINK belongs to the instance row; UNIT SYNC belongs to the unit row.
     eqlContent.setName("eql-page");
     eqlContent.onBackgroundClick = [this](const juce::MouseEvent& event) { handleEqlBackgroundClick(event); };
@@ -284,6 +324,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     xoverMainRow.attach("xover-main");
     xoverMainRow.setScrollLabel("XOVER");
     instanceMainRow.attach("instance-main");
+    instanceMainRow.setScrollLabel("INST");
     unitMainRow.setNameAction([this] { cycleMainHeaderPage(); });
     instanceMainRow.setNameAction([this] { cycleMainHeaderPage(); });
     xoverMainRow.setNameAction([this] { cycleMainHeaderPage(); });
@@ -334,7 +375,6 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     viewport_scroll::enableClickSteps(*pinnedRoutingScrollControl, pinnedRoutingViewport,
                                      viewport_scroll::Axis::horizontal);
     pinnedRoutingViewport.onViewChanged = [this] { syncPinnedRoutingScrollControl(); };
-    pinnedRoutingScrollControl->setBottomComponent(unitSyncControls);
     addChildComponent(*pinnedRoutingScrollControl);
     // The vertical page controller is fixed at the right edge of the pinned
     // INSTANCE strip. Its target is the currently displayed editor/instance.
@@ -488,28 +528,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
         root->applyDockWindowSize(width, root->getMinimumEditorHeight());
         root->resized();
     };
-    unitSyncControls.connect.onDrop = [this](juce::Point<int> screen)
-    {
-        auto* hit = juce::Desktop::getInstance().findComponentAt(screen);
-        if (hit == nullptr) return;
-        auto* recipient = dynamic_cast<AvaAudioProcessorEditor*>(hit);
-        if (recipient == nullptr) recipient = hit->findParentComponentOfClass<AvaAudioProcessorEditor>();
-        if (recipient == nullptr) return;
-        const auto from = getDisplayedUnitView()->audioProcessor.getLinkSessionId();
-        const auto to = recipient->getNavigationHost()->getDisplayedUnitView()->audioProcessor.getLinkSessionId();
-        if (InstanceLinkRegistry::instance().linkDraggedUnit(from, to))
-        {
-            refreshInstanceLinkControls();
-            recipient->refreshInstanceLinkControls();
-        }
-    };
     pinnedRoutingScrollControl->setNameAction([this] { toggleUnitNavigation(); });
-    unitSyncControls.pause.onClick = [this]
-    {
-        const auto unit = getDisplayedUnitView()->audioProcessor.getLinkSessionId();
-        InstanceLinkRegistry::instance().setPaused(unit, unitSyncControls.pause.getToggleState());
-        refreshInstanceLinkControls();
-    };
     addChildComponent(dockSortOverlay);
     // The search is a fixed overlay, not a child of the scrolling canvas.
     // Its space is still reserved by layoutUnifiedBlocks().
@@ -554,6 +573,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     };
 
     configureUnitLinkActions(*unitNumberControl);
+    linkingRow.content.addAndMakeVisible(*unitNumberControl);
 
     linkStatusControl = std::make_unique<SquareTextLabel>();
     linkStatusControl->setName("unit-link-status");
@@ -563,29 +583,12 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     linkStatusControl->setColour(juce::Label::outlineColourId, uiGreyLight);
     linkStatusControl->setJustificationType(juce::Justification::centred);
     linkStatusControl->setWantsKeyboardFocus(false);
-    unitMainRow.content.addAndMakeVisible(*linkStatusControl);
+    linkingRow.content.addAndMakeVisible(*linkStatusControl);
 
-    juce::StringArray linkCounts;
-    for (int count = 1; count <= InstanceLinkRegistry::maxUnitLinks; ++count)
-        linkCounts.add(juce::String(count));
-    linksCountControl = std::make_unique<LocalChoiceControl>("LINKS", linkCounts, 0);
-    linksCountControl->setBottomIndicatorsVisible(false, false);
-    linksCountControl->onValueChanged = [this]
+    for (auto& control : linkToControls)
     {
-        auto& root = audioProcessor.getRoutingOwner();
-        InstanceLinkRegistry::instance().setUnitLinkCount(root.getLinkSessionId(),
-            linksCountControl->getSelectedChoiceIndex() + 1);
-        root.notifyHostOfStateChange();
-        refreshInstanceLinkControls();
-    };
-    for (size_t index = 0; index < linkToControls.size(); ++index)
-    {
-        auto& control = linkToControls[index];
-        control = std::make_unique<LocalChoiceControl>("LINK-TO", juce::StringArray { "NONE" }, 0);
-        control->setName("LINK\nTO"); // retain existing DOCK identity
-        control->setBottomIndicatorsVisible(false, false);
-        control->setAlwaysUseChoiceList(true);
-        control->onValueChanged = [this, index] { changeLinkDestination(int(index)); };
+        control = makeLinkReadout("SENT");
+        control->setVisible(false);
     }
 
     // Internal ROUTING nodes are different from host UNITs. This independent
@@ -644,26 +647,25 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     addAndMakeVisible(*windowDragHandle);
     windowMoveGesture = std::make_unique<WindowMoveGesture>(*windowDragHandle, *this,
         [this] { return isDockOnly(); });
-    const auto makePageControl = [this](const char* title, const char* name, UnitPage page)
+    const auto makeOpen = [this](UnitPage page)
     {
-        auto control = std::make_unique<PushControl>(title);
-        control->setName(name);
-        control->setBottomIndicatorsVisible(false, false);
-        control->onTrigger = [this, page] { showUnitPage(page); };
-        unitMainRow.content.addAndMakeVisible(*control);
-        return control;
+        return [this, page]
+        {
+            if (isDockOnly()) setDockOnly(false);
+            showUnitPage(page);
+        };
     };
-    routingControl = makePageControl("ROUTING", "routing", UnitPage::routing);
-    slotsControl = makePageControl("SLOTS", "slots", UnitPage::slots);
-    routingControl->getProperties().set("pageCornerArrow", true);
-    slotsControl->getProperties().set("pageCornerArrow", true);
-    coloursControl = makePageControl("COLORS", "colors", UnitPage::colours);
-    coloursControl->getProperties().set("pageCornerArrow", true);
-    coloursControl->onTrigger = [this]
-    {
-        if (isDockOnly()) setDockOnly(false);
-        showUnitPage(UnitPage::colours);
-    };
+    opens1Control = std::make_unique<PushControl>("ROUTING", false);
+    opens1Control->setName("opens-1");
+    opens1Control->getProperties().set("unitWideDockControl", true);
+    opens1Control->getProperties().set("plainActionRows", true);
+    opens1Control->getProperties().set("controlHelp", "ROUTING / CONNECT / COLORS. Click the corresponding row to open the page.");
+    opens1Control->getProperties().set("pushActionLabel", "CONNECT");
+    opens1Control->setBottomIndicatorsVisible(false, false);
+    opens1Control->setNameAction(makeOpen(UnitPage::routing));
+    opens1Control->onTrigger = makeOpen(UnitPage::linking);
+    opens1Control->setBottomActions({{"COLORS", makeOpen(UnitPage::colours)}});
+    unitMainRow.content.addAndMakeVisible(*opens1Control);
 
     // Native UNIT MAIN controls use the same Ctrl-click quick-access marking
     // as all module controls (no special treatment for action/toggle controls).
@@ -797,19 +799,39 @@ void AvaAudioProcessorEditor::configureUnitLinkActions(ChoiceField& field)
     };
     field.setBottomActions({{"RCV", [toggle] { toggle(true); }, [isActive] { return isActive(true); }},
                             {"SND", [toggle] { toggle(false); }, [isActive] { return isActive(false); }}});
+    for (auto* child : field.getChildren())
+        if (auto* button = dynamic_cast<InternalControlButton*>(child);
+            button != nullptr && button->getButtonText() == "SND")
+        {
+            button->setMouseCursor(juce::MouseCursor::DraggingHandCursor);
+            button->onDrop = [this](juce::Point<int> screen)
+            {
+                auto* hit = juce::Desktop::getInstance().findComponentAt(screen);
+                if (hit == nullptr) return;
+                auto* recipient = dynamic_cast<AvaAudioProcessorEditor*>(hit);
+                if (recipient == nullptr) recipient = hit->findParentComponentOfClass<AvaAudioProcessorEditor>();
+                if (recipient == nullptr) return;
+                auto& from = audioProcessor.getRoutingOwner();
+                auto& to = recipient->getNavigationHost()->getDisplayedUnitView()->audioProcessor.getRoutingOwner();
+                if (InstanceLinkRegistry::instance().linkDraggedUnit(from.getLinkSessionId(), to.getLinkSessionId()))
+                {
+                    from.notifyHostOfStateChange();
+                    to.notifyHostOfStateChange();
+                    refreshInstanceLinkControls();
+                    recipient->getNavigationHost()->getDisplayedUnitView()->refreshInstanceLinkControls();
+                }
+            };
+        }
 }
 
 void AvaAudioProcessorEditor::refreshInstanceLinkControls()
 {
-    if (unitNumberControl == nullptr || linksCountControl == nullptr) return;
+    if (unitNumberControl == nullptr) return;
     auto& registry = InstanceLinkRegistry::instance();
     const auto source = audioProcessor.getRoutingOwner().getLinkSessionId();
     const auto number = registry.unitNumber(source);
     unitNumberControl->setSelectedChoiceIndex(number - 1, false);
-    const auto unitNumber = InstanceLinkRegistry::formatUnitNumber(number);
-    unitMainRow.setScrollLabel("UNIT " + unitNumber);
-    unitSyncControls.pause.setToggleState(registry.isPaused(
-        getDisplayedUnitView()->audioProcessor.getLinkSessionId()), juce::dontSendNotification);
+    unitMainRow.setScrollLabel("UNIT");
     // Repaint only when the state of an embedded toggle actually changes.
     for (auto* child : unitNumberControl->getChildren())
         if (auto* button = dynamic_cast<InternalControlButton*>(child))
@@ -827,46 +849,49 @@ void AvaAudioProcessorEditor::refreshInstanceLinkControls()
     const auto peers = registry.peers(source);
     const auto targets = registry.unitLinkTargets(source);
     const auto count = registry.unitLinkCount(source);
-    const bool countChanged = count != linkDestinationCount;
-    linkDestinationCount = count;
-    linksCountControl->setSelectedChoiceIndex(count - 1, false);
-    for (int row = 0; row < count; ++row)
+    std::vector<int> outgoing;
+    for (int index = 0; index < count; ++index)
+        if (targets[index].isNotEmpty()) outgoing.push_back(index);
+    juce::StringArray incoming;
+    for (const auto& peer : peers)
+        if (peer.incoming) incoming.add(peer.name);
+    const bool changed = outgoing != visibleOutgoingLinks || incoming != incomingLinkNames;
+    visibleOutgoingLinks = std::move(outgoing);
+    if (incoming != incomingLinkNames)
     {
-        const auto index = size_t(row);
-        auto& control = *linkToControls[index];
-        if (control.isMouseButtonDown(true)) continue;
-        juce::StringArray names { "NONE" };
-        std::vector<uint64_t> ids { 0 };
-        int selected = 0;
-        const auto ownTarget = targets[row];
-        for (const auto& peer : peers)
+        incomingLinkNames = incoming;
+        incomingLinkControls.clear();
+        for (const auto& name : incomingLinkNames)
         {
-            bool usedElsewhere = false;
-            for (int other = 0; other < count; ++other)
-                if (other != row && peer.matchesTarget(targets[other])) usedElsewhere = true;
-            if (usedElsewhere) continue;
-            names.add(peer.name);
-            ids.push_back(peer.id);
-            if (peer.matchesTarget(ownTarget)) selected = names.size() - 1;
+            auto label = makeLinkReadout("RCVED");
+            label->setText(linkReadoutText(name), juce::dontSendNotification);
+            linkingRow.content.addAndMakeVisible(*label);
+            incomingLinkControls.push_back(std::move(label));
         }
-        const bool online = selected > 0;
-        if (ownTarget.isNotEmpty() && !online)
-        {
-            names.add("OFFLINE");
-            ids.push_back(0);
-            selected = names.size() - 1;
-        }
-        if (names != linkPeerNames[index] || ids != linkPeerIds[index])
-        {
-            linkPeerNames[index] = names;
-            linkPeerIds[index] = std::move(ids);
-            control.setChoices(names);
-        }
-        control.setInteractionEnabled(names.size() > 1);
-        control.setSelectedChoiceIndex(selected, false);
-        control.setSelectionHighlighted(online);
     }
-    if (countChanged && !restoringEditorUiState) resized();
+    for (size_t index = 0; index < linkToControls.size(); ++index)
+    {
+        auto& control = *linkToControls[index];
+        const bool visible = std::find(visibleOutgoingLinks.begin(), visibleOutgoingLinks.end(), int(index)) != visibleOutgoingLinks.end();
+        if (visible && control.getParentComponent() != &linkingRow.content)
+            linkingRow.content.addAndMakeVisible(control);
+        else if (!visible && control.getParentComponent() == &linkingRow.content)
+            linkingRow.content.removeChildComponent(&control);
+        control.setVisible(visible);
+    }
+    for (int row : visibleOutgoingLinks)
+    {
+        auto& control = *linkToControls[size_t(row)];
+        const auto target = targets[row];
+        const auto peer = std::find_if(peers.begin(), peers.end(), [&target](const auto& candidate)
+        {
+            return candidate.matchesTarget(target);
+        });
+        const auto text = linkReadoutText(peer != peers.end() ? peer->name : juce::String("OFFLINE"));
+        if (control.getText() != text)
+            control.setText(text, juce::dontSendNotification);
+    }
+    if (changed && !restoringEditorUiState && unitPage == UnitPage::linking) resized();
     refreshRoutingLinkControl();
 }
 
@@ -934,17 +959,4 @@ void AvaAudioProcessorEditor::changeRoutingLinkDestination()
         focusedRoutingAll = false;
     }
     refreshRoutingLinkControl();
-}
-
-void AvaAudioProcessorEditor::changeLinkDestination(int index)
-{
-    if (index < 0 || index >= linkDestinationCount) return;
-    const auto row = size_t(index);
-    const auto selected = linkToControls[row]->getSelectedChoiceIndex();
-    if (selected < 0 || selected >= int(linkPeerIds[row].size())) return;
-    auto& root = audioProcessor.getRoutingOwner();
-    if (InstanceLinkRegistry::instance().setUnitLinkTarget(root.getLinkSessionId(), index,
-        linkPeerIds[row][size_t(selected)]))
-        root.notifyHostOfStateChange();
-    refreshInstanceLinkControls();
 }

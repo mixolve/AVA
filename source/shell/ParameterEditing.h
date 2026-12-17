@@ -25,6 +25,8 @@ public:
     void setBottomComponent(juce::Component& component);
     void setBottomValue(std::unique_ptr<ParameterField> component);
     ParameterField* getBottomValue() const noexcept { return ownedBottomValue.get(); }
+    void setSecondBottomValue(std::unique_ptr<ParameterField> component);
+    ParameterField* getSecondBottomValue() const noexcept { return secondBottomValue.get(); }
     void mirrorBottomActions(const ParameterField& source);
     struct BottomAction { juce::String label; std::function<void()> action; std::function<bool()> isActive = {}; int slot = -1; bool passive = false; };
     void setBottomActions(std::initializer_list<BottomAction> actions);
@@ -87,7 +89,7 @@ private:
     int bottomIndicatorSize = 8;
     AccessoryButton* bottomAccessory = nullptr;
     juce::Component::SafePointer<juce::Component> bottomComponent;
-    std::unique_ptr<ParameterField> ownedBottomValue;
+    std::unique_ptr<ParameterField> ownedBottomValue, secondBottomValue;
     std::vector<std::unique_ptr<juce::Button>> bottomActions;
     std::vector<std::unique_ptr<juce::Button>> temporaryBottomActions;
     std::array<bool, 2> bottomIndicatorsVisible { true, true };
