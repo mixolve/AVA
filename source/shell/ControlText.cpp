@@ -109,7 +109,10 @@ bool drawCompactControlText(juce::Graphics& graphics, const juce::String& source
                             juce::Rectangle<int> bounds, juce::Justification justification,
                             std::optional<juce::Colour> cacheColour)
 {
-    const auto text = ava::manual_text::displayLine(source);
+    const auto& text = source;
+    if (ava::manual_text::needsCellPan(text.trim()))
+        return drawLoopingText(graphics, text.trim(), bounds.reduced(1), makeUiFont(), justification,
+                               0.0, 0.0f, true, true, cacheColour);
     if (getTextPixelWidth(makeUiFont(), text.trim()) > bounds.reduced(1).getWidth())
         return drawLoopingText(graphics, text.trim(), bounds.reduced(1), makeUiFont(), justification,
                                0.0, 0.0f, true, true, cacheColour);
@@ -352,10 +355,10 @@ bool drawLoopingText(juce::Graphics& graphics, const juce::String& source,
                      float verticalOffset, bool startAtBeginning, bool withRelief,
                      std::optional<juce::Colour> cacheColour)
 {
-    const auto text = ava::manual_text::displayLine(source);
+    const auto& text = source;
     // Only cache static captions using the immutable UI typeface. The
     // animated marquee retains the exact original fractional positioning.
-    if (cacheColour && withRelief && !text.isEmpty() && text.length() <= 256
+    if (!ava::manual_text::needsCellPan(text) && cacheColour && withRelief && !text.isEmpty() && text.length() <= 256
         && font == makeUiFont() && getTextPixelWidth(font, text) <= bounds.getWidth())
     {
         const auto size = ava::ui_paint_cache::physicalSize(graphics, bounds);

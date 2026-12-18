@@ -41,6 +41,12 @@ bool AnaControlButton::hitTest(int x, int y)
 
 void AnaControlButton::mouseDown(const juce::MouseEvent& event)
 {
+    if (HostSlotGesture::matches(event.mods))
+    {
+        slotGesture.begin(*this, event, squareStyle ? squareCaptionBounds() : getLocalBounds(),
+            interactionEnabled ? HostSlotAssignmentScope::forComponent(*this) : HostSlotGesture::Assignment{});
+        return;
+    }
     if (squareStyle && !squareCaptionBounds().contains(event.getPosition())
         && !ana::ui::square::nameBounds(getLocalBounds()).contains(event.getPosition())) return;
     if(squareStyle && onMark && event.mods.isCtrlDown() && !event.mods.isShiftDown()
@@ -62,11 +68,12 @@ void AnaControlButton::mouseDown(const juce::MouseEvent& event)
 
 void AnaControlButton::mouseDrag(const juce::MouseEvent& event)
 {
-    juce::Button::mouseDrag(event);
+    if (!slotGesture.isActive()) juce::Button::mouseDrag(event);
 }
 
 void AnaControlButton::mouseUp(const juce::MouseEvent& event)
 {
+    if (slotGesture.finish(*this, event)) return;
     if(std::exchange(marking,false))
     { if(!event.mouseWasDraggedSinceMouseDown() && getLocalBounds().contains(event.getPosition()) && onMark) onMark(); repaint(); return; }
     if (!interactionEnabled) return;

@@ -5,6 +5,7 @@
 #include "UiPixelContext.h"
 #include "UppercaseText.h"
 #include "DragCursor.h"
+#include "HostSlotGesture.h"
 
 #include <array>
 #include <functional>
@@ -98,8 +99,10 @@ public:
 
     std::function<bool()> readActive;
     std::function<void(juce::Point<int>)> onDrop;
+    std::function<HostSlotGesture::Assignment()> slotAssignment;
 
 private:
+    HostSlotGesture slotGesture;
     bool dropDragging = false;
     MarqueeClock marqueeClock;
     bool marqueePending = false;
@@ -222,12 +225,13 @@ public:
         statusActivity = {middle, bottom};
         repaint();
     }
-    void setStatusClearAction(std::function<void()> action)
+    void setStatusClearAction(std::function<void()> action, std::function<HostSlotGesture::Assignment()> assignment = {})
     {
         clearButton = std::make_unique<InternalControlButton>("clip-clear");
         clearButton->setButtonText("CLEAR");
         clearButton->getProperties().set("controlHelp", "CLEAR. Resets this clipping counter to zero.");
         clearButton->onClick = std::move(action);
+        clearButton->slotAssignment = std::move(assignment);
         addAndMakeVisible(*clearButton);
         resized();
     }
@@ -336,6 +340,7 @@ public:
     {
         std::function<int()> read;
         std::function<void(bool)> write;
+        std::function<HostSlotGesture::Assignment()> slotAssignment {};
         int state() const { return read ? read() : -1; }
         void paint(juce::Graphics& graphics, juce::Rectangle<int> bounds, bool enabled) const
         {
@@ -356,6 +361,7 @@ public:
         }
     };
     std::array<BottomIndicator, 2> bottomIndicators;
+    std::function<HostSlotGesture::Assignment()> slotAssignment;
     bool isBottomIndicatorVisible(int index) const;
     bool areRangeIndicatorsVisible() const;
     juce::Rectangle<int> getBottomIndicatorBounds(juce::Rectangle<int> bounds, int index) const;
@@ -423,6 +429,7 @@ public:
 private:
     static constexpr double valueTransitionDelayMs = 50.0;
     ControlSelectionGesture selectionGesture;
+    HostSlotGesture slotGesture;
     bool resetClickPending = false;
     bool reverseStepClickPending = false;
     void stepDiscreteChoice(int direction);
@@ -564,9 +571,10 @@ private:
     ClickOnRelease clickOnRelease = ClickOnRelease::withFlash;
     std::array<ValueBoxComponent::BottomIndicator, 3> bottomIndicators;
     std::array<int, 3> lastBottomIndicatorStates { -2, -2, -2 };
-    std::array<juce::String, 3> bottomIndicatorLabels { "SL", "BP", "" };
+    std::array<juce::String, 3> bottomIndicatorLabels { "", "BP", "" };
     std::array<bool, 3> bottomIndicatorVisible {};
     ControlSelectionGesture selectionGesture;
+    HostSlotGesture slotGesture;
     bool hasActionRow() const;
     bool selectsByName() const;
     juce::Rectangle<int> getActionBounds() const;

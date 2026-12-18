@@ -24,10 +24,10 @@ constexpr Hint parameters[] {
     {"right.gain", "GN RIGHT. Adjusts the right channel level in dB."},
     {"mid.gain", "GN MID. Adjusts the common component of the stereo signal in dB."},
     {"side.gain", "GN SIDE. Adjusts the difference component in dB. Lower values narrow the stereo image."},
-    {"stereo.delay", "DL STEREO. Offsets both channels together in milliseconds. Use the individual LEFT and RIGHT controls to change the timing between channels."},
+    {"stereo.delay", "Delays the left and right channels equally."},
     {"left.delay", "DL LEFT. Offsets the left channel in milliseconds. Compare against RIGHT to adjust relative timing."},
     {"right.delay", "DL RIGHT. Offsets the right channel in milliseconds. Compare against LEFT to adjust relative timing."},
-    {"delay.link.opp", "L-OPP. Moving one channel delay moves the other by the opposite amount."},
+    {"delay.link.opp", "Links channel delays in opposite directions."},
     {"stereo.phase", "PHS STEREO. Rotates the phase of both channels by the same angle."},
     {"left.phase", "PHS LEFT. Rotates the phase of the left channel in degrees."},
     {"right.phase", "PHS RIGHT. Rotates the phase of the right channel in degrees."},
@@ -67,7 +67,7 @@ constexpr Hint parameters[] {
     {"varispeed.threshold", "VSD THRESH. Sets the level used to detect an event for retriggering the varispeed engine."},
     {"varispeed.retrigger", "VSD RETRIG. Sets the minimum time between detected onsets that can retrigger the engine."},
     {"varispeed.crossfade", "VSD FADE. Sets the crossfade length at varispeed transitions in milliseconds."},
-    {"sat.drive", "IN-GAIN. INPUT LEVEL INTO THE SATURATION STAGE FROM -48 TO +48 DB. NEGATIVE VALUES REDUCE THE LEVEL FEEDING H2-H8; POSITIVE VALUES INCREASE THE SATURATOR DRIVE AS BEFORE. H1 REMAINS THE ORIGINAL WET SOURCE. SIDE LR BIAS WORKS EVEN AT 0 DB."},
+    {"sat.drive", "Sets saturation input gain from −48 to +48 dB."},
     {"sat.even", "EVEN. SCALES EVEN DISTORTION, INCLUDING H2, H4, H6 AND H8. SET TO ZERO TO REMOVE THE EVEN COMPONENT."},
     {"sat.odd", "ODD. SCALES ODD DISTORTION, INCLUDING H3, H5 AND H7. H1 IS THE ORIGINAL SOURCE AND IS NOT AFFECTED BY ODD."},
     {"sat.h1", "H1. ORIGINAL SOURCE OF THE WET SIGNAL, AT 0 BY DEFAULT. -99 MUTES THE WET SOURCE; INV REVERSES ITS POLARITY. H1 IS EXCLUDED FROM DELTA AND IS INDEPENDENT OF EVEN, ODD AND IMPACT."},
@@ -86,13 +86,13 @@ constexpr Hint parameters[] {
     {"sat.h7.phase", "INV H7. INVERTS THE POLARITY OF THE SEVENTH HARMONIC BY 180 DEGREES."},
     {"sat.h8.phase", "INV H8. INVERTS THE POLARITY OF THE EIGHTH HARMONIC BY 180 DEGREES."},
     {"sat.h5.phase", "INV H5. INVERTS THE POLARITY OF H5 BY 180 DEGREES WITHOUT AFFECTING OTHER HARMONICS."},
-    {"sat.dynamics", "IMPACT. CONTROLS LEVEL-DEPENDENT INTENSITY OF THE SATURATOR AND H2-H8. POSITIVE FAVORS LOUDER SIGNALS, NEGATIVE FAVORS QUIETER SIGNALS. AT 0% IMPACT, THRESH, KNEE, ATTACK AND RELEASE DO NOT CHANGE THE SOUND."},
+    {"sat.dynamics", "Sets how strongly input peaks affect distortion."},
     {"sat.dynamics-attack", "ATTACK. TIME IN MS FOR THE IMPACT DETECTOR TO FOLLOW RISING PEAKS. 0 MS FOLLOWS PEAKS IMMEDIATELY."},
     {"sat.dynamics-release", "RELEASE. TIME IN MS FOR THE IMPACT DETECTOR TO DECAY AFTER A PEAK. DEFAULT 40 MS."},
     {"sat.dynamics-sensitivity", "THRESH. INPUT PEAK LEVEL IN DB, RELATIVE TO THE MAXIMUM DIGITAL SIGNAL LEVEL. IMPACT RESPONSE IS 50% AT THIS LEVEL. DEFAULT -18 DB. KNEE CONTROLS THE TRANSITION WIDTH; THIS IS NOT A HARD GATE."},
     {"sat.dynamics-knee", "KNEE. WIDTH IN DB OF THE IMPACT DETECTOR TRANSITION FROM 10% TO 90%. 0 DB IS A HARD TRANSITION; HIGHER VALUES ARE SMOOTHER. DEFAULT 12 DB."},
-    {"sat.make-side-lr", "SIDE-LR. APPLIES OPPOSITE BIASES TO THE LEFT AND RIGHT SATURATORS. THEIR DIFFERENT NONLINEAR RESPONSES GENERATE SIDE INFORMATION WITHOUT ARTIFICIALLY INVERTING H2-H8. H1 REMAINS THE WET SOURCE. THE BIAS WORKS INDEPENDENTLY OF IN GAIN AND CAN CREATE NEW SIDE EVEN AT IN GAIN 0 DB."},
-    {"sat.make-side-ms", "SIDE-MS. SPLITS MID INTO POSITIVE AND NEGATIVE HALF-WAVES, SATURATES THEM SEPARATELY, AND SENDS ONLY THE DIFFERENCE OF THEIR NEW DISTORTIONS TO SIDE. MID STAYS UNCHANGED. IN GAIN, EVEN, ODD AND H2-H8 SHAPE THE RESULT. AT 0% IT IS OFF."},
+    {"sat.make-side-lr", "Uses opposite stereo saturation biases to generate side signal."},
+    {"sat.make-side-ms", "Sends the difference in half-wave distortion to the side signal."},
     {"dcl.sensitivity", "DCL SENS. SETS IMPULSE DETECTION SENSITIVITY. DT AUDITIONS THE REMOVED SIGNAL."},
     {"dcl.width", "DCL WIDTH. MAXIMUM DURATION OF A REPAIRABLE CLICK IN MILLISECONDS; CONVERTED TO SAMPLES AT THE CURRENT SAMPLE RATE."},
     {"dcl.delta", "DT. PLAYS ONLY THE DIFFERENCE BETWEEN THE ORIGINAL AND THE RECONSTRUCTED DCL SIGNAL."},
@@ -117,7 +117,7 @@ constexpr Hint parameters[] {
     {"ratio", "RATIO. Sets the steepness of gain reduction above the compressor threshold. A larger ratio means less increase at the output for the same increase at the input."},
     {"comp-knee", "CP-KNEE. Widens the transition around the compressor threshold. At zero the curve changes abruptly."},
     {"corr-knee", "CP-KNEE (CORR). Widens the transition around the correlation threshold."},
-    {"sc-channel", "SC-CH. Chooses the signal that drives the dynamics detector. Shows the name of the track routed to the selected input in REAPER. Use LSN to monitor the selected sidechain."},
+    {"sc-channel", "Selects the signal that drives the dynamics detector."},
     {"delta", "DT. Auditions the difference between the aligned input and processed DYN signal. Use it to hear what the dynamics processing removes."},
     {"sc-listen", "LSN. Auditions the selected sidechain at the output while this switch is on."},
     {"morph", "MORPH. Blends between CLIPPER and COMPRES in TIME mode. Both endpoints can have different envelope behaviour."},
@@ -139,7 +139,7 @@ constexpr Hint parameters[] {
     {"peak-rms", "PK/RMS. Blends instantaneous peak sensing with averaged energy. PEAK follows brief spikes; RMS follows sustained level."},
     {"peak-crest", "P-CREST. Offsets the peak threshold relative to the RMS threshold. Positive values make the peak branch less sensitive. This applies when both detector branches contribute."},
     {"corr-peak-crest", "P-CREST (CORR). Offsets the peak correlation threshold relative to the RMS branch. Positive values make the peak branch less sensitive when both branches contribute."},
-    {"rms-time", "RMS-TM. Sets the detector averaging time in milliseconds. Only the RMS part of PK/RMS uses it. A longer window responds less to brief spikes and more to sustained changes."},
+    {"rms-time", "Sets the RMS detector averaging window."},
     {"tension", "TENSION. Adjusts the dynamics transfer driven by the detector. TEN-FL and TEN-HYS apply when tension is in use."},
     {"tension-floor", "TEN-FL. Sets the lower level reference for the TENSION response."},
     {"corr-tension-floor", "TEN-FL (CORR). Sets the lower reference for the correlation TENSION response."},
@@ -158,8 +158,8 @@ constexpr Hint parameters[] {
     {"processor-attack", "ATTACK. Sets how fast gain moves towards reduction after a transient or threshold crossing. Use MD to switch between milliseconds and a note value."},
     {"attack-curve", "AT-CRV. Shapes the attack transition. Zero gives the neutral curve; this requires a nonzero attack or a note-synced attack."},
     {"processor-hold", "HOLD. In CMP/CLP, holds gain reduction before release. In TRS/SUS, holds the transient envelope. MD switches between milliseconds and a musical note."},
-    {"processor-release-peak", "REL-PK. Sets how quickly the peak-driven part recovers after gain reduction. Used when PK/RMS includes peak detection."},
-    {"processor-release-rms", "REL-RMS. Sets how quickly the RMS-driven part recovers after gain reduction. Used when PK/RMS includes RMS detection."},
+    {"processor-release-peak", "Sets the recovery time of peak-driven gain reduction."},
+    {"processor-release-rms", "Sets the recovery time of RMS-driven gain reduction."},
     {"release-curve", "REL-CRV. Shapes the recovery towards unity gain independently of the base release setting."},
     {"auto-rel", "REL-AT. Blends in signal-dependent recovery. REL-MEM and REL-DEP tune how strongly and for how long prior reduction matters."},
     {"rel-memory", "REL-MEM. Sets the time span of the gain-reduction history used by REL-AT."},
@@ -173,10 +173,10 @@ constexpr Hint parameters[] {
 };
 
 constexpr Hint controls[] {
-    {"COLORS", "COLORS. OPENS THE PALETTE FOR UNIT, INSTANCE, MODULES, DOCK AND INDIVIDUAL MODULES. SET THE CYCLE LENGTH OR GIVE EACH MODULE TYPE ITS OWN COLOR. DOCK SETS THE NAME FILL OF PINNED SOURCE CONTROLS (DEFAULT FFFFFF). COLORS FILL THE NAME ROW OF CONTROLS. THE PALETTE IS SAVED IN HOST PRESETS."},
-    {"CONNECT", "CONNECT. Opens UNIT link and OSC settings: OSC, HOST&PORTS, SLOTS, UNIT-N, LSTATE and LINKING. Use BACK to return."},
-    {"ROUTING", "ROUTING. Opens the signal flow editor. Left to right is serial processing. Parallel branches are summed where they rejoin. Use BACK to return."},
-    {"SLOTS", "SLOTS. Scrolls host automation and OSC assignments horizontally in CONNECT. Use SL on a parameter to assign it, then manage the assignments here. Use BACK to return."},
+    {"COLORS", "Opens the palette for controls and modules."},
+    {"CONNECT", "Opens unit linking and Open Sound Control settings."},
+    {"ROUTING", "Opens the serial and parallel signal flow editor."},
+    {"SLOTS", "Opens host automation and Open Sound Control assignments."},
     {"ABOUT", "ABOUT. Opens information about AVA. Use BACK to return."},
     {"ABT", "ABT. Opens information about AVA. Use BACK to return."},
     {"HISTORY", "HISTORY. UNDO reverts the previous edit; REDO reapplies a reverted edit."},
@@ -203,13 +203,13 @@ constexpr Hint controls[] {
     {"LINKING", "LINKING. Displays outgoing and incoming unit links. Drag SND onto another AVA window to add an outgoing link."},
     {"SENT", "SENT. Read-only outgoing unit link: unit number and track name."},
     {"RCVED", "RCVED. Read-only incoming unit link: unit number and track name."},
-    {"INSLINK", "INSLINK. Select a named peer to toggle its link to this instance. LINK-A toggles all peers together. NONE leaves existing links in place."},
-    {"CH-IN", "CH-IN. Selects the input channel or pair for this processing instance. The selection also applies when SOL is off. MUT mutes this instance; SOL auditions its selected input."},
+    {"INSLINK", "Selects a peer to link to this processing instance."},
+    {"CH-IN", "Selects this instance’s input channel or stereo pair."},
     {"MUT", "MUT. Removes this instance from the audible mix while leaving its processed signal available as a feed for other instances."},
     {"SOL", "SOL. Auditions the channel selection of this instance. CH-IN still applies when solo is off."},
     {"NOTE-S", "NOTE-S. HOST follows the session tempo. MANUAL uses the BPM field in the third row. Use MD on an individual time control to select milliseconds or note values."},
     {"BPM", "BPM. Supplies the tempo used by note-synced controls in manual tempo mode."},
-    {"XOVERS", "XOVERS. Sets the number of crossover points. Each point adds another frequency band. Zero runs a single full-range chain."},
+    {"XOVERS", "XOVERS. CROSSOVERS. Sets the number of crossover points. Each point adds another frequency band. Zero runs a single full-range chain."},
     {"AUTO-S", "AUTO-S. Auditions the selected band automatically while you work on its controls."},
     {"MODE-S", "MODE-S. EXCL solos a single band at a time. INCL lets you solo more than one band. AUTO-S toggles automatic band solo."},
     {"PRESET", "PRESET. Chooses an EQL preset and loads its filters into the current EQL module."},
@@ -238,7 +238,6 @@ constexpr Hint controls[] {
     {"NEGATIVE PROMPT", "DESCRIBES SOUNDS NST SHOULD AVOID WHEN GUIDANCE IS ACTIVE."},
     {"CFG", "CONTROLS HOW STRONGLY GENERATION FOLLOWS THE PROMPT. GUIDANCE IS OFF AT 1."},
     {"APG", "SETS THE AMOUNT OF ADAPTIVE PROJECTED GUIDANCE WHEN CFG IS ABOVE 1."},
-    {"SL", "SL. Assigns the parameter to a host automation slot or removes its assignment."},
     {"MT", "MT. Mutes the signal controlled by this switch."},
     {"DT", "DT. Auditions the difference between the aligned input and processed DYN signal. Use it to hear what the dynamics processing removes."},
     {"RP", "RP. Switches the display between rate and the equivalent pitch in semitones."},
@@ -304,7 +303,6 @@ constexpr Hint identities[] {
     {"Collapse or expand dock", "COLLAPSE / EXPAND. Switches between the full editor and the compact dock. The expanded window size is remembered."},
     {"Vertical dock", "VERTICAL DOCK. Rotates the collapsed dock between a horizontal row and a vertical column. Collapse the dock first."},
     {"window-drag-handle", "WINDOW. Drag the top margin to move the plugin window."},
-    {"vertical-scroll-help-toggle", "?. TOGGLES CONTROL HELP. When enabled, click a control to see its explanation without changing its value or opening anything. Ctrl-drag overflowing text to read a long explanation. Press ? again to exit control help."},
     {"unit-copy-settings", "CP. Copies the entire unit's settings to the clipboard, including its routing and processing state."},
     {"unit-paste-settings", "PT. Pastes an entire unit setup from the clipboard, replacing the current unit settings."},
     {"instance-copy-all", "CP. Copies the current instance's processing settings to the clipboard."},
@@ -315,9 +313,9 @@ constexpr Hint identities[] {
     {"routing-back", "BACK. Returns from ROUTING to the UNIT controls."},
     {"about-back", "BACK. Returns from ABOUT to the UNIT controls."},
     {"colors-back", "BACK. Returns from COLORS to the UNIT controls."},
-    {"routing-vertical-scroll", "VSCR. Moves the routing graph vertically. Drag, or use the mouse wheel and trackpad over this control."},
+    {"routing-vertical-scroll", "VSCR. VERTICAL SCROLL. Moves the routing graph vertically. Drag, or use the mouse wheel and trackpad over this control."},
     {"routing-horizontal-scroll", "HSCR. Moves the routing graph horizontally. Drag, or use the mouse wheel and trackpad over this control."},
-    {"colors-vertical-scroll", "VSCR. Moves through the color palette."},
+    {"colors-vertical-scroll", "VSCR. VERTICAL SCROLL. Moves through the color palette."},
 };
 
 template <size_t N>
@@ -326,6 +324,28 @@ juce::String lookup(const juce::String& key, const Hint (&table)[N])
     for (const auto& hint : table)
         if (key == juce::String::fromUTF8(hint.key)) return juce::String::fromUTF8(hint.text);
     return {};
+}
+
+juce::String conciseHint(juce::String hint)
+{
+    hint = hint.replaceCharacters("\r\n\t", "   ").trim();
+    // Legacy hints begin with the compact control caption, sometimes followed
+    // by its expanded heading. Keep the sentence that explains the action.
+    for (int i = 0; i < 2; ++i)
+    {
+        const auto end = hint.indexOf(". ");
+        if (end < 1 || end > 30) break;
+        const auto prefix = hint.substring(0, end);
+        if (!prefix.containsOnly("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -/+.&()") ||
+            prefix.startsWith("SETS ") || prefix.startsWith("SHOWS ") ||
+            prefix.startsWith("ADDS ") || prefix.startsWith("USE ") ||
+            prefix.startsWith("CLICK ") || prefix.startsWith("DRAG ")) break;
+        hint = hint.substring(end + 2).trimStart();
+    }
+    const auto sentence = hint.indexOf(". ");
+    if (hint.length() > 68 && sentence >= 16)
+        hint = hint.substring(0, sentence + 1);
+    return uppercaseText(hint.trimCharactersAtEnd(".").trimEnd());
 }
 
 juce::String caption(const juce::String& title)
@@ -350,7 +370,7 @@ juce::String parameterHint(const juce::String& id)
 
 juce::String slotHint()
 {
-    return "SL. Assigns this parameter to the first free host automation slot. If already assigned, it removes that assignment. Open CONNECT to inspect or move assignments in SLOTS.";
+    return "Ctrl+Shift-click assigns or removes a host automation slot.";
 }
 
 juce::String scrollHint(const juce::String& id, const juce::String& title)
@@ -369,7 +389,7 @@ juce::String scrollHint(const juce::String& id, const juce::String& title)
     else if (id == "unit-main-scroll") target = "Moves through UNIT controls. CP/PT copy or paste the unit. Click the name to switch to the instance controls.";
     else if (id == "instance-main-scroll") target = "Moves through the current instance controls. CP/PT copy or paste instance settings. Click the name to switch to XOVER.";
     else if (id == "xover-main-scroll") target = "Select a band by its name, or change XOVERS, SPLIT and MODE-S. Click the XOVER name to return to UNIT.";
-    return title + ". " + target + " Drag the value or use the wheel/trackpad over this control. "
+    return title + (title == "VSCR" ? ". VERTICAL SCROLL. " : title == "HSCR" ? ". HORIZONTAL SCROLL. " : ". ") + target + " Drag the value or use the wheel/trackpad over this control. "
            "Position runs continuously from 00 to 99 without wrapping.";
 }
 
@@ -385,8 +405,6 @@ juce::String embeddedActionHint(juce::Button& button)
     const auto* field = button.findParentComponentOfClass<ParameterField>();
     const auto owner = field != nullptr ? caption(field->getTitleText()) : juce::String();
 
-    if (label == "?" && button.getComponentID() == "vertical-scroll-help-toggle")
-        return lookup("vertical-scroll-help-toggle", identities);
     if (label == "FREE" || label == "BUSY") return lookup("status", identities);
     if (label == "CATB") return "CATB. Copies the active A comparison state into B.";
     if (label == "CBTA") return "CBTA. Copies the active B comparison state into A.";
@@ -506,7 +524,7 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
         }
         const bool pinned = field->getProperties().contains("quickAccessSelectionKey");
         if (title.startsWith("SPLIT-") || title.startsWith("SPLIT "))
-            return title + ". Sets the frequency where two adjacent crossover bands meet. Used when this split is enabled by XOVERS."
+            return title + ". SPLIT FREQUENCY. Sets the frequency where two adjacent crossover bands meet. Used when this split is enabled by XOVERS."
                 + (pinned ? juce::String() : juce::String(" Click the name to cycle through SPLIT-1 to SPLIT-5."));
         if (title.startsWith("BAND-") || title.startsWith("BAND "))
             return title + ". Click the name to select this frequency band for editing. Use SOLO to hear the band in isolation.";
@@ -626,9 +644,9 @@ juce::String control_help::describe(juce::Component& component, juce::Point<int>
         bool acceptsMouse = false, acceptsChildMouse = false;
         child->getInterceptsMouseClicks(acceptsMouse, acceptsChildMouse);
         if (acceptsMouse || acceptsChildMouse) continue;
-        if (auto hint = forControl(*child, childPoint); hint.isNotEmpty()) return uppercaseText(hint);
+        if (auto hint = forControl(*child, childPoint); hint.isNotEmpty()) return conciseHint(hint);
     }
-    return uppercaseText(forControl(component, point));
+    return conciseHint(forControl(component, point));
 }
 
 bool control_help::paint(juce::Graphics& graphics, const juce::String& text,
@@ -638,5 +656,16 @@ bool control_help::paint(juce::Graphics& graphics, const juce::String& text,
     graphics.reduceClipRegion(bounds);
     paintSearchField(graphics, bounds);
     juce::ignoreUnused(startedAtMs);
-    return drawSearchDisplayText(graphics, text, bounds, makeUiFont(), 0.0, true);
+    const auto faceWidth = bounds.getWidth() - 2 * ava::ui_svg::controlBevelDepth;
+    const auto sixColumnWidth = getExpandedEditorWidth(6) - 2 * uiGap - 2 * ava::ui_svg::controlBevelDepth;
+    const auto available = juce::jmin(faceWidth, sixColumnWidth) - 2;
+    if (text.isEmpty() || available <= 0) return false;
+
+    auto font = makeUiFont();
+    const auto width = getTextPixelWidth(font, text);
+    if (width > available)
+        font.setHorizontalScale(font.getHorizontalScale() * float(available) / float(width));
+    // Help has a fixed position, including when the user drags across SEARCH.
+    drawSearchDisplayText(graphics, text, bounds, font, 0.0, true);
+    return false;
 }

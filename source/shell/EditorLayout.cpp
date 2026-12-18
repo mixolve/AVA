@@ -639,7 +639,7 @@ void HeaderControlRow::setModuleActions(const std::function<bool()>& isBypassed,
     if (scrollControl == nullptr) return;
     scrollControl->setPermanentFooterActions(permanentFooter);
     if (toggle)
-        scrollControl->setBottomActions({{"BP", toggle, isBypassed}, {"CP", copy, {}}, {"PT", paste, {}}});
+        scrollControl->setBottomActions({{"BP", toggle, isBypassed, -1, false, "module-slot-bypass"}, {"CP", copy, {}}, {"PT", paste, {}}});
     else
         scrollControl->setBottomActions({{"CP", copy, {}}, {"PT", paste, {}}});
     for (auto* child : scrollControl->getChildren())

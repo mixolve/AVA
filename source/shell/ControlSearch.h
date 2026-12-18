@@ -31,7 +31,7 @@ public:
     void refreshMatches(bool preservePosition = false);
     void focusSearch();
     // The parent editor supplies VSCR's embedded action row.
-    // A right-click in SEARCH temporarily substitutes CP/PT for the help button until closed.
+    // A right-click in SEARCH temporarily substitutes CP/PT for the footer actions until closed.
     std::function<void(bool, bool, bool)> onClipboardActionsChanged;
     void setClipboardActionHost(juce::Component* host);
     void performClipboardAction(bool paste);

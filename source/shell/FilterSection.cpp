@@ -43,7 +43,7 @@ AvaAudioProcessorEditor::FilterSection::FilterSection(juce::AudioProcessorValueT
             parameter->endChangeGesture();
             if (safeHeader != nullptr) safeHeader->repaint();
         },
-        [this] { return bypassParameter != nullptr && bypassParameter->get(); }});
+        [this] { return bypassParameter != nullptr && bypassParameter->get(); }, -1, false, EqlModuleProcessor::getFilterBypassParamId(filterIndexIn)});
     header->getProperties().set("controlHelp", "FILTER TILE. Click the name to select. Drag the name or use TOL/TOR to reorder. BYPASS bypasses this filter.");
     body.getProperties().set("disableDockSelection", true);
     for (auto* control : std::array<juce::Component*, 6> {

@@ -3,6 +3,7 @@
 #include "NumericTextRaster.h"
 #include "SquareControl.h"
 #include "SlotIndicator.h"
+#include "../../shell/HostSlotGesture.h"
 #include <optional>
 
 class AnaNumericValueBox final : public juce::Component, private juce::Slider::Listener
@@ -80,7 +81,7 @@ public:
     void setDisplayValueOverride(std::function<std::optional<double>()> overrideValue)
     { displayValueOverride = std::move(overrideValue); repaint(); }
     void refreshInlineFooter() { if (footerToggle != nullptr) footerToggle->repaint(); repaint(); }
-    void setSlotIndicatorVisible(bool visible) { bottomSlotVisible=visible; resized(); repaint(); }
+    void setSlotIndicatorVisible(bool /* visible */) { bottomSlotVisible=false; resized(); repaint(); }
     void setSquareFooterVisible(bool visible) { squareFooterVisible = visible; resized(); repaint(); }
     // AVA-style viewport control: always show its caption instead of the 00-99
     // scroll position, even on hover or with INVERT SHOW enabled. No text editor.
@@ -233,6 +234,14 @@ public:
     }
     void mouseDown(const juce::MouseEvent& event) override
     {
+        if (HostSlotGesture::matches(event.mods))
+        {
+            if (event.originalComponent != this) return;
+            if (onInteractionBegin) onInteractionBegin();
+            slotGesture.begin(*this, event, isSquare() ? squareCaptionBounds() : getLocalBounds(),
+                interactive && editor == nullptr ? HostSlotAssignmentScope::forComponent(*this) : HostSlotGesture::Assignment{});
+            return;
+        }
         if (isSquare() && event.originalComponent != this) return;
         railPressed = resetHandlePressed = false;
         if (scrollTilePresentation && !scrollOverflowAvailable) return;
@@ -277,6 +286,7 @@ public:
     }
     void mouseDrag(const juce::MouseEvent& event) override
     {
+        if (slotGesture.isActive()) return;
         if(isSquare())
         {
             if (railPressed)
@@ -296,6 +306,7 @@ public:
     }
     void mouseUp(const juce::MouseEvent& event) override
     {
+        if (slotGesture.finish(*this, event)) return;
         if(isSquare())
         {
             if (std::exchange(railPressed, false))
@@ -570,8 +581,9 @@ private:
     { return isSquare() ? int(bottomSlotVisible && slotIndicator.hasTarget()) + int(footerToggle != nullptr) : 0; }
     std::unique_ptr<InlineFooterToggle> footerToggle;
     std::function<std::optional<double>()> displayValueOverride;
+    HostSlotGesture slotGesture;
     AnaSlotIndicator slotIndicator;
-    bool bottomSlotVisible=true;
+    bool bottomSlotVisible=false;
     bool squareFooterVisible=false;
     double squareDragScale=1.0;
     juce::Rectangle<int> squareCaptionBounds() const
@@ -690,7 +702,7 @@ private:
         bool accepts(const juce::MouseEvent& e) const
         { return !ava::manual_text::isPresentationTarget(e.originalComponent) && !owner.isSquare() && owner.isShowing() && e.originalComponent && e.originalComponent!=&owner && !owner.isParentOf(e.originalComponent)
             && e.originalComponent->getTopLevelComponent()==owner.getTopLevelComponent(); }
-        void mouseDown(const juce::MouseEvent& e) override { if(e.mods.isCtrlDown() && accepts(e)) owner.mouseDown(e); }
+        void mouseDown(const juce::MouseEvent& e) override { if(e.mods.isCtrlDown() && !e.mods.isShiftDown() && accepts(e)) owner.mouseDown(e); }
         void mouseDrag(const juce::MouseEvent& e) override { if(owner.direct.isActive() && accepts(e)) owner.mouseDrag(e); }
         void mouseUp(const juce::MouseEvent& e) override { if(owner.direct.isActive() && accepts(e)) owner.mouseUp(e); }
         void mouseWheelMove(const juce::MouseEvent& e,const juce::MouseWheelDetails& w) override

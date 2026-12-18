@@ -69,13 +69,13 @@ public:
             const auto toggle = [](ParameterControl* control) { if (control != nullptr) control->setValue(control->getValue() >= 0.5 ? 0.0 : 1.0, true); };
             const auto active = [](ParameterControl* control) { return control != nullptr && control->getValue() >= 0.5; };
             processingInputControl->setBottomActions({
-                {"MUT", [this, toggle] { toggle(outputMuteControl.get()); }, [this, active] { return active(outputMuteControl.get()); }},
-                {"SOL", [this, toggle] { toggle(soloChannelControl.get()); }, [this, active] { return active(soloChannelControl.get()); }}});
+                {"MUT", [this, toggle] { toggle(outputMuteControl.get()); }, [this, active] { return active(outputMuteControl.get()); }, -1, false, owner.config.outputMuteParameterId},
+                {"SOL", [this, toggle] { toggle(soloChannelControl.get()); }, [this, active] { return active(soloChannelControl.get()); }, -1, false, owner.config.soloChannelParameterId}});
             processingInputControl->setBottomActionEnabled("MUT", outputMuteControl != nullptr);
             processingInputControl->setBottomActionEnabled("SOL", soloChannelControl != nullptr);
         }
         soloModeControl->setBottomActions({{"AUTO-S", [this] { autoSoloControl->setValue(autoSoloControl->getValue() >= 0.5 ? 0.0 : 1.0, true); },
-            [this] { return autoSoloControl->getValue() >= 0.5; }}});
+            [this] { return autoSoloControl->getValue() >= 0.5; }, -1, false, autoSoloControl->getParameterId()}});
         syncTypeControl->onValueChanged = [this] { refreshExternalState(); };
         if (outputMuteControl != nullptr) outputMuteControl->onValueChanged = [this] { refreshExternalState(); };
         if (soloChannelControl != nullptr) soloChannelControl->onValueChanged = [this] { refreshExternalState(); };

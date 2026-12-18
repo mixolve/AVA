@@ -324,8 +324,7 @@ void AvaAudioProcessorEditor::selectControlHelp(juce::Component* target, juce::P
 void AvaAudioProcessorEditor::updateControlHelp()
 {
     if (getNavigationHost() != this) return;
-    const bool enabled = !isDockOnly() && isShowing() && bool(getRootWindowState().getProperty(
-        shell_editor_ui::key("control_help_enabled"), false));
+    const bool enabled = !isDockOnly() && isShowing() && juce::ModifierKeys::getCurrentModifiersRealtime().isAltDown();
     if (!enabled)
     {
         if (controlHelpClickShield != nullptr) controlHelpClickShield->setVisible(false);
@@ -337,37 +336,27 @@ void AvaAudioProcessorEditor::updateControlHelp()
         return;
     }
     if (nstStatusPanel != nullptr) nstStatusPanel->setHoverStatus({});
-    if (controlHelpClickShield == nullptr)
+    if (controlHelpClickShield != nullptr) controlHelpClickShield->setVisible(false);
+    const auto screen = juce::Desktop::getInstance().getMainMouseSource().getScreenPosition().roundToInt();
+    auto* hit = juce::Desktop::getInstance().findComponentAt(screen);
+    auto* visible = getVisibleEditor();
+    juce::String hint;
+    if (hit != nullptr && visible->isParentOf(hit))
     {
-        controlHelpClickShield = std::make_unique<HelpClickShield>(*this,
-            [this](juce::Component* hit, juce::Point<int> p)
-            {
-                for (auto* item = hit; item != nullptr && item != this; item = item->getParentComponent())
-                    if (item->getComponentID() == "vertical-scroll-help-toggle") return true;
-                // Only the displayed explanation may be dragged while ? is on.
-                if (auto* drag = dynamic_cast<ava::manual_text::DragTarget*>(hit))
-                {
-                    auto* field = drag->getTextOwner();
-                    if (field == nullptr || controlHelpText.isEmpty()) return false;
-                    return (controlHelpPanel != nullptr && controlHelpPanel->isParentOf(field))
-                        || (controlHelpOverlayVisible && field == this
-                            && getLocalBounds().reduced(getUiGap(*this), 0).withTrimmedTop(getUiGap(*this))
-                                .withHeight(controlBlockHeaderHeight).contains(p));
-                }
-                return false;
-            }, [this](juce::Component* hit, juce::Point<int> screen) { selectControlHelp(hit, screen); });
-        addChildComponent(controlHelpClickShield.get());
+        if (auto* drag = dynamic_cast<ava::manual_text::DragTarget*>(hit)) hit = drag->getTextOwner();
+        for (auto* item = hit; item != nullptr && item != visible; item = item->getParentComponent())
+        {
+            if (ava::manual_text::isPresentationTarget(item)) continue;
+            hint = control_help::describe(*item, screen);
+            if (hint.isNotEmpty()) break;
+        }
     }
-    controlHelpClickShield->setBounds(getLocalBounds());
-    if (!controlHelpClickShield->isVisible())
+    if (hint != controlHelpText)
     {
-        controlHelpClickShield->setVisible(true);
-        // Prevent a previously active search/numeric field from accepting
-        // keystrokes while mouse input is in inspection mode.
-        grabKeyboardFocus();
+        controlHelpText = std::move(hint);
+        controlHelpStartedAtMs = juce::Time::getMillisecondCounterHiRes();
+        repaint();
     }
-    if (getNumChildComponents() > 0 && getChildComponent(getNumChildComponents() - 1) != controlHelpClickShield.get())
-        controlHelpClickShield->toFront(false);
     auto* panel = getSharedSearchPanel();
     if (panel != nullptr && !panel->isShowing()) panel = nullptr;
     if (controlHelpPanel != panel)
@@ -397,7 +386,7 @@ void AvaAudioProcessorEditor::paintControlHelpOverlay(juce::Graphics& graphics)
 
 bool AvaAudioProcessorEditor::keyPressed(const juce::KeyPress& key)
 {
-    if (bool(getRootWindowState().getProperty(shell_editor_ui::key("control_help_enabled"), false))
+    if (juce::ModifierKeys::getCurrentModifiersRealtime().isAltDown()
         && !isDockOnly()) return false;
     if (!key.isKeyCode(juce::KeyPress::returnKey)) return false;
 

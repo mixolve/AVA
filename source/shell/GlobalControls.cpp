@@ -162,7 +162,7 @@ void AvaAudioProcessorEditor::setupShellControls()
     clipCountControl->setStatusClearAction([this]
     {
         audioProcessor.getRoutingOwner().clearGlobalClipCount();
-    });
+    }, [this] { return HostSlotGesture::Assignment([this] { return audioProcessor.getRoutingOwner().toggleHostSlotAssignment(AvaAudioProcessor::paramClearUnitClipsId); }); });
     unitMainRow.content.addAndMakeVisible(*clipCountControl);
 
     instanceClipCountControl = std::make_unique<SquareTextLabel>();
@@ -172,7 +172,8 @@ void AvaAudioProcessorEditor::setupShellControls()
     instanceClipCountControl->setJustificationType(juce::Justification::centred);
     instanceClipCountControl->setWantsKeyboardFocus(false);
     instanceClipCountControl->setText(juce::String(static_cast<juce::int64>(audioProcessor.getInstanceClipCount())), juce::dontSendNotification);
-    instanceClipCountControl->setStatusClearAction([this] { audioProcessor.clearInstanceClipCount(); });
+    instanceClipCountControl->setStatusClearAction([this] { audioProcessor.clearInstanceClipCount(); },
+        [this] { return HostSlotGesture::Assignment([this] { return audioProcessor.toggleHostSlotAssignment(AvaAudioProcessor::paramClearInstanceClipsId); }); });
     instanceMainRow.content.addAndMakeVisible(*instanceClipCountControl);
 
     for (int slotIndex = 0; slotIndex < static_cast<int>(hostSlotButtons.size()); ++slotIndex)

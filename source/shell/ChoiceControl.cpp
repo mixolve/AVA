@@ -125,6 +125,7 @@ void ChoiceField::bindParameterIndicators(juce::AudioProcessorValueTreeState* st
     else
     {
         valueBox->bottomIndicators = {};
+        valueBox->slotAssignment = {};
         getProperties().remove(juce::Identifier("oscParameterId"));
     }
 }
@@ -153,6 +154,7 @@ void ChoiceControl::detach() noexcept
 {
     valueBox->setInteractionEnabled(false);
     valueBox->bottomIndicators = {};
+    valueBox->slotAssignment = {};
     if (gestureActive && attachment != nullptr) attachment->endGesture();
     gestureActive = false;
     attachment.reset();

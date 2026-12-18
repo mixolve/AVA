@@ -71,7 +71,7 @@ ValueBoxComponent::~ValueBoxComponent()
 bool ValueBoxComponent::isBottomIndicatorVisible(int index) const
 {
     if (!juce::isPositiveAndBelow(index, 2)) return false;
-    if (index == 0 && bool(getProperties().getWithDefault("hostSlotUnavailable", false))) return false;
+    if (index == 0) return false;
     // Visibility follows the actual bypass binding, independently of the
     // value representation (continuous, discrete, note or momentary).
     if (index == 1 && bottomIndicators[1].state() < 0) return false;
@@ -595,7 +595,7 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
             const auto text = displayTextProvider ? displayTextProvider() : slider.getTextFromValue(getDisplayedValue());
             const auto prefix = getParentComponent() != nullptr
                 ? getParentComponent()->getProperties()["valueDisplayPrefix"].toString() : juce::String();
-            drawLoopingText(g, prefix + text, face, makeUiFont(), juce::Justification::centred,
+            drawLoopingText(g, prefix + (toggle && (text.equalsIgnoreCase("ON") || text.equalsIgnoreCase("OFF")) ? text.toUpperCase() : text), face, makeUiFont(), juce::Justification::centred,
                 0.0, 0.0f, false, true, valueInk);
         }
         return;
@@ -766,7 +766,8 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
     const auto size = ava::ui_paint_cache::physicalSize(g, bounds);
     const auto scale = g.getInternalContext().getPhysicalPixelScaleFactor();
     const auto revision = ava::ui_svg::getControlTextureRasterRevision();
-    if (composeTile && !editingNumeric && text.length() <= 256 && singleLineValue.length() <= 256 && revision != 0
+    if (composeTile && !editingNumeric && !ava::manual_text::needsCellPan(text)
+        && !ava::manual_text::needsCellPan(singleLineValue) && text.length() <= 256 && singleLineValue.length() <= 256 && revision != 0
         && !g.getInternalContext().isVectorDevice() && size.usable()
         && (size.snapped || (std::abs(double(size.width) - bounds.getWidth() * double(scale)) < 0.01
         && std::abs(double(size.height) - bounds.getHeight() * double(scale)) < 0.01)))

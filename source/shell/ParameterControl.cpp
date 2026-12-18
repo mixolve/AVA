@@ -93,6 +93,7 @@ void ParameterControl::detach() noexcept
         valueBox->setNumericControlEnabled(false);
         valueBox->getProperties().set("persistentToggle", false);
         valueBox->bottomIndicators = {};
+        valueBox->slotAssignment = {};
     }
     attachment.reset();
     parameter = nullptr;
@@ -434,6 +435,11 @@ void AccessoryButton::mouseMove(const juce::MouseEvent& event)
 
 void AccessoryButton::mouseDown(const juce::MouseEvent& event)
 {
+    if (HostSlotGesture::matches(event.mods))
+    {
+        slotGesture.begin(*this, event, getLocalBounds(), parameter_control_support::makeSlotAssignment(*this, getParameterId()));
+        return;
+    }
     // A mirrored auxiliary button is not the dock tile's name row.
     if (!bool(getProperties().getWithDefault("independentDockSelection", true))
         && event.mods.isCtrlDown() && !event.mods.isShiftDown()
@@ -443,11 +449,12 @@ void AccessoryButton::mouseDown(const juce::MouseEvent& event)
 
 void AccessoryButton::mouseDrag(const juce::MouseEvent& event)
 {
-    if (!selectionGesture.isActive()) juce::Button::mouseDrag(event);
+    if (!slotGesture.isActive() && !selectionGesture.isActive()) juce::Button::mouseDrag(event);
 }
 
 void AccessoryButton::mouseUp(const juce::MouseEvent& event)
 {
+    if (slotGesture.finish(*this, event)) return;
     repaintValueOverlay(*this);
     if (!selectionGesture.finish(event))
     {

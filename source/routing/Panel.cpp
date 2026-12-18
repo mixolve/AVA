@@ -1,4 +1,5 @@
 #include "Panel.h"
+#include "../shell/ParameterEditing.h"
 #include "State.h"
 #include "../shell/Controls.h"
 #include "../shell/Editor.h"
@@ -459,7 +460,8 @@ public:
                             parameter->setValueNotifyingHost(enabled ? 1.0f : 0.0f);
                             parameter->endChangeGesture();
                         }
-                    }
+                    },
+                    [tile, targetId] { return parameter_control_support::makeSlotAssignment(*tile, targetId); }
                 }, caption);
             };
             bindSwitch(1, AvaAudioProcessor::paramInstanceMuteId, "MT");

@@ -31,11 +31,17 @@ void InternalControlButton::mouseMove(const juce::MouseEvent& event)
 void InternalControlButton::mouseDown(const juce::MouseEvent& event)
 {
     dropDragging = false;
+    if (HostSlotGesture::matches(event.mods))
+    {
+        slotGesture.begin(*this, event, getLocalBounds(), slotAssignment ? slotAssignment() : HostSlotGesture::Assignment{});
+        return;
+    }
     juce::Button::mouseDown(event);
 }
 
 void InternalControlButton::mouseDrag(const juce::MouseEvent& event)
 {
+    if (slotGesture.isActive()) return;
     if (onDrop && isEnabled() && event.mods.isLeftButtonDown()
         && !event.mods.isAnyModifierKeyDown() && event.mouseWasDraggedSinceMouseDown())
         dropDragging = true;
@@ -45,6 +51,7 @@ void InternalControlButton::mouseDrag(const juce::MouseEvent& event)
 
 void InternalControlButton::mouseUp(const juce::MouseEvent& event)
 {
+    if (slotGesture.finish(*this, event)) return;
     repaintValueOverlay(*this);
     if (std::exchange(dropDragging, false))
     {
@@ -60,7 +67,8 @@ void InternalControlButton::mouseUp(const juce::MouseEvent& event)
 
 void InternalControlButton::paintButton(juce::Graphics& graphics, bool hovered, bool pressed)
 {
-    ava::manual_text::Scope manualText(*this);
+    const bool fitLabel = bool(getProperties().getWithDefault("fitInternalLabel", false));
+    ava::manual_text::Scope manualText(*this, {}, false, fitLabel);
     pressed = pressed || (!passive && isMouseButtonDown()
         && juce::ModifierKeys::getCurrentModifiers().isLeftButtonDown());
     const auto active = readActive ? readActive() : getToggleState();

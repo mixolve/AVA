@@ -74,6 +74,8 @@ void BoxTextButton::mirrorReadoutIndicators(BoxTextButton& source)
                 if (safe != nullptr)
                     if (const auto action = safe->bottomIndicators[slot].write) action(active);
             };
+        indicator.slotAssignment = [safe, slot] { return safe != nullptr && safe->bottomIndicators[slot].slotAssignment
+            ? safe->bottomIndicators[slot].slotAssignment() : HostSlotGesture::Assignment{}; };
         setBottomIndicator(index, std::move(indicator), source.bottomIndicatorLabels[slot]);
     }
 }

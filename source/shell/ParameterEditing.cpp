@@ -7,6 +7,9 @@
 #include "../modules/dyn/Parameters.h"
 #include "../modules/eql/ParameterIds.h"
 #include "ModuleCopyTargets.h"
+#include "AnaHostSlotTargets.h"
+#include "ModuleSlotTargets.h"
+#include "../routing/State.h"
 
 void parameter_control_support::configureHiddenSlider(juce::Slider& slider)
 {
@@ -26,18 +29,60 @@ namespace
 // not whichever module happens to be selected in the editor.
 juce::String hostTargetForControl(juce::Component& source, juce::String local)
 {
+    if (local == "module-slot-bypass")
+    {
+        for (auto* component = &source; component != nullptr; component = component->getParentComponent())
+        {
+            const int band = int(component->getProperties().getWithDefault("moduleSlotBand", -1));
+            const int uid = int(component->getProperties().getWithDefault("moduleSlotUid", -1));
+            if (band >= 0 && uid >= 0) return ava::module_slot_targets::make(size_t(band), uid);
+        }
+        return {};
+    }
+    int explicitInstance = 0;
+    juce::String explicitLocal;
+    if (local.isEmpty() || ava::routing::parseParameterTarget(local, explicitInstance, explicitLocal)) return local;
     for (auto* component = &source; component != nullptr; component = component->getParentComponent())
     {
         const auto dockTarget = component->getProperties().getWithDefault("dockHostSlotTarget", {}).toString();
-        if (dockTarget.isNotEmpty()) return dockTarget;
+        if (dockTarget.isNotEmpty())
+        {
+            int instance = 0;
+            juce::String base = dockTarget;
+            const bool qualified = ava::routing::parseParameterTarget(dockTarget, instance, base);
+            int uid = -1;
+            juce::String original;
+            size_t band = 0;
+            if (ava::module_copy_targets::parse(base, uid, original))
+            {
+                if (original.startsWith("band-") && local.startsWith("filter-"))
+                    local = original.upToFirstOccurrenceOf("_", true, false) + local;
+                local = ava::module_copy_targets::make(uid, local);
+            }
+            else if (ava::ana_host_slot_targets::parseOriginal(base, band, original))
+                local = ava::ana_host_slot_targets::makeOriginal(band, local);
+            else if (base.startsWith("band-") && local.startsWith("filter-"))
+                local = base.upToFirstOccurrenceOf("_", true, false) + local;
+            if (local == AvaAudioProcessor::paramGlobalBypassId || local == AvaAudioProcessor::paramBypassCompensationId)
+                return local;
+            return qualified ? ava::routing::parameterTargetId(instance, local) : local;
+        }
         const auto anaTarget = component->getProperties().getWithDefault("anaHostSlotTarget", {}).toString();
-        if (anaTarget.isNotEmpty()) return anaTarget;
-        const auto uidValue = component->getProperties().getWithDefault("moduleCopyUid", -1);
-        const auto uid = static_cast<int>(uidValue);
+        if (anaTarget.isNotEmpty())
+        {
+            size_t band = 0;
+            int uid = -1;
+            juce::String original;
+            if (ava::ana_host_slot_targets::parseOriginal(anaTarget, band, original))
+                return ava::ana_host_slot_targets::makeOriginal(band, local);
+            if (ava::module_copy_targets::parse(anaTarget, uid, original))
+                return ava::module_copy_targets::make(uid, local);
+        }
+        const auto uid = int(component->getProperties().getWithDefault("moduleCopyUid", -1));
         if (uid < ava::module_stack::originalCount) continue;
         if (local.startsWith("filter-"))
         {
-            const auto band = static_cast<int>(component->getProperties().getWithDefault("moduleCopyBand", -1));
+            const auto band = int(component->getProperties().getWithDefault("moduleCopyBand", -1));
             if (!juce::isPositiveAndBelow(band, 6)) return {};
             local = "band-" + juce::String(band + 1) + "_" + local;
         }
@@ -78,42 +123,33 @@ juce::RangedAudioParameter* bypassFor(juce::AudioProcessorValueTreeState& state,
 }
 }
 
+HostSlotGesture::Assignment parameter_control_support::makeSlotAssignment(juce::Component& source, const juce::String& local)
+{
+    auto* editor = source.findParentComponentOfClass<AvaAudioProcessorEditor>();
+    const auto target = hostTargetForControl(source, local);
+    if (editor == nullptr || target.isEmpty()) return {};
+    return [safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(editor), target]
+    { return safe != nullptr ? safe->handleHostSlotAssignRequest(target)
+        : ava::HostSlotAssignmentResult::unchanged; };
+}
+
 void parameter_control_support::bindParameterIndicators(ValueBoxComponent& value,
     juce::Component& source, std::function<juce::String()> parameterId,
     std::function<juce::RangedAudioParameter*()> parameter, juce::AudioProcessorValueTreeState& state)
 {
     if (auto* field = dynamic_cast<ParameterField*>(&source)) field->enableQuickActions(value);
-    const auto suffix = parameterId().fromFirstOccurrenceOf("_", false, false);
-    const auto& specs = ava::modules::chain::parameters::parameterSpecs;
-    const auto spec = std::find_if(specs.begin(), specs.end(),
-                                   [&suffix](const auto& entry) { return suffix == entry.suffix; });
-    const auto allowsHostSlot = !state.state.hasType("chain_state") || spec == specs.end() || spec->control.hostSlot;
-    value.getProperties().set("hostSlotUnavailable", !allowsHostSlot);
-    if (!allowsHostSlot)
+    // SL no longer occupies a footer cell. The value face owns the binding.
+    value.bottomIndicators[0] = {};
+    value.slotAssignment = [&source, parameterId, parameter]
     {
-        if (auto* field = dynamic_cast<ParameterField*>(&source))
-            field->setBottomIndicatorsVisible(false, field->isBottomIndicatorVisible(1));
-        value.bottomIndicators[0] = {};
-        bindBypassIndicator(value, std::move(parameterId), state);
-        source.resized();
-        return;
-    }
-    value.bottomIndicators[0] = {
-        [&source, parameterId, parameter] () -> int
-        {
-            if (parameter() == nullptr) return -1;
-            if (auto* owner = source.findParentComponentOfClass<AvaAudioProcessorEditor>())
-                return owner->isHostSlotAssigned(hostTargetForControl(source, parameterId())) ? 1 : 0;
-            return -1;
-        },
-        [&source, parameterId, parameter] (bool)
-        {
-            if (parameter() != nullptr)
-                if (auto* owner = source.findParentComponentOfClass<AvaAudioProcessorEditor>())
-                    owner->handleHostSlotAssignRequest(hostTargetForControl(source, parameterId()));
-        }
+        return parameter() != nullptr ? makeSlotAssignment(source, parameterId()) : HostSlotGesture::Assignment{};
     };
-    bindBypassIndicator(value, std::move(parameterId), state);
+    bindBypassIndicator(value, parameterId, state);
+    if (auto* bypass = bypassFor(state, parameterId()))
+    {
+        const auto bypassId = bypass->getParameterID();
+        value.bottomIndicators[1].slotAssignment = [&source, bypassId] { return makeSlotAssignment(source, bypassId); };
+    }
     source.resized();
 }
 
@@ -338,6 +374,12 @@ void ParameterField::mirrorBottomActions(const ParameterField& source)
         auto* original = static_cast<InternalControlButton*>(source.bottomActions[i].get());
         auto safe = juce::Component::SafePointer<InternalControlButton>(original);
         button.onClick = [safe] { if (safe != nullptr && safe->isEnabled() && safe->onClick) safe->onClick(); };
+        const auto target = original->getProperties().getWithDefault("hostSlotActionTarget", {}).toString();
+        button.getProperties().set("hostSlotActionTarget", target);
+        button.slotAssignment = [this, target, safe] {
+            if (target.isNotEmpty()) return parameter_control_support::makeSlotAssignment(*this, target);
+            return safe != nullptr && safe->slotAssignment ? safe->slotAssignment() : HostSlotGesture::Assignment{};
+        };
         if (original->onDrop)
         {
             button.onDrop = [safe](juce::Point<int> screen)
@@ -568,6 +610,8 @@ void ParameterField::setMiddleAction(BottomAction action)
     middleAction->setButtonText(action.label);
     middleAction->onClick = std::move(action.action);
     middleAction->readActive = std::move(action.isActive);
+    if (action.slotTarget.isNotEmpty())
+        middleAction->slotAssignment = [this, target = action.slotTarget] { return parameter_control_support::makeSlotAssignment(*this, target); };
     addAndMakeVisible(*middleAction);
     resized();
 }
@@ -595,6 +639,10 @@ void ParameterField::setBottomActions(std::initializer_list<BottomAction> action
             ++index;
             button.onClick = action.action;
             button.readActive = action.isActive;
+            button.getProperties().set("hostSlotActionTarget", action.slotTarget);
+            button.slotAssignment = action.slotTarget.isNotEmpty()
+                ? std::function<HostSlotGesture::Assignment()>([this, target = action.slotTarget] { return parameter_control_support::makeSlotAssignment(*this, target); })
+                : std::function<HostSlotGesture::Assignment()>{};
             button.repaint();
         }
         resized();
@@ -612,6 +660,9 @@ void ParameterField::setBottomActions(std::initializer_list<BottomAction> action
         button->getProperties().set("actionSlot", action.slot >= 0 ? action.slot : int(bottomActions.size()));
         button->onClick = action.action;
         button->readActive = action.isActive;
+        button->getProperties().set("hostSlotActionTarget", action.slotTarget);
+        if (action.slotTarget.isNotEmpty())
+            button->slotAssignment = [this, target = action.slotTarget] { return parameter_control_support::makeSlotAssignment(*this, target); };
         addAndMakeVisible(*button);
         bottomActions.push_back(std::move(button));
     }

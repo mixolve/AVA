@@ -20,7 +20,8 @@ namespace snapshot_ui { class SnapshotsPanel; }
 // A native ANA window belongs to the plugin instance, not its transient editor.
 class WindowSession final : private juce::Timer {
 public:
-    WindowSession(std::shared_ptr<Processor>, const ava::host::TrackContext&, int instance, int band, int slot);
+    WindowSession(std::shared_ptr<Processor>, const ava::host::TrackContext&, int instance, int band, int slot,
+                  std::function<ava::HostSlotAssignmentResult(const juce::String&)> assignSlot);
     ~WindowSession() override;
     Processor* identity() const noexcept { return processor.get(); }
     void setOwner(juce::Component*);
@@ -41,6 +42,7 @@ private:
     bool registeringScreenset = false;
     bool retired = false;
     const int screensetInstance, screensetBand, screensetSlot;
+    std::function<ava::HostSlotAssignmentResult(const juce::String&)> assignSlot;
     bool isAnalyzerRequestedOpen() const;
     void setAnalyzerRequestedOpen(bool open);
     bool alwaysOnTop() const;
@@ -93,6 +95,10 @@ private:
     ReaperSourceProvider& offline;
     std::unique_ptr<AnalyzerWindow>& window;
     std::array<std::vector<Setting>, rowCount> fields;
+    std::vector<std::unique_ptr<juce::Component>> groupedControls;
+    std::vector<std::function<void()>> groupRefresh;
+    std::vector<std::pair<ParameterField*, juce::Component*>> groupAnchors;
+    std::vector<ParameterField*> groupedFields;
     std::array<std::unique_ptr<HeaderControlRow>, rowCount> rows;
     std::unique_ptr<snapshot_ui::SnapshotsPanel> snapshotsPanel;
     PushControl* windowButton = nullptr;

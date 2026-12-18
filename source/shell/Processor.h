@@ -1,6 +1,7 @@
 #pragma once
 
 #include "HostTrackContext.h"
+#include "HostSlotAssignmentResult.h"
 
 #include <JuceHeader.h>
 #include <array>
@@ -51,6 +52,8 @@ public:
     inline static constexpr auto paramBpmId = "bpm";
     inline static constexpr auto paramInstanceMuteId = "mt";
     inline static constexpr auto paramGlobalBypassId = "bp";
+    inline static constexpr auto paramClearUnitClipsId = "action-cl-unit-clear";
+    inline static constexpr auto paramClearInstanceClipsId = "action-cl-ins-clear";
     // Host bypass is deliberately outside APVTS and the internal audio model.
     inline static constexpr auto hostBypassStateKey = "ava.host_bypass";
     inline static constexpr auto paramBypassCompensationId = "bp-compensation-gain";
@@ -252,7 +255,7 @@ public:
     juce::String getHostSlotDisplayName(int slotIndex, juce::String* instanceName = nullptr) const;
     juce::String getHostSlotOscAddress(int slotIndex) const;
     bool isHostParameterAssigned(const juce::String& parameterId) const;
-    bool toggleHostSlotAssignment(const juce::String& parameterId);
+    ava::HostSlotAssignmentResult toggleHostSlotAssignment(const juce::String& parameterId);
     void clearHostSlotAssignment(int slotIndex);
     void swapHostSlotAssignments(int first, int second);
     std::shared_ptr<AvaAudioProcessor> getRoutingInstanceHandle(int instanceId) noexcept;
@@ -344,7 +347,6 @@ private:
     ava::crossover::BufferRouter::RangeLatencies getModuleChainRangeLatencies(unsigned bypassMask = ~0u) const noexcept;
     void refreshModuleBypasses();
     void registerModuleSlotBypassTarget(size_t band, int uid, int type);
-    void assignNewModuleBypassToHostSlot(size_t band, int uid);
     FilterParameterDomain getFilterParameterDomain(const juce::String& id) const;
     void remapEqlFilterTargets(size_t band, const std::array<int, 64>& mapping, int copyUid = -1);
     int getModuleChainLatencySamples() const noexcept;
@@ -537,6 +539,7 @@ private:
     std::shared_ptr<ModuleCopy> makeModuleCopy(int type, int range);
     std::array<std::unique_ptr<juce::RangedAudioParameter>, 3> moduleBypassTargets;
     // One stable, automatable BP proxy per MODULES tile, including module copies.
+    std::unique_ptr<juce::RangedAudioParameter> unitClipClearTarget, instanceClipClearTarget;
     std::map<std::pair<size_t, int>, std::unique_ptr<juce::RangedAudioParameter>> moduleSlotBypassTargets;
     std::atomic<unsigned> moduleBypasses { 0 };
     // Local EQL/DYN visibility is independent for each crossover range.

@@ -8,6 +8,26 @@
 void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
 {
     const auto point = event.getEventRelativeTo(this).getPosition();
+    if (HostSlotGesture::matches(event.mods))
+    {
+        juce::Rectangle<int> region;
+        HostSlotGesture::Assignment assignment;
+        const auto bottom = bottomIndicatorAt(point);
+        if (bottom >= 0 && canUseBottomIndicator(bottom))
+        {
+            region = getBottomIndicatorBounds(RangeIndicator::boundsInside(*this, getValueBounds()), bottom);
+            const auto& factory = bottomIndicators[size_t(bottom)].slotAssignment;
+            if (factory) assignment = factory();
+        }
+        else if (!quickActionsOpen() && !selectsByName() && canAdjustValue()
+                 && getValueEditBounds().contains(point) && isValueInteractionAt(point))
+        {
+            region = getValueEditBounds();
+            if (slotAssignment) assignment = slotAssignment();
+        }
+        slotGesture.begin(*this, event, region, std::move(assignment));
+        return;
+    }
     resetClickPending = false;
     reverseStepClickPending = false;
     sortNamePointerDown = false;
@@ -187,6 +207,7 @@ void ValueBoxComponent::cancelMomentaryPress()
 
 void ValueBoxComponent::mouseDrag(const juce::MouseEvent& event)
 {
+    if (slotGesture.isActive()) return;
     if (nameClickDown) { repaintValueOverlay(*this); return; }
     if (quickActionsOpen() || resetClickPending || reverseStepClickPending || selectionGesture.isActive()) return;
     if (onMomentaryDrag && momentaryPressed && (momentaryDragging || event.getDistanceFromDragStart() >= 4)) {
@@ -224,6 +245,7 @@ void ValueBoxComponent::mouseDrag(const juce::MouseEvent& event)
 
 void ValueBoxComponent::mouseUp(const juce::MouseEvent& event)
 {
+    if (slotGesture.finish(*this, event)) return;
     if (std::exchange(nameClickDown, false))
     {
         const auto action = onNameClick;

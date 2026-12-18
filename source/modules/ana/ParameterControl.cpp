@@ -66,6 +66,7 @@ void AnaParameterControl::refreshBinding()
     valueBox.setNumericControlEnabled(false);
     attachment.reset();
     boundParameterId = id;
+    valueBox.getProperties().set("oscParameterId", id);
     parameter = parameterState.getParameter(id);
     choiceParameter = dynamic_cast<juce::AudioParameterChoice*>(parameter);
     boolParameter = dynamic_cast<juce::AudioParameterBool*>(parameter);

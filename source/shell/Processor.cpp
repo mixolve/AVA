@@ -58,6 +58,10 @@ AvaAudioProcessor::AvaAudioProcessor(const bool routingInstanceIn)
             module.bypassStateKey, juce::String(module.name) + "-BYPASS",
             [this, id = module.id] { return (moduleBypasses.load(std::memory_order_acquire) & (1u << id)) != 0 ? 1.0f : 0.0f; },
             [this, id = module.id](bool bypassed) { setModuleBypassed(id, bypassed); });
+    unitClipClearTarget = std::make_unique<shell_host_slot::PulseParameter>(paramClearUnitClipsId, "CL-UNIT CLEAR",
+        [this] { clearGlobalClipCount(); });
+    instanceClipClearTarget = std::make_unique<shell_host_slot::PulseParameter>(paramClearInstanceClipsId, "CL-INS CLEAR",
+        [this] { clearInstanceClipCount(); });
     if (! routingInstance)
         oscController = std::make_unique<OscController>(*this);
     globalBypassParam = parameters.getRawParameterValue(paramGlobalBypassId);

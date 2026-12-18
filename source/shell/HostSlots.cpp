@@ -29,17 +29,6 @@
 
 using shell_host_slot::DelegatedBoolParameter;
 
-namespace
-{
-bool isNstParameterTarget(const juce::String& id)
-{
-    int copyUid = -1;
-    juce::String copiedParameter;
-    const auto& local = ava::module_copy_targets::parse(id, copyUid, copiedParameter) ? copiedParameter : id;
-    return local.fromFirstOccurrenceOf("_", false, false).startsWith("nst.");
-}
-}
-
 juce::String AvaAudioProcessor::getHostAssignmentTargetId(const juce::String& parameterId) const
 {
     auto id = parameterId.trim();
@@ -80,12 +69,12 @@ bool AvaAudioProcessor::isHostParameterAssigned(const juce::String& id) const
     return false;
 }
 
-bool AvaAudioProcessor::toggleHostSlotAssignment(const juce::String& id)
+ava::HostSlotAssignmentResult AvaAudioProcessor::toggleHostSlotAssignment(const juce::String& id)
 {
     auto& owner = getRoutingOwner();
     const juce::ScopedLock lock(owner.processingLock);
     const auto canonical = getHostAssignmentTargetId(id);
-    if (owner.findHostSlotTarget(canonical) == nullptr) return false;
+    if (owner.findHostSlotTarget(canonical) == nullptr) return ava::HostSlotAssignmentResult::unchanged;
     int instance = 0;
     juce::String local;
     const auto acceptsLocal = ava::routing::parseParameterTarget(canonical, instance, local)
@@ -97,15 +86,15 @@ bool AvaAudioProcessor::toggleHostSlotAssignment(const juce::String& id)
         if (assigned == canonical || (acceptsLocal && assigned == local))
         {
             owner.clearHostSlotAssignment(slot);
-            return true;
+            return ava::HostSlotAssignmentResult::removed;
         }
         if (freeSlot < 0 && assigned.isEmpty()) freeSlot = slot;
     }
-    if (freeSlot < 0) return false;
+    if (freeSlot < 0) return ava::HostSlotAssignmentResult::unchanged;
     owner.parameters.state.setProperty(getHostSlotTargetStateKey(freeSlot), canonical, nullptr);
     owner.refreshHostSlotTargets();
     owner.notifyHostOfStateChange();
-    return true;
+    return ava::HostSlotAssignmentResult::added;
 }
 
 void AvaAudioProcessor::clearHostSlotAssignment(const int slot)
@@ -179,6 +168,8 @@ juce::String AvaAudioProcessor::getHostSlotDisplayName(const int slot, juce::Str
     }
     int copyUid = -1;
     juce::String copyLocal;
+    if (local == paramClearUnitClipsId) return withInstance("CL-UNIT CLEAR");
+    if (local == paramClearInstanceClipsId) return withInstance("CL-INS CLEAR");
     juce::String controlName;
     if (ava::module_copy_targets::parse(local, copyUid, copyLocal))
     {
@@ -322,29 +313,12 @@ void AvaAudioProcessor::registerModuleSlotBypassTarget(const size_t band, const 
         [this, band, uid](bool bypassed) { setModuleSlotEnabled(band, uid, !bypassed); }));
 }
 
-void AvaAudioProcessor::assignNewModuleBypassToHostSlot(const size_t band, const int uid)
-{
-    if (!moduleSlotBypassTargets.contains(std::make_pair(band, uid))) return;
-    auto& owner = getRoutingOwner();
-    const auto targetId = ava::routing::parameterTargetId(getRoutingInstanceId(),
-        ava::module_slot_targets::make(band, uid));
-    // Auto-assignment must never overwrite manually assigned slots.
-    int freeSlot = -1;
-    for (int index = assignableHostSlotCount - 1; index >= 0; --index)
-    {
-        const auto current = owner.getHostSlotTargetId(index);
-        if (current == targetId) return;
-        if (current.isEmpty() && freeSlot < 0) freeSlot = index;
-    }
-    if (freeSlot < 0) return;
-    owner.parameters.state.setProperty(getHostSlotTargetStateKey(freeSlot), targetId, nullptr);
-    owner.refreshHostSlotTargets();
-}
-
 juce::RangedAudioParameter* AvaAudioProcessor::findLocalHostSlotTarget(const juce::String& parameterId) const noexcept
 {
     if (parameterId.isEmpty() || parameterId.startsWith(paramHostSlotPrefix)
-        || parameterId.startsWith("instance-") || isNstParameterTarget(parameterId)) return nullptr;
+        || parameterId.startsWith("instance-")) return nullptr;
+    if (parameterId == paramClearUnitClipsId) return unitClipClearTarget.get();
+    if (parameterId == paramClearInstanceClipsId) return instanceClipClearTarget.get();
     if (auto* parameter = parameters.getParameter(parameterId))
         return parameter;
 
@@ -486,9 +460,8 @@ void AvaAudioProcessor::refreshHostSlotTargets()
                     [this, id = node.id](bool bypassed) { setRoutingInstanceBypassValue(id, bypassed); }));
 
     const auto topology = ava::routing::readState(parameters.state);
-    // MUTE and BP belong to routing instances. Keep their host slots synchronized
-    // with the topology, without disturbing unrelated user assignments.
-    // A removed instance frees all assigned instance switches before new assignments.
+    // MUTE/BP assignments are now manual. Remove targets for deleted instances,
+    // but never automatically refill a slot after the user removes it.
     if (!suppressHostStateNotifications.load(std::memory_order_relaxed))
     {
         const auto isInstanceSwitch = [] (const juce::String& id)
@@ -512,29 +485,7 @@ void AvaAudioProcessor::refreshHostSlotTargets()
                 && ava::routing::findStateNode(topology.nodes, instanceId) == nullptr)
                 parameters.state.removeProperty(key, nullptr);
         }
-        const auto assignIfMissing = [this] (const juce::String& targetId)
-        {
-            if (findHostSlotTarget(targetId) == nullptr) return;
-            int freeSlot = -1;
-            // Reserve the end of the SL bank for automatically managed
-            // instance MUTE / BP, leaving the first slots available for users.
-            for (int slot = assignableHostSlotCount - 1; slot >= 0; --slot)
-            {
-                const auto current = parameters.state.getProperty(getHostSlotTargetStateKey(slot)).toString();
-                if (current == targetId) return;
-                if (current.isEmpty() && freeSlot < 0) freeSlot = slot;
-            }
-            if (freeSlot >= 0)
-                parameters.state.setProperty(getHostSlotTargetStateKey(freeSlot), targetId, nullptr);
-            // With 64 slots, pre-existing assignments or >32 instances can
-            // exhaust the bank; existing mappings always take precedence.
-        };
-        for (const auto& node : topology.nodes)
-            if (!node.container)
-            {
-                assignIfMissing(ava::routing::bypassTargetId(node.id));
-                assignIfMissing(ava::routing::parameterTargetId(node.id, paramInstanceMuteId));
-            }
+
     }
     for (const auto& node : topology.nodes)
         if (ava::routing::isParallelHead(topology, node.id) && !routingCompensationTargets.contains(node.id))
@@ -561,7 +512,6 @@ void AvaAudioProcessor::refreshHostSlotTargets()
             instance = topology.rootInstanceId;
             local = id;
         }
-        if (isNstParameterTarget(local)) return true;
         size_t band = 0;
         int uid = -1;
         if (!ava::module_slot_targets::parse(local, band, uid)) return false;

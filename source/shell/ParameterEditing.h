@@ -28,7 +28,7 @@ public:
     void setSecondBottomValue(std::unique_ptr<ParameterField> component);
     ParameterField* getSecondBottomValue() const noexcept { return secondBottomValue.get(); }
     void mirrorBottomActions(const ParameterField& source);
-    struct BottomAction { juce::String label; std::function<void()> action; std::function<bool()> isActive = {}; int slot = -1; bool passive = false; };
+    struct BottomAction { juce::String label; std::function<void()> action; std::function<bool()> isActive = {}; int slot = -1; bool passive = false; juce::String slotTarget {}; };
     void setBottomActions(std::initializer_list<BottomAction> actions);
     void setPermanentFooterActions(bool enabled);
     void setMiddleAction(BottomAction action);
@@ -37,9 +37,9 @@ public:
     void setTemporaryBottomActions(std::initializer_list<BottomAction> actions);
     void clearTemporaryBottomActions();
     void setBottomActionEnabled(const juce::String& label, bool enabled);
-    void setBottomIndicatorsVisible(bool hostSlot, bool bypass)
+    void setBottomIndicatorsVisible(bool /* hostSlot */, bool bypass)
     {
-        bottomIndicatorsVisible = { hostSlot, bypass };
+        bottomIndicatorsVisible = { false, bypass };
         layoutBottomAccessory(getLocalBounds());
         repaint();
     }
@@ -92,12 +92,13 @@ private:
     std::unique_ptr<ParameterField> ownedBottomValue, secondBottomValue;
     std::vector<std::unique_ptr<juce::Button>> bottomActions;
     std::vector<std::unique_ptr<juce::Button>> temporaryBottomActions;
-    std::array<bool, 2> bottomIndicatorsVisible { true, true };
+    std::array<bool, 2> bottomIndicatorsVisible { false, true };
 };
 
 namespace parameter_control_support
 {
 void configureHiddenSlider(juce::Slider& slider);
+HostSlotGesture::Assignment makeSlotAssignment(juce::Component& source, const juce::String& local);
 inline void applySliderValue(juce::Component& owner,
                              juce::Slider& slider,
                              ValueBoxComponent* valueBox,

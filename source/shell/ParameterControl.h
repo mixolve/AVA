@@ -105,6 +105,7 @@ public:
     void mouseUp(const juce::MouseEvent& event) override;
 private:
     ControlSelectionGesture selectionGesture;
+    HostSlotGesture slotGesture;
     MarqueeClock marqueeClock;
     bool marqueeRepaintPending=false;
     bool reverseCycleOnClick = false;

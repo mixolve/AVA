@@ -52,6 +52,7 @@ void TextControl::bindParameterIndicators(juce::AudioProcessorValueTreeState* st
     else
     {
         field.bottomIndicators = {};
+        field.slotAssignment = {};
         getProperties().remove(juce::Identifier("oscParameterId"));
     }
 }

@@ -10,6 +10,7 @@
 #include "EditorPreferences.h"
 #include "EditorStateSchema.h"
 #include "ModuleCopyTargets.h"
+#include "AnaHostSlotTargets.h"
 #include "../crossover/UiStateSchema.h"
 #include "../crossover/ParameterAccess.h"
 #include "../modules/eql/Processor.h"
@@ -335,7 +336,10 @@ std::shared_ptr<ava::modules::ana_module::WindowSession> AvaAudioProcessor::getA
         }
         else ++it;
     auto session = std::make_shared<ava::modules::ana_module::WindowSession>(
-        std::move(module), root.hostTrackContext, std::get<0>(key), int(band), uid);
+        std::move(module), root.hostTrackContext, std::get<0>(key), int(band), uid,
+        [root = &root, instance = std::get<0>(key), band, uid](const juce::String& local)
+        { return root->toggleHostSlotAssignment(ava::routing::parameterTargetId(instance,
+            ava::ana_host_slot_targets::make(band, uid, local))); });
     root.anaWindows.emplace(key, session);
     root.anaSessionsActive.store(true, std::memory_order_release);
     if (!root.isTimerRunning()) root.startTimer(250);

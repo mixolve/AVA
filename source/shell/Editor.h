@@ -274,7 +274,7 @@ private:
 public:
     bool hasActiveTextPrompt() const noexcept { return textPromptOverlay != nullptr; }
     bool isHostSlotAssigned(const juce::String& parameterId) const;
-    bool handleHostSlotAssignRequest(const juce::String& parameterId);
+    ava::HostSlotAssignmentResult handleHostSlotAssignRequest(const juce::String& parameterId);
     void showTextPrompt(const juce::String& currentText,
                         std::function<bool(const juce::String&)> onCommit,
                         juce::Rectangle<int> anchorBounds = {},

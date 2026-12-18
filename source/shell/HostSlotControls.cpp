@@ -182,20 +182,17 @@ bool AvaAudioProcessorEditor::isHostSlotAssigned(const juce::String& parameterId
 {
     // UNIT BYPASS always belongs to the root processor, including inside a
     // nested routing-instance editor. Other parameters use their own instance.
-    if (parameterId == AvaAudioProcessor::paramGlobalBypassId)
+    if (parameterId == AvaAudioProcessor::paramGlobalBypassId || parameterId == AvaAudioProcessor::paramBypassCompensationId)
         return audioProcessor.getRoutingOwner().isHostParameterAssigned(parameterId);
     return audioProcessor.isHostParameterAssigned(parameterId);
 }
 
-bool AvaAudioProcessorEditor::handleHostSlotAssignRequest(const juce::String& parameterId)
+ava::HostSlotAssignmentResult AvaAudioProcessorEditor::handleHostSlotAssignRequest(const juce::String& parameterId)
 {
-    const auto assigned = parameterId == AvaAudioProcessor::paramGlobalBypassId
+    const auto assigned = (parameterId == AvaAudioProcessor::paramGlobalBypassId || parameterId == AvaAudioProcessor::paramBypassCompensationId)
         ? audioProcessor.getRoutingOwner().toggleHostSlotAssignment(parameterId)
         : audioProcessor.toggleHostSlotAssignment(parameterId);
-    if (!assigned) return false;
-    refreshHostSlotButtons();
-    updateSectionStates();
-    resized();
-    return true;
+    if (assigned != ava::HostSlotAssignmentResult::unchanged) refreshHostSlotButtons();
+    return assigned;
 }
 

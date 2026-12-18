@@ -49,7 +49,7 @@ inline bool drawLoopingText(juce::Graphics& graphics,
                      const double elapsedSeconds = -1.0,
                      const bool enterAtQuarter = false)
 {
-    const auto text = ava::manual_text::displayLine(source);
+    const auto& text = source;
     if (text.isEmpty() || bounds.isEmpty())
         return false;
 

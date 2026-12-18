@@ -569,9 +569,11 @@ std::unique_ptr<juce::Component> makeDockReadout(AvaAudioProcessor& processor, c
             control->setStatusTitle(id == "unit-clippn" ? "CL-UNIT" : id == "instance-clippn" ? "CL-INS" : "LSTATE");
             control->getProperties().set("unitWideDockControl", id != "instance-clippn");
             if (id == "unit-clippn")
-                control->setStatusClearAction([root = &processor.getRoutingOwner()] { root->clearGlobalClipCount(); });
+                control->setStatusClearAction([root = &processor.getRoutingOwner()] { root->clearGlobalClipCount(); },
+                    [root = &processor.getRoutingOwner()] { return HostSlotGesture::Assignment([root] { return root->toggleHostSlotAssignment(AvaAudioProcessor::paramClearUnitClipsId); }); });
             else if (id == "instance-clippn")
-                control->setStatusClearAction([instance = &processor] { instance->clearInstanceClipCount(); });
+                control->setStatusClearAction([instance = &processor] { instance->clearInstanceClipCount(); },
+                    [instance = &processor] { return HostSlotGesture::Assignment([instance] { return instance->toggleHostSlotAssignment(AvaAudioProcessor::paramClearInstanceClipsId); }); });
         }
         return control;
     }
@@ -1398,7 +1400,7 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
                     choice->setBottomActions({{"AOF", [ana = anaHandle] {
                         ana->setPlainParameter(Ana::specFirstGraphAofParameterId,
                             ana->isParameterEnabled(Ana::specFirstGraphAofParameterId) ? 0.0f : 1.0f);
-                    }, [ana = anaHandle] { return ana->isParameterEnabled(Ana::specFirstGraphAofParameterId); }}});
+                    }, [ana = anaHandle] { return ana->isParameterEnabled(Ana::specFirstGraphAofParameterId); }, -1, false, Ana::specFirstGraphAofParameterId}});
             }
         }
         if (source != nullptr)
@@ -1426,8 +1428,8 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
             {
                 const auto active = [&state](const char* parameterId) { auto* p = state.getParameter(parameterId); return p != nullptr && p->getValue() >= 0.5f; };
                 const auto toggle = [&state, active](const char* parameterId) { if (auto* p = state.getParameter(parameterId)) { p->beginChangeGesture(); p->setValueNotifyingHost(active(parameterId) ? 0.0f : 1.0f); p->endChangeGesture(); } };
-                field->setBottomActions({{"MUT", [toggle] { toggle(AvaAudioProcessor::paramOutputMuteId); }, [active] { return active(AvaAudioProcessor::paramOutputMuteId); }},
-                    {"SOL", [toggle] { toggle(AvaAudioProcessor::paramSoloChannelId); }, [active] { return active(AvaAudioProcessor::paramSoloChannelId); }}});
+                field->setBottomActions({{"MUT", [toggle] { toggle(AvaAudioProcessor::paramOutputMuteId); }, [active] { return active(AvaAudioProcessor::paramOutputMuteId); }, -1, false, AvaAudioProcessor::paramOutputMuteId},
+                    {"SOL", [toggle] { toggle(AvaAudioProcessor::paramSoloChannelId); }, [active] { return active(AvaAudioProcessor::paramSoloChannelId); }, -1, false, AvaAudioProcessor::paramSoloChannelId}});
             }
         }
         if (auto* field = dynamic_cast<LocalChoiceControl*>(copy.get()); field != nullptr
@@ -1523,8 +1525,13 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
             const int band = int(metadata.getProperty("band", -1));
             if (anaHandle != nullptr && band >= 0)
                 target = ava::ana_host_slot_targets::make(size_t(band), uid, target);
-            else if (uid >= ava::module_stack::originalCount)
-                target = ava::module_copy_targets::make(uid, target);
+            else
+            {
+                if (target.startsWith("filter-") && band >= 0)
+                    target = "band-" + juce::String(band + 1) + "_" + target;
+                if (uid >= ava::module_stack::originalCount)
+                    target = ava::module_copy_targets::make(uid, target);
+            }
             if (target.isNotEmpty() && target != AvaAudioProcessor::paramGlobalBypassId)
                 target = ava::routing::parameterTargetId(instanceId, target);
             copy->getProperties().set("dockHostSlotTarget", target);

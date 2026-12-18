@@ -175,7 +175,6 @@ int AvaAudioProcessor::addModuleCopy(size_t band, int sourceType, std::optional<
     registerLoadedModuleStateListeners();
     publishRenderGraph();
     updateShellLatency();
-    assignNewModuleBypassToHostSlot(band, id);
     notifyHostOfStateChange();
     return id;
 }

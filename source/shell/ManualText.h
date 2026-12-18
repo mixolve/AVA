@@ -9,7 +9,7 @@
 #include <memory>
 #include <vector>
 
-// Bounded horizontal dragging of overflowing painted text. Each field owns
+// Bounded two-axis dragging of overflowing painted text. Each field owns
 // its pixel offset; there is no clock, wraparound or arrow button.
 namespace ava::manual_text
 {
@@ -18,7 +18,10 @@ inline constexpr const char* helpShieldId = "ava-control-help-shield";
 inline bool panModifier(juce::ModifierKeys mods) noexcept
 {
     return mods.isCtrlDown() && !mods.isShiftDown() && !mods.isAltDown()
-        && !mods.isCommandDown();
+#if JUCE_MAC
+        && !mods.isCommandDown()
+#endif
+        ;
 }
 inline const juce::Identifier stateKey { "ava.manualTextState" };
 struct Field
@@ -160,13 +163,22 @@ inline void DragTarget::mouseDown(const juce::MouseEvent& e)
     armed = dragging = forwarding = false;
     clickTarget = nullptr;
     // JUCE on macOS can report the physical Ctrl+left button as right.
-    if (!(e.mods.isLeftButtonDown() || e.mods.isRightButtonDown()) || !panModifier(e.mods)) return;
+    auto mods = e.mods;
+#if JUCE_MAC
+    // A native Ctrl+left event can arrive as a right click without Ctrl.
+    // Keep the physical keyboard chord, including Shift which belongs to SL.
+    const auto physical = juce::ModifierKeys::getCurrentModifiersRealtime();
+    mods = juce::ModifierKeys(mods.getRawFlags() | (physical.getRawFlags()
+        & (juce::ModifierKeys::ctrlModifier | juce::ModifierKeys::shiftModifier
+            | juce::ModifierKeys::altModifier | juce::ModifierKeys::commandModifier)));
+#endif
+    if (!(mods.isLeftButtonDown() || mods.isRightButtonDown()) || !panModifier(mods)) return;
     const auto local = ownerPoint(e.getPosition());
     for (const auto& f : state.fields)
         if (f.maximum > 0 && f.bounds.contains(local) && (!helpMode() || f.panOnly))
         {
             heldField = f.bounds; initialOffset = f.offset;
-            downMods = e.mods; armed = true;
+            downMods = mods; armed = true;
             if (!f.panOnly) clickTarget = underlying(e.getPosition());
             return;
         }
@@ -191,7 +203,11 @@ inline void DragTarget::mouseDrag(const juce::MouseEvent& e)
     for (auto& f : state.fields)
         if (f.bounds == heldField)
         {
-            const auto next = juce::jlimit(0, f.maximum, initialOffset - delta.x);
+            // Both axes scroll the same single-line text run. Left/up advance,
+            // right/down retreat. Combine the displacements continuously so
+            // changing drag direction cannot jump between axis offsets.
+            const auto movement = delta.x + delta.y;
+            const auto next = juce::jlimit(0, f.maximum, initialOffset - movement);
             if (f.offset != next) { f.offset = next; owner->repaint(); }
             return;
         }
@@ -255,9 +271,17 @@ inline bool isInsideSingleCell(const juce::Component& component) noexcept
     }
     return false;
 }
-inline juce::String displayLine(const juce::String& text)
+inline bool needsCellPan(const juce::String& text)
 {
-    return limitCellLines && text.length() > 7 ? text.substring(0, 6) + "*" : text;
+    return limitCellLines && text.length() > 7;
+}
+inline juce::String cellWindow(const juce::String& text, int start)
+{
+    if (text.length() <= 7) return text;
+    const auto last = text.length() - 6;
+    start = juce::jlimit(0, last, start);
+    // Always reserve exactly one character for the overflow marker.
+    return text.substring(start, start + 6) + "*";
 }
 // Scope a real component paint, not a temporary glyph/image cache. The target
 // is installed asynchronously: never mutate the component tree during paint.
@@ -317,7 +341,8 @@ private:
 };
 inline bool isPresentationTarget(const juce::Component* c)
 {
-    return c != nullptr && (c->getComponentID() == dragId || c->getComponentID() == helpShieldId);
+    return c != nullptr && (c->getComponentID() == dragId || c->getComponentID() == helpShieldId
+        || c->getComponentID() == "ava-host-slot-flash");
 }
 inline bool hasNoContentChildren(const juce::Component& c)
 {
@@ -332,9 +357,8 @@ inline bool draw(const juce::String& text, juce::Rectangle<int> bounds,
 {
     if (text.isEmpty() || bounds.isEmpty()) return false;
     const int width = juce::jmax(0, int(std::ceil(double(measure(text)))));
-    // A capped readout has no hidden horizontal run or drag target. If
-    // seven glyphs are wider than the face, the renderer fits the ink.
-    if (limitCellLines || width <= bounds.getWidth())
+    const bool capped = needsCellPan(text);
+    if (!capped && (limitCellLines || width <= bounds.getWidth()))
     { paint(text, bounds, justification, bounds); return false; }
     Field local; local.bounds = bounds; local.text = text;
     Field* field = &local;
@@ -355,10 +379,24 @@ inline bool draw(const juce::String& text, juce::Rectangle<int> bounds,
     }
     field->seen = true;
     field->panOnly = paintPanOnly;
-    field->maximum = width - bounds.getWidth();
-    field->offset = juce::jlimit(0, field->maximum, field->offset);
-    paint(text, bounds.translated(-field->offset, 0).withWidth(width),
-          juce::Justification::centredLeft, bounds);
+    if (capped)
+    {
+        // A fixed seven-character window pans over the original string.
+        // Drag offsets are pixels; the visible window advances in characters.
+        const auto step = juce::jmax(1, juce::roundToInt(double(width) / text.length()));
+        const auto last = text.length() - 6;
+        field->maximum = last * step;
+        field->offset = juce::jlimit(0, field->maximum, field->offset);
+        const auto first = juce::jlimit(0, last, field->offset / step);
+        paint(cellWindow(text, first), bounds, justification, bounds);
+    }
+    else
+    {
+        field->maximum = width - bounds.getWidth();
+        field->offset = juce::jlimit(0, field->maximum, field->offset);
+        paint(text, bounds.translated(-field->offset, 0).withWidth(width),
+              juce::Justification::centredLeft, bounds);
+    }
     return true; // keep overflowing runs out of static caption caches
 }
 }

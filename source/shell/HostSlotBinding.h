@@ -20,6 +20,21 @@ private:
     std::function<void(bool)> write;
 };
 
+class PulseParameter final : public juce::AudioParameterBool
+{
+public:
+    PulseParameter(juce::String id, juce::String name, std::function<void()> triggerIn)
+        : AudioParameterBool(juce::ParameterID { id, 1 }, name, false), trigger(std::move(triggerIn)) {}
+    float getValue() const override { return level.load(std::memory_order_relaxed) ? 1.0f : 0.0f; }
+    void setValue(float value) override
+    {
+        const bool high = value >= 0.5f;
+        if (!level.exchange(high, std::memory_order_relaxed) && high) trigger();
+    }
+private:
+    std::atomic<bool> level { false };
+    std::function<void()> trigger;
+};
 }
 
 // A slot observes the actual source parameter, including UI gestures. Values

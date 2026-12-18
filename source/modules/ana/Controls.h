@@ -4,6 +4,7 @@
 #include "UppercaseText.h"
 #include "HoverAnimation.h"
 #include "SlotIndicator.h"
+#include "../../shell/HostSlotGesture.h"
 
 #include <functional>
 #include <memory>
@@ -113,7 +114,7 @@ public:
     void setSquareRailVisible(bool visible) { squareRailVisible=visible; resized(); repaint(); }
     bool hasSquareRail() const { return squareRailVisible || getClickingTogglesState(); }
     void resized() override;
-    void setSlotIndicatorVisible(bool visible) { bottomSlotVisible=visible; resized(); repaint(); }
+    void setSlotIndicatorVisible(bool /* visible */) { bottomSlotVisible=false; resized(); repaint(); }
     void bindHostSlots(AnaHostSlots* slots,std::function<juce::String()> id) { slotIndicator.bind(slots,std::move(id)); resized(); }
     std::function<juce::String()> valueTextProvider;
     std::function<bool()> isMarked;
@@ -130,11 +131,12 @@ private:
     void timerCallback() override;
     juce::Rectangle<int> squareCaptionBounds() const
     { return ana::ui::square::valueBounds(getLocalBounds()); }
+    HostSlotGesture slotGesture;
     AnaSlotIndicator slotIndicator;
     int squareFooterActionCount() const { return int(squareStyle && bottomSlotVisible && slotIndicator.hasTarget()); }
     int textHorizontalInset=8;
     bool interactionEnabled=true;
-    bool bottomSlotVisible=true;
+    bool bottomSlotVisible=false;
     bool clickHeld = false;
     bool clickFlash = false;
     AnaHoverAnimation hoverAnimation { *this };

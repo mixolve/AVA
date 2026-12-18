@@ -280,6 +280,10 @@ void AvaAudioProcessorEditor::refreshPinnedRoutingStrip()
                         parameter->setValueNotifyingHost(enabled ? 1.0f : 0.0f);
                         parameter->endChangeGesture();
                     }
+                },
+                [targetId, unitView]() -> HostSlotGesture::Assignment {
+                    return [targetId, unitView] { return unitView != nullptr ? unitView->handleHostSlotAssignRequest(targetId)
+                        : ava::HostSlotAssignmentResult::unchanged; };
                 }
             }, switchLabel);
         };

@@ -165,7 +165,7 @@ AnaLvlsView::AnaLvlsView(AnaModuleProcessor& processorRef)
                                static_cast<float>((stereoInput + 1) % 3));
         updateFrame();
     };
-    stereoInputButton.getProperties().set("controlHelp", "LR / L / R. Selects both channels, left or right in ST mode. M and S keep your selection.");
+    stereoInputButton.getProperties().set("controlHelp", "Selects both channels, left or right for stereo level metering.");
     addAndMakeVisible(stereoInputButton);
     addAndMakeVisible(loudnessChannelButton);
     addAndMakeVisible(peakModeButton);

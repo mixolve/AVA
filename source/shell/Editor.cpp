@@ -421,27 +421,12 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     }
     pinnedVerticalScrollControl->setPermanentFooterActions(true);
     pinnedVerticalScrollControl->setBottomActions({
-        {"?", [this]
-                  {
-                      auto& state = getRootWindowState();
-                      const auto key = shell_editor_ui::key("control_help_enabled");
-                      state.setProperty(key, !bool(state.getProperty(key, false)), nullptr);
-                      for (auto* child : pinnedVerticalScrollControl->getChildren()) child->repaint();
-                      updateControlHelp();
-                  },
-                  [this] { return bool(getRootWindowState().getProperty(
-                      shell_editor_ui::key("control_help_enabled"), false)); }},
         {"ABT", [this]
                   {
                       auto* visibleEditor = getVisibleEditor();
                       visibleEditor->showUnitPage(UnitPage::about);
                   }}
     });
-    for (auto* child : pinnedVerticalScrollControl->getChildren())
-        if (auto* button = dynamic_cast<juce::Button*>(child))
-        {
-            if (button->getButtonText() == "?") button->setComponentID("vertical-scroll-help-toggle");
-        }
     pinnedVerticalScrollControl->onValueChanged = [this]
     {
         auto* visibleEditor = getVisibleEditor();
@@ -849,9 +834,19 @@ void AvaAudioProcessorEditor::refreshInstanceLinkControls()
     const auto peers = registry.peers(source);
     const auto targets = registry.unitLinkTargets(source);
     const auto count = registry.unitLinkCount(source);
+    // A saved target is not necessarily a live link. During project loading
+    // (or after a UNIT is deleted) its UUID may not resolve to any peer.
+    // Keep that saved identity for restoration, but never draw a ghost tile.
+    const auto findOutgoingPeer = [&peers](const juce::String& target)
+    {
+        return std::find_if(peers.begin(), peers.end(), [&target](const auto& candidate)
+        {
+            return candidate.linked && candidate.matchesTarget(target);
+        });
+    };
     std::vector<int> outgoing;
     for (int index = 0; index < count; ++index)
-        if (targets[index].isNotEmpty()) outgoing.push_back(index);
+        if (findOutgoingPeer(targets[index]) != peers.end()) outgoing.push_back(index);
     juce::StringArray incoming;
     for (const auto& peer : peers)
         if (peer.incoming) incoming.add(peer.name);
@@ -882,12 +877,10 @@ void AvaAudioProcessorEditor::refreshInstanceLinkControls()
     for (int row : visibleOutgoingLinks)
     {
         auto& control = *linkToControls[size_t(row)];
-        const auto target = targets[row];
-        const auto peer = std::find_if(peers.begin(), peers.end(), [&target](const auto& candidate)
-        {
-            return candidate.matchesTarget(target);
-        });
-        const auto text = linkReadoutText(peer != peers.end() ? peer->name : juce::String("OFFLINE"));
+        const auto peer = findOutgoingPeer(targets[row]);
+        // visibleOutgoingLinks was built from this same immutable peer list.
+        if (peer == peers.end()) continue;
+        const auto text = linkReadoutText(peer->name);
         if (control.getText() != text)
             control.setText(text, juce::dontSendNotification);
     }

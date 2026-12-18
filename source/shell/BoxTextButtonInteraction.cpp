@@ -18,6 +18,23 @@ void BoxTextButton::enablementChanged()
 
 void BoxTextButton::mouseDown(const juce::MouseEvent& event)
 {
+    if (HostSlotGesture::matches(event.mods))
+    {
+        juce::Rectangle<int> region;
+        HostSlotGesture::Assignment assignment;
+        const int index = bottomIndicatorAt(event.getPosition());
+        if (index >= 0)
+        {
+            const auto& indicator = bottomIndicators[size_t(index)];
+            if (indicator.write && indicator.state() >= 0 && indicator.slotAssignment)
+            {
+                region = getBottomIndicatorBounds(index);
+                assignment = indicator.slotAssignment();
+            }
+        }
+        slotGesture.begin(*this, event, region, std::move(assignment));
+        return;
+    }
     if(bool(getProperties().getWithDefault("passiveIndicator",false)))return;
     renameClickPending = false;
     captionPointerDown = false;
@@ -109,6 +126,7 @@ void BoxTextButton::mouseDown(const juce::MouseEvent& event)
 
 void BoxTextButton::mouseDrag(const juce::MouseEvent& event)
 {
+    if (slotGesture.isActive()) return;
     if(bool(getProperties().getWithDefault("passiveIndicator",false)))return;
     if (quickPointerDown || quickActionsOpen || renameClickPending || selectionGesture.isActive()) return;
     if (! isEnabled())
@@ -150,6 +168,7 @@ void BoxTextButton::mouseDrag(const juce::MouseEvent& event)
 
 void BoxTextButton::mouseUp(const juce::MouseEvent& event)
 {
+    if (slotGesture.finish(*this, event)) return;
     if(bool(getProperties().getWithDefault("passiveIndicator",false)))return;
     if (std::exchange(quickPointerDown, false))
     {
