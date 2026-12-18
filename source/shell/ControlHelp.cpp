@@ -11,6 +11,15 @@ namespace
 struct Hint { const char* key; const char* text; };
 
 constexpr Hint parameters[] {
+    {"nst.strength", "Sets how much NST changes the source during generation."},
+    {"nst.steps", "Sets the number of generation steps."},
+    {"nst.mode", "Selects whether NST generates one voice or two voices."},
+    {"nst.cfg", "Controls how strongly generation follows the prompt. Guidance is off at 1."},
+    {"nst.apg", "Sets adaptive projected guidance when CFG is above 1."},
+    {"nst.seed-left", "Sets the random seed for voice 1."},
+    {"nst.seed-right", "Sets the random seed for voice 2."},
+    {"nst.chunks", "Sets the number of chunks used to process a long source."},
+    {"sibil.noise", "Sets the minimum noisiness required for sibilance detection."},
     {"lc", "L-TO-C. Plays the left channel through both speakers."},
     {"rc", "R-TO-C. Plays the right channel through both speakers."},
     {"mc", "M-TO-C. Plays (Left + Right) / 2 through both speakers."},
@@ -365,7 +374,12 @@ juce::String parameterHint(const juce::String& id)
     // Time values in NOTE mode are different parameters with the same purpose.
     if (key.startsWith("processor-") && key.endsWith("-note"))
         key = key.dropLastCharacters(5);
-    return lookup(key, parameters);
+    if (auto hint = lookup(key, parameters); hint.isNotEmpty()) return hint;
+    if (key.endsWith(".mute.icon"))
+        return "Mutes or restores the " + key.upToFirstOccurrenceOf(".", false, false) + " signal.";
+    if (key.endsWith(".bypass")) return "Bypasses processing while retaining its settings.";
+    if (key.endsWith(".hidden")) return "Hides or restores the controls without changing processing.";
+    return {};
 }
 
 juce::String slotHint()
@@ -448,6 +462,13 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
             default: break;
         }
     }
+    // A grouped control's heading must not mask the action of its child row.
+    for (auto* child : component.getChildren())
+        if (child->isVisible() && child->getBounds().contains(point))
+            if (child->getProperties()["controlHelp"].toString().isNotEmpty()
+                || bool(child->getProperties().getWithDefault("embeddedValueRow", false)))
+                if (auto hint = forControl(*child, child->getLocalPoint(&component, point)); hint.isNotEmpty())
+                    return hint;
     if (const auto explicitHint = properties["controlHelp"].toString(); explicitHint.isNotEmpty())
         return explicitHint;
 
@@ -476,9 +497,12 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
         if (bool(value->getProperties().getWithDefault("embeddedValueRow", false)))
             if (auto* field = value->findParentComponentOfClass<ParameterField>())
             {
+                if (auto hint = field->getProperties()["controlHelp"].toString(); hint.isNotEmpty()) return hint;
                 if (auto* parameter = dynamic_cast<ParameterControl*>(field))
                     if (auto hint = parameterHint(parameter->getParameterId()); hint.isNotEmpty()) return hint;
-                return lookup(field->getTitleText(), controls);
+                if (auto* choice = dynamic_cast<ChoiceControl*>(field))
+                    if (auto hint = parameterHint(choice->getParameterId()); hint.isNotEmpty()) return hint;
+                return lookup(caption(field->getTitleText()), controls);
             }
         const auto indicator = value->bottomIndicatorAt(point);
         if (indicator == 0) return slotHint();
@@ -587,7 +611,7 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
         const auto catalogTile = id.startsWith("module-type-");
         if (catalogTile || id.startsWith("module-slot-"))
         {
-            switch (tile->bottomIndicatorAt(point))
+            if (!catalogTile) switch (tile->bottomIndicatorAt(point))
             {
                 case 0: return catalogTile ? "TOL. Moves this module one position left in the catalog."
                     : "TOL. Moves this module one position earlier in the processing chain.";
@@ -604,7 +628,7 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
             auto hint = title + ". ";
             if (purpose.isNotEmpty()) hint << purpose << " ";
             return hint + (catalogTile
-                ? "Press ADD to append this module to ACT. Use TOL/TOR or drag the name to reorder the catalog. Presets save the order."
+                ? "Click the module name to append it to ACT. Drag the name to reorder the catalog. Presets save the order."
                 : "DELETE removes this module from ACT. Use TOL/TOR or drag the name to reorder the chain. Ctrl-click the name to remove permanently.");
         }
         if (auto hint = lookup(title, controls); hint.isNotEmpty()) return hint;

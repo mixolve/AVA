@@ -14,9 +14,23 @@ constexpr int rangeActivityThickness = 4;
 constexpr int rangeActivityFrameGap = 2;
 constexpr int rangeActivityMinimumWidth = 4;
 
+juce::Component* anaRangeActivityTile(const ValueBoxComponent& value)
+{
+    for (auto* parent = value.getParentComponent(); parent != nullptr; parent = parent->getParentComponent())
+        if (bool(parent->getProperties().getWithDefault("anaRangeActivityTile", false)))
+            return parent;
+    return nullptr;
+}
+
 juce::Rectangle<int> rangeActivityBounds(const ValueBoxComponent& tile, juce::Rectangle<int> bounds)
 {
-    const auto caption = getControlTextBounds(tile, bounds);
+    auto caption = getControlTextBounds(tile, bounds);
+    if (auto* group = anaRangeActivityTile(tile))
+    {
+        const auto groupBounds = tile.getLocalArea(group, group->getLocalBounds());
+        bounds = groupBounds.translated(bounds.getX(), bounds.getY());
+        caption = getControlTextBounds(*group, bounds);
+    }
     // The actual outer frame is inset by one pixel (ControlAppearance).
     return {caption.getX(), bounds.getY() + 1 - rangeActivityFrameGap - rangeActivityThickness,
             caption.getWidth(), rangeActivityThickness};
@@ -419,7 +433,7 @@ ValueBoxComponent* ValueBoxComponent::rangeActivityTarget()
             if (auto* box = dynamic_cast<ValueBoxComponent*>(child);
                 box != nullptr && !bool(box->getProperties().getWithDefault("embeddedValueRow", false)))
                 return box;
-    return nullptr;
+    return anaRangeActivityTile(*this) != nullptr ? this : nullptr;
 }
 
 void ValueBoxComponent::showRangeActivity(bool committedInput)
@@ -429,6 +443,20 @@ void ValueBoxComponent::showRangeActivity(bool committedInput)
         || (!numericControlEnabled && choiceCount() < 2)) return;
     if (auto* tile = rangeActivityTarget())
     {
+        if (auto* group = anaRangeActivityTile(*tile))
+        {
+            const auto clearOther = [&](const auto& self, juce::Component& item) -> void
+            {
+                if (auto* box = dynamic_cast<ValueBoxComponent*>(&item); box != nullptr && box != tile)
+                {
+                    box->rangeActivityFrame.stop();
+                    box->rangeActivitySource = nullptr;
+                    box->rangeActivityUntil = 0.0;
+                }
+                for (auto* child : item.getChildren()) self(self, *child);
+            };
+            clearOther(clearOther, *group);
+        }
         tile->rangeActivitySource = this;
         tile->rangeActivityUntil = juce::Time::getMillisecondCounterHiRes() + 1000.0;
         if (!tile->rangeActivityFrame.isRunning()) tile->rangeActivityFrame.start();
@@ -528,8 +556,19 @@ void ValueBoxComponent::paintRangeActivityOverlays(juce::Graphics& g, juce::Comp
     const auto visit = [&](const auto& self, juce::Component& item) -> void
     {
         if (!item.isVisible() || (include && !include(item))) return;
-        const auto visible = getVisibleControlBounds(item, root);
-        if (visible.isEmpty() || !dirty.intersects(visible.expanded(1, rangeActivityThickness + rangeActivityFrameGap + 1))) return;
+        auto visible = getVisibleControlBounds(item, root);
+        if (auto* value = dynamic_cast<ValueBoxComponent*>(&item))
+            if (auto* group = anaRangeActivityTile(*value))
+                visible = getVisibleControlBounds(*group, root);
+        if (visible.isEmpty()) return;
+        auto activityVisible = visible;
+        for (auto* parent = item.getParentComponent(); parent != nullptr; parent = parent->getParentComponent())
+            if (bool(parent->getProperties().getWithDefault("anaRangeActivityTile", false)))
+            {
+                activityVisible = getVisibleControlBounds(*parent, root);
+                break;
+            }
+        if (!dirty.intersects(activityVisible.expanded(1, rangeActivityThickness + rangeActivityFrameGap + 1))) return;
         if (auto* value = dynamic_cast<ValueBoxComponent*>(&item))
         {
             if (value->rangeActivitySource == nullptr || value->quickActionsOpen()) return;
@@ -579,14 +618,16 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
         juce::Colour nameInk, valueInk;
         if (!bool(getProperties().getWithDefault("embeddedValueOnly", false)))
         {
-            const auto nameFace = paintControlTextButton(g, nameBounds, false, false, false,
+            const auto nameFace = paintControlTextButton(g, nameBounds,
+                enabled && bool(onNameClick) && isMouseHovering(*this, nameBounds), false,
+                enabled && nameClickDown,
                 enabled ? uiGreyLight : uiIndicatorDisabled, false, false, &nameInk, controlNameAccent(*this));
             const auto name = idleTextProvider ? singleLineCaption(idleTextProvider()) : juce::String();
             drawLoopingText(g, name, nameFace, makeUiFont(), juce::Justification::centred,
                 0.0, 0.0f, false, true, nameInk);
         }
         const bool toggle = bool(getProperties().getWithDefault("persistentToggle", false));
-        const bool active = toggle && getDisplayedValue() >= 0.5;
+        const bool active = (toggle && getDisplayedValue() >= 0.5) || (momentaryAction != nullptr && momentaryRestingState);
         const auto face = paintControlTextButton(g, valueBounds, enabled && valueVisible,
             enabled && active, enabled && (pointerDown || textInputActive), enabled ? uiGreyLight : uiIndicatorDisabled,
             toggle && active, !toggle, &valueInk);
@@ -595,7 +636,8 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
             const auto text = displayTextProvider ? displayTextProvider() : slider.getTextFromValue(getDisplayedValue());
             const auto prefix = getParentComponent() != nullptr
                 ? getParentComponent()->getProperties()["valueDisplayPrefix"].toString() : juce::String();
-            drawLoopingText(g, prefix + (toggle && (text.equalsIgnoreCase("ON") || text.equalsIgnoreCase("OFF")) ? text.toUpperCase() : text), face, makeUiFont(), juce::Justification::centred,
+            const bool namedToggle = toggle && prefix.isNotEmpty() && (text.equalsIgnoreCase("ON") || text.equalsIgnoreCase("OFF"));
+            drawLoopingText(g, namedToggle ? prefix.trimEnd() : text, face, makeUiFont(), juce::Justification::centred,
                 0.0, 0.0f, false, true, valueInk);
         }
         return;

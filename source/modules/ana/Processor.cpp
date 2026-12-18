@@ -61,7 +61,9 @@ ana::dsp::LinkwitzRileyCrossover::CrossoverFrequencies Processor::getCrossoverFr
     return result;
 }
 void Processor::getStateInformation(juce::MemoryBlock& data) const {
-    if (auto xml = const_cast<juce::AudioProcessorValueTreeState&>(parameters).copyState().createXml()) juce::AudioProcessor::copyXmlToBinary(*xml, data);
+    auto state = const_cast<juce::AudioProcessorValueTreeState&>(parameters).copyState();
+    state.setProperty("anaDisplayOrder", 2, nullptr);
+    if (auto xml = state.createXml()) juce::AudioProcessor::copyXmlToBinary(*xml, data);
 }
 bool Processor::setStateInformation(const void* data, int size) {
     if (auto xml = juce::AudioProcessor::getXmlFromBinary(data, size)) {
@@ -72,7 +74,13 @@ bool Processor::setStateInformation(const void* data, int size) {
         restoringParameters.store(true, std::memory_order_release);
         pendingSemanticParameters.store(0, std::memory_order_release);
         cancelPendingUpdate();
-        const auto savedDisplay = ava::modules::state::readParameterPlainValue(state, displayChoiceParameterId);
+        auto savedDisplay = ava::modules::state::readParameterPlainValue(state, displayChoiceParameterId);
+        if (savedDisplay && int(state.getProperty("anaDisplayOrder", 1)) < 2)
+        {
+            if (*savedDisplay == 1.0f) *savedDisplay = 2.0f;
+            else if (*savedDisplay == 2.0f) *savedDisplay = 1.0f;
+        }
+        state.setProperty("anaDisplayOrder", 2, nullptr);
         parameters.replaceState(state);
         // Older ANA chunks may have only MODULE/SPEC VIEW; newer chunks can
         // be saved between a DISPLAY edit and the deferred model callback.

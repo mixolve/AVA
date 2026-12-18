@@ -1,6 +1,7 @@
 #include <list>
 #include <tuple>
 #include "UiPaintCache.h"
+#include "UppercaseText.h"
 #include "Style.h"
 #include "UiFrameClock.h"
 #include <BinaryData.h>
@@ -109,7 +110,7 @@ bool drawCompactControlText(juce::Graphics& graphics, const juce::String& source
                             juce::Rectangle<int> bounds, juce::Justification justification,
                             std::optional<juce::Colour> cacheColour)
 {
-    const auto& text = source;
+    const auto text = uppercaseText(source);
     if (ava::manual_text::needsCellPan(text.trim()))
         return drawLoopingText(graphics, text.trim(), bounds.reduced(1), makeUiFont(), justification,
                                0.0, 0.0f, true, true, cacheColour);
@@ -355,7 +356,7 @@ bool drawLoopingText(juce::Graphics& graphics, const juce::String& source,
                      float verticalOffset, bool startAtBeginning, bool withRelief,
                      std::optional<juce::Colour> cacheColour)
 {
-    const auto& text = source;
+    const auto text = uppercaseText(source);
     // Only cache static captions using the immutable UI typeface. The
     // animated marquee retains the exact original fractional positioning.
     if (!ava::manual_text::needsCellPan(text) && cacheColour && withRelief && !text.isEmpty() && text.length() <= 256

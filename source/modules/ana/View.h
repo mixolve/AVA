@@ -64,7 +64,7 @@ public:
     void resized() override;
     int preferredHeight(int width) const;
 private:
-    enum Row : size_t { mainRow, freqRow, mapRow, corrRow, lvlsRow, scopRow, animRow, rowCount };
+    enum Row : size_t { mainRow, freqRow, corrRow, mapRow, lvlsRow, scopRow, animRow, rowCount };
     using Predicate = std::function<bool()>;
     struct Setting {
         std::unique_ptr<ParameterField> field;

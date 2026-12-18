@@ -181,6 +181,9 @@ juce::MouseCursor BoxTextButton::getMouseCursor()
         && bottomIndicatorAt(getMouseXYRelative()) < 0 && !isQuickActionButtonAt(getMouseXYRelative());
     const bool targetHover = moveTargetAvailable
         && (!getProperties().contains("hostSlotTileTitle") || getDockNameBounds().contains(getMouseXYRelative()));
+    if (bool(getProperties().getWithDefault("moduleCatalogTile", false)))
+        return (controlDragActive || (pointerDown && captionPointerDown))
+            ? moveCursor : juce::TextButton::getMouseCursor();
     return (controlDragActive || targetHover || sortHover) ? moveCursor : juce::TextButton::getMouseCursor();
 }
 

@@ -29,28 +29,33 @@ inline bool validControlTextureSeed(const juce::var& value)
 }
 
 inline constexpr int maxEditorColumns = 12;
-// Read legacy 2x2 layouts (including gaps), but store a dense catalog.
-inline constexpr int legacyCatalogCells = (maxEditorColumns - 1) * 4;
-using CatalogLayout = module_order::CatalogOrder;
+// Six independent cells per catalog tile; preserve vacant positions.
+inline constexpr int catalogCells = (maxEditorColumns - 1) * 6;
+using CatalogLayout = std::array<int, catalogCells>;
 
 inline bool parseCatalogLayout(juce::String text, CatalogLayout& layout)
 {
     const juce::String symbols("0123456789ABCDEFGHI");
-    if (text.isEmpty() || text.length() > legacyCatalogCells) return false;
-
-    CatalogLayout decoded {};
+    if (text.isEmpty() || text.length() > catalogCells) return false;
+    CatalogLayout decoded;
+    decoded.fill(-1);
     std::array<bool, module_order::descriptions.size()> seen {};
     size_t cell = 0;
     for (const auto symbol : text)
     {
-        if (symbol == '.') continue;
+        if (symbol == '.') { ++cell; continue; }
         const auto type = symbols.indexOfChar(symbol);
         if (!juce::isPositiveAndBelow(type, int(seen.size())) || seen[size_t(type)]) return false;
         decoded[cell++] = type;
         seen[size_t(type)] = true;
     }
     for (const int type : module_order::defaultCatalogOrder)
-        if (!seen[size_t(type)]) decoded[cell++] = type;
+        if (!seen[size_t(type)])
+        {
+            const auto empty = std::find(decoded.begin(), decoded.end(), -1);
+            if (empty == decoded.end()) return false;
+            *empty = type;
+        }
     layout = decoded;
     return true;
 }
@@ -59,15 +64,18 @@ inline juce::String serialiseCatalogLayout(const CatalogLayout& layout)
 {
     juce::String result;
     const juce::String symbols("0123456789ABCDEFGHI");
-    for (const int type : layout) result += symbols[type];
+    for (const int type : layout) result += type < 0 ? juce::juce_wchar('.') : symbols[type];
     return result;
 }
 
 inline CatalogLayout inactiveModulesOrder(const juce::ValueTree& state)
 {
-    CatalogLayout layout {};
+    CatalogLayout layout;
     if (!parseCatalogLayout(state.getProperty(inactiveModulesOrderKey).toString(), layout))
-        layout = module_order::defaultCatalogOrder;
+    {
+        layout.fill(-1);
+        std::copy(module_order::defaultCatalogOrder.begin(), module_order::defaultCatalogOrder.end(), layout.begin());
+    }
     return layout;
 }
 

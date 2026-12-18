@@ -595,7 +595,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::createParameterLa
     layout.add(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID { displayChoiceParameterId, 1 },
         ana::submodules::parameterName(displayChoiceParameterId),
-        juce::StringArray { "FREQ", "MAP", "CORR", "LVLS", "SCOP" }, 0,
+        juce::StringArray { "FREQ", "CORR", "MAP", "LVLS", "SCOP" }, 0,
         juce::AudioParameterChoiceAttributes().withAutomatable(false).withMeta(true)));
 
     layout.add(std::make_unique<juce::AudioParameterFloat>(
@@ -636,6 +636,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::createParameterLa
         ana::submodules::parameterName(specFirstGraphAofParameterId), false,
         juce::AudioParameterBoolAttributes().withAutomatable(false).withMeta(true)));
     animation::addAnimationParameterLayout(result);
+    for (int mode = 0; mode < 3; ++mode)
+    {
+        const auto* id = ana::submodules::selectedId(corrAntiAliasParameterId, false, mode);
+        result.add(std::make_unique<juce::AudioParameterBool>(
+            juce::ParameterID { id, 1 }, ana::submodules::parameterName(id), true,
+            juce::AudioParameterBoolAttributes().withAutomatable(false).withMeta(true)));
+    }
     return result;
 }
 

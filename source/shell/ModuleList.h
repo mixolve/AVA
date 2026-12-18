@@ -129,24 +129,6 @@ private:
         return juce::isPositiveAndBelow(target, int(order.size()));
     }
 
-    bool canMoveCatalogModule(int id, int direction) const
-    {
-        if (dragging) return false;
-        const auto it = std::find(catalogOrder.begin(), catalogOrder.end(), id);
-        return it != catalogOrder.end()
-            && juce::isPositiveAndBelow(int(it - catalogOrder.begin()) + direction, int(catalogOrder.size()));
-    }
-
-    void requestCatalogMove(int id, int direction)
-    {
-        if (!canMoveCatalogModule(id, direction)) return;
-        const auto from = int(std::find(catalogOrder.begin(), catalogOrder.end(), id) - catalogOrder.begin());
-        if (!ava::pinned_routing::moveToIndex(catalogOrder, from, from + direction)) return;
-        viewState.setProperty(shell_editor_ui::inactiveModulesOrderKey,
-                              shell_editor_ui::serialiseCatalogLayout(catalogOrder), nullptr);
-        layoutCatalog();
-    }
-
     void requestChainMove(int id, int direction)
     {
         // The reorder callback can rebuild this tile during editor layout.
@@ -179,18 +161,14 @@ private:
         if (fromCatalog)
         {
             tile->getProperties().set("moduleCatalogTile", true);
-            tile->setBottomIndicator(0, {
-                [this, id] { return canMoveCatalogModule(id, -1) ? 0 : -1; },
-                [this, id](bool) { requestCatalogMove(id, -1); }
-            }, "TOL");
-            tile->setBottomIndicator(2, {
-                [this, id] { return canMoveCatalogModule(id, 1) ? 0 : -1; },
-                [this, id](bool) { requestCatalogMove(id, 1); }
-            }, "TOR");
+            tile->getProperties().set("singleLineText", true);
+            tile->getProperties().set("embeddedValueRow", true);
+            ControlAppearance::setGroupRangeAccent(*tile, juce::Colours::transparentBlack);
             tile->setClickOnRelease(BoxTextButton::ClickOnRelease::withoutFlash);
-            tile->onClick = [this, id]
+            tile->onClick = [this, id, button = tile.get()]
             {
                 if (dragging) return;
+                button->flashConfirmation();
                 const auto insert = actions.insert;
                 const auto safe = juce::Component::SafePointer<ModuleList>(this);
                 insert(id, order.size());
@@ -258,16 +236,41 @@ private:
         const auto gap = getUiGap(*this);
         const auto step = square + gap;
         const std::array<juce::Component*, 1> grid { &catalogGrid };
-        const std::array<int, 1> spans { int(catalogOrder.size()) };
+        const int fitting = juce::jlimit(0, int(catalogOrder.size() / 6), (getWidth() - square) / step);
+        const int minimum = int((module_order::descriptions.size() + 5) / 6);
+        const int columns = juce::jmax(minimum, fitting);
+        const size_t visibleCells = size_t(columns * 6);
+        if (!dragging && getWidth() > 0)
+        {
+            const auto previous = catalogOrder;
+            for (size_t index = visibleCells; index < catalogOrder.size(); ++index)
+            {
+                if (catalogOrder[index] < 0) continue;
+                const auto end = catalogOrder.begin() + visibleCells;
+                const auto empty = std::find(catalogOrder.begin(), end, -1);
+                if (empty != end) std::swap(*empty, catalogOrder[index]);
+            }
+            if (previous != catalogOrder)
+                viewState.setProperty(shell_editor_ui::inactiveModulesOrderKey,
+                                      shell_editor_ui::serialiseCatalogLayout(catalogOrder), nullptr);
+        }
+        catalogVisibleCells = visibleCells;
+        const std::array<int, 1> spans { columns };
         inactiveBlock.setBounds(0, 0, getWidth(), square);
         catalogRow.layoutInline(inactiveBlock.getLocalBounds(), grid, true, spans);
-        for (size_t index = 0; index < catalogOrder.size(); ++index)
+        const int rowHeight = controlContentRowHeight(square);
+        const int width = (square - 2 * controlEdgeInset - controlInnerGap) / 2;
+        std::vector<juce::Rectangle<int>> frames;
+        for (size_t index = 0; index < catalogVisibleCells; ++index)
         {
-            auto& tile = *catalogTiles[size_t(catalogOrder[index])];
-            tile.setBounds(int(index) * step, 0, square, square);
-            tile.refreshBottomIndicatorStates();
+            const juce::Rectangle<int> cell(int(index / 6) * step + controlEdgeInset
+                + int(index % 6 / 3) * (width + controlInnerGap),
+                controlEdgeInset + int(index % 3) * (rowHeight + controlInnerGap), width, rowHeight);
+            const int type = catalogOrder[index];
+            if (type < 0) frames.push_back(cell);
+            else catalogTiles[size_t(type)]->setBounds(cell);
         }
-        catalogGrid.setEmptySlots({});
+        catalogGrid.setEmptySlots(std::move(frames));
     }
 
     void layoutChain()
@@ -298,14 +301,18 @@ private:
     void previewCatalogMove(int id, juce::Point<int> point)
     {
         const int step = getSquareControlSize(*this) + getUiGap(*this);
-        const int target = juce::jmax(0, point.x) / step;
-        if (!juce::isPositiveAndBelow(target, int(catalogOrder.size()))) return;
+        const int rowHeight = controlContentRowHeight(getSquareControlSize(*this));
+        const int row = juce::jlimit(0, 2, (point.y - controlEdgeInset) / (rowHeight + controlInnerGap));
+        const int x = juce::jmax(0, point.x);
+        const int column = (x % step >= getSquareControlSize(*this) / 2) ? 1 : 0;
+        const int target = 6 * (x / step) + 3 * column + row;
+        if (!juce::isPositiveAndBelow(target, int(catalogVisibleCells))) return;
 
         // Preview against the original dense order, preserving all modules.
         auto next = catalogBeforeDrag;
         const auto source = std::find(next.begin(), next.end(), id);
         if (source == next.end()) return;
-        ava::pinned_routing::moveToIndex(next, int(source - next.begin()), target);
+        std::swap(*source, next[size_t(target)]);
         if (next == catalogOrder) return;
         catalogOrder = next;
         layoutCatalog();
@@ -344,7 +351,7 @@ private:
             dragging = false;
             if (!inside) catalogOrder = catalogBeforeDrag;
             layoutCatalog();
-            if (inside && catalogOrder != catalogBeforeDrag)
+            if (catalogOrder != catalogBeforeDrag)
                 viewState.setProperty(shell_editor_ui::inactiveModulesOrderKey,
                                       shell_editor_ui::serialiseCatalogLayout(catalogOrder), nullptr);
             refreshItemsIfChanged();
@@ -373,6 +380,7 @@ private:
     std::array<std::unique_ptr<BoxTextButton>, module_order::descriptions.size()> catalogTiles;
     std::vector<ModuleListItem> chainItems;
     Order order;
+    size_t catalogVisibleCells = 0;
     bool activeView = false;
     bool dragging = false;
 };

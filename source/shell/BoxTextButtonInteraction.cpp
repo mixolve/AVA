@@ -122,6 +122,7 @@ void BoxTextButton::mouseDown(const juce::MouseEvent& event)
     pointerDown = true;
     dragActive = false;
     repaint();
+    if (bool(getProperties().getWithDefault("moduleCatalogTile", false))) updateMouseCursor();
 }
 
 void BoxTextButton::mouseDrag(const juce::MouseEvent& event)
@@ -252,6 +253,7 @@ void BoxTextButton::mouseUp(const juce::MouseEvent& event)
     pointerDown = false;
     dragActive = false;
     repaint();
+    if (bool(getProperties().getWithDefault("moduleCatalogTile", false))) updateMouseCursor();
 
     if (! shouldClick)
         return;

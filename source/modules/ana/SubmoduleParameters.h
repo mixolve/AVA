@@ -43,12 +43,13 @@ inline constexpr std::array<std::array<const char*, 2>, 17> specIds {{
     { "spec/freq/monitor-mode", "spec/map/monitor-mode" }
 }};
 
-inline constexpr std::array<std::array<const char*, 3>, 25> corrIds {{
+inline constexpr std::array<std::array<const char*, 3>, 26> corrIds {{
     { "corr/phase/fft-size", "corr/freq/fft-size", "corr/signed/fft-size" },
     { "corr/phase/fft-overlap", "corr/freq/fft-overlap", "corr/signed/fft-overlap" },
     { "corr/phase/avg-time", "corr/freq/avg-time", "corr/signed/avg-time" },
     { "corr/phase/smoothing", "corr/freq/smoothing", "corr/signed/smoothing" },
     { "corr/phase/freq-scale", "corr/freq/freq-scale", "corr/signed/freq-scale" },
+    { "corr/phase/anti-alias", "corr/freq/anti-alias", "corr/signed/anti-alias" },
     { "corr/phase/filled", "corr/freq/filled", "corr/signed/filled" },
     { "corr/phase/graph-2", "corr/freq/graph-2", "corr/signed/graph-2" },
     { "corr/phase/graph-1-type", "corr/freq/graph-1-type", "corr/signed/graph-1-type" },

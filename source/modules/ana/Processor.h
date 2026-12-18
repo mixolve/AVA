@@ -90,6 +90,7 @@ public:
     static constexpr const char* corrAverageTimeParameterId = "corr/phase/avg-time";
     static constexpr const char* corrSmoothingParameterId = "corr/phase/smoothing";
     static constexpr const char* corrFrequencyScaleParameterId = "corr/phase/freq-scale";
+    static constexpr const char* corrAntiAliasParameterId = "corr/phase/anti-alias";
     static constexpr const char* corrFilledDisplayParameterId = "corr/phase/filled";
     static constexpr const char* corrSecondGraphParameterId = "corr/phase/graph-2";
     static constexpr const char* corrFirstGraphTypeParameterId = "corr/phase/graph-1-type";

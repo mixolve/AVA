@@ -119,8 +119,8 @@ void Processor::applyControlParameterChange(const juce::String& id)
 
 void Processor::setDisplayChoice(int i) {
     i = juce::jlimit(0, 4, i);
-    setAnalyzerPageState(ana::analyzerPageFromIndex(i < 2 ? 0 : i - 1));
-    if (i < 2) setSpecMapView(i == 1);
+    setAnalyzerPageState(ana::analyzerPageFromIndex(i == 0 || i == 2 ? 0 : i == 1 ? 1 : i - 1));
+    if (i == 0 || i == 2) setSpecMapView(i == 2);
     setPlainParameter(displayChoiceParameterId, float(i));
 }
 void Processor::requestOfflineAnalysis(size_t columns, bool force, bool map, size_t rows) {
@@ -346,7 +346,7 @@ bool Processor::isScopFullSourceView() const noexcept
 int Processor::getDisplayChoiceIndex() const noexcept
 {
     const auto page = getAnalyzerPageState();
-    return page == ana::AnalyzerPage::spec ? int(isSpecMapView()) : static_cast<int>(page) + 1;
+    return page == ana::AnalyzerPage::spec ? (isSpecMapView() ? 2 : 0) : page == ana::AnalyzerPage::corr ? 1 : static_cast<int>(page) + 1;
 }
 
 juce::RangedAudioParameter* Processor::getActiveParameter(const char* id) const noexcept
@@ -443,7 +443,7 @@ void Processor::setSpecMapView(const bool shouldUseMap)
         return;
     view->setValueNotifyingHost(view->convertTo0to1(shouldUseMap ? 1.0f : 0.0f));
     if (getAnalyzerPageState() == ana::AnalyzerPage::spec)
-        setPlainParameter(displayChoiceParameterId, shouldUseMap ? 1.0f : 0.0f);
+        setPlainParameter(displayChoiceParameterId, shouldUseMap ? 2.0f : 0.0f);
 }
 
 void Processor::setScopSingleViewBand(const int bandIndex)
