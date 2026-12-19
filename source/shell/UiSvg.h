@@ -5,14 +5,14 @@
 
 namespace ava::ui_svg
 {
-enum class Element { pluginBackground, pluginFrame, searchField, searchResultsFrame, searchResult,
-                     controlBackground, controlBody, controlFrame, rangeTrack, rangeThumb,
-                     controlButton, controlIndicator, routingPetal, pageCornerArrow,
-                     raisedProfile, depressedProfile, rangeTrackRecess,
+enum class Element { pluginBackground, pluginFrame, searchResultsFrame, searchResult,
+                     controlBackground, controlBody, controlFrame,
+                     controlButton, controlIndicator, routingPetal,
+                     raisedProfile, depressedProfile,
                      routingPetalRaisedProfile, routingPetalDepressedProfile,
                      routingPetalRaisedRightProfile, routingPetalRaisedBottomProfile, routingPetalRaisedLeftProfile,
                      routingPetalDepressedRightProfile, routingPetalDepressedBottomProfile, routingPetalDepressedLeftProfile,
-                     controlContactShadow, controlSurfaceReflection, count };
+                     controlContactShadow, count };
 
 inline constexpr int controlBevelDepth = 2;
 
@@ -68,11 +68,8 @@ uint64_t getControlTextureRasterRevision() noexcept;
 void paintControlTextureTile(juce::Graphics&, juce::Rectangle<int>, juce::Colour fallback, int tileIndex);
 void paintControlRelief(juce::Graphics&, juce::Rectangle<int>, bool depressed, bool contactShadow = true);
 void paintControlFrameShadow(juce::Graphics&, juce::Rectangle<int> frameBounds);
-// All navigation/action arrows use the same page-corner-arrow SVG path.
 void paintControlTextInk(juce::Graphics&, const juce::Path&, const juce::AffineTransform&);
 
-enum class NavigationArrow { forward, upLeft, downRight, back };
-void paintNavigationArrow(juce::Graphics&, juce::Rectangle<float>, juce::Colour, NavigationArrow);
 enum class RoutingPetalSide { top, right, bottom, left };
 // The contour rotates with the petal, but its side-specific SVG bevel keeps
 // highlights at the screen's top/left and shadows at the bottom/right.

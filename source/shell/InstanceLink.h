@@ -62,8 +62,6 @@ public:
     static constexpr int maxUnitLinks = 12;
     int unitLinkCount(uint64_t source);
     juce::StringArray unitLinkTargets(uint64_t source);
-    void setUnitLinkCount(uint64_t source, int count);
-    bool setUnitLinkTarget(uint64_t source, int index, uint64_t target);
     bool linkDraggedUnit(uint64_t source, uint64_t target);
     using RoutingEdit = std::function<bool(juce::ValueTree&, int, int)>;
     bool editRouting(AvaAudioProcessor&, RoutingEdit, int first, int second = 0);

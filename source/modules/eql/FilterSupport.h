@@ -82,7 +82,6 @@ juce::String formatBandwidthValue(float value);
 juce::String makeFilterParameterId(const char* suffix, int filterIndex);
 juce::StringArray getOrderDisplayChoicesForType(EqlModuleProcessor::FilterType type) noexcept;
 int clampActiveFilterCount(int filterCount);
-juce::String filterTypeDisplayPrefix(EqlModuleProcessor::FilterType type);
 
 bool isShelfFilterType(EqlModuleProcessor::FilterType type) noexcept;
 bool isCutFilterType(EqlModuleProcessor::FilterType type) noexcept;

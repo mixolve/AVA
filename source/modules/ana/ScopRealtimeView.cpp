@@ -297,58 +297,17 @@ void AnaRealtimeScopView::paint(juce::Graphics& graphics)
             }
 
             const auto modeIndex = displayedModes.indices[displayIndex];
-            const auto* envelope = fullSourceView
-                ? &history.wideband[modeIndex]
-                : &history.bands[bandIndex][modeIndex];
-
-            if (envelope != nullptr)
-                drawWaveformEnvelope(graphics, envelope->minimums, envelope->maximums, displayBounds,
-                                     0.0f, 1.0f,
-                                     processor.getScopVerticalZoomDecibels(bandIndex),
-                                     filledStyle);
+            const auto& envelope = fullSourceView
+                ? history.wideband[modeIndex]
+                : history.bands[bandIndex][modeIndex];
+            drawWaveformEnvelope(graphics, envelope.minimums, envelope.maximums, displayBounds,
+                                 0.0f, 1.0f,
+                                 processor.getScopVerticalZoomDecibels(bandIndex),
+                                 filledStyle);
         }
     }
 
-    graphics.setColour(ana::ui::dark);
-
-    for (size_t bandIndex = 0; bandIndex < activeBandCount; ++bandIndex)
-    {
-        auto waveformBounds = getBandBounds(bandIndex, activeBandCount);
-
-        if (waveformBounds.isEmpty())
-            continue;
-
-        const auto lineWidth=std::max(0,getWidth()-ana::scop::waveformRightInset());
-        const auto mode = getDisplayedChannelMode(bandIndex);
-        const auto displayedModes = getDisplayedModes(mode);
-        const auto laneCount = mode == ana::ScopChannelMode::st ? size_t { 1 } : displayedModes.count;
-
-        for (size_t displayIndex = 0; displayIndex < laneCount; ++displayIndex)
-        {
-            const auto centre = laneCount == 1
-                ? waveformBounds.getCentreY()
-                : waveformBounds.getY()
-                    + waveformBounds.getHeight() * (static_cast<float>(displayIndex) + 0.5f) * 0.5f;
-            graphics.fillRect(0, juce::roundToInt(centre), lineWidth, 1);
-        }
-
-        if (laneCount == 2)
-        {
-            graphics.setColour(ana::ui::white);
-            graphics.fillRect(0, juce::roundToInt(waveformBounds.getCentreY()), lineWidth, 1);
-            graphics.setColour(ana::ui::dark);
-        }
-    }
-
-    graphics.setColour(ana::ui::white);
-
-    for (size_t bandIndex = 1;
-         ! fullSourceView && singleViewBand < 0 && bandIndex < activeBandCount;
-         ++bandIndex)
-    {
-        const auto y = juce::roundToInt(getBandBounds(bandIndex, activeBandCount).getY());
-        graphics.fillRect(0, y, getWidth(), 1);
-    }
+    paintBandGuides(graphics, activeBandCount);
 }
 
 void AnaRealtimeScopView::resized()

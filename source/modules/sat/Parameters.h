@@ -5,10 +5,8 @@
 namespace ava::modules::sat
 {
 inline constexpr float harmonicOffDb = -99.0f;
-// The original IMPACT detector has a 10%-to-90% width of ~38.17 dB.
-// Keep this reference independent from the user-facing KNEE default, so
-// a 12 dB knee actually has a 12 dB transition instead of the old curve.
-inline constexpr float dynamicsOriginalKneeWidthDb = 38.17f;
+// Width of the unscaled sigmoid between 10% and 90%.
+inline constexpr float dynamicsSigmoidWidthDb = 38.17f;
 inline constexpr float dynamicsKneeDefaultDb = 12.0f;
 inline constexpr std::array<int, 5> latency { 0, 32, 40, 42, 43 };
 

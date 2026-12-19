@@ -89,7 +89,7 @@ void AnaParameterControl::paint(juce::Graphics& graphics)
     style.paint(graphics,titleBounds);
     graphics.setFont(ana::ui::makeFont());
     graphics.setColour(style.contentColour());
-    ana::ui::drawScrollableText(graphics, ana_uppercaseText(titleText),
+    ana::ui::drawScrollableText(graphics, uppercaseText(titleText),
         titleBounds.reduced(ana::ui::textPadding, 1), ana::ui::makeFont(), juce::Justification::centredLeft);
 
 }

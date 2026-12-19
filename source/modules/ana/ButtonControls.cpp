@@ -93,7 +93,7 @@ void AnaControlButton::paintButton(juce::Graphics& graphics,
     graphics.setColour(foreground);
     const auto font = ana::ui::makeFont();
     graphics.setFont(font);
-    const auto text = ana_uppercaseText(getButtonText());
+    const auto text = uppercaseText(getButtonText());
     const auto textBounds = getLocalBounds().reduced(textHorizontalInset, 1);
     ana::ui::drawScrollableText(graphics, text, textBounds, font);
 }

@@ -266,14 +266,14 @@ private:
         const std::array<int, 1> spans { columns };
         inactiveBlock.setBounds(0, 0, getWidth(), square);
         catalogRow.layoutInline(inactiveBlock.getLocalBounds(), grid, true, spans);
-        const int rowHeight = controlContentRowHeight(square);
+        const int catalogRowHeight = controlContentRowHeight(square);
         const int width = (square - 2 * controlEdgeInset - controlInnerGap) / 2;
         std::vector<juce::Rectangle<int>> frames;
         for (size_t index = 0; index < catalogVisibleCells; ++index)
         {
             const juce::Rectangle<int> cell(int(index / 6) * step + controlEdgeInset
                 + int(index % 6 / 3) * (width + controlInnerGap),
-                controlEdgeInset + int(index % 3) * (rowHeight + controlInnerGap), width, rowHeight);
+                controlEdgeInset + int(index % 3) * (catalogRowHeight + controlInnerGap), width, catalogRowHeight);
             const int type = catalogOrder[index];
             if (type < 0) frames.push_back(cell);
             else catalogTiles[size_t(type)]->setBounds(cell);
@@ -309,8 +309,8 @@ private:
     void previewCatalogMove(int id, juce::Point<int> point)
     {
         const int step = getSquareControlSize(*this) + getUiGap(*this);
-        const int rowHeight = controlContentRowHeight(getSquareControlSize(*this));
-        const int row = juce::jlimit(0, 2, (point.y - controlEdgeInset) / (rowHeight + controlInnerGap));
+        const int catalogRowHeight = controlContentRowHeight(getSquareControlSize(*this));
+        const int row = juce::jlimit(0, 2, (point.y - controlEdgeInset) / (catalogRowHeight + controlInnerGap));
         const int x = juce::jmax(0, point.x);
         const int column = (x % step >= getSquareControlSize(*this) / 2) ? 1 : 0;
         const int target = 6 * (x / step) + 3 * column + row;

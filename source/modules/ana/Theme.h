@@ -4,7 +4,7 @@
 
 #include <cstddef>
 #include <cmath>
-#include "UppercaseText.h"
+#include "../../shell/UppercaseText.h"
 #include <JuceHeader.h>
 #include "ControlAppearance.h"
 

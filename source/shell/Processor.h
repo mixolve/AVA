@@ -252,7 +252,6 @@ public:
     juce::String getHostSlotTargetId(int slotIndex) const;
     juce::String getHostSlotDisplayName(int slotIndex, juce::String* instanceName = nullptr) const;
     juce::String getHostSlotOscAddress(int slotIndex) const;
-    bool isHostParameterAssigned(const juce::String& parameterId) const;
     ava::HostSlotAssignmentResult toggleHostSlotAssignment(const juce::String& parameterId);
     void clearHostSlotAssignment(int slotIndex);
     void swapHostSlotAssignments(int first, int second);

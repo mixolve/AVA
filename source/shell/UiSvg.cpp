@@ -32,23 +32,17 @@ constexpr int sheetHeight = 224;
 const std::array specs {
     ElementSpec { "plugin-background",  {0, 0, sheetWidth, sheetHeight} },
     ElementSpec { "plugin-frame",       {1, 1, sheetWidth - 2, sheetHeight - 2}, true },
-    ElementSpec { "search-field-fill",       {8, 8, 520, 22}, false, 0xffffffffu },
     ElementSpec { "search-results-frame", {9, 30, 518, 37}, true, 0xffffffffu },
     ElementSpec { "search-result-fill",      {18, 38, 500, 22}, false, 0xffffffffu },
     ElementSpec { "_x5F_control-tile-fill", {8, 80, 80, 80}, false, 0xff444444u },
     ElementSpec { "control-caption-fill",       {11, 98, 74, 44}, false, 0xffbbbbbbu },
     ElementSpec { "control-frame",      {8.5f, 80.5f, 79, 79}, true, 0xffbbbbbbu },
-    ElementSpec { "potentiometer-track",        {11, 89, 74, 1}, false, 0xffbbbbbbu },
-    ElementSpec { "potentiometer-thumb",        {11, 83, 13, 13}, false, 0xffbbbbbbu },
     ElementSpec { "inner-button-fill",     {11, 144, 36, 13}, false, 0xffbbbbbbu },
     ElementSpec { "inner-indicator-fill",  {49, 144, 36, 13}, false, 0xffbbbbbbu },
     ElementSpec { "routing-petal", {8, 176, 80, 8} },
 
-    ElementSpec { "page-corner-arrow", {368, 80, 16, 16} },
-
     ElementSpec { "control-raised-profile", {288, 80, 64, 32} },
     ElementSpec { "control-depressed-profile", {288, 120, 64, 32} },
-    ElementSpec { "potentiometer-track-recess", {368, 126, 64, 2} },
     ElementSpec { "routing-petal-raised-profile", {8, 192, 80, 8} },
     ElementSpec { "routing-petal-depressed-profile", {8, 208, 80, 8} },
     // Each direction has its own illumination. Only the geometry rotates in RoutingPetal.
@@ -59,7 +53,6 @@ const std::array specs {
     ElementSpec { "routing-petal-depressed-profile-bottom", {184, 208, 80, 8} },
     ElementSpec { "routing-petal-depressed-profile-left", {272, 208, 80, 8} },
     ElementSpec { "control-contact-shadow", {392, 80, 16, 16} },
-    ElementSpec { "control-surface-reflection", {416, 80, 80, 32} },
 };
 constexpr auto elementCount = static_cast<size_t>(Element::count);
 static_assert(std::tuple_size_v<decltype(specs)> == elementCount);
@@ -846,67 +839,6 @@ void paintControlTextInk(juce::Graphics& graphics, const juce::Path& ink,
         graphics.fillPath(ink, transform.translated(offset, offset));
     }
     graphics.fillPath(ink, transform);
-}
-
-void paintNavigationArrow(juce::Graphics& graphics, juce::Rectangle<float> faceBounds,
-                          juce::Colour colour, NavigationArrow direction)
-{
-    if (faceBounds.isEmpty() || colour.isTransparent()) return;
-    const juce::Graphics::ScopedSaveState saved(graphics);
-
-    // Use the visible stroke itself as the arrow footprint. The SVG path's
-    // centreline bounds are not the stroke bounds: butt caps and mitered joins
-    // extend by different amounts on different sides. Rotating around the
-    // centreline made the visible arrow shift within the placement square.
-    constexpr float iconSide = 16.0f; // original SVG artboard
-    constexpr float edgeGap = 6.0f;
-    constexpr float strokeWidth = 2.0f;
-    const auto centreline = outline(Element::pageCornerArrow,
-                                    {0.0f, 0.0f, iconSide, iconSide});
-    if (centreline.isEmpty()) return;
-
-    juce::Path arrow;
-    juce::PathStrokeType(strokeWidth, juce::PathStrokeType::mitered,
-                         juce::PathStrokeType::butt).createStrokedPath(arrow, centreline);
-    if (arrow.isEmpty()) return;
-
-    const auto paintedBounds = arrow.getBounds();
-    const auto squareSide = juce::jmax(paintedBounds.getWidth(), paintedBounds.getHeight());
-    if (faceBounds.getWidth() < squareSide + 2.0f * edgeGap
-        || faceBounds.getHeight() < squareSide + 2.0f * edgeGap) return;
-
-    // The SAME square is anchored 6 px from the caption face for every
-    // direction. Rotation happens about the visible arrow's actual centre,
-    // never its centreline or the corner of the 16x16 SVG artboard.
-    const auto squareX = direction == NavigationArrow::back
-        ? faceBounds.getX() + edgeGap
-        : faceBounds.getRight() - edgeGap - squareSide;
-    const auto squareY = direction == NavigationArrow::forward
-        ? faceBounds.getY() + edgeGap
-        : faceBounds.getBottom() - edgeGap - squareSide;
-    const juce::Rectangle<float> square(squareX, squareY, squareSide, squareSide);
-    const auto centre = paintedBounds.getCentre();
-    switch (direction)
-    {
-    case NavigationArrow::forward:
-        break;
-    case NavigationArrow::upLeft:
-        arrow.applyTransform(juce::AffineTransform::rotation(
-            -juce::MathConstants<float>::halfPi, centre.x, centre.y));
-        break;
-    case NavigationArrow::downRight:
-        arrow.applyTransform(juce::AffineTransform::rotation(
-            juce::MathConstants<float>::halfPi, centre.x, centre.y));
-        break;
-    case NavigationArrow::back:
-        arrow.applyTransform(juce::AffineTransform::rotation(
-            juce::MathConstants<float>::pi, centre.x, centre.y));
-        break;
-    }
-    arrow.applyTransform(juce::AffineTransform::translation(
-        square.getCentreX() - centre.x, square.getCentreY() - centre.y));
-    graphics.setColour(colour);
-    paintControlTextInk(graphics, arrow, {});
 }
 
 namespace

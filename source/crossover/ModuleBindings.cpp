@@ -321,7 +321,7 @@ CrossoverModuleComponent::Config makeBlockChainCrossoverConfig(BlockChainProcess
         if (suffix == "dcl.clicks")
             return ava::modules::declick::makeRepairCountControl(processor, band);
         if (suffix == "nst.file")
-            return ava::modules::nst_drop::makePanel(processor.getNstSession(band), processor.getValueTreeState(), band);
+            return ava::modules::nst_drop::makePanel(processor.getNstSession(band));
         namespace nst = ava::modules::nst_drop;
         if (suffix == "nst.mode") return nst::makeModeControl(processor.getNstSession(band), processor.getValueTreeState(), band);
         if (suffix == "nst.source") return nst::makeSourceControl(processor.getNstSession(band), processor.getValueTreeState(), band);

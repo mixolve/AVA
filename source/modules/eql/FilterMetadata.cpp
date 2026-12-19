@@ -167,18 +167,3 @@ int clampActiveFilterCount(const int filterCount)
 {
     return juce::jlimit(1, EqlModuleProcessor::maxFilterCount, filterCount);
 }
-
-juce::String filterTypeDisplayPrefix(const EqlModuleProcessor::FilterType type)
-{
-    switch (type)
-    {
-        case EqlModuleProcessor::FilterType::lowShelf: return "LSH";
-        case EqlModuleProcessor::FilterType::lowCut: return "LCT";
-        case EqlModuleProcessor::FilterType::highCut: return "HCT";
-        case EqlModuleProcessor::FilterType::highShelf: return "HSH";
-        case EqlModuleProcessor::FilterType::tilt: return "FTL";
-        case EqlModuleProcessor::FilterType::volume: return "VOL";
-        case EqlModuleProcessor::FilterType::bell:
-        default: return "BEL";
-    }
-}

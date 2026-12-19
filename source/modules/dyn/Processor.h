@@ -45,7 +45,6 @@ public:
     void markParametersDirty() noexcept;
     void setProcessingInputChannel(int choice) noexcept;
     bool isSidechainChannelAvailable(int choice) const;
-    bool listensToOtherInput(size_t rangeIndex, int inputChoice) const noexcept;
 
 private:
     static constexpr size_t numRanges = dyn::dsp::ProcessorBank::numRanges;

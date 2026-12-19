@@ -273,7 +273,6 @@ private:
 
 public:
     bool hasActiveTextPrompt() const noexcept { return textPromptOverlay != nullptr; }
-    bool isHostSlotAssigned(const juce::String& parameterId) const;
     ava::HostSlotAssignmentResult handleHostSlotAssignRequest(const juce::String& parameterId);
     void showTextPrompt(const juce::String& currentText,
                         std::function<bool(const juce::String&)> onCommit,
@@ -501,7 +500,6 @@ private:
     std::unique_ptr<juce::TooltipWindow> dockTooltipWindow;
     juce::Component::SafePointer<ControlSearchPanel> controlHelpPanel, nstStatusPanel;
     std::unique_ptr<juce::Component> controlHelpClickShield;
-    void selectControlHelp(juce::Component* target, juce::Point<int> screen);
     juce::String controlHelpText;
     bool controlHelpOverlayVisible = false;
     void paintControlHelpOverlay(juce::Graphics&);

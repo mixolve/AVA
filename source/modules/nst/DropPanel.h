@@ -19,7 +19,7 @@ inline bool isSeedParameter(const juce::String& id)
 }
 void configureSeed(ParameterControl&, juce::AudioProcessorValueTreeState&);
 void refreshSeed(ParameterControl&, bool enabled);
-std::unique_ptr<juce::Component> makePanel(std::shared_ptr<Session>, juce::AudioProcessorValueTreeState&, size_t band);
+std::unique_ptr<juce::Component> makePanel(std::shared_ptr<Session>);
 std::unique_ptr<juce::Component> makeStartControl(std::shared_ptr<Session>, juce::AudioProcessorValueTreeState&, size_t band);
 std::unique_ptr<juce::Component> makeProgressControl(std::shared_ptr<Session>);
 enum class Result : size_t { first, second, both };

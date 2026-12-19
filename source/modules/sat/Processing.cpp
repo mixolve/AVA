@@ -347,30 +347,24 @@ void Processor::process(double& left, double& right, bool stereo) noexcept
     else
         peak = std::max(inputPeak, peak * current.dynamicsReleaseCoeff);
     // KNEE is the 10%-to-90% width in dB, centered on THRESH at 50%.
-    // The old ~38.17 dB curve remains available for loaded projects;
-    // the new 12 dB default uses the narrower knee specified by the user.
-    // Zero is a hard transition; larger values give a smoother response.
-    double loudness = peak / (peak + current.dynamicsSensitivity);
-    if (std::abs(current.dynamicsKneeDb - double(dynamicsOriginalKneeWidthDb)) > 0.0001)
+    double loudness;
+    if (current.dynamicsKneeDb < 0.01)
+        loudness = peak > current.dynamicsSensitivity ? 1.0
+                 : peak < current.dynamicsSensitivity ? 0.0 : 0.5;
+    else
     {
-        if (current.dynamicsKneeDb < 0.01)
-            loudness = peak > current.dynamicsSensitivity ? 1.0
-                     : peak < current.dynamicsSensitivity ? 0.0 : 0.5;
+        // Working with a ratio <= 1 avoids overflow at narrow knees.
+        const auto ratio = peak / current.dynamicsSensitivity;
+        const auto slope = double(dynamicsSigmoidWidthDb) / current.dynamicsKneeDb;
+        if (ratio <= 1.0)
+        {
+            const auto scaled = std::pow(ratio, slope);
+            loudness = scaled / (1.0 + scaled);
+        }
         else
         {
-            // Working with a ratio <= 1 avoids overflow at narrow knees.
-            const auto ratio = peak / current.dynamicsSensitivity;
-            const auto slope = double(dynamicsOriginalKneeWidthDb) / current.dynamicsKneeDb;
-            if (ratio <= 1.0)
-            {
-                const auto scaled = std::pow(ratio, slope);
-                loudness = scaled / (1.0 + scaled);
-            }
-            else
-            {
-                const auto scaled = std::pow(1.0 / ratio, slope);
-                loudness = 1.0 / (1.0 + scaled);
-            }
+            const auto scaled = std::pow(1.0 / ratio, slope);
+            loudness = 1.0 / (1.0 + scaled);
         }
     }
     const auto weight = current.dynamics >= 0 ? loudness : 1.0 - loudness;

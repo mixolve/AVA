@@ -1206,10 +1206,8 @@ void refreshSeed(ParameterControl& control, bool enabled)
     control.setBottomActionEnabled("RANDOM", enabled);
 }
 
-std::unique_ptr<juce::Component> makePanel(std::shared_ptr<Session> session,
-                                           juce::AudioProcessorValueTreeState& state, size_t band)
+std::unique_ptr<juce::Component> makePanel(std::shared_ptr<Session> session)
 {
-    juce::ignoreUnused(state, band);
     return std::make_unique<DropPanel>(std::move(session));
 }
 
@@ -1243,7 +1241,7 @@ private:
     std::vector<std::unique_ptr<juce::Button>> buttons;
 };
 
-void configureActionTile(BoxTextButton& tile, ActionRow& row, const juce::String& title)
+static void configureActionTile(BoxTextButton& tile, ActionRow& row, const juce::String& title)
 {
     tile.getProperties().set("disableDockSelection", true);
     tile.setButtonText(title);
@@ -1252,7 +1250,7 @@ void configureActionTile(BoxTextButton& tile, ActionRow& row, const juce::String
     tile.setReadoutActionRow(row);
 }
 
-InternalControlButton& addPush(ActionRow& row, const juce::String& label, const juce::String& help,
+static InternalControlButton& addPush(ActionRow& row, const juce::String& label, const juce::String& help,
                                std::function<void()> action)
 {
     auto button = std::make_unique<InternalControlButton>(label);

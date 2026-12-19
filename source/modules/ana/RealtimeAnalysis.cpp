@@ -61,9 +61,6 @@ void Processor::analyse(const juce::AudioBuffer<float>& buffer, int transportSta
 
     const auto page = getAnalyzerPageState();
     const auto channels = juce::jmin(buffer.getNumChannels(), analysisScratch.getNumChannels());
-    bool clipped = false;
-    for (int channel = channels; channel < buffer.getNumChannels() && !clipped; ++channel)
-        clipped = buffer.getMagnitude(channel, 0, buffer.getNumSamples()) >= 1.0f;
     for (int offset = 0; offset < buffer.getNumSamples(); offset += analysisScratch.getNumSamples())
     {
         const auto count = juce::jmin(analysisScratch.getNumSamples(), buffer.getNumSamples() - offset);
@@ -74,7 +71,6 @@ void Processor::analyse(const juce::AudioBuffer<float>& buffer, int transportSta
             for (int sample = 0; sample < count; ++sample)
             {
                 const auto raw = input[sample];
-                clipped |= std::abs(raw) >= 1.0f;
                 const auto adjusted = raw * analysisGain;
                 samples[sample] = std::isfinite(adjusted) ? adjusted : 0.0f;
             }
@@ -160,7 +156,6 @@ void Processor::analyse(const juce::AudioBuffer<float>& buffer, int transportSta
         }
     }
 
-    juce::ignoreUnused(clipped);
     if (hostTransportStateAvailable)
         hostWasPlaying = hostIsPlaying;
 

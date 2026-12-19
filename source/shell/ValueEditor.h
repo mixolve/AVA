@@ -2,6 +2,7 @@
 
 #include "Controls.h"
 #include "UiSvg.h"
+#include "SliderRange.h"
 #include <algorithm>
 #include <cmath>
 #include <iterator>
@@ -44,12 +45,7 @@ public:
 
     static double rangePosition(juce::Slider& slider, double plainValue)
     {
-        const auto range = slider.getNormalisableRange();
-        if (range.end <= range.start) return 0.0;
-        const auto value = juce::jlimit(range.start, range.end, plainValue);
-        if (range.start > 0.0 && range.skew < 1.0 && !range.symmetricSkew)
-            return juce::jlimit(0.0, 1.0, std::log(value / range.start) / std::log(range.end / range.start));
-        return juce::jlimit(0.0, 1.0, slider.valueToProportionOfLength(value));
+        return ava::slider_range::position(slider, plainValue);
     }
 
     static constexpr int compactMarkerSize = 8;
@@ -108,15 +104,7 @@ public:
 
     static double valueAt(juce::Slider& slider, double position)
     {
-        position = juce::jlimit(0.0, 1.0, position);
-        const auto range = slider.getNormalisableRange();
-        if (range.start > 0.0 && range.skew < 1.0 && !range.symmetricSkew)
-        {
-            if (position <= 0.0) return range.start;
-            if (position >= 1.0) return range.end;
-            return range.start * std::exp(position * std::log(range.end / range.start));
-        }
-        return slider.proportionOfLengthToValue(position);
+        return ava::slider_range::valueAt(slider, position);
     }
 
     bool beginFromValue(const juce::MouseEvent& event, juce::Rectangle<int> bounds, juce::Slider& slider,

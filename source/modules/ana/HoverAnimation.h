@@ -1,5 +1,5 @@
 #pragma once
-#include "DisclosureAnimation.h"
+#include "../../shell/DisclosureAnimation.h"
 #include "PointerInput.h"
 
 // Hover begins after 50 ms from mouse entry (not from the next paint).
@@ -56,13 +56,6 @@ public:
 
     float amount(const bool active)
     {
-        if (ana::ui::hiddenValueDrags > 0)
-        {
-            inheritedHover = pendingHover = false;
-            stopTimer();
-            animation.snap(false);
-            return 0.0f;
-        }
         const auto pointerPosition = juce::Desktop::getMousePosition();
         if (inheritedHover)
         {
@@ -137,7 +130,7 @@ private:
 
     juce::Component& component;
     const bool wholeComponentHover;
-    AnaDisclosureAnimation animation { component, 20.0 };
+    DisclosureAnimation animation { component, 20.0 };
     juce::Point<int> lastPointerPosition, inheritedPosition;
     bool inheritedHover = false;
     bool pendingHover = false;

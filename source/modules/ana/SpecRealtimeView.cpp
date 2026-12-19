@@ -65,25 +65,16 @@ AnaRealtimeSpecView::AnaRealtimeSpecView(AnaModuleProcessor& processorRef,
     {
         control->setCompact(true);
         control->setRangeAdjustmentEnabled(false);
-        control->onValueChanged = [this] { repaint(); };
     }
 
-    frequencyLowControl.onValueChanged = [this]
+    const auto frequencyChanged = [this]
     {
         if (viewMode == ViewMode::map)
-        {
             clearSpectrogram();
-        }
         repaint();
     };
-    frequencyHighControl.onValueChanged = [this]
-    {
-        if (viewMode == ViewMode::map)
-        {
-            clearSpectrogram();
-        }
-        repaint();
-    };
+    frequencyLowControl.onValueChanged = frequencyChanged;
+    frequencyHighControl.onValueChanged = frequencyChanged;
     rangeLowControl.onValueChanged = [this] { repaint(); };
     rangeHighControl.onValueChanged = [this] { repaint(); };
 

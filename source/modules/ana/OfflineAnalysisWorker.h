@@ -26,7 +26,6 @@ public:
     ~Worker() override;
 
     void request(AnalysisRequest request, bool forceRefresh = false);
-    void rescheduleLatest(uint64_t regionGeneration);
     void cancel();
     void stop();
 

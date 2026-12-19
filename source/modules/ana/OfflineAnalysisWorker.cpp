@@ -89,26 +89,6 @@ void Worker::cancel()
     progress.store(100, std::memory_order_release);
 }
 
-void Worker::rescheduleLatest(const uint64_t regionGeneration)
-{
-    const juce::ScopedLock scopedLock(stateLock);
-
-    if (stopped.load(std::memory_order_acquire) || latestSettings.revision == 0)
-        return;
-
-    // Host-enumerated source state is authoritative.
-    if (latestSettings.hasHostSourceChoices())
-        return;
-
-    latestSettings.regionGeneration = regionGeneration;
-    latestSettings.revision = newRevision();
-    latestRevision.store(latestSettings.revision, std::memory_order_relaxed);
-    pendingRequest = latestSettings;
-    retryingAfterError.store(false, std::memory_order_relaxed);
-    progress.store(0, std::memory_order_release);
-    notify();
-}
-
 std::shared_ptr<const AnalysisResult> Worker::getAnalysisResult() const
 {
     const juce::ScopedLock scopedLock(stateLock);

@@ -204,13 +204,6 @@ void DynModuleProcessor::markParametersDirty() noexcept
     parametersDirty.store(true, std::memory_order_relaxed);
 }
 
-bool DynModuleProcessor::listensToOtherInput(size_t rangeIndex, int inputChoice) const noexcept
-{
-    using Slot = dyn::parameters::ParameterSlot;
-    return loadParameter(rangeIndex, Slot::sidechainListen) >= 0.5f
-        && juce::roundToInt(loadParameter(rangeIndex, Slot::sidechainChannel)) != inputChoice;
-}
-
 float DynModuleProcessor::loadParameter(size_t rangeIndex, dyn::parameters::ParameterSlot slot) const noexcept
 {
     if (rangeIndex >= numRanges) return 0.0f;

@@ -794,49 +794,6 @@ juce::StringArray InstanceLinkRegistry::unitLinkTargets(uint64_t source)
     return sizedUnitLinkTargets(state, readUnitLinkCount(state));
 }
 
-void InstanceLinkRegistry::setUnitLinkCount(uint64_t source, int count)
-{
-    if (!impl) return;
-    std::lock_guard lock(impl->mutex);
-    const auto it = impl->entries.find(source);
-    if (it == impl->entries.end() || it->second.internal) return;
-    auto& state = it->second.processor->getValueTreeState().state;
-    count = juce::jlimit(1, maxUnitLinks, count);
-    const auto targets = sizedUnitLinkTargets(state, count);
-    state.setProperty(AvaAudioProcessor::linkCountStateKey, count, nullptr);
-    state.setProperty(AvaAudioProcessor::linkTargetsStateKey, targets.joinIntoString(";"), nullptr);
-    reconcileSavedLinks();
-}
-
-bool InstanceLinkRegistry::setUnitLinkTarget(uint64_t source, int index, uint64_t target)
-{
-    if (!impl || source == target) return false;
-    std::lock_guard lock(impl->mutex);
-    reconcileSavedLinks();
-    const auto from = impl->entries.find(source);
-    if (from == impl->entries.end() || from->second.internal) return false;
-    auto& state = from->second.processor->getValueTreeState().state;
-    const auto count = readUnitLinkCount(state);
-    if (index < 0 || index >= count) return false;
-    juce::String uuid, pluginUuid;
-    if (target != 0)
-    {
-        const auto to = impl->entries.find(target);
-        if (to == impl->entries.end() || !from->second.acceptsPeer(to->second)) return false;
-        uuid = from->second.linkIdentity(to->second);
-        pluginUuid = to->second.pluginUuid();
-    }
-    auto targets = sizedUnitLinkTargets(state, count);
-    for (int row = 0; row < count; ++row)
-        if (row != index && uuid.isNotEmpty() && (targets[row] == uuid || targets[row] == pluginUuid)) return false;
-    if (targets[index] == uuid) return false;
-    targets.set(index, uuid);
-    state.setProperty(AvaAudioProcessor::linkCountStateKey, count, nullptr);
-    state.setProperty(AvaAudioProcessor::linkTargetsStateKey, targets.joinIntoString(";"), nullptr);
-    reconcileSavedLinks();
-    return true;
-}
-
 bool InstanceLinkRegistry::linkDraggedUnit(uint64_t source, uint64_t target)
 {
     if (!impl || source == target) return false;

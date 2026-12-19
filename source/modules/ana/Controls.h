@@ -1,7 +1,7 @@
 #pragma once
 
 #include <JuceHeader.h>
-#include "UppercaseText.h"
+#include "../../shell/UppercaseText.h"
 #include "HoverAnimation.h"
 #include "../../shell/HostSlotGesture.h"
 
@@ -16,15 +16,12 @@ public:
     AnaCopyPasteTextEditor();
     void paint(juce::Graphics& g) override;
     void setText(const juce::String& text, bool sendChangeMessage = true)
-    { juce::TextEditor::setText(ana_uppercaseText(text), sendChangeMessage); }
+    { juce::TextEditor::setText(uppercaseText(text), sendChangeMessage); }
     ~AnaCopyPasteTextEditor() override;
     juce::MouseCursor getMouseCursor() override { return juce::MouseCursor::NormalCursor; }
     void mouseDown(const juce::MouseEvent& event) override;
     void addPopupMenuItems(juce::PopupMenu&, const juce::MouseEvent*) override;
     void performPopupMenuAction(int menuItemID) override;
-    // When a control has an embedded footer, open CP/PST there instead of
-    // creating a floating menu. Return true when the event was handled.
-    std::function<bool()> onInlineClipboardRequested;
 private:
     class EditorLookAndFeel final : public juce::LookAndFeel_V4
     {
@@ -66,16 +63,8 @@ public:
     void editorShown(juce::TextEditor* editor) override;
     void editorAboutToBeHidden(juce::TextEditor* editor) override;
     void inputAttemptWhenModal() override;
-    bool canModalEventBeSentToComponent(const juce::Component* target) override;
-    // Main-window readouts close on a click outside and use the UD-row
-    // clipboard controls; auxiliary editable labels retain their own menu.
-    bool closeOnOutsideClick = false;
-    std::function<bool(AnaCopyPasteTextEditor&)> onReadoutClipboardRequested;
-    std::function<bool(const juce::Component*)> onAllowReadoutClipboardMouse;
-    std::function<void()> onReadoutEditorClosed;
     void textEditorTextChanged(juce::TextEditor&) override {}
     void textEditorFocusLost(juce::TextEditor&) override {}
-    std::function<void(bool)> onEditorVisibilityChanged;
 
 private:
     AnaHoverAnimation hover { *this };
@@ -181,7 +170,7 @@ private:
         void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
         { if (onWheel) onWheel(e, w); }
     } choiceViewport;
-    AnaDisclosureAnimation reveal { *this };
+    DisclosureAnimation reveal { *this, 80.0 };
     int selectedIndex = -1;
     int pendingChoice = -1;
     bool animationStarted = false, closePosted = false;

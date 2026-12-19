@@ -121,11 +121,13 @@ public:
         {
             for (size_t i = 0; i < row.size(); ++i)
             {
+               #if JUCE_DEBUG
                 // Keep split-row captions consistent across all ANA modes.
                 if (row.size() == 2 || row.size() == 3)
                     if (auto* button = dynamic_cast<InternalControlButton*>(row[i]))
                         jassert(button->getButtonText().length() == (row.size() == 2 ? 3 : 2)
                             || button->getButtonText() == "ON/OFF");
+               #endif
                 row[i]->setBounds(controlStripCell(line, int(i), int(row.size())));
             }
         };
@@ -782,7 +784,7 @@ void View::buildControls()
     freezeControl->getProperties().set("controlHelp", "Freezes the current live analyzer display.");
     freezeControl->setToggleAppearance(true);
     addParameter(mainRow, P::compensationParameterId, "COMP", realtime);
-    auto* monitorField = addParameter(mainRow, P::offlineMonitorParameterId, "MONITOR", offlineReady);
+    auto* offlineMonitorField = addParameter(mainRow, P::offlineMonitorParameterId, "MONITOR", offlineReady);
     auto* keepField = addParameter(mainRow, P::offlineKeepSecondTakeParameterId, "KST", offlineReady);
     auto* refreshField = addAction(mainRow, "REFR", [this] { processor->forceOfflineRefresh(); }, offlineReady);
     refreshField->setDisplayText("REFR");
@@ -948,11 +950,11 @@ void View::buildControls()
     takeGroup->getProperties().set("controlHelp", "Selects offline take and monitoring");
     embedValue(*takeGroup, *takeControl);
     embedValue(*takeGroup, *keepField);
-    embedValue(*takeGroup, *monitorField);
+    embedValue(*takeGroup, *offlineMonitorField);
     keepField->getProperties().set("valueDisplayPrefix", "KST ");
-    monitorField->getProperties().set("valueDisplayPrefix", "MON ");
+    offlineMonitorField->getProperties().set("valueDisplayPrefix", "MON ");
     takeGroup->middle = {takeControl};
-    takeGroup->bottom = {keepField, monitorField};
+    takeGroup->bottom = {keepField, offlineMonitorField};
     groupAnchors.emplace_back(takeControl, takeGroup.get());
     groupedControls.push_back(std::move(takeGroup));
     groupLevelValues("WINDOW", "Opens or pins the analyzer window", windowButton, topControl);

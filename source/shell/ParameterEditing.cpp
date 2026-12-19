@@ -138,7 +138,6 @@ void parameter_control_support::bindParameterIndicators(ValueBoxComponent& value
     std::function<juce::RangedAudioParameter*()> parameter, juce::AudioProcessorValueTreeState& state)
 {
     if (auto* field = dynamic_cast<ParameterField*>(&source)) field->enableQuickActions(value);
-    // SL no longer occupies a footer cell. The value face owns the binding.
     value.bottomIndicators[0] = {};
     value.slotAssignment = [&source, parameterId, parameter]
     {

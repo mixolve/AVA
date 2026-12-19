@@ -10,7 +10,6 @@
 
 #include <JuceHeader.h>
 
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -42,25 +41,14 @@ struct AnalysisRequest
     float lvlsRmsWindowMs = lvls::defaultRmsWindowMilliseconds;
     float lvlsPeakHoldMs = lvls::defaultPeakHoldMilliseconds;
     float compensationDb = 0.0f;
-    uint64_t regionGeneration = 0;
     uint64_t revision = 0;
-
-    bool hasHostSourceChoices() const noexcept
-    {
-        return useHostTakeChoices || std::any_of(sourceChoices.begin(), sourceChoices.end(),
-            [] (const auto& choice) { return choice.hostEnumerated; });
-    }
 
     bool hasSameSettings(const AnalysisRequest& other) const
     {
-        const auto compareOfflineRegionGeneration =
-            ! hasHostSourceChoices() && ! other.hasHostSourceChoices();
-
         if (! juce::exactlyEqual(compensationDb, other.compensationDb) || analyzerPage != other.analyzerPage
             || takeNumber != other.takeNumber
             || sourceChoices != other.sourceChoices
-            || useHostTakeChoices != other.useHostTakeChoices
-            || (compareOfflineRegionGeneration && regionGeneration != other.regionGeneration))
+            || useHostTakeChoices != other.useHostTakeChoices)
             return false;
 
         switch (analyzerPage)

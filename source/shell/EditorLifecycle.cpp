@@ -310,23 +310,6 @@ private:
 };
 }
 
-void AvaAudioProcessorEditor::selectControlHelp(juce::Component* target, juce::Point<int> screen)
-{
-    juce::String hint;
-    for (auto* item = target; item != nullptr && item != this; item = item->getParentComponent())
-        if (item->getName() == "SEARCH") return;
-    for (auto* item = target; item != nullptr && item != this; item = item->getParentComponent())
-    {
-        if (ava::manual_text::isPresentationTarget(item)) continue;
-        hint = control_help::describe(*item, screen);
-        if (hint.isNotEmpty()) break;
-    }
-    // A click on an unrecognised control/background must not run its action.
-    controlHelpText = std::move(hint);
-    updateControlHelp();
-    repaint();
-}
-
 void AvaAudioProcessorEditor::updateControlHelp()
 {
     if (getNavigationHost() != this) return;

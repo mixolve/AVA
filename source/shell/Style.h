@@ -15,7 +15,7 @@ int getEditorContentInset(const juce::Component& component) noexcept;
 int getEditorHeight(const juce::Component& component) noexcept;
 int getEditorWidth(const juce::Component& component) noexcept;
 int getExpandedEditorWidth(int columns = viewportControlColumns) noexcept;
-int getDockLength(bool vertical, int controls = viewportControlColumns) noexcept;
+int getDockLength(int controls) noexcept;
 
 inline constexpr int defaultUiCornerRadius = 0;
 juce::Path makeUiCornerPath(juce::Rectangle<float> bounds, float radius = defaultUiCornerRadius);

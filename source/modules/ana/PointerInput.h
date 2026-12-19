@@ -5,14 +5,13 @@
 
 namespace ana::ui
 {
-inline int hiddenValueDrags = 0;
 #if JUCE_MAC
 inline const juce::Identifier auxiliaryPointerInside { "ana.auxiliaryPointerInside" };
 #endif
 
 inline bool isMouseHovering(const juce::Component& component, juce::Rectangle<int> region)
 {
-    if (hiddenValueDrags > 0 || !component.isShowing()) return false;
+    if (!component.isShowing()) return false;
    #if JUCE_MAC
     auto* top = component.getTopLevelComponent();
     const auto& properties = top->getProperties();

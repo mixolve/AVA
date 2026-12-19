@@ -49,7 +49,7 @@ public:
         AnaControlAppearance style(false,editing?0.0f:hover.amount(interactive && ana::ui::isMouseHovering(*this)),editing);
         style.paintFrame(g,getLocalBounds());
         if(editor) return;
-        const auto text=ana_uppercaseText(displayTextProvider?displayTextProvider():target.getTextFromValue(target.getValue()));
+        const auto text=uppercaseText(displayTextProvider?displayTextProvider():target.getTextFromValue(target.getValue()));
         const auto textBounds=getLocalBounds().reduced(ana::ui::gap.pixels(),0);
         textRaster.prepare(text,getLocalBounds(),textBounds,
             g.getInternalContext().getPhysicalPixelScaleFactor());

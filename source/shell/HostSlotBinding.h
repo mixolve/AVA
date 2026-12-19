@@ -23,8 +23,8 @@ private:
 class PulseParameter final : public juce::AudioParameterBool
 {
 public:
-    PulseParameter(juce::String id, juce::String name, std::function<void()> triggerIn)
-        : AudioParameterBool(juce::ParameterID { id, 1 }, name, false), trigger(std::move(triggerIn)) {}
+    PulseParameter(juce::String id, juce::String parameterName, std::function<void()> triggerIn)
+        : AudioParameterBool(juce::ParameterID { id, 1 }, parameterName, false), trigger(std::move(triggerIn)) {}
     float getValue() const override { return level.load(std::memory_order_relaxed) ? 1.0f : 0.0f; }
     void setValue(float value) override
     {

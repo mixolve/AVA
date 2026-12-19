@@ -9,7 +9,7 @@
 
 AnaCopyPasteTextEditor::AnaCopyPasteTextEditor()
 {
-    setInputFilter(new AnaUppercaseEditorInputFilter(), true);
+    setInputFilter(new UppercaseEditorInputFilter(), true);
     setLookAndFeel(&editorLookAndFeel);
     setMouseCursor(juce::MouseCursor::NormalCursor);
     setIndents(2, 0);
@@ -83,7 +83,6 @@ void AnaCopyPasteTextEditor::mouseDown(const juce::MouseEvent& event)
         juce::TextEditor::mouseDown(event);
         return;
     }
-    if (onInlineClipboardRequested != nullptr && onInlineClipboardRequested()) return;
     auto* scope = getTopLevelComponent();
     contextMenu.reset();
     const auto selection = getHighlightedRegion();
@@ -169,7 +168,7 @@ void AnaEllipsisLabel::paint(juce::Graphics& graphics)
                                    : ana::ui::light);
     graphics.setFont(getFont());
     const auto bounds = getBorderSize().subtractedFrom(getLocalBounds()).translated(0, textVerticalOffset);
-    ana::ui::drawScrollableText(graphics, ana_uppercaseText(getText()), bounds, getFont(), getJustificationType());
+    ana::ui::drawScrollableText(graphics, uppercaseText(getText()), bounds, getFont(), getJustificationType());
     graphics.setColour(isEnabled() ? findColour(juce::Label::outlineColourId) : ana::ui::light);
     graphics.drawRect(getLocalBounds());
 }
@@ -215,7 +214,7 @@ void AnaEllipsisLabel::editorShown(juce::TextEditor* editor)
     if (editor == nullptr)
         return;
 
-    editor->setText(ana_uppercaseText(editor->getText()), false);
+    editor->setText(uppercaseText(editor->getText()), false);
     const auto border = getBorderSize();
     editor->setBorder(juce::BorderSize<int>(border.getTop(), border.getLeft(),
                                             border.getBottom(), std::max(0, border.getRight() - 2)));
@@ -226,41 +225,11 @@ void AnaEllipsisLabel::editorShown(juce::TextEditor* editor)
     editor->setColour(juce::TextEditor::focusedOutlineColourId, juce::Colours::transparentBlack);
     editor->setColour(juce::TextEditor::shadowColourId, juce::Colours::transparentBlack);
 
-    if (auto* clipboardEditor = dynamic_cast<AnaCopyPasteTextEditor*>(editor))
-    {
-        juce::Component::SafePointer<AnaEllipsisLabel> safeLabel(this);
-        juce::Component::SafePointer<AnaCopyPasteTextEditor> safeEditor(clipboardEditor);
-        clipboardEditor->onInlineClipboardRequested = [safeLabel, safeEditor]
-        {
-            return safeLabel != nullptr && safeEditor != nullptr
-                && safeLabel->onReadoutClipboardRequested
-                && safeLabel->onReadoutClipboardRequested(*safeEditor);
-        };
-    }
-
-    // Auxiliary windows pass shortcuts to the host except while inline text editing is active.
-    if (onEditorVisibilityChanged)
-        onEditorVisibilityChanged(true);
-
     alignEditorToPaintedText();
-}
-
-bool AnaEllipsisLabel::canModalEventBeSentToComponent(const juce::Component* target)
-{
-    return (onAllowReadoutClipboardMouse && onAllowReadoutClipboardMouse(target))
-        || juce::Label::canModalEventBeSentToComponent(target);
 }
 
 void AnaEllipsisLabel::inputAttemptWhenModal()
 {
-    // The main-window readout should commit as soon as the user clicks anywhere
-    // outside it, including buttons and other readouts (not just empty space).
-    // CP/PST are allowed to receive modal mouse events instead.
-    if (closeOnOutsideClick)
-    {
-        hideEditor(false);
-        return;
-    }
     auto* clicked=ana::ui::componentAtPointer(*this);
     if (ana::ui::isEmptyEditorBackground(clicked)) { hideEditor(false); return; }
     if (auto* editor=getCurrentTextEditor()) editor->grabKeyboardFocus();
@@ -268,14 +237,6 @@ void AnaEllipsisLabel::inputAttemptWhenModal()
 
 void AnaEllipsisLabel::editorAboutToBeHidden(juce::TextEditor*)
 {
-    if (onReadoutEditorClosed) onReadoutEditorClosed();
     hover.inherit(false);
-    // Re-enable host shortcut passthrough after Label finishes TextEditor teardown.
-    juce::Component::SafePointer<AnaEllipsisLabel> safeLabel(this);
-    juce::MessageManager::callAsync([safeLabel]
-    {
-        if (safeLabel != nullptr && ! safeLabel->isBeingEdited()
-            && safeLabel->onEditorVisibilityChanged)
-            safeLabel->onEditorVisibilityChanged(false);
-    });
+
 }

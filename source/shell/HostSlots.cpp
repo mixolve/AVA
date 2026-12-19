@@ -52,23 +52,6 @@ juce::String AvaAudioProcessor::getHostSlotTargetId(const int slot) const
     return getRoutingOwner().parameters.state.getProperty(getHostSlotTargetStateKey(slot)).toString();
 }
 
-bool AvaAudioProcessor::isHostParameterAssigned(const juce::String& id) const
-{
-    const auto& owner = getRoutingOwner();
-    // UI-only assignment lookup: painting must never take the audio lock.
-    const auto canonical = getHostAssignmentTargetId(id);
-    int instance = 0;
-    juce::String local;
-    const auto acceptsLocal = ava::routing::parseParameterTarget(canonical, instance, local)
-        && instance == owner.getRoutingInstanceId() && local != paramGlobalBypassId;
-    for (int slot = 0; slot < hostAutomationSlotCount; ++slot)
-    {
-        const auto assigned = owner.getHostSlotTargetId(slot);
-        if (assigned == canonical || (acceptsLocal && assigned == local)) return true;
-    }
-    return false;
-}
-
 ava::HostSlotAssignmentResult AvaAudioProcessor::toggleHostSlotAssignment(const juce::String& id)
 {
     auto& owner = getRoutingOwner();
