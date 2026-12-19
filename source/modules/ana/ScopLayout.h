@@ -20,8 +20,6 @@ inline int waveformRightInset() noexcept
 }
 inline constexpr int minimumRealtimeBandHeight = ana::ui::controlHeight
     + 2 * ana::ui::gap.pixels();
-inline constexpr int minimumOfflineBandHeight = ana::ui::controlHeight
-    + 3 * ana::ui::gap.pixels() + bandRangeSliderHeight;
 constexpr int minimumEditorHeightForBands(const int minimumBandHeight,
                                           const size_t bandCount = ana::dsp::ScopCrossover::numBands) noexcept
 {

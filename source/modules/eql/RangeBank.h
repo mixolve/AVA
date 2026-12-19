@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Processor.h"
-#include "../shared/BlockRangeBank.h"
+#include "../shared/ProcessorRangeBank.h"
 
 #include <cstddef>
 

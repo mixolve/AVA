@@ -400,14 +400,6 @@ void ParameterField::mirrorBottomActions(const ParameterField& source)
     }
 }
 
-bool ParameterField::hasTopInternalControls() const noexcept
-{
-    for (auto* child : getChildren())
-        if (const auto* value = dynamic_cast<const ValueBoxComponent*>(child))
-            return value->hasTopInternalControls();
-    return false;
-}
-
 bool ParameterField::hasBottomInternalControls() const noexcept
 {
     if (hasQuickButton() || bottomAccessory != nullptr || bottomComponent != nullptr

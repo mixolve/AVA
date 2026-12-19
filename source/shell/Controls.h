@@ -335,7 +335,6 @@ public:
     // The full tile remains the anchor for the frame and SL/BP strip.
     // Only this rectangle is covered by the inline editor.
     juce::Rectangle<int> getValueEditBounds() const;
-    bool hasTopInternalControls() const noexcept;
     bool hasBottomInternalControls() const noexcept;
     int bottomIndicatorAt(juce::Point<int>) const;
     double getDisplayedValue() const;
@@ -508,7 +507,6 @@ private:
     bool selectsByName() const;
     juce::Rectangle<int> getActionBounds() const;
     void paintBottomIndicators(juce::Graphics&);
-    void updateDockBadgeTooltip(juce::Point<int> position);
     int pressedBottomIndicator = -1;
     juce::ModifierKeys clickModifiers;
 

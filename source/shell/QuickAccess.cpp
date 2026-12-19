@@ -911,7 +911,7 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
         }
         else if (auto* push = dynamic_cast<PushControl*>(source))
         {
-            auto control = std::make_unique<PushControl>(push->getTitleText(), push->hasTopInternalControls());
+            auto control = std::make_unique<PushControl>(push->getTitleText(), false);
             control->setRestingState(push->getRestingState());
             for (const auto* property : {"pageCornerArrow", "unitPageBack", "pushOpensWindow", "pushPicksItem"})
                 if (bool(push->getProperties().getWithDefault(property, false)))

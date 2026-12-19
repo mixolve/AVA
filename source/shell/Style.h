@@ -59,13 +59,11 @@ int getSquareControlSize(const juce::Component& component) noexcept;
 int getCompactControlSize(const juce::Component& component) noexcept;
 
 inline constexpr int standardControlTextZoneHeight = 44;
-inline constexpr int maximumStoredEditorDimension = 4096;
 inline constexpr int rowHeight = 30;
 inline constexpr float uiFontSize = 22.0f;
 
 juce::Colour uiPanelBackground();
 inline const auto uiWhite = juce::Colour(0xffffffff);
-inline const auto uiIndicatorActive = juce::Colour(0xffbbbbbb);
 inline const auto uiIndicatorInactive = juce::Colour(0xffbbbbbb);
 inline const auto uiIndicatorDisabled = juce::Colour(0xff888888);
 inline const auto uiGreyLight = juce::Colour(0xffbbbbbb);

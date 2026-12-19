@@ -59,7 +59,6 @@ public:
     }
     int getBottomIndicatorSize() const noexcept;
     int getBottomComponentCount() const noexcept;
-    bool hasTopInternalControls() const noexcept;
     bool hasBottomInternalControls() const noexcept;
     juce::Rectangle<int> getBottomSideZone(juce::Rectangle<int> bounds, int side) const;
     // Layout for the filled bottom-row text indicators (one or several).

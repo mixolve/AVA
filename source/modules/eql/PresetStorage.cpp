@@ -99,6 +99,7 @@ static bool writeXmlToFile(const juce::XmlElement& element, const juce::File& fi
         outputStream->flush();
         if (outputStream->getStatus().failed())
             return false;
+        outputStream.reset();
         return temporaryFile.overwriteTargetFileWithTemporary();
     }
 

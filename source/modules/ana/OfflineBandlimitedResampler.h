@@ -38,29 +38,6 @@ public:
         return output;
     }
 
-    static float interpolate(const float* source,
-                             const int sourceSampleCount,
-                             const double sourcePosition,
-                             const double sourceIncrement) noexcept
-    {
-        if (source == nullptr || sourceSampleCount <= 0)
-            return 0.0f;
-
-        const auto centre = static_cast<int>(std::floor(sourcePosition));
-        const auto* weights = getKernelTable().get(cutoffLevelFor(sourceIncrement), phaseFor(sourcePosition, centre));
-        auto weightedSample = 0.0f;
-
-        for (auto tap = 0; tap < kernelSize; ++tap)
-        {
-            const auto sampleIndex = centre - kernelRadius + 1 + tap;
-            if (sampleIndex >= 0 && sampleIndex < sourceSampleCount)
-                weightedSample += source[sampleIndex] * weights[tap];
-        }
-
-        return weightedSample;
-    }
-
-
 private:
     static constexpr int kernelSize = kernelRadius * 2;
     static constexpr int phaseCount = 512;

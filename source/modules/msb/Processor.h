@@ -10,7 +10,6 @@ public:
 void prepare(double) {} void reset() noexcept {} void setParameters(const ava::modules::msb::Parameters& p, bool);
 void process(double& left,double& right) noexcept;
 bool isActive() const noexcept { return enabled; }
-int getLatencySamples() const noexcept { return 0; }
 private: double midAmount=0.,sideAmount=0.; bool enabled=false;
 };
 }

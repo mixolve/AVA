@@ -292,7 +292,7 @@ juce::Rectangle<int> getControlTextBounds(const juce::Component& component, juce
     {
         if (const auto* field = value->findParentComponentOfClass<ParameterField>())
         {
-            top = field->hasTopInternalControls(); bottom = field->hasBottomInternalControls();
+            top = false; bottom = field->hasBottomInternalControls();
             innerSize = field->getBottomIndicatorSize();
         }
         else {
@@ -302,7 +302,7 @@ juce::Rectangle<int> getControlTextBounds(const juce::Component& component, juce
     }
     else if (const auto* field = dynamic_cast<const ParameterField*>(&component))
     {
-        top = field->hasTopInternalControls(); bottom = field->hasBottomInternalControls();
+        top = false; bottom = field->hasBottomInternalControls();
         innerSize = field->getBottomIndicatorSize(); known = true;
     }
     else if (const auto* button = dynamic_cast<const BoxTextButton*>(&component))

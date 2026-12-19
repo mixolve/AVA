@@ -93,11 +93,6 @@ bool ValueBoxComponent::isBottomIndicatorVisible(int index) const
     return field == nullptr || field->isBottomIndicatorVisible(index);
 }
 
-bool ValueBoxComponent::hasTopInternalControls() const noexcept
-{
-    return false;
-}
-
 bool ValueBoxComponent::hasBottomInternalControls() const noexcept
 {
     return isBottomIndicatorVisible(0) || isBottomIndicatorVisible(1);

@@ -104,47 +104,6 @@ public:
         updateRangeLatencies();
     }
 
-    void processRange(const size_t rangeIndex, juce::AudioBuffer<float>& buffer)
-    {
-        const auto* processor = getProcessor(rangeIndex);
-        if (processor == nullptr) return;
-        if (processor->isNeutral()) {
-            if constexpr (requires { rangeProcessors[rangeIndex]->noteProcessedBlock(); }) rangeProcessors[rangeIndex]->noteProcessedBlock();
-            return;
-        }
-        processRange(rangeIndex, buffer, [](double, double, const auto&) {});
-    }
-
-    // The observer runs on the audio thread, without copying the audio buffer.
-    template <typename Observer>
-    void processRange(const size_t rangeIndex, juce::AudioBuffer<float>& buffer, Observer&& observe)
-    {
-        if (rangeIndex >= createdRangeCount || rangeProcessors[rangeIndex] == nullptr)
-            return;
-
-        if (buffer.getNumSamples() <= 0 || buffer.getNumChannels() <= 0)
-            return;
-
-        auto* leftChannel = buffer.getWritePointer(0);
-        auto* rightChannel = buffer.getNumChannels() > 1 ? buffer.getWritePointer(1) : nullptr;
-        auto& processor = *rangeProcessors[rangeIndex];
-
-        const auto neutral = processor.isNeutral();
-
-        for (int sampleIndex = 0; sampleIndex < buffer.getNumSamples(); ++sampleIndex)
-        {
-            const auto leftInput = static_cast<double>(leftChannel[sampleIndex]);
-            const auto rightInput = rightChannel != nullptr ? static_cast<double>(rightChannel[sampleIndex]) : leftInput;
-            const auto output = neutral ? typename DspCore::StereoSample {leftInput, rightInput}
-                                        : processor.processSample(leftInput, rightInput);
-            observe(leftInput, rightInput, output);
-            leftChannel[sampleIndex] = static_cast<float>(output.left);
-
-            if (rightChannel != nullptr)
-                rightChannel[sampleIndex] = static_cast<float>(output.right);
-        }
-    }
-
     int getRangeLatency(size_t range) const noexcept
     {
         return range < rangeLatencies.size() ? rangeLatencies[range].load(std::memory_order_acquire) : 0;

@@ -271,7 +271,7 @@ public:
                 const juce::ScopedLock lock(resultLock);
                 savedResults = std::move(records);
             }
-            if (missing) status = "RENDER FILE MISSING";
+            if (missing) setStatus("RENDER FILE MISSING");
             cancel = false;
         }
         if (live.load())
@@ -307,7 +307,7 @@ public:
         if (file.isDirectory()) { selectWeights(file); return; }
         if (!file.existsAsFile() || !accepts(file))
         {
-            status = "FILE ERROR";
+            setStatus("FILE ERROR");
             return;
         }
         const auto parent = file.getParentDirectory();
@@ -318,8 +318,8 @@ public:
         sourceFromItem = false;
         bindItem();
         finishedElapsed = 0.0;
-        renderInfo.clear();
-        status = "SOURCE\nREADY";
+        setRenderInfo({});
+        setStatus("SOURCE\nREADY");
        #else
         juce::ignoreUnused(file);
        #endif
@@ -330,17 +330,17 @@ public:
         if (isBusy()) return;
         source = juce::File{};
         sourceFromItem = false;
-        renderInfo.clear();
+        setRenderInfo({});
         finishedElapsed = 0.0;
-        status = "IMPORTING FILE";
+        setStatus("IMPORTING FILE");
     }
 
     void reportImportStatus(const juce::String& message)
     {
         if (!isBusy())
         {
-            renderInfo.clear();
-            status = message;
+            setRenderInfo({});
+            setStatus(message);
         }
     }
 
@@ -359,8 +359,8 @@ public:
     double elapsedSeconds() const
     {
         return isBusy()
-            ? juce::jmax(0.0, (juce::Time::getMillisecondCounterHiRes() - renderStartedAt) / 1000.0)
-            : finishedElapsed;
+            ? juce::jmax(0.0, (juce::Time::getMillisecondCounterHiRes() - renderStartedAt.load()) / 1000.0)
+            : finishedElapsed.load();
     }
 
     juce::String weightsState()
@@ -420,13 +420,13 @@ public:
         if (busy.load()) return;
         if (worker.joinable()) worker.join();
         finishedElapsed = 0.0;
-        renderInfo.clear();
+        setRenderInfo({});
         const auto weights = selectedWeights();
-        if (!hasWeights(weights)) { status = "DROP\nWEIGHTS"; return; }
+        if (!hasWeights(weights)) { setStatus("DROP\nWEIGHTS"); return; }
 
         const auto renders = juce::File::getSpecialLocation(juce::File::userMusicDirectory)
             .getChildFile("AVA NST Renders");
-        status = "FILE ERROR";
+        setStatus("FILE ERROR");
         if (renders.createDirectory().failed()) return;
         std::vector<RenderTask> tasks;
         for (const auto& entry : inputs)
@@ -468,9 +468,9 @@ public:
                     task.work.deleteRecursively();
                 }
                 if (skipped > 0)
-                    renderInfo += (renderInfo.isNotEmpty() ? " | " : "") + juce::String(int(skipped)) + " ITEMS SKIPPED";
-                status = failed && !cancel.load() ? "RENDER\nERROR" : "DROP\nHERE";
-                finishedElapsed = (juce::Time::getMillisecondCounterHiRes() - renderStartedAt) / 1000.0;
+                    appendRenderInfo(juce::String(int(skipped)) + " ITEMS SKIPPED");
+                setStatus(failed && !cancel.load() ? "RENDER\nERROR" : "DROP\nHERE");
+                finishedElapsed = (juce::Time::getMillisecondCounterHiRes() - renderStartedAt.load()) / 1000.0;
                 busy = false;
             });
         }
@@ -486,6 +486,7 @@ public:
 
     juce::String label() const
     {
+        const juce::ScopedLock lock(statusLock);
        #if AVA_NST_RENDERER
         if (status == "SOURCE\nREADY") return "DROP\nREADY";
         if (status == "SELECT REAPER ITEM") return "DROP\nITEM";
@@ -500,6 +501,7 @@ public:
 
     juce::String infoLine() const
     {
+        const juce::ScopedLock lock(statusLock);
         // The model, numeric progress, elapsed time, and weights availability
         // are shown in their own NST controls rather than repeated here.
         juce::String message;
@@ -524,8 +526,8 @@ public:
         if (isBusy()) return;
         const auto preferences = weightsPreferences();
         weightsStatusText.clear();
-        status = hasWeights(directory) && preferences.getParentDirectory().createDirectory().wasOk()
-            && preferences.replaceWithText(directory.getFullPathName()) ? "DROP\nHERE" : "WEIGHTS\nERROR";
+        setStatus(hasWeights(directory) && preferences.getParentDirectory().createDirectory().wasOk()
+            && preferences.replaceWithText(directory.getFullPathName()) ? "DROP\nHERE" : "WEIGHTS\nERROR");
        #else
         juce::ignoreUnused(directory);
        #endif
@@ -539,6 +541,25 @@ public:
     }
 
 private:
+    void setStatus(juce::String value)
+    {
+        const juce::ScopedLock lock(statusLock);
+        status = std::move(value);
+    }
+
+    void setRenderInfo(juce::String value)
+    {
+        const juce::ScopedLock lock(statusLock);
+        renderInfo = std::move(value);
+    }
+
+    void appendRenderInfo(const juce::String& value)
+    {
+        const juce::ScopedLock lock(statusLock);
+        if (renderInfo.isNotEmpty()) renderInfo += " | ";
+        renderInfo += value;
+    }
+
    #if AVA_NST_RENDERER
     static juce::File selectedWeights()
     {
@@ -652,8 +673,9 @@ private:
             for (const auto& destination : destinations)
                 if (destination != juce::File()) destination.deleteFile();
             const auto error = exceptionDetail.isNotEmpty() ? exceptionDetail : detail;
-            renderInfo = cancel.load() ? juce::String("RENDER STOPPED") : "RENDER ERROR";
-            if (!cancel.load() && error.isNotEmpty()) renderInfo += " | " + error;
+            auto message = cancel.load() ? juce::String("RENDER STOPPED") : juce::String("RENDER ERROR");
+            if (!cancel.load() && error.isNotEmpty()) message += " | " + error;
+            setRenderInfo(std::move(message));
         }
         return ready;
     }
@@ -932,7 +954,8 @@ private:
     std::atomic<int> percentage {0};
     mutable juce::CriticalSection resultLock;
     std::vector<RenderRecord> savedResults;
-    double renderStartedAt = 0.0, finishedElapsed = 0.0;
+    std::atomic<double> renderStartedAt {0.0}, finishedElapsed {0.0};
+    mutable juce::CriticalSection statusLock;
     juce::String renderInfo, weightsStatusText;
     juce::uint32 lastWeightsCheck = 0;
    #if AVA_NST_RENDERER

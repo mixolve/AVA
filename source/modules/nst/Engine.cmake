@@ -1,5 +1,3 @@
-unset(AVA_NST_SOURCE_DIR CACHE)
-unset(AVA_NST_DEPS_DIR CACHE)
 set(AVA_NST_DEPS_DIR "${AVA_TEMP_DIR}/_deps")
 include("${CMAKE_CURRENT_LIST_DIR}/Dependencies.cmake")
 

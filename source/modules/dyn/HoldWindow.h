@@ -40,6 +40,14 @@ public:
         if (capacity == 0) return sample;
         const auto mask = capacity - 1;
 
+        // Make room before writing: a full deque can occupy the entire ring.
+        const auto oldest = sampleIndex >= capacity - 1 ? sampleIndex - (capacity - 1) : uint64_t { 0 };
+        while (count > 0 && timestamps[front] < oldest)
+        {
+            front = (front + 1) & mask;
+            --count;
+        }
+
         const auto level = static_cast<float>(std::max(0.0, sample));
         // Discard peaks superseded by this sample. Ring buffers are allocated
         // only in prepare(); there is no heap activity on the audio thread.
@@ -50,14 +58,7 @@ public:
         timestamps[position] = sampleIndex;
         ++count;
 
-        // Expire only samples older than the *maximum* possible HOLD. A query
-        // for a smaller HOLD ignores earlier candidates without deleting them.
-        const auto oldest = sampleIndex >= capacity - 1 ? sampleIndex - (capacity - 1) : uint64_t { 0 };
-        while (count > 0 && timestamps[front] < oldest)
-        {
-            front = (front + 1) & mask;
-            --count;
-        }
+        // A smaller HOLD query ignores earlier candidates without deleting them.
         ++sampleIndex;
         if (holdSamples <= 0) return sample;
 

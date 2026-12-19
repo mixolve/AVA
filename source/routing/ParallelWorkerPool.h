@@ -57,11 +57,12 @@ public:
         execute.store(callback, std::memory_order_relaxed);
         completed.store(0, std::memory_order_relaxed);
         for (uint32_t index = 0; index + 1 < count; ++index)
-            slots[index]->state.store(0, std::memory_order_relaxed);
-        for (uint32_t index = 0; index + 1 < count; ++index)
         {
-            slots[index]->generation.fetch_add(1, std::memory_order_release);
-            slots[index]->generation.notify_one();
+            auto& slot = *slots[index];
+            const auto generation = slot.generation.load(std::memory_order_relaxed) + 1;
+            slot.state.store(generation << 1, std::memory_order_relaxed);
+            slot.generation.store(generation, std::memory_order_release);
+            slot.generation.notify_one();
         }
 
         callback(context, 0);
@@ -70,8 +71,9 @@ public:
         // realtime caller waiting for wakeup, claim its unstarted slot.
         for (uint32_t index = 0; index + 1 < count; ++index)
         {
-            uint8_t expected = 0;
-            if (slots[index]->state.compare_exchange_strong(expected, 1,
+            auto& slot = *slots[index];
+            auto expected = slot.generation.load(std::memory_order_relaxed) << 1;
+            if (slot.state.compare_exchange_strong(expected, expected | 1,
                                      std::memory_order_acq_rel))
             {
                 callback(context, index + 1);
@@ -102,7 +104,10 @@ private:
     struct WorkerSlot
     {
         std::atomic<uint64_t> generation { 0 };
-        std::atomic<uint8_t> state { 0 };
+        // Include the batch in the claim so a delayed worker cannot claim a
+        // slot that has already been reused by a later dispatch.
+        // The low bit marks a claimed slot; the remaining bits identify the batch.
+        std::atomic<uint64_t> state { 0 };
     };
 
     void workerLoop(const uint32_t workerIndex) noexcept
@@ -114,8 +119,8 @@ private:
             slot.generation.wait(observed, std::memory_order_acquire);
             if (stopping.load(std::memory_order_acquire)) return;
             observed = slot.generation.load(std::memory_order_acquire);
-            uint8_t expected = 0;
-            if (!slot.state.compare_exchange_strong(expected, 1,
+            auto expected = observed << 1;
+            if (!slot.state.compare_exchange_strong(expected, expected | 1,
                                                     std::memory_order_acq_rel))
                 continue;
             auto* const context = target.load(std::memory_order_relaxed);
