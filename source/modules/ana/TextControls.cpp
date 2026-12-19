@@ -1,7 +1,6 @@
 #include "Controls.h"
 #include "Theme.h"
 #include "ValueRange.h"
-#include "SquareControl.h"
 #include "PopupFrame.h"
 #include "PointerInput.h"
 
@@ -170,8 +169,7 @@ void AnaEllipsisLabel::paint(juce::Graphics& graphics)
                                    : ana::ui::light);
     graphics.setFont(getFont());
     const auto bounds = getBorderSize().subtractedFrom(getLocalBounds()).translated(0, textVerticalOffset);
-    if (ana::ui::drawLoopingText(graphics, ana_uppercaseText(getText()), bounds, getFont(), getJustificationType()))
-        ana::ui::scheduleMarqueeRepaint(*this, marqueePending);
+    ana::ui::drawScrollableText(graphics, ana_uppercaseText(getText()), bounds, getFont(), getJustificationType());
     graphics.setColour(isEnabled() ? findColour(juce::Label::outlineColourId) : ana::ui::light);
     graphics.drawRect(getLocalBounds());
 }

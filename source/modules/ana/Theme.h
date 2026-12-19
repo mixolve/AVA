@@ -41,13 +41,11 @@ inline int getTextPixelWidth(const juce::Font& font, const juce::String& text)
     return static_cast<int>(std::ceil(glyphs.getBoundingBox(0, -1, true).getWidth()));
 }
 
-inline bool drawLoopingText(juce::Graphics& graphics,
+inline bool drawScrollableText(juce::Graphics& graphics,
                      const juce::String& source,
                      const juce::Rectangle<int>& bounds,
                      const juce::Font& font,
-                     const juce::Justification justification = juce::Justification::centred,
-                     const double elapsedSeconds = -1.0,
-                     const bool enterAtQuarter = false)
+                     const juce::Justification justification = juce::Justification::centred)
 {
     const auto& text = source;
     if (text.isEmpty() || bounds.isEmpty())
@@ -62,21 +60,20 @@ inline bool drawLoopingText(juce::Graphics& graphics,
     {
         graphics.drawText(value, area, alignment, false);
     };
-    juce::ignoreUnused(elapsedSeconds, enterAtQuarter);
     return ava::manual_text::draw(text, bounds, justification,
         [&](const juce::String& value) { return getTextPixelWidth(font, value); },
-        [&](const juce::String& value, juce::Rectangle<int> area, juce::Justification alignment, juce::Rectangle<int> clipBounds)
+        [&](const juce::String& value, juce::Rectangle<float> area, juce::Justification alignment, juce::Rectangle<int> clipBounds)
         {
             const juce::Graphics::ScopedSaveState clip(graphics);
             if (!graphics.reduceClipRegion(clipBounds)) return;
             const auto width = getTextPixelWidth(font, value);
-            if (width > area.getWidth() && (value.length() == 1 || ava::manual_text::limitCellLines))
+            if (float(width) > area.getWidth() && (value.length() == 1 || value.endsWithChar('*') || ava::manual_text::limitCellLines))
             {
                 const auto scale = float(area.getWidth()) / float(width);
                 graphics.addTransform(juce::AffineTransform::scale(scale, 1.0f).translated(float(area.getX()) * (1.0f - scale), 0.0f));
-                drawText(value, area.toFloat().withWidth(float(width)), alignment);
+                drawText(value, area.withWidth(float(width)), alignment);
             }
-            else drawText(value, area.toFloat(), alignment);
+            else drawText(value, area, alignment);
         });
 }
 
@@ -124,13 +121,6 @@ inline void alignInlineEditorText(juce::TextEditor& editor,
 
     editor.setBounds(bounds.translated(0, paintedTextCentreY - textBounds.getCentreY()));
 }
-
-inline void scheduleMarqueeRepaint(juce::Component& component, bool& pending)
-{
-    juce::ignoreUnused(component);
-    pending = false;
-}
-
 
 inline int textControlWidth(const juce::String& text) noexcept
 {

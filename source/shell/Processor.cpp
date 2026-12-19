@@ -254,8 +254,6 @@ void AvaAudioProcessor::synchronizeRouting()
                                          ava::routing::rootBypassStateKey,
                                          ava::routing::namesStateKey,
                                          ava::routing::processorStatesKey,
-                                         editorWidthStateKey,
-                                         editorHeightStateKey,
                                          oscEnabledStateKey,
                                          oscInputPortStateKey,
                                          oscOutputHostStateKey,

@@ -27,7 +27,6 @@ void AnaOfflineSpecView::rebuildOfflineSpectrogramImage()
         offlineSpectrogramImage = juce::Image(juce::Image::ARGB,
             std::max(1, bounds.getWidth()), std::max(1, bounds.getHeight()), true);
         offlineSpectrogramImage.clear(offlineSpectrogramImage.getBounds(), ana::ui::background);
-        processor.setCachedOfflineSpectrogramImage(offlineSpectrogramImage);
         const auto mode = readSpecMonitorMode(processor);
         renderedOfflineMonitorMode = ana::spec::monitorModeIndex(mode);
         renderedOfflineSplitView = ana::spec::supportsSplitView(mode);
@@ -132,7 +131,6 @@ void AnaOfflineSpecView::rebuildOfflineSpectrogramImage()
         }
 
         offlineSpectrogramImage = std::move(nextSpectrogramImage);
-        processor.setCachedOfflineSpectrogramImage(offlineSpectrogramImage);
         renderedOfflineMonitorMode = ana::spec::monitorModeIndex(monitorMode);
         renderedOfflineSplitView = useSplitView;
         repaint();
@@ -422,7 +420,6 @@ void AnaOfflineSpecView::rebuildOfflineSpectrogramImage()
     }
 
     offlineSpectrogramImage = std::move(nextSpectrogramImage);
-    processor.setCachedOfflineSpectrogramImage(offlineSpectrogramImage);
     renderedOfflineMonitorMode = ana::spec::monitorModeIndex(monitorMode);
     renderedOfflineSplitView = useSplitView;
     repaint();

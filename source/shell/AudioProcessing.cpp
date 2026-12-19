@@ -156,7 +156,7 @@ void AvaAudioProcessor::reset()
 bool AvaAudioProcessor::shouldProcessModuleSlot(size_t band, const ava::module_stack::Slot& slot,
                                                 unsigned bypassMask) const noexcept
 {
-    if (!ava::module_stack::processingActive(slot) || slot.type == module_order::nst)
+    if (!ava::module_stack::processingActive(slot))
         return false;
     if (slot.type == module_order::ana) return true; // ANA has independent per-slot BP and no DSP bypass mask.
     if (module_order::isChain(slot.type)) return (bypassMask & 1u) == 0;
@@ -616,7 +616,7 @@ void AvaAudioProcessor::processOwnBlock(juce::AudioBuffer<float>& buffer,
             if (module_order::isChain(id))
             {
                 if (auto* chain = original ? getBlockChainProcessor() : found->second->blocks.get())
-                    chain->processBlockRange(rangeIndex, ava::modules::chain::blocks::Id(module_order::chainIndex(id)), rangeBuffer);
+                    chain->processBlockRange(rangeIndex, ava::modules::chain::blocks::Id(module_order::chainIndex(id)), rangeBuffer, blockStart);
             }
             else if (id == module_order::ana)
             {

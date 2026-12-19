@@ -22,22 +22,14 @@ inline constexpr int minimumRealtimeBandHeight = ana::ui::controlHeight
     + 2 * ana::ui::gap.pixels();
 inline constexpr int minimumOfflineBandHeight = ana::ui::controlHeight
     + 3 * ana::ui::gap.pixels() + bandRangeSliderHeight;
-constexpr int minimumBandHeightForControls(const bool horizontalZoom,
-                                            const bool horizontalReadouts) noexcept
-{
-    return minimumRealtimeBandHeight
-        + (horizontalReadouts ? ana::ui::controlHeight + ana::ui::gap.pixels() : 0)
-        + (horizontalZoom ? bandRangeSliderHeight + ana::ui::gap.pixels() : 0);
-}
-
 constexpr int minimumEditorHeightForBands(const int minimumBandHeight,
-                                          const size_t bandCount = ana::dsp::LinkwitzRileyCrossover::numBands) noexcept
+                                          const size_t bandCount = ana::dsp::ScopCrossover::numBands) noexcept
 {
     return ana::ui::gap.pixels() + ana::ui::controlHeight
         + static_cast<int>(bandCount) * minimumBandHeight;
 }
 
-using BandHeightWeights = std::array<float, dsp::LinkwitzRileyCrossover::numBands>;
+using BandHeightWeights = std::array<float, dsp::ScopCrossover::numBands>;
 
 struct BandLayout
 {

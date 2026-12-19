@@ -77,8 +77,6 @@ public:
     inline static constexpr auto eqlModuleId = "eql";
     inline static constexpr auto blockChainModuleId = "chain";
     inline static constexpr auto dynModuleId = "dyn";
-    inline static constexpr auto editorWidthStateKey = "ava.editor.width";
-    inline static constexpr auto editorHeightStateKey = "ava.editor.height";
     inline static constexpr auto oscEnabledStateKey = "ava.osc.enabled";
     inline static constexpr auto oscInputPortStateKey = "ava.osc.input_port";
     inline static constexpr auto oscOutputHostStateKey = "ava.osc.output_host";
@@ -192,7 +190,6 @@ public:
     const BlockChainProcessor* getBlockChainProcessor() const noexcept;
     DynModuleProcessor* getDynModuleProcessor() noexcept;
     const DynModuleProcessor* getDynModuleProcessor() const noexcept;
-    void setLastEditorSize(int width, int height) noexcept;
     void notifyHostOfStateChange();
     // While REAPER/another host writes an automation slot, mirroring the value
     // into a child module is not a second (non-parameter) host edit.
@@ -239,6 +236,7 @@ public:
     };
     HistoryState& getHistoryState() noexcept { return getRoutingOwner().history; }
     uint64_t getStateRevision() const noexcept { return getRoutingOwner().stateRevision.load(std::memory_order_relaxed); }
+    uint64_t getEditorModelRevision() const noexcept { return editorModelRevision.load(std::memory_order_acquire); }
     void refreshHostSlotTargets();
     void syncHostSlotValues(bool fromAudioCallback = false);
     float getRoutingInstanceBypassValue(int instanceId) const;
@@ -546,11 +544,10 @@ private:
     std::array<std::atomic<unsigned>, ava::crossover::BufferRouter::numRanges> originalModuleBypassMasks {};
     std::atomic<ActiveModule> activeModule { ActiveModule::none };
     std::atomic<bool> processingPrepared { false };
-    std::atomic<int> lastEditorWidth { 0 };
-    std::atomic<int> lastEditorHeight { 0 };
     std::atomic<bool> suppressHostStateNotifications { false };
     HistoryState history;
     std::atomic<uint64_t> stateRevision { 0 };
+    std::atomic<uint64_t> editorModelRevision { 0 };
     std::atomic<uint64_t> viewStateRevision { 0 };
     // Protected by processingLock; revision tags also detect audio-thread edits.
     std::unique_ptr<juce::XmlElement> cachedHostStateXml;

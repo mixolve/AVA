@@ -66,13 +66,6 @@ void BoxTextButton::mouseDown(const juce::MouseEvent& event)
         const auto& indicator = bottomIndicators[static_cast<size_t>(bottom)];
         if (indicator.write == nullptr || indicator.state() < 0) return;
         pressedBottomIndicator = bottom;
-        if (bottom == dragHandleBottomIndicator && onControlDrag != nullptr)
-        {
-            clickModifiers = event.mods;
-            controlDragActive = false;
-            pointerDown = true;
-            dragActive = false;
-        }
         repaint();
         return;
     }
@@ -133,12 +126,7 @@ void BoxTextButton::mouseDrag(const juce::MouseEvent& event)
     if (! isEnabled())
         return;
 
-    if (pressedBottomIndicator >= 0 && pressedBottomIndicator != dragHandleBottomIndicator)
-        return;
-
-    // Legacy dedicated drag handles, if configured, remain isolated.
-    if (dragHandleBottomIndicator >= 0 && pressedBottomIndicator != dragHandleBottomIndicator)
-        return;
+    if (pressedBottomIndicator >= 0) return;
 
     if (! pointerDown)
         return;
@@ -197,26 +185,9 @@ void BoxTextButton::mouseUp(const juce::MouseEvent& event)
     {
         const auto index = std::exchange(pressedBottomIndicator, -1);
         repaint();
-        if (index == dragHandleBottomIndicator)
-        {
-            // A drag release must reach the normal controlDragActive branch.
-            // A simple SORT click has no effect on the order or ADD action.
-            if (!controlDragActive)
-            {
-                pointerDown = false;
-                dragActive = false;
-                return;
-            }
-        }
-        else
-        {
-            if (isEnabled() && bottomIndicatorAt(event.getPosition()) == index)
-            {
-                const auto indicator = bottomIndicators[static_cast<size_t>(index)];
-                indicator.toggle();
-            }
-            return;
-        }
+        if (isEnabled() && bottomIndicatorAt(event.getPosition()) == index)
+            bottomIndicators[static_cast<size_t>(index)].toggle();
+        return;
     }
 
     if (! isEnabled() || quickActionsOpen)

@@ -220,7 +220,7 @@ bool AvaAudioProcessorEditor::applyHistorySnapshot(const juce::MemoryBlock& snap
     refreshFilterPresetList();
     refreshEqlFilterSectionsFromProcessor();
 
-    storeEditorStateToValueTree();
+    storeEditorUiState();
     updateEditorResizeLimits();
     updateSectionStates();
     resized();

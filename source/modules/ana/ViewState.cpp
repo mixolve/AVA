@@ -311,16 +311,16 @@ void Processor::setScopBandsEqualHeight(bool enabled)
     if(!juce::approximatelyEqual(parameter->getValue(),value)) parameter->setValueNotifyingHost(value);
     if (enabled)
     {
-        std::array<float,ana::dsp::LinkwitzRileyCrossover::numBands> weights;
+        std::array<float,ana::dsp::ScopCrossover::numBands> weights;
         weights.fill(1.0f);
         setScopBandHeightWeights(weights);
     }
 }
 
-std::array<float, ana::dsp::LinkwitzRileyCrossover::numBands>
+std::array<float, ana::dsp::ScopCrossover::numBands>
 Processor::getScopBandHeightWeights() const noexcept
 {
-    std::array<float, ana::dsp::LinkwitzRileyCrossover::numBands> weights {};
+    std::array<float, ana::dsp::ScopCrossover::numBands> weights {};
     for (size_t index = 0; index < weights.size(); ++index)
     {
         const auto stored = static_cast<float>(parameters.state.getProperty(
@@ -333,7 +333,7 @@ Processor::getScopBandHeightWeights() const noexcept
 
 int Processor::getScopSingleViewBand() const noexcept
 {
-    return juce::jlimit(-1, static_cast<int>(ana::dsp::LinkwitzRileyCrossover::numBands) - 1,
+    return juce::jlimit(-1, static_cast<int>(ana::dsp::ScopCrossover::numBands) - 1,
                         static_cast<int>(parameters.state.getProperty(scopSingleViewStateKey, -1)));
 }
 
@@ -409,7 +409,7 @@ void Processor::constrainCorrRangeForMode(const int mode)
 }
 
 void Processor::setScopBandHeightWeights(
-    const std::array<float, ana::dsp::LinkwitzRileyCrossover::numBands>& weights)
+    const std::array<float, ana::dsp::ScopCrossover::numBands>& weights)
 {
     auto safeWeights = weights;
     for (auto& weight : safeWeights)
@@ -449,7 +449,7 @@ void Processor::setSpecMapView(const bool shouldUseMap)
 void Processor::setScopSingleViewBand(const int bandIndex)
 {
     const auto validBand = juce::jlimit(-1,
-                                        static_cast<int>(ana::dsp::LinkwitzRileyCrossover::numBands) - 1,
+                                        static_cast<int>(ana::dsp::ScopCrossover::numBands) - 1,
                                         bandIndex);
 
     if (getScopSingleViewBand() == validBand)

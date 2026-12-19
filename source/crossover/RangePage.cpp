@@ -184,8 +184,8 @@ void CrossoverRangePage::ParameterGroup::resized()
         {
             // Both text fields occupy exactly three standard cells, with
             // no reserved PROMPTS scroll tile.
-            const std::array spans{3, 3};
-            tertiaryRow->layoutModuleControls(bounds, tertiaryControls, spans);
+            const std::array fieldSpans{3, 3};
+            tertiaryRow->layoutModuleControls(bounds, tertiaryControls, fieldSpans);
         }
         else tertiaryRow->layoutModuleControls(bounds, tertiaryControls, tertiarySpans);
     }
@@ -341,7 +341,6 @@ void CrossoverRangePage::resized()
     bounds.removeFromBottom(getEditorContentInset(*this));
     bounds.removeFromRight(int(getProperties().getWithDefault("contentRightInset", 0)));
     layoutRows(rows, 0, rows.size(), bounds);
-    controlBlockFrames.clear();
 }
 
 void CrossoverRangePage::mouseDown(const juce::MouseEvent&)

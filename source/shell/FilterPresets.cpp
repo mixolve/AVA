@@ -121,7 +121,8 @@ void AvaAudioProcessorEditor::reloadFilterPresetFromProcessor()
     }
 
     enforceSingleExpandedFilterSection();
-    storeEditorStateToValueTree();
+    storeEditorUiState();
+    storeFilterDisplayOrderToValueTree();
     updateSectionStates();
     resized();
 }
@@ -169,7 +170,8 @@ void AvaAudioProcessorEditor::commitFilterDisplayOrderToProcessor()
         section->refreshTypeDependentControls();
     }
 
-    storeEditorStateToValueTree();
+    storeEditorUiState();
+    storeFilterDisplayOrderToValueTree();
     updateSectionStates();
     resized();
 }

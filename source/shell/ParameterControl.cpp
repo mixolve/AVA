@@ -420,8 +420,7 @@ void AccessoryButton::paintButton(juce::Graphics& graphics, bool hovered, bool p
         textColour = paintInternalControl(graphics, textBounds, isEnabled(), isActive(),
                                           pressed, hover, false, persistentToggle);
     const auto text = getButtonText();
-    if (drawEmbeddedButtonText(graphics, text, textBounds, textColour, marqueeClock.elapsedSeconds(text)))
-        scheduleMarqueeRepaint(*this, marqueeRepaintPending);
+    drawEmbeddedButtonText(graphics, text, textBounds, textColour);
     // The existing indicator hover outline is drawn by ParameterField after
     // children, so its expanded frame is never clipped at this button's edge.
 }

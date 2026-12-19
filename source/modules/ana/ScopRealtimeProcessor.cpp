@@ -44,9 +44,9 @@ void MultibandScop::reset()
 }
 
 void MultibandScop::setCrossoverSettings(const size_t crossoverCount,
-                                          const dsp::LinkwitzRileyCrossover::CrossoverFrequencies& frequencies)
+                                          const dsp::ScopCrossover::CrossoverFrequencies& frequencies)
 {
-    const auto constrainedCount = std::min(crossoverCount, dsp::LinkwitzRileyCrossover::numCrossovers);
+    const auto constrainedCount = std::min(crossoverCount, dsp::ScopCrossover::numCrossovers);
 
     if (frequencies != currentFrequencies)
     {

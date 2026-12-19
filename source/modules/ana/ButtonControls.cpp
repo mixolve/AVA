@@ -1,4 +1,3 @@
-#include "SquareControl.h"
 #include "Controls.h"
 #include "ValueRange.h"
 #include "PointerInput.h"
@@ -12,17 +11,7 @@
 AnaControlButton::AnaControlButton(juce::String text)
     : juce::Button(std::move(text))
 {
-    addChildComponent(slotIndicator);
-    slotIndicator.onMark=[this] { if(onMark) onMark(); };
     setWantsKeyboardFocus(false);
-}
-
-void AnaControlButton::resized()
-{
-    const auto bounds = getLocalBounds();
-    const bool showSlot = squareFooterActionCount() != 0;
-    slotIndicator.layout(bounds, showSlot);
-    if (showSlot && hasSquareRail()) slotIndicator.setBounds(ana::ui::square::footerCell(bounds, 0, 3));
 }
 
 int AnaControlButton::getPreferredWidth() const noexcept
@@ -30,30 +19,15 @@ int AnaControlButton::getPreferredWidth() const noexcept
     return ana::ui::textControlWidth(getButtonText());
 }
 
-// A top rail is a visual indicator only. Excluding it from hit testing
-// prevents Button::mouseUp from toggling/triggering a push on the handle.
-bool AnaControlButton::hitTest(int x, int y)
-{
-    return juce::Button::hitTest(x, y)
-        && !(squareStyle && hasSquareRail()
-             && ana::ui::square::rail(getLocalBounds(), squareFooterActionCount()).contains(x, y));
-}
-
 void AnaControlButton::mouseDown(const juce::MouseEvent& event)
 {
     if (HostSlotGesture::matches(event.mods))
     {
-        slotGesture.begin(*this, event, squareStyle ? squareCaptionBounds() : getLocalBounds(),
+        slotGesture.begin(*this, event, getLocalBounds(),
             interactionEnabled ? HostSlotAssignmentScope::forComponent(*this) : HostSlotGesture::Assignment{});
         return;
     }
-    if (squareStyle && !squareCaptionBounds().contains(event.getPosition())
-        && !ana::ui::square::nameBounds(getLocalBounds()).contains(event.getPosition())) return;
-    if(squareStyle && onMark && event.mods.isCtrlDown() && !event.mods.isShiftDown()
-       && !event.mods.isAltDown() && !event.mods.isCommandDown()
-       && (event.mods.isLeftButtonDown() || event.mods.isRightButtonDown())) { marking=true; return; }
-    marking=false;
-    if (!interactionEnabled || (squareStyle && !squareCaptionBounds().contains(event.getPosition()))) return;
+    if (!interactionEnabled) return;
     if (isEnabled() && event.mods.isLeftButtonDown())
     {
         // Start one white flash on press, not a second one on release.
@@ -74,8 +48,6 @@ void AnaControlButton::mouseDrag(const juce::MouseEvent& event)
 void AnaControlButton::mouseUp(const juce::MouseEvent& event)
 {
     if (slotGesture.finish(*this, event)) return;
-    if(std::exchange(marking,false))
-    { if(!event.mouseWasDraggedSinceMouseDown() && getLocalBounds().contains(event.getPosition()) && onMark) onMark(); repaint(); return; }
     if (!interactionEnabled) return;
     clickHeld = false;
     // The click callback may delete this button (e.g. when it closes a window).
@@ -101,34 +73,8 @@ void AnaControlButton::paintButton(juce::Graphics& graphics,
                                  const bool,
                                  const bool)
 {
-    ava::manual_text::Scope manualText(*this, {}, false, squareStyle && ava::manual_text::isSingleCell(*this));
+    ava::manual_text::Scope manualText(*this);
     const auto bounds = getLocalBounds();
-    if(squareStyle)
-    {
-        ana::ui::square::paintBody(graphics,bounds,*this);
-        const auto marked = isMarked && isMarked();
-        if(marked) { graphics.setColour(ana::ui::white); graphics.drawRect(bounds,1); }
-        const auto enabled = isEnabled() && interactionEnabled;
-        const auto held = clickHeld;
-        const auto hasRail = hasSquareRail();
-        if (hasRail)
-        {
-            const auto position = (held ? !getToggleState() : getToggleState()) ? 1.0 : 0.0;
-            ana::ui::square::paintRail(graphics, bounds, position, enabled, held, marked, squareFooterActionCount());
-        }
-        const auto textArea = squareCaptionBounds();
-        const auto nameArea = ana::ui::square::nameBounds(bounds);
-        const auto hovered = squareHover->ready(textArea, enabled);
-        ana::ui::square::paintTextButton(graphics, nameArea, bool(getProperties()["arrangementHover"]),
-            bool(getProperties()["arrangementDragging"]), enabled);
-        ana::ui::square::drawCaption(graphics, getButtonText(), nameArea, 0.0);
-        ana::ui::square::paintTextButton(graphics,textArea,hovered, enabled && held, enabled);
-        const auto caption = valueTextProvider != nullptr ? valueTextProvider()
-            : getClickingTogglesState() ? juce::String(getToggleState() ? "ON" : "OFF") : juce::String("PUSH");
-        if(ana::ui::square::drawCaption(graphics,caption,textArea,captionClock.elapsed(caption)))
-            ana::ui::scheduleMarqueeRepaint(*this,marqueePending);
-        return;
-    }
     const auto hovered = isEnabled() && interactionEnabled && ana::ui::isMouseHovering(*this);
     const auto active = (isEnabled() && interactionEnabled) && getToggleState();
     const auto amount = hoverAnimation.amount(hovered);
@@ -149,8 +95,7 @@ void AnaControlButton::paintButton(juce::Graphics& graphics,
     graphics.setFont(font);
     const auto text = ana_uppercaseText(getButtonText());
     const auto textBounds = getLocalBounds().reduced(textHorizontalInset, 1);
-    if (ana::ui::drawLoopingText(graphics, text, textBounds, font))
-        ana::ui::scheduleMarqueeRepaint(*this, marqueePending);
+    ana::ui::drawScrollableText(graphics, text, textBounds, font);
 }
 
 AnaChoicePopup::AnaChoicePopup(juce::Rectangle<int> anchorBoundsIn,

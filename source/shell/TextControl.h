@@ -7,7 +7,7 @@ class TextControl final : public ParameterField
 public:
     TextControl(const juce::String& title, const juce::String& defaultValue, bool editable = true);
     void setTitleText(const juce::String& title);
-    void showPassiveRangeIndicator(juce::Colour colour);
+    void setColourAccent(juce::Colour colour);
     void setFreeformInput() { field.getProperties().set("freeformTextPrompt", true); }
     void setFittedText(bool enabled = true) { field.getProperties().set("fittedText", enabled); field.repaint(); }
     juce::String getTitleText() const override { return titleText; }

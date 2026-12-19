@@ -44,7 +44,10 @@ void AvaAudioProcessorEditor::scheduleModuleControlsRefresh(const bool rebind)
             if (safe == nullptr || ! safe->moduleControlsRefreshPending.exchange(false, std::memory_order_acq_rel))
                 return;
             if (safe->moduleControlsRebindPending.exchange(false, std::memory_order_acq_rel))
+            {
                 safe->rebindActiveModuleEditors();
+                safe->restoreFilterDisplayOrderFromValueTree();
+            }
             safe->updateSectionStates();
             safe->resized();
             safe->refreshSharedSearchMatches();
@@ -59,11 +62,9 @@ void AvaAudioProcessorEditor::resyncEditorFromProcessorState()
     const auto restoredInstance = static_cast<int>(valueTreeState.state.getProperty(shell_editor_ui::key("active_instance"), 0));
     if (getNavigationHost() == this)
     {
-        const juce::ScopedValueSetter<bool> sizeGuard(suppressEditorSizeStateSave, true);
         const auto expandedHeight = expandedHeightForRows(shell_editor_ui::editorRows(getWindowGeometryState()));
         applyDockWindowSize(getEditorWidth(*this),
             isDockOnly() ? getMinimumEditorHeight() : expandedHeight);
-        audioProcessor.setLastEditorSize(getEditorWidth(*this), expandedHeight);
     }
     restoreEditorStateFromValueTree();
     refreshQuickAccessControls();
@@ -112,6 +113,17 @@ void AvaAudioProcessorEditor::valueTreePropertyChanged(juce::ValueTree& treeWhos
     if (treeWhosePropertyHasChanged == valueTreeState.state
         && property == juce::Identifier(AvaAudioProcessor::activeModuleStateKey)
         && ! suppressProcessorStateResync)
+        scheduleProcessorStateResync();
+
+    if (treeWhosePropertyHasChanged == valueTreeState.state
+        && property == juce::Identifier(AvaAudioProcessor::getEditorFilterDisplayOrderStateKey(
+            audioProcessor.getSelectedCrossoverRange())) && !suppressProcessorStateResync)
+        scheduleModuleControlsRefresh(true);
+
+    if (treeWhosePropertyHasChanged == valueTreeState.state
+        && property == shell_editor_ui::key("active_instance") && routingInstanceId == 0
+        && int(treeWhosePropertyHasChanged.getProperty(property, 0)) != activeInstanceId
+        && !suppressProcessorStateResync)
         scheduleProcessorStateResync();
 
     if (treeWhosePropertyHasChanged == valueTreeState.state
@@ -300,6 +312,10 @@ void AvaAudioProcessorEditor::clearModuleStateListeners()
 void AvaAudioProcessorEditor::detachModuleEditorBindings()
 {
     dismissTextPrompt();
+    // DOCK mirrors can hold attachments into the same module processors.
+    quickAccessContent.removeAllChildren();
+    quickAccessItems.clear();
+    quickAccessOrderCache.clear();
     clearModuleStateListeners();
     boundEqlState = nullptr;
     // Existing copied editors can still hold parameter attachments to the

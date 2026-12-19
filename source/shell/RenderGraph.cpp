@@ -253,8 +253,14 @@ void AvaAudioProcessor::publishRenderGraph(bool newBuffers)
         }
     }
     auto previous = std::move(publishedRenderGraph);
+    const bool editorModelChanged = previous == nullptr
+        || previous->blocks != graph->blocks || previous->dyn != graph->dyn || previous->eql != graph->eql
+        || previous->moduleStacks != graph->moduleStacks || previous->moduleCopies != graph->moduleCopies
+        || previous->anaOriginals != graph->anaOriginals || previous->filterLimits != graph->filterLimits
+        || previous->copiedEqlFilterLimits != graph->copiedEqlFilterLimits;
     publishedRenderGraph = std::move(graph);
     activeRenderGraph.store(publishedRenderGraph.get());
+    if (editorModelChanged) editorModelRevision.fetch_add(1, std::memory_order_release);
     if (previous != nullptr) retiredRenderGraphs.push_back(std::move(previous));
     if (routingOwner != nullptr && !restoringModel.load() && !routingOwner->restoringModel.load() && !routingOwner->publishingGraph.load()) routingOwner->publishRenderGraph();
     collectRetiredRenderGraphs();

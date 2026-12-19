@@ -57,7 +57,8 @@ void paintControlFrameShadows(juce::Graphics& graphics, juce::Component& root,
     const auto visit = [&](const auto& self, juce::Component& item) -> void
     {
         if (!item.isVisible() || (include && !include(item))) return;
-        if (bool(item.getProperties().getWithDefault("embeddedValueRow", false))) return;
+        if (bool(item.getProperties().getWithDefault("embeddedValueRow", false))
+            && !bool(item.getProperties().getWithDefault("moduleCatalogTile", false))) return;
         const auto visible = getVisibleControlBounds(item, root);
         if (visible.isEmpty()) return;
 
@@ -243,7 +244,7 @@ void AvaAudioProcessorEditor::paintOverChildren(juce::Graphics& g)
         return modulePageVisible || (&component != crossoverEditor.get() && &component != blockChainModuleEditor.get()
             && &component != dynModuleEditor.get() && &component != &filterViewport);
     });
-    if (searchFlashOn && searchFlashBlockTitle.isEmpty())
+    if (searchFlashOn)
         if (auto* target = searchFlashTarget.getComponent(); target != nullptr && target->isShowing())
         {
             auto region = getLocalArea(target, target->getLocalBounds());
@@ -371,7 +372,7 @@ void AvaAudioProcessorEditor::finalizeLayout() noexcept
     }
     raisePinnedControls();
 
-    storeEditorStateToValueTree();
+    storeEditorUiState();
 }
 
 void AvaAudioProcessorEditor::resized()
@@ -472,7 +473,7 @@ void AvaAudioProcessorEditor::layoutUnitPage(juce::Rectangle<int> bounds)
         bounds.removeFromTop(juce::jmin(gap, bounds.getHeight()));
         const auto previousY = linkingViewport.getViewPositionY();
         linkingViewport.setBounds(bounds);
-        ControlAppearance::setGroupRangeAccent(linkingContent, juce::Colours::transparentBlack);
+        ControlAppearance::setGroupNameAccent(linkingContent, juce::Colours::transparentBlack);
         const int step = side + gap;
         const int columns = juce::jmax(1, (bounds.getWidth() + gap) / step);
         // OSC and HOST&PORTS occupy the first row (one + five cells).

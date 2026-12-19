@@ -930,7 +930,6 @@ private:
     {
         SignalPorts(juce::Point<int> inputIn, juce::Point<int> outputIn) : input(inputIn), output(outputIn) {}
         juce::Point<int> input, output;
-        bool inputHasPetal = true, outputHasPetal = true;
         SignalVisual inputVisual, outputVisual;
     };
 
@@ -1033,7 +1032,6 @@ private:
         {
             paintSignalConnection(g, ports.output, next->input, ports.outputVisual, next->inputVisual);
             ports.output = next->output;
-            ports.outputHasPetal = next->outputHasPetal;
             ports.outputVisual = next->outputVisual;
         }
         return ports;
@@ -1055,7 +1053,6 @@ private:
             const auto bounds = found->second;
             ports = SignalPorts { { bounds.getX(), bounds.getCentreY() }, { bounds.getRight(), bounds.getCentreY() } };
             ports.inputVisual = ports.outputVisual = {id, true};
-            ports.inputHasPetal = ports.outputHasPetal = containersVisible();
             const auto inset = containersVisible() ? busInset : 0;
             const auto inputBus = ports.input.translated(inset, 0);
             const auto outputBus = ports.output.translated(-inset, 0);
@@ -1085,7 +1082,6 @@ private:
         {
             paintSignalConnection(g, ports.output, next->input, ports.outputVisual, next->inputVisual);
             ports.output = next->output;
-            ports.outputHasPetal = next->outputHasPetal;
             ports.outputVisual = next->outputVisual;
         }
         return ports;
@@ -1570,9 +1566,9 @@ RoutingPanel::RoutingPanel(AvaAudioProcessor& processor)
         addAndMakeVisible(control);
     };
     addScrollControl(verticalScroll, viewport_scroll::Axis::vertical, "routing-vertical-scroll",
-                     "VSCR. DRAG TO MOVE THE ROUTING GRAPH UP OR DOWN.");
+                     "Scrolls routing graph vertically");
     addScrollControl(horizontalScroll, viewport_scroll::Axis::horizontal, "routing-horizontal-scroll",
-                     "HSCR. DRAG TO MOVE THE ROUTING GRAPH LEFT OR RIGHT.");
+                     "Scrolls routing graph horizontally");
     horizontalScroll.setBottomActions({{
         "CN",
         [this]

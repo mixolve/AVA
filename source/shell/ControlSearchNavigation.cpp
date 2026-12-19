@@ -20,7 +20,7 @@ std::vector<ControlSearchEntry> AvaAudioProcessorEditor::findControls(const juce
     if (needle.isEmpty()) return matches;
 
     const auto append = [&matches, &needle, &swapped](const juce::String& caption, const juce::String& location,
-                                            juce::Component& component, const juce::String& blockTitle = {})
+                                            juce::Component& component)
     {
         if (caption.isEmpty()) return;
         const auto displayedCaption = visibleControlCaption(caption).replaceCharacter('\n', ' ');
@@ -29,7 +29,7 @@ std::vector<ControlSearchEntry> AvaAudioProcessorEditor::findControls(const juce
         // the other keyboard layout (both Cyrillic -> Latin and vice versa).
         if (!captionKey.contains(needle) && !captionKey.contains(swapped)) return;
         matches.push_back({ displayedCaption, visibleControlCaption(location).replaceCharacter('\n', ' '),
-                            juce::Component::SafePointer<juce::Component>(&component), blockTitle });
+                            juce::Component::SafePointer<juce::Component>(&component) });
     };
     std::function<void(juce::Component&, juce::StringArray)> visit;
     visit = [&](juce::Component& component, juce::StringArray ancestors)
@@ -56,22 +56,6 @@ std::vector<ControlSearchEntry> AvaAudioProcessorEditor::findControls(const juce
         if (const auto caption = component.getProperties()["moduleSearchCaption"].toString(); caption.isNotEmpty())
             ancestors.add(visibleControlCaption(caption));
 
-        if (auto* block = dynamic_cast<ControlBlockComponent*>(&component))
-        {
-            for (const auto& frame : block->controlBlockFrames)
-            {
-                if (frame.title.isEmpty()) continue;
-                auto path = ancestors;
-                path.add(frame.displayTitle.isNotEmpty() ? frame.displayTitle : frame.title);
-                append(frame.displayTitle.isNotEmpty() ? frame.displayTitle : frame.title, path.joinIntoString(" / "), component, frame.title);
-            }
-            if (block->controlBlockFrames.size() == 1)
-            {
-                const auto title = block->controlBlockFrames.front().title;
-                if (title.isNotEmpty()) ancestors.add(visibleControlCaption(block->controlBlockFrames.front().displayTitle.isNotEmpty()
-                    ? block->controlBlockFrames.front().displayTitle : title));
-            }
-        }
         if (auto* control = dynamic_cast<ParameterField*>(&component))
         {
             const auto title = visibleControlCaption(control->getTitleText()).replaceCharacter('\n', ' ');
@@ -94,6 +78,19 @@ std::vector<ControlSearchEntry> AvaAudioProcessorEditor::findControls(const juce
                 append("BPM", path.joinIntoString(" / ") + " / BPM", component);
             if (title == "BYPASS" && control->getBottomValue() != nullptr)
                 append("COMPENS", path.joinIntoString(" / ") + " / COMPENS", component);
+            if (auto* parameter = dynamic_cast<ParameterControl*>(control);
+                parameter != nullptr && parameter->getParameterId().endsWith("_impact"))
+                append("DIRECT", path.joinIntoString(" / ") + " / DIRECT", component);
+            if (title == "GUIDE" && control->getBottomValue() != nullptr)
+            {
+                append("CFG", path.joinIntoString(" / ") + " / CFG", component);
+                append("APG", path.joinIntoString(" / ") + " / APG", *control->getBottomValue());
+            }
+            if (title == "SAMPLE" && control->getBottomValue() != nullptr)
+            {
+                append("FORCE", path.joinIntoString(" / ") + " / FORCE", component);
+                append("STEPS", path.joinIntoString(" / ") + " / STEPS", *control->getBottomValue());
+            }
             if (title == "HISTORY")
                 for (auto alias : {"UNDO", "REDO"}) append(alias, path.joinIntoString(" / ") + " / " + alias, component);
             if (title == "HOST&PORTS")
@@ -164,13 +161,10 @@ std::vector<ControlSearchEntry> AvaAudioProcessorEditor::findControls(const juce
         }
         return false;
     };
-    if (commandMatches({"COLLAPSE", "COLLAPSE ALL", "FOLD", "CLOSE ALL"}))
-        matches.insert(matches.begin(), {"COLLAPSE", "ACTION / COLLAPSE ALL BLOCKS", {}, {},
-            ControlSearchEntry::Action::collapseAll});
     if (commandMatches({"ABT", "ABOUT"}))
-        matches.insert(matches.begin(), {"ABT", "VSCR / ABT", {}, {}, ControlSearchEntry::Action::about});
+        matches.insert(matches.begin(), {"ABT", "VSCR / ABT", {}, ControlSearchEntry::Action::about});
     if (commandMatches({"UP", "TOP"}))
-        matches.insert(matches.begin(), {"UP", "ACTION / TOP", {}, {},
+        matches.insert(matches.begin(), {"UP", "ACTION / TOP", {},
             ControlSearchEntry::Action::scrollTop});
     return matches;
 }
@@ -189,30 +183,10 @@ void AvaAudioProcessorEditor::navigateToSearchResult(ControlSearchEntry result)
         updatePinnedSearchPosition();
         return;
     }
-    if (result.action == ControlSearchEntry::Action::collapseAll)
-    {
-        // Visit children even when their parent is currently folded, so
-        // reopening UNIT or INSTANCE does not expose uncollapsed descendants.
-        const auto fold = [&](const auto& self, juce::Component& component) -> void
-        {
-            for (auto* child : component.getChildren()) self(self, *child);
-            if (auto* block = dynamic_cast<ControlBlockComponent*>(&component))
-                block->collapseAllBlocks();
-        };
-        fold(fold, moduleContent);
-        resized();
-        filterViewport.setViewPosition(0, 0);
-        storeEditorUiState();
-        updatePinnedSearchPosition();
-        return;
-    }
     auto* target = result.target.getComponent();
     if (target == nullptr) return;
 
-    if (auto* previous = dynamic_cast<ControlBlockComponent*>(searchFlashTarget.getComponent()))
-        previous->setSearchHighlightedTitle({});
     searchFlashTarget = nullptr;
-    searchFlashBlockTitle.clear();
 
     if (linkingContent.isParentOf(target))
     {
@@ -241,13 +215,7 @@ void AvaAudioProcessorEditor::navigateToSearchResult(ControlSearchEntry result)
     }
     if (hasUnitPage()) showUnitPage(UnitPage::main);
 
-    // Expand only the ancestors of a result, not a clicked block caption itself.
     bool changed = false;
-    for (auto* parent = result.blockTitle.isNotEmpty() ? target->getParentComponent() : target;
-         parent != nullptr; parent = parent->getParentComponent())
-        if (auto* block = dynamic_cast<ControlBlockComponent*>(parent))
-            changed = block->expandAllBlocks() || changed;
-
     // EQL filter parameters can additionally be hidden behind the selection
     // of a different filter, independently of the block collapse state.
     for (int i = 0; i < getActiveFilterCount(); ++i)
@@ -276,14 +244,6 @@ void AvaAudioProcessorEditor::navigateToSearchResult(ControlSearchEntry result)
     auto& content = static_cast<juce::Component&>(moduleContent);
     auto& viewport = static_cast<juce::Viewport&>(filterViewport);
     juce::Rectangle<int> targetRect = target->getLocalBounds();
-    if (result.blockTitle.isNotEmpty())
-        if (auto* block = dynamic_cast<ControlBlockComponent*>(target))
-            for (const auto& frame : block->controlBlockFrames)
-                if (frame.title == result.blockTitle)
-                {
-                    targetRect = frame.bounds.withHeight(controlBlockHeaderHeight);
-                    break;
-                }
     if (targetRect.isEmpty()) return;
     if (auto* row = target->findParentComponentOfClass<HorizontalControlViewport>())
         if (auto* rowContent = row->getViewedComponent())
@@ -303,13 +263,9 @@ void AvaAudioProcessorEditor::navigateToSearchResult(ControlSearchEntry result)
     storeEditorUiState();
 
     searchFlashTarget = target;
-    searchFlashBlockTitle = result.blockTitle;
     searchFlashStarted = juce::Time::getMillisecondCounter();
     searchFlashFrame.start();
     searchFlashOn = true;
-    if (auto* block = dynamic_cast<ControlBlockComponent*>(target))
-        if (searchFlashBlockTitle.isNotEmpty())
-            block->setSearchHighlightedTitle(searchFlashBlockTitle);
     repaint();
 }
 
@@ -326,16 +282,12 @@ void AvaAudioProcessorEditor::updateSearchFlash()
     if (illuminated != searchFlashOn || !active)
     {
         searchFlashOn = illuminated;
-        if (auto* block = dynamic_cast<ControlBlockComponent*>(searchFlashTarget.getComponent()))
-            if (searchFlashBlockTitle.isNotEmpty())
-                block->setSearchHighlightedTitle(illuminated ? searchFlashBlockTitle : juce::String{});
         repaint();
     }
     if (!active)
     {
         searchFlashTarget = nullptr;
-        searchFlashBlockTitle.clear();
-        searchFlashStarted = 0;
+            searchFlashStarted = 0;
         searchFlashFrame.stop();
     }
 }

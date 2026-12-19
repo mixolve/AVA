@@ -129,8 +129,7 @@ bool isInstanceProperty(const juce::String& name)
         || name.startsWith("ava.module_bypass.")
         || name.startsWith("ava.crossover.")
         || name.startsWith("ava.editor.eql.band_")
-        || name.startsWith("ava.editor.ui.eql.expanded.")
-        || name.startsWith("ava.editor.ui.collapsed.");
+        || name.startsWith("ava.editor.ui.eql.expanded.");
 }
 
 void mergeAnaInstanceSettings(const juce::ValueTree& source, juce::ValueTree& target)

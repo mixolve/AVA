@@ -19,9 +19,9 @@ namespace ana::offline
 {
 struct AnalysisRequest
 {
-    dsp::LinkwitzRileyCrossover::CrossoverFrequencies frequencies =
-        dsp::LinkwitzRileyCrossover::defaultFrequencies;
-    size_t crossoverCount = dsp::LinkwitzRileyCrossover::numCrossovers;
+    dsp::ScopCrossover::CrossoverFrequencies frequencies =
+        dsp::ScopCrossover::defaultFrequencies;
+    size_t crossoverCount = dsp::ScopCrossover::numCrossovers;
     float scopSlopeDbPerOctave = scop::defaultSlopeDecibelsPerOctave;
     size_t columnCount = 512;
     int specFftSize = fft::StereoFftStream::defaultFftSize;

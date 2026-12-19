@@ -429,7 +429,7 @@ void AvaAudioProcessorEditor::refreshPinnedUnitStrip()
         tile->getProperties().set("routingPinnedTile", true);
         tile->getProperties().set("unitNavigationTile", true);
         tile->getProperties().set("disableDockSelection", true);
-        tile->getProperties().set("controlHelp", "UNIT / track / FX slot (one-based). Click the name to open this UNIT. Drag the name or use TOL/TOR to reorder. BYPASS: host bypass. Offline UNITs cannot be selected.");
+        tile->getProperties().set("controlHelp", "Unit/track/FX slot; click to select UNIT");
         tile->setEnabled(!item.offline);
         tile->setSelectionHighlighted(!item.offline && item.id == selected);
         ValueBoxComponent::BottomIndicator bp;

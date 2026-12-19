@@ -1,12 +1,18 @@
 #pragma once
 #include <JuceHeader.h>
+#include <optional>
 
 class ParameterControl;
 
 namespace ava::modules::nst_drop
 {
 class Session;
-std::shared_ptr<Session> makeSession();
+std::shared_ptr<Session> makeSession(juce::AudioProcessor& owner);
+juce::String saveSessionState(const Session&);
+void restoreSessionState(Session&, const juce::String&);
+void processLive(Session&, juce::AudioBuffer<float>&, std::optional<double> position, double rate, int mode, float sourceGainDb);
+std::unique_ptr<juce::Component> makeModeControl(std::shared_ptr<Session>, juce::AudioProcessorValueTreeState&, size_t);
+std::unique_ptr<juce::Component> makeSourceControl(std::shared_ptr<Session>, juce::AudioProcessorValueTreeState&, size_t);
 inline bool isSeedParameter(const juce::String& id)
 {
     return id.endsWith("nst.seed-left") || id.endsWith("nst.seed-right");

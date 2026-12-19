@@ -200,9 +200,6 @@ void AvaAudioProcessorEditor::ensureModuleList()
         });
         if (permanently || (uid >= ava::module_stack::originalCount && copies > 1))
         {
-            safe->copiedModuleEditors.erase(uid);
-            safe->anaModuleEditors.erase(uid);
-            safe->eqlCopyEditors.erase(uid);
             if (!safe->audioProcessor.deleteModuleSlot(range, uid)) return;
             safe->rebindActiveModuleEditors();
         }

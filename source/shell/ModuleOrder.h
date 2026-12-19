@@ -13,6 +13,7 @@ inline constexpr std::array<Description, 3> descriptions {{{0,"CHAIN","ava.modul
 namespace module_order
 {
 inline constexpr int eql = 12, dyn = 13, sibil = 14, sat = 15, nst = 16, declick = 17, ana = 18;
+inline constexpr int shear = 5, ortho = 7;
 inline constexpr bool isChain(int type) { return (type >= 0 && type < eql) || type == sibil || type == sat || type == nst || type == declick; }
 inline constexpr int chainIndex(int type) { return type >= sibil ? type - 2 : type; }
 inline constexpr int fromChain(int index) { return index >= eql ? index + 2 : index; }
@@ -49,13 +50,11 @@ inline constexpr std::array<Description, 19> descriptions {{
     {ana, "ANA"}
 }};
 using CatalogOrder = std::array<int, descriptions.size()>;
-// Each column is a top/bottom pair in ModuleList::layoutCatalog():
-// EQL/DYN, LSN/GN, SAT/SBL, PAN/MSB, DL/PHS, SFT/VSD, CMB/RCT, ORT/SHR.
+// Each six entries form a separate two-column, three-row catalog tile.
 inline constexpr CatalogOrder defaultCatalogOrder {
-    eql, 0, dyn, 1,       // EQL / DYN; LSN / GN
-    sat, 4, sibil, 6,    // SAT / SBL; PAN / MSB
-    2, 10, 3, 11,        // DL / PHS; SFT / VSD
-    9, 7, 8, 5,          // CMB / RCT; ORT / SHR
-    nst, declick, ana
+    0, 1, 4, 6, ortho, shear,  // Matrix: LSN, GN, PAN, MSB, ORT, SHR
+    eql, dyn, sat, sibil, declick, ana,
+    2, 3, 10, 11, 9, 8,
+    nst
 };
 }

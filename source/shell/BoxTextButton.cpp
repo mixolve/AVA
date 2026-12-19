@@ -90,7 +90,6 @@ bool BoxTextButton::isQuickIndicator(int index) const
     return !bool(getProperties().getWithDefault("moduleChainTile", false))
         && juce::isPositiveAndBelow(index, int(bottomIndicators.size()))
         && bottomIndicatorVisible[size_t(index)] && bottomIndicators[size_t(index)].write != nullptr
-        && index != dragHandleBottomIndicator
         && !(index == 0 && bool(getProperties().getWithDefault("readoutFooterAction", false)));
 }
 
@@ -250,9 +249,7 @@ void BoxTextButton::paintBottomIndicators(juce::Graphics& graphics)
                     inverted, ava::ui_svg::ColourSource::state);
                 const auto colour = ava::ui_svg::textColourFor(source);
                 const auto& text = bottomIndicatorLabels[size_t(index)];
-                if (drawEmbeddedButtonText(graphics, text, bounds, colour,
-                                           bottomMarqueeClocks[size_t(index)].elapsedSeconds(text)))
-                    scheduleMarqueeRepaint(*this, marqueeRepaintPending);
+                drawEmbeddedButtonText(graphics, text, bounds, colour);
             }
 }
 
@@ -341,8 +338,8 @@ void BoxTextButton::paintButton(juce::Graphics& graphics, const bool shouldDrawB
         juce::Colour ink;
         const auto titleFace = paintControlTextButton(graphics, name, hover, active, pressed,
             uiGreyLight, false, false, &ink, controlNameAccent(*this));
-        drawLoopingText(graphics, getProperties()["hostSlotTileTitle"].toString(), titleFace,
-            makeUiFont(), juce::Justification::centred, 0.0, 0.0f, false, true, ink);
+        drawScrollableText(graphics, getProperties()["hostSlotTileTitle"].toString(), titleFace,
+            makeUiFont(), juce::Justification::centred, 0.0f, ink);
         const auto instance = getProperties()["hostSlotInstanceName"].toString();
         if (text.isNotEmpty() || instance.isNotEmpty())
         {
@@ -353,7 +350,7 @@ void BoxTextButton::paintButton(juce::Graphics& graphics, const bool shouldDrawB
                 if (row.isEmpty()) return;
                 const auto face = paintControlTextButton(graphics, row, false, false, false,
                     uiGreyLight, false, true, &ink);
-                drawLoopingText(graphics, value, face, makeUiFont(), juce::Justification::centred, 0.0, 0.0f, false, true, ink);
+                drawScrollableText(graphics, value, face, makeUiFont(), juce::Justification::centred, 0.0f, ink);
             };
             drawRow(instance, instanceRow);
             drawRow(text, area);
@@ -388,9 +385,7 @@ void BoxTextButton::paintButton(juce::Graphics& graphics, const bool shouldDrawB
             !isManualControlSelected(*this) && !isEnabled() && bool(getProperties().getWithDefault("unitNavigationTile", false))
                 ? juce::Colours::transparentBlack : controlNameAccent(*this), isManualControlSelected(*this));
         const auto name = visibleControlCaption(text).replaceCharacters("\r\n", "  ").trim();
-        if (drawLoopingText(graphics, name, face, makeUiFont(), textJustification,
-                            marqueeClock.elapsedSeconds(name), 0.0f, false, true, captionColour))
-            scheduleMarqueeRepaint(*this, marqueeRepaintPending);
+        drawScrollableText(graphics, name, face, makeUiFont(), textJustification, 0.0f, captionColour);
         // The active chain tile draws DELETE through the indicator renderer,
         // keeping the same callback and hit rectangle as the original DL.
         if (pick || bool(getProperties().getWithDefault("moduleChainTile", false)))
@@ -411,13 +406,10 @@ void BoxTextButton::paintButton(juce::Graphics& graphics, const bool shouldDrawB
         const auto label = bool(getProperties().getWithDefault("moduleCatalogTile", false)) ? "ADD"
             : bool(getProperties().getWithDefault("pageCornerArrow", false))
                 || bool(getProperties().getWithDefault("pushOpensWindow", false)) ? "OPEN" : "PUSH";
-        if (drawEmbeddedButtonText(graphics, label, actionFace, actionColour,
-                                   actionMarqueeClock.elapsedSeconds(label)))
-            scheduleMarqueeRepaint(*this, marqueeRepaintPending);
+        drawEmbeddedButtonText(graphics, label, actionFace, actionColour);
         paintBottomIndicators(graphics);
         return;
     }
-    const auto elapsed = marqueeClock.elapsedSeconds(text);
     if (bool(getProperties().getWithDefault("rowReadout", false)))
     {
         ControlAppearance style;
@@ -440,9 +432,7 @@ void BoxTextButton::paintButton(juce::Graphics& graphics, const bool shouldDrawB
                 i == 0 ? controlNameAccent(*this) : juce::Colours::transparentBlack,
                 i == 0 && isManualControlSelected(*this));
             const auto line = i < lines.size() ? lines[i] : juce::String();
-            if (drawLoopingText(graphics, line, face, makeUiFont(), textJustification,
-                elapsed, 0.0f, false, true, ink))
-                scheduleMarqueeRepaint(*this, marqueeRepaintPending);
+            drawScrollableText(graphics, line, face, makeUiFont(), textJustification, 0.0f, ink);
         }
         paintBottomIndicators(graphics);
         return;
@@ -458,8 +448,7 @@ void BoxTextButton::paintButton(juce::Graphics& graphics, const bool shouldDrawB
             isEnabled() && isMouseHovering(*this) && !pressed, "routing.compensation");
         const auto textColour = paintInternalControl(graphics, getLocalBounds(),
             isEnabled(), active, pressed, hovered, false, true);
-        if (drawEmbeddedButtonText(graphics, text, getLocalBounds(), textColour, elapsed))
-            scheduleMarqueeRepaint(*this, marqueeRepaintPending);
+        drawEmbeddedButtonText(graphics, text, getLocalBounds(), textColour);
         return;
     }
     ControlAppearance style;
@@ -494,23 +483,22 @@ void BoxTextButton::paintButton(juce::Graphics& graphics, const bool shouldDrawB
                                               readout && !isManualControlSelected(*this) ? juce::Colours::transparentBlack : controlNameAccent(*this), isManualControlSelected(*this));
     const auto textInkBounds = face.reduced(int(getProperties().getWithDefault("textContentInset", 0)), 0);
     graphics.setFont(font);
-    bool scrolling = false;
     if (bool(getProperties().getWithDefault("threeLineStatusText", false)))
-        scrolling = drawMultilineStatusText(graphics, text, textInkBounds, elapsed);
+        drawMultilineStatusText(graphics, text, textInkBounds);
     else if (getHeight() <= getCompactControlSize(*this) + 2
         && getWidth() <= getCompactControlSize(*this) + 2)
     {
-        scrolling = drawCompactControlText(graphics, text, textInkBounds,
+        drawCompactControlText(graphics, text, textInkBounds,
                                            textJustification, captionColour);
     }
     else if (bool(getProperties().getWithDefault("singleLineText", false)))
-        scrolling = drawLoopingText(graphics, text, textInkBounds, font, textJustification, elapsed, 0.0f, false, true, captionColour);
+        drawScrollableText(graphics, text, textInkBounds, font, textJustification, 0.0f, captionColour);
     else if (bool(getProperties().getWithDefault("twoLineText", false))
              || std::abs(getHeight() - getSquareControlSize(*this)) <= 1)
-        scrolling = drawSquareControlText(graphics, text, textInkBounds, textJustification, elapsed, true, captionColour);
+        drawSquareControlText(graphics, text, textInkBounds, textJustification, true, captionColour);
     else
     {
-        scrolling = drawLoopingText(graphics, text, textInkBounds, font, textJustification, elapsed, 0.0f, false, true, captionColour);
+        drawScrollableText(graphics, text, textInkBounds, font, textJustification, 0.0f, captionColour);
     }
-    if (scrolling) scheduleMarqueeRepaint(*this, marqueeRepaintPending);
+
 }

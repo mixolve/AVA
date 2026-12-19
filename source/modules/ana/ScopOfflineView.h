@@ -39,14 +39,14 @@ private:
     void renderOfflineAnalysis(std::shared_ptr<const ana::offline::AnalysisResult> analysis);
 
     std::array<std::unique_ptr<AnaEllipsisLabel>,
-               ana::dsp::LinkwitzRileyCrossover::numBands> bandTimeStartLabels;
+               ana::dsp::ScopCrossover::numBands> bandTimeStartLabels;
     std::array<std::unique_ptr<AnaEllipsisLabel>,
-               ana::dsp::LinkwitzRileyCrossover::numBands> bandTimeEndLabels;
+               ana::dsp::ScopCrossover::numBands> bandTimeEndLabels;
     std::array<std::unique_ptr<AnaRangeSlider>,
-               ana::dsp::LinkwitzRileyCrossover::numBands> bandRangeSliders;
-    std::array<ana::ScopChannelMode, ana::dsp::LinkwitzRileyCrossover::numBands> displayedChannelModes {};
+               ana::dsp::ScopCrossover::numBands> bandRangeSliders;
+    std::array<ana::ScopChannelMode, ana::dsp::ScopCrossover::numBands> displayedChannelModes {};
     size_t displayedBandCount = 0;
-    std::array<bool, ana::dsp::LinkwitzRileyCrossover::numBands> clearedBands {};
+    std::array<bool, ana::dsp::ScopCrossover::numBands> clearedBands {};
     bool widebandCleared = false;
     std::shared_ptr<const ana::offline::AnalysisResult> displayedOfflineAnalysis;
     size_t offlineAnalysisColumnCount = 0;

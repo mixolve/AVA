@@ -555,11 +555,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::createParameterLa
         juce::ParameterID { crossoverCountParameterId, 1 },
         ana::submodules::parameterName(crossoverCountParameterId),
         0,
-        static_cast<int>(ana::dsp::LinkwitzRileyCrossover::numCrossovers),
-        static_cast<int>(ana::dsp::LinkwitzRileyCrossover::numCrossovers),
+        static_cast<int>(ana::dsp::ScopCrossover::numCrossovers),
+        static_cast<int>(ana::dsp::ScopCrossover::numCrossovers),
         juce::AudioParameterIntAttributes().withAutomatable(false).withMeta(true)));
 
-    constexpr auto& defaults = ana::dsp::LinkwitzRileyCrossover::defaultFrequencies;
+    constexpr auto& defaults = ana::dsp::ScopCrossover::defaultFrequencies;
 
     for (size_t index = 0; index < defaults.size(); ++index)
     {

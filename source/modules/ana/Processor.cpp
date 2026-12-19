@@ -53,37 +53,28 @@ bool Processor::isParameterEnabled(const char* id) const noexcept {
 }
 size_t Processor::getCrossoverCount() const noexcept {
     const auto* v = getRawParameterValue(crossoverCountParameterId);
-    return v ? size_t(juce::jlimit(0, int(ana::dsp::LinkwitzRileyCrossover::numCrossovers), juce::roundToInt(v->load()))) : ana::dsp::LinkwitzRileyCrossover::numCrossovers;
+    return v ? size_t(juce::jlimit(0, int(ana::dsp::ScopCrossover::numCrossovers), juce::roundToInt(v->load()))) : ana::dsp::ScopCrossover::numCrossovers;
 }
-ana::dsp::LinkwitzRileyCrossover::CrossoverFrequencies Processor::getCrossoverFrequencies() const noexcept {
-    auto result = ana::dsp::LinkwitzRileyCrossover::defaultFrequencies;
+ana::dsp::ScopCrossover::CrossoverFrequencies Processor::getCrossoverFrequencies() const noexcept {
+    auto result = ana::dsp::ScopCrossover::defaultFrequencies;
     for (size_t i = 0; i < result.size(); ++i) if (const auto* v = getRawParameterValue(crossoverParameterIds[i])) result[i] = v->load();
     return result;
 }
 void Processor::getStateInformation(juce::MemoryBlock& data) const {
     auto state = const_cast<juce::AudioProcessorValueTreeState&>(parameters).copyState();
-    state.setProperty("anaDisplayOrder", 2, nullptr);
     if (auto xml = state.createXml()) juce::AudioProcessor::copyXmlToBinary(*xml, data);
 }
 bool Processor::setStateInformation(const void* data, int size) {
     if (auto xml = juce::AudioProcessor::getXmlFromBinary(data, size)) {
         auto state = juce::ValueTree::fromXml(*xml);
-        if (!ava::modules::state::hasValidParameterState(state, parameters)) return false;
+        if (!ava::modules::state::prepareParameterState(state, parameters)) return false;
         // A complete state already carries graph layout and all parameter
         // values. Never replay edit callbacks against its half-restored state.
         restoringParameters.store(true, std::memory_order_release);
         pendingSemanticParameters.store(0, std::memory_order_release);
         cancelPendingUpdate();
-        auto savedDisplay = ava::modules::state::readParameterPlainValue(state, displayChoiceParameterId);
-        if (savedDisplay && int(state.getProperty("anaDisplayOrder", 1)) < 2)
-        {
-            if (*savedDisplay == 1.0f) *savedDisplay = 2.0f;
-            else if (*savedDisplay == 2.0f) *savedDisplay = 1.0f;
-        }
-        state.setProperty("anaDisplayOrder", 2, nullptr);
+        const auto savedDisplay = ava::modules::state::readParameterPlainValue(state, displayChoiceParameterId);
         parameters.replaceState(state);
-        // Older ANA chunks may have only MODULE/SPEC VIEW; newer chunks can
-        // be saved between a DISPLAY edit and the deferred model callback.
         setDisplayChoice(savedDisplay ? juce::roundToInt(*savedDisplay) : getDisplayChoiceIndex());
         restoringParameters.store(false, std::memory_order_release);
         return true;

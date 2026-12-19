@@ -41,8 +41,9 @@ public:
         // preserving each horizontal position when CAT/ACT is switched.
         catalogRow.setNameAction([this] { setActiveView(true); });
         chainRow.setNameAction([this] { setActiveView(false); });
-        for (const auto& type : module_order::descriptions)
+        for (const auto typeId : module_order::defaultCatalogOrder)
         {
+            const auto& type = module_order::descriptions[size_t(typeId)];
             auto& tile = catalogTiles[size_t(type.id)];
             tile = makeTile(type.id, type.name, true);
             catalogGrid.addAndMakeVisible(*tile);
@@ -65,6 +66,12 @@ public:
     void refreshItemsIfChanged(bool force = false)
     {
         if (dragging) return;
+        const auto active = bool(viewState.getProperty(shell_editor_ui::key("modules_active_view"), false));
+        if (activeView != active)
+        {
+            activeView = active;
+            updateViewVisibility();
+        }
         const auto savedCatalogOrder = shell_editor_ui::inactiveModulesOrder(viewState);
         if (savedCatalogOrder != catalogOrder)
         {
@@ -85,10 +92,10 @@ public:
         layoutChain();
     }
 
-    void setRangeAccents(juce::Colour catalogAccent, juce::Colour activeAccent)
+    void setNameAccents(juce::Colour catalogAccent, juce::Colour activeAccent)
     {
-        ControlAppearance::setGroupRangeAccent(inactiveBlock, catalogAccent);
-        ControlAppearance::setGroupRangeAccent(activeBlock, activeAccent);
+        ControlAppearance::setGroupNameAccent(inactiveBlock, catalogAccent);
+        ControlAppearance::setGroupNameAccent(activeBlock, activeAccent);
     }
 
     static int getContentHeight(const juce::Component& layout)
@@ -108,6 +115,7 @@ private:
     {
         if (dragging || activeView == showActive) return;
         activeView = showActive;
+        viewState.setProperty(shell_editor_ui::key("modules_active_view"), activeView, nullptr);
         updateViewVisibility();
         repaint();
     }
@@ -163,7 +171,7 @@ private:
             tile->getProperties().set("moduleCatalogTile", true);
             tile->getProperties().set("singleLineText", true);
             tile->getProperties().set("embeddedValueRow", true);
-            ControlAppearance::setGroupRangeAccent(*tile, juce::Colours::transparentBlack);
+            ControlAppearance::setGroupNameAccent(*tile, juce::Colours::transparentBlack);
             tile->setClickOnRelease(BoxTextButton::ClickOnRelease::withoutFlash);
             tile->onClick = [this, id, button = tile.get()]
             {
@@ -237,7 +245,7 @@ private:
         const auto step = square + gap;
         const std::array<juce::Component*, 1> grid { &catalogGrid };
         const int fitting = juce::jlimit(0, int(catalogOrder.size() / 6), (getWidth() - square) / step);
-        const int minimum = int((module_order::descriptions.size() + 5) / 6);
+        const int minimum = int((module_order::defaultCatalogOrder.size() + 5) / 6);
         const int columns = juce::jmax(minimum, fitting);
         const size_t visibleCells = size_t(columns * 6);
         if (!dragging && getWidth() > 0)

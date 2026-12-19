@@ -2,22 +2,15 @@
 #include "Style.h"
 #include <tuple>
 
-struct ControlTextureSample
-{
-    int index = 0, columns = 1, rows = 1;
-    juce::Rectangle<float> region {0.0f, 0.0f, 1.0f, 1.0f};
-    auto key() const { return std::make_tuple(index, region.getX(), region.getY(), region.getWidth(), region.getHeight()); }
-};
-ControlTextureSample resolveControlTextureSample(juce::Rectangle<int>, juce::Component*, int subIndex = -1);
-
+int resolveControlTextureIndex(juce::Rectangle<int>, juce::Component*);
 void paintControlFill(juce::Graphics&, juce::Rectangle<int>, juce::Colour,
-                      juce::Component* owner = nullptr, int subIndex = -1);
+                      juce::Component* owner = nullptr);
 
 struct ControlAppearance
 {
-    static constexpr int rangeAccentColourId = 0x200a010;
-    static juce::Colour inheritedRangeAccent(const juce::Component&);
-    static void setGroupRangeAccent(juce::Component&, juce::Colour);
+    static constexpr int nameAccentColourId = 0x200a010;
+    static juce::Colour inheritedNameAccent(const juce::Component&);
+    static void setGroupNameAccent(juce::Component&, juce::Colour);
 
     bool frameVisible = true;
     juce::Colour fillColour = juce::Colour(0xff444444);
@@ -31,9 +24,9 @@ struct ControlAppearance
     }
 
     void paintBackground(juce::Graphics& g,juce::Rectangle<int> bounds,
-                         juce::Component* owner = nullptr, int subIndex = -1) const
+                         juce::Component* owner = nullptr) const
     {
-        paintControlFill(g, frameVisible && !frameColour.isTransparent() ? bounds.reduced(1) : bounds, fillColour, owner, subIndex);
+        paintControlFill(g, frameVisible && !frameColour.isTransparent() ? bounds.reduced(1) : bounds, fillColour, owner);
     }
     void paintBackground(juce::Graphics& g,const juce::Path& shape, juce::Component* owner = nullptr) const
     {

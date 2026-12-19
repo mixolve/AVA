@@ -71,11 +71,7 @@ inline std::optional<Decoded> decode(const juce::String& serialized, size_t expe
         const auto serialsValue = object->getProperty("lastCreated");
         const auto* entries = entriesValue.getArray();
         const auto* serials = serialsValue.getArray();
-        const auto addedCreated = object->getProperty("addedCreated");
-        const auto* addedSerials = addedCreated.getDynamicObject();
-        if (entries == nullptr || entries->size() > maximumSlotsPerBand
-            || (!serialsValue.isVoid() && (serials == nullptr || serials->size() != originalCount))
-            || (!addedCreated.isVoid() && addedSerials == nullptr))
+        if (entries == nullptr || entries->size() > maximumSlotsPerBand)
             return std::nullopt;
 
         Order order;
@@ -105,12 +101,6 @@ inline std::optional<Decoded> decode(const juce::String& serialized, size_t expe
                 return std::nullopt;
         }
 
-        constexpr int anaType = 18;
-        const auto anaKey = juce::Identifier(juce::String(anaType));
-        if ((addedSerials == nullptr || !addedSerials->hasProperty(anaKey))
-            && order.size() < maximumSlotsPerBand
-            && find(order, originalUid(anaType)) == nullptr)
-            order.push_back({originalUid(anaType), anaType, 1, true, false});
         juce::MemoryBlock anaState;
         const auto savedAna = object->getProperty("anaState");
         if (!savedAna.isVoid() && (!savedAna.isString() || !anaState.fromBase64Encoding(savedAna.toString())))
@@ -124,26 +114,14 @@ inline std::optional<Decoded> decode(const juce::String& serialized, size_t expe
             last = std::max(last, slot.created);
         }
 
-        for (int type = 0; type < typeCount; ++type)
-        {
-            juce::var serial;
-            if (type < originalCount)
+        if (serials != nullptr)
+            for (int type = 0; type < juce::jmin(typeCount, serials->size()); ++type)
             {
-                if (serials == nullptr) continue;
-                serial = (*serials)[type];
+                const auto serial = (*serials)[type];
+                auto& last = counters[size_t(type)];
+                if (serial.isInt() && int(serial) >= last && int(serial) <= maximumSavedSerial)
+                    last = int(serial);
             }
-            else
-            {
-                const auto key = juce::Identifier(juce::String(type));
-                if (addedSerials == nullptr || !addedSerials->hasProperty(key)) continue;
-                serial = addedSerials->getProperty(key);
-            }
-
-            auto& last = counters[size_t(type)];
-            if (!serial.isInt() || int(serial) < last || int(serial) > maximumSavedSerial)
-                return std::nullopt;
-            last = int(serial);
-        }
         result.stacks.push_back(std::move(order));
         result.lastCreated.push_back(counters);
     }

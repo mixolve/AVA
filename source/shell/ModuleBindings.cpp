@@ -44,10 +44,11 @@ void AvaAudioProcessorEditor::rebindActiveModuleEditors()
     if (auto* editor = dynamic_cast<CrossoverModuleComponent*>(crossoverEditor.get()))
     {
         editor->refreshExternalState();
-        const auto visibleRange = editor->getVisibleCrossoverRange();
-
-        if (audioProcessor.getSelectedCrossoverRange() != visibleRange)
-            audioProcessor.setSelectedCrossoverRange(visibleRange);
+        // All windows of a UNIT edit the same selected band. A second view
+        // must follow the processor instead of publishing its stale selection.
+        const auto visibleRange = audioProcessor.getSelectedCrossoverRange();
+        if (editor->getVisibleCrossoverRange() != visibleRange)
+            editor->setExternalCrossoverRange(visibleRange);
         // An instance UID belongs to one band. Never bind the next band's
         // filter UI to a stale copied EQL from the previous band.
         const auto selectedUid = audioProcessor.getSelectedModuleCopy();
@@ -133,4 +134,6 @@ void AvaAudioProcessorEditor::rebindActiveModuleEditors()
                           dynModuleEditor,
                           [this] (auto& processor) { return makeDynCrossoverConfig(processor, *this, audioProcessor.getSelectedCrossoverRange()); });
     refreshHostSlotButtons();
+    observedEditorModelRevision = audioProcessor.getEditorModelRevision();
+    observedSelectedBand = audioProcessor.getSelectedCrossoverRange();
 }

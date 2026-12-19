@@ -54,9 +54,7 @@ public:
             const auto colour = paintInternalControl(g, zone, enabled, false, pressed == index, hovered == index);
 
             const juce::String caption = index == 0 ? "CP" : "PT";
-            if (drawEmbeddedButtonText(g, caption, zone, colour,
-                                       marqueeClocks[static_cast<size_t>(index)].elapsedSeconds(caption)))
-                scheduleMarqueeRepaint(*this, marqueePending);
+            drawEmbeddedButtonText(g, caption, zone, colour);
         }
     }
 
@@ -108,8 +106,6 @@ private:
         return -1;
     }
 
-    std::array<MarqueeClock, 2> marqueeClocks;
-    bool marqueePending = false;
     std::function<void(bool)> onSelect;
     bool canCopy = false, canPaste = false;
     int hovered = -1, pressed = -1;
@@ -163,7 +159,7 @@ public:
             textEditor.setInputFilter(new KeyboardLayoutEditorInputFilter(), true);
             currentText = uppercaseText(currentText);
         }
-        if (multiline) textEditor.setMultiLine(true);
+        if (multiline) textEditor.setMultiLine(true, false);
         textEditor.setText(std::move(currentText), false);
         textEditor.setReturnKeyStartsNewLine(false);
         textEditor.setEscapeAndReturnKeysConsumed(true);
@@ -553,7 +549,7 @@ private:
                 textEditor.setBorder(juce::BorderSize<int>(top, left, bottom, right));
             }
             anchorBounds = getLocalArea(anchorComponent, area);
-            ControlAppearance::setGroupRangeAccent(textEditor, ControlAppearance::inheritedRangeAccent(*anchorComponent));
+            ControlAppearance::setGroupNameAccent(textEditor, ControlAppearance::inheritedNameAccent(*anchorComponent));
             resized();
             repaint(previous.getUnion(editorClip.getBounds()).expanded(2));
         }

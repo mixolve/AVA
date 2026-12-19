@@ -58,202 +58,6 @@ bool isUnitWideDockMetadata(const juce::var& metadata)
         || bool(metadata.getProperty("unitWide", false));
 }
 
-// Filter-parameter IDs are EQL-specific and remain the same for original
-// filters, copied EQL modules and routing instances. Remove any stale filter
-// pins and the retired standalone compare-copy and preset action tiles.
-void removeObsoleteDockPins(juce::ValueTree& dockState)
-{
-    const auto orderKey = shell_editor_ui::key("quick_access");
-    const auto raw = dockState.getProperty(orderKey).toString();
-    auto ordered = juce::StringArray::fromTokens(raw, "|", "");
-    for (int index = ordered.size(); --index >= 0;)
-    {
-        const auto id = ordered[index];
-        const auto metadataKey = shell_editor_ui::key("dock.meta." + id);
-        const auto metadata = juce::JSON::parse(dockState.getProperty(metadataKey).toString());
-        const auto parameterId = metadata.getProperty("id", {}).toString();
-        const auto auxiliaryId = metadata.getProperty("auxiliaryId", {}).toString();
-        const auto copyA = juce::String("shell:COPY\nA TO B");
-        const auto copyB = juce::String("shell:COPY\nB TO A");
-        const bool removedCompareCopy = id.endsWithIgnoreCase(juce::String::toHexString(copyA.toRawUTF8(), int(copyA.getNumBytesAsUTF8()), 0))
-            || id.endsWithIgnoreCase(juce::String::toHexString(copyB.toRawUTF8(), int(copyB.getNumBytesAsUTF8()), 0));
-        bool removedPresetAction = false;
-        for (const auto* action : {"ADD", "SAVE", "RENAME", "DEFAULT", "DELETE"})
-        {
-            const auto suffix = juce::String(":PRESET\n") + action;
-            removedPresetAction |= id.endsWithIgnoreCase(juce::String::toHexString(
-                suffix.toRawUTF8(), int(suffix.getNumBytesAsUTF8()), 0));
-        }
-        const auto hexIdentity = [](const juce::String& text)
-        {
-            return juce::String::toHexString(text.toRawUTF8(), int(text.getNumBytesAsUTF8()), 0);
-        };
-        // Earlier ANA builds stored the BAND/UID in metadata but omitted
-        // them from original-module selection keys. Preserve such pins.
-        if (metadata.getProperty("state", {}).toString() == "ANA_PARAMETERS"
-            && int(metadata.getProperty("uid", -1)) == ava::module_stack::originalUid(module_order::ana)
-            && int(metadata.getProperty("band", -1)) >= 0 && parameterId.isNotEmpty())
-        {
-            const auto plain = juce::String("parameter:") + parameterId;
-            const auto qualified = juce::String("module-uid:") + metadata.getProperty("uid", -1).toString()
-                + ":band:" + metadata.getProperty("band", -1).toString() + ":" + plain;
-            const auto routingPrefix = juce::String("routing-instance:")
-                + metadata.getProperty("instance", 0).toString() + ":";
-            juce::String target;
-            if (id == hexIdentity(plain)) target = hexIdentity(qualified);
-            else if (id == hexIdentity(routingPrefix + plain)) target = hexIdentity(routingPrefix + qualified);
-            if (target.isNotEmpty() && target != id)
-            {
-                if (!ordered.contains(target))
-                {
-                    dockState.setProperty(shell_editor_ui::key("dock.meta." + target),
-                        juce::JSON::toString(metadata, false), nullptr);
-                    dockState.setProperty(shell_editor_ui::key("selected." + target), true, nullptr);
-                    ordered.set(index, target);
-                }
-                else ordered.remove(index);
-                dockState.removeProperty(shell_editor_ui::key("selected." + id), nullptr);
-                dockState.removeProperty(metadataKey, nullptr);
-                continue;
-            }
-        }
-        juce::String combined;
-        if (id.endsWithIgnoreCase(hexIdentity("shell:IN-PORT"))
-            || id.endsWithIgnoreCase(hexIdentity("shell:OUT-PORT"))
-            || id.endsWithIgnoreCase(hexIdentity("shell:HOST")))
-            combined = hexIdentity("shell:HOST");
-        else if (id.endsWithIgnoreCase(hexIdentity("shell:routing"))
-            || id.endsWithIgnoreCase(hexIdentity("shell:slots"))
-            || id.endsWithIgnoreCase(hexIdentity("shell:opens-2")))
-            combined = hexIdentity("shell:opens-1");
-        else if (id.endsWithIgnoreCase(hexIdentity("shell:colors"))
-            || id.endsWithIgnoreCase(hexIdentity("shell:linking")))
-            combined = hexIdentity("shell:opens-1");
-        else if (id.endsWithIgnoreCase(hexIdentity("shell:SEND"))
-            || id.endsWithIgnoreCase(hexIdentity("shell:RECEIVE"))
-            || id.endsWithIgnoreCase(hexIdentity("shell:UNIT\nNUMBER")))
-            combined = hexIdentity("shell:UNIT\nNUMBER");
-        else if (id.endsWithIgnoreCase(hexIdentity("shell:WINDOW\nWIDTH")))
-            combined = hexIdentity("shell:WINDOW\nWIDTH");
-        else if (id.endsWithIgnoreCase(hexIdentity("shell:WINDOW\nHEIGHT")))
-            combined = hexIdentity("shell:WINDOW\nWIDTH");
-        else if (id.endsWithIgnoreCase(hexIdentity("shell:UNDO"))
-            || id.endsWithIgnoreCase(hexIdentity("shell:REDO")))
-            combined = hexIdentity("shell:UNDO");
-        else if (id.endsWithIgnoreCase(hexIdentity("shell:status"))
-            || id.endsWithIgnoreCase(hexIdentity("shell:OSC")))
-            combined = hexIdentity("shell:OSC");
-        if (combined.isNotEmpty())
-        {
-            // Normalize root UNIT pin aliases, including the combined PORTS and WIN-S tiles.
-            // Retain the existing selection and its order.
-            const auto targetKey = shell_editor_ui::key("dock.meta." + combined);
-            if (id != combined && ordered.contains(combined))
-            {
-                dockState.removeProperty(shell_editor_ui::key("selected." + id), nullptr);
-                dockState.removeProperty(metadataKey, nullptr);
-                ordered.remove(index);
-            }
-            else if (id != combined || !bool(metadata.getProperty("unitWide", false)))
-            {
-                auto* data = new juce::DynamicObject();
-                data->setProperty("kind", "action");
-                data->setProperty("unitWide", true);
-                data->setProperty("instance", ava::routing::readState(dockState).rootInstanceId);
-                data->setProperty("uid", -1);
-                data->setProperty("band", -1);
-                dockState.setProperty(targetKey, juce::JSON::toString(juce::var(data), false), nullptr);
-                dockState.setProperty(shell_editor_ui::key("selected." + combined), true, nullptr);
-                if (id != combined)
-                {
-                    dockState.removeProperty(shell_editor_ui::key("selected." + id), nullptr);
-                    dockState.removeProperty(metadataKey, nullptr);
-                    ordered.set(index, combined);
-                }
-            }
-            continue;
-        }
-        // Migrate a standalone COMPENS pin to the combined root BYPASS tile.
-        if (parameterId == AvaAudioProcessor::paramBypassCompensationId)
-        {
-            const auto target = hexIdentity(juce::String("parameter:") + AvaAudioProcessor::paramGlobalBypassId);
-            if (!ordered.contains(target))
-            {
-                auto* data = new juce::DynamicObject();
-                data->setProperty("kind", "parameter");
-                data->setProperty("id", AvaAudioProcessor::paramGlobalBypassId);
-                data->setProperty("title", "BYPASS");
-                data->setProperty("decimals", 0);
-                data->setProperty("unitWide", true);
-                data->setProperty("instance", ava::routing::readState(dockState).rootInstanceId);
-                data->setProperty("uid", -1);
-                data->setProperty("created", -1);
-                data->setProperty("band", -1);
-                data->setProperty("state", dockState.getType().toString());
-                data->setProperty("bottom0", false);
-                data->setProperty("bottom1", false);
-                dockState.setProperty(shell_editor_ui::key("dock.meta." + target), juce::JSON::toString(juce::var(data), false), nullptr);
-                dockState.setProperty(shell_editor_ui::key("selected." + target), true, nullptr);
-                ordered.set(index, target);
-            }
-            else ordered.remove(index);
-            dockState.removeProperty(shell_editor_ui::key("selected." + id), nullptr);
-            dockState.removeProperty(metadataKey, nullptr);
-            continue;
-        }
-        // Fold retired standalone INSTANCE controls into their new parent.
-        juce::String targetParameter, targetTitle;
-        if (parameterId == AvaAudioProcessor::paramOutputMuteId || parameterId == AvaAudioProcessor::paramSoloChannelId)
-        {
-            targetParameter = AvaAudioProcessor::paramProcessingInputId;
-            targetTitle = "CH-IN";
-        }
-        if (parameterId == AvaAudioProcessor::paramBpmId)
-        {
-            targetParameter = AvaAudioProcessor::paramSyncTypeId;
-            targetTitle = "NOTE-S";
-        }
-        const bool autoSolo = parameterId == AvaAudioProcessor::getCrossoverParameterId("auto-solo");
-        if (targetParameter.isNotEmpty() || autoSolo)
-        {
-            const auto oldSuffix = hexIdentity("parameter:" + parameterId);
-            if (id.endsWithIgnoreCase(oldSuffix))
-            {
-                const auto target = id.dropLastCharacters(oldSuffix.length())
-                    + hexIdentity(autoSolo ? juce::String("shell:SOLO-MODE") : "parameter:" + targetParameter);
-                if (!ordered.contains(target))
-                {
-                    auto* data = new juce::DynamicObject();
-                    data->setProperty("kind", autoSolo ? "action" : "choice");
-                    data->setProperty("id", targetParameter);
-                    data->setProperty("title", autoSolo ? juce::String("MODE-S") : targetTitle);
-                    for (const auto* property : {"instance", "unitWide", "uid", "created", "band", "state"})
-                        data->setProperty(property, metadata.getProperty(property, {}));
-                    data->setProperty("bottom0", false);
-                    data->setProperty("bottom1", false);
-                    dockState.setProperty(shell_editor_ui::key("dock.meta." + target), juce::JSON::toString(juce::var(data), false), nullptr);
-                    dockState.setProperty(shell_editor_ui::key("selected." + target), true, nullptr);
-                    ordered.set(index, target);
-                }
-                else ordered.remove(index);
-                dockState.removeProperty(shell_editor_ui::key("selected." + id), nullptr);
-                dockState.removeProperty(metadataKey, nullptr);
-                continue;
-            }
-        }
-        const bool removedAbout = id.endsWithIgnoreCase(hexIdentity("shell:info"));
-        const bool removedLinks = id.endsWithIgnoreCase(hexIdentity("shell:LINKS"));
-        if (!parameterId.startsWith("filter-") && !auxiliaryId.startsWith("filter-")
-            && !removedCompareCopy && !removedPresetAction && !removedAbout && !removedLinks)
-            continue;
-        dockState.removeProperty(shell_editor_ui::key("selected." + id), nullptr);
-        dockState.removeProperty(metadataKey, nullptr);
-        ordered.remove(index);
-    }
-    if (ordered.joinIntoString("|") != raw)
-        dockState.setProperty(orderKey, ordered.joinIntoString("|"), nullptr);
-}
-
 DockModuleIdentity dockModuleIdentity(const juce::Component& control)
 {
     static const juce::Identifier slotUidKey("moduleSlotUid"), slotBandKey("moduleSlotBand"),
@@ -607,10 +411,7 @@ std::unique_ptr<juce::Component> makeDockReadout(AvaAudioProcessor& processor, c
 
 struct DockModuleStatus
 {
-    bool identified = false;
     bool enabled = true;
-    int created = -1;
-    int ordinal = 0;
     int type = -1;
     size_t position = 0;
 };
@@ -620,10 +421,10 @@ DockModuleStatus dockModuleStatus(AvaAudioProcessor& processor, const juce::var&
     const auto uid = int(metadata.getProperty("uid", -1));
     if (uid == -1) return {}; // UNIT control, not a module in the signal path.
     const auto band = int(metadata.getProperty("band", -1));
-    if (band < 0) return {true, false, -1};
+    if (band < 0) return {false};
     const auto slots = processor.getModuleStackForRange(size_t(band));
     const auto* slot = ava::module_stack::find(slots, uid);
-    if (slot == nullptr) return {true, false, -1};
+    if (slot == nullptr) return {false};
     bool enabled = slot->enabled;
     if (enabled && uid < ava::module_stack::originalCount)
     {
@@ -639,8 +440,7 @@ DockModuleStatus dockModuleStatus(AvaAudioProcessor& processor, const juce::var&
     }
     const auto at = std::find_if(slots.begin(), slots.end(), [uid](const auto& item) { return item.uid == uid; });
     const auto position = std::count_if(slots.begin(), at, [](const auto& item) { return item.shown; });
-    return {true, enabled, slot->created, ava::module_stack::displayOrdinal(slots, uid),
-        slot->type, size_t(position)};
+    return {enabled, slot->type, size_t(position)};
 }
 
 
@@ -884,7 +684,6 @@ void AvaAudioProcessorEditor::layoutQuickAccessStrip()
 void AvaAudioProcessorEditor::refreshQuickAccessControls()
 {
     auto& dockState = audioProcessor.getRoutingOwner().getValueTreeState().state;
-    removeObsoleteDockPins(dockState);
     const auto rawOrder = dockState.getProperty(
         shell_editor_ui::key("quick_access")).toString();
     auto ordered = juce::StringArray::fromTokens(rawOrder, "|", "");
@@ -1039,102 +838,7 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
             {
                 const auto kind = metadata.getProperty("kind", {}).toString();
                 const auto paramId = metadata.getProperty("id", {}).toString();
-                auto title = metadata.getProperty("title", {}).toString();
-                // Older dock metadata stores the pre-rename caption.
-                if (paramId == AvaAudioProcessor::paramGlobalBypassId) title = "BYPASS";
-                if (paramId == AvaAudioProcessor::paramBypassCompensationId) title = "COMPENS";
-                if (paramId == AvaAudioProcessor::paramSyncTypeId) title = "NOTE-S";
-                static constexpr const char* renamedSingleCellCaptions[][2] {
-                    {"NOTE S", "NOTE-S"},
-                    {"MODE S", "MODE-S"},
-                    {"CH IN", "CH-IN"},
-                    {"CH SOLO", "CH-SOLO"},
-                    {"AUTO S", "AUTO-S"},
-                    {"L TO C", "L-TO-C"},
-                    {"R TO C", "R-TO-C"},
-                    {"M TO C", "M-TO-C"},
-                    {"S TO C", "S-TO-C"},
-                    {"L TO L", "L-TO-L"},
-                    {"R TO R", "R-TO-R"},
-                    {"S TO S", "S-TO-S"},
-                    {"SIDE LR", "SIDE-LR"},
-                    {"SIDE MS", "SIDE-MS"},
-                    {"SEED 1", "SEED-1"},
-                    {"SEED 2", "SEED-2"},
-                    {"UNIT N", "UNIT-N"},
-                    {"DOCK S", "DOCK-S"},
-                    {"ON TOP", "ON-TOP"},
-                    {"L TO R", "L-TO-R"},
-                    {"CROP Y", "CROP-Y"},
-                    {"IN GAIN", "IN-GAIN"},
-                    {"IN\nGAIN", "IN-GAIN"},
-                };
-                for (const auto& rename : renamedSingleCellCaptions)
-                    if (title == rename[0]) { title = rename[1]; break; }
-                if (state->state.hasType("chain_state"))
-                {
-                    const auto suffix = paramId.fromFirstOccurrenceOf("_", false, false);
-                    for (const auto& spec : crossover_configs::makeBlockRangeControls())
-                        if (suffix == spec.suffix) { title = spec.label; break; }
-                }
-                if (state->state.hasType("dyn_state"))
-                {
-                    static constexpr const char* renamedCaptions[][2] {
-                        {"COMP-KNEE", "CP-KNEE"},
-                        {"CLIP-KNEE", "CL-KNEE"},
-                        {"TRUE PEAK", "TRUE-P"},
-                        {"TRANS-GAIN", "TRANS-G"},
-                        {"SUST-GAIN", "SUST-G"},
-                        {"WIN-SIZE", "SIZE-W"},
-                        {"SC-CHANNEL", "SC-CH"},
-                        {"THRESH-HYST", "TH-HYST"},
-                        {"ADAP THRESH", "ADAP-TH"},
-                        {"ADAP-TIME", "ADAP-TM"},
-                        {"ADAP-OFFSET", "ADAP-OS"},
-                        {"ADAP-OFS", "ADAP-OS"},
-                        {"PEAK/RMS", "PK/RMS"},
-                        {"PEAK-CREST", "P-CREST"},
-                        {"RMS-TIME", "RMS-TM"},
-                        {"TENSION-FLOOR", "TEN-FL"},
-                        {"TENSION-HYST", "TEN-HYS"},
-                        {"TEN-HYST", "TEN-HYS"},
-                        {"LOOK AHEAD", "LA"},
-                        {"LOOK-CURVE", "LA-CRV"},
-                        {"ATTACK-CURVE", "AT-CRV"},
-                        {"RELEASE-PEAK", "REL-PK"},
-                        {"RELEASE-RMS", "REL-RMS"},
-                        {"RELEASE-CURVE", "REL-CRV"},
-                        {"AUTO RELEASE", "REL-AT"},
-                        {"REL-MEMORY", "REL-MEM"},
-                        {"REL-DEPTH", "REL-DEP"},
-                        {"TRUE\nPEAK", "TRUE-P"},
-                        {"ONE", "1"}
-                    };
-                    for (const auto& rename : renamedCaptions)
-                        if (title == rename[0]) { title = rename[1]; break; }
-                }
-                if (state->state.hasType("ANA_PARAMETERS"))
-                {
-                    static constexpr const char* renamedCaptions[][2] {
-                        {"FFT-SIZE", "FFT-SZ"},
-                        {"AVG-TIME", "AVG-TM"},
-                        {"1ST-TYPE", "1ST-TYP"},
-                        {"2ND-TYPE", "2ND-TYP"},
-                        {"CLR-PLAY", "CLR-PL"},
-                        {"RST-CLICK", "RST-CL"},
-                        {"CUR-NOTE", "CUR-NT"},
-                        {"TIMEBASE", "TIMEBAS"},
-                        {"TIME-OVR", "TM-OVR"},
-                        {"PEAK-HLD", "PK-HOLD"},
-                        {"PEAK/RMS", "PK/RMS"},
-                        {"LOUDNESS", "LDNESS"},
-                        {"BAND MON", "BAND-MN"},
-                    };
-                    for (const auto& rename : renamedCaptions)
-                        if (title == rename[0]) { title = rename[1]; break; }
-                }
-                if (state->state.hasType("dyn_state") && paramId.endsWith("_clip-qual")) title = "QL";
-                if (state->state.hasType("chain_state") && paramId.endsWith("_varispeed.units")) title = "RP";
+                const auto title = metadata.getProperty("title", {}).toString();
                 if (kind == "parameter")
                     copy = std::make_unique<ParameterControl>(*state, paramId, title,
                         (paramId.endsWith("_shift.freq") || paramId.endsWith("_adap-time")
@@ -1325,7 +1029,15 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
             {
                 auto* footer = original->getBottomValue();
                 std::unique_ptr<ParameterField> footerCopy;
-                if (auto* choice = dynamic_cast<LocalChoiceControl*>(footer))
+                if (auto* parameter = dynamic_cast<ParameterControl*>(footer))
+                {
+                    auto control = std::make_unique<ParameterControl>(*parameter->getBoundState(),
+                        parameter->getParameterId(), parameter->getTitleText(), parameter->getEditorDecimals());
+                    control->setInteractionEnabled(parameter->isInteractionEnabled());
+                    control->setValuePresentation(parameter->getValuePresentation());
+                    footerCopy = std::move(control);
+                }
+                else if (auto* choice = dynamic_cast<LocalChoiceControl*>(footer))
                 {
                     auto control = std::make_unique<LocalChoiceControl>(choice->getTitleText(),
                         choice->getChoiceItems(), choice->getSelectedChoiceIndex());
@@ -1611,8 +1323,8 @@ void AvaAudioProcessorEditor::syncQuickAccessControls()
         if (copy == nullptr) continue;
         const auto module = dockModuleStatus(*processor, metadata);
         const auto sourceAccent = unitWide ? palette.groupAccent(module_colours::Group::unit)
-            : source != nullptr ? ControlAppearance::inheritedRangeAccent(*source) : palette.groupAccent(module_colours::Group::instance);
-        ControlAppearance::setGroupRangeAccent(*copy, module.type >= 0
+            : source != nullptr ? ControlAppearance::inheritedNameAccent(*source) : palette.groupAccent(module_colours::Group::instance);
+        ControlAppearance::setGroupNameAccent(*copy, module.type >= 0
             ? palette.accent(module.type, module.position) : sourceAccent);
         // OFF is a DSP bypass, not a removal from the dock. Both visible
         // source controls and controls of unopened routing instances use the
@@ -1744,6 +1456,9 @@ void AvaAudioProcessorEditor::syncQuickAccessControls()
             {
                 auto* originalFooter = original->getBottomValue();
                 auto* mirrorFooter = mirror->getBottomValue();
+                if (auto* parameter = dynamic_cast<ParameterControl*>(originalFooter))
+                    if (auto* proxy = dynamic_cast<ParameterControl*>(mirrorFooter))
+                        proxy->setInteractionEnabled(parameterAllowed && parameter->isInteractionEnabled());
                 if (auto* choice = dynamic_cast<LocalChoiceControl*>(originalFooter))
                     if (auto* proxy = dynamic_cast<LocalChoiceControl*>(mirrorFooter))
                     {
@@ -1907,13 +1622,7 @@ void AvaAudioProcessorEditor::setExpandedWindowRows(int rows)
         if (root->getHeight() != chosenHeight)
             root->applyDockWindowSize(getEditorWidth(*root), chosenHeight);
     }
-    // The legacy pixel dimensions remain available for host state serialization;
-    // the independent row count is the authoritative expanded height.
-    const auto expandedWidth = getExpandedEditorWidth(shell_editor_ui::editorColumns(windowState));
-    root->audioProcessor.setLastEditorSize(expandedWidth, chosenHeight);
-    windowState.setProperty(AvaAudioProcessor::editorWidthStateKey, expandedWidth, nullptr);
-    windowState.setProperty(AvaAudioProcessor::editorHeightStateKey, chosenHeight, nullptr);
-    root->storeEditorStateToValueTree();
+    root->storeEditorUiState();
 }
 
 void AvaAudioProcessorEditor::setDockOnly(bool dockOnly)
@@ -1925,14 +1634,13 @@ void AvaAudioProcessorEditor::setDockOnly(bool dockOnly)
 
     // Compact DOCK has its own dimensions; never infer the expanded row count
     // from its size. Reopen using the saved WINDOW HEIGHT selection.
-    if (dockOnly) root->storeEditorStateToValueTree();
+    if (dockOnly) root->storeEditorUiState();
     const auto expandedHeight = expandedHeightForRows(
         shell_editor_ui::editorRows(root->getWindowGeometryState()));
 
     dismissTextPrompt();
     if (root != this) root->dismissTextPrompt();
     {
-        const juce::ScopedValueSetter<bool> saveGuard(root->suppressEditorSizeStateSave, true);
         root->getWindowGeometryState().setProperty(shell_editor_ui::key("dock_only"), dockOnly, nullptr);
         const auto targetWidth = getEditorWidth(*root);
         const auto targetHeight = dockOnly ? root->getMinimumEditorHeight() : expandedHeight;
@@ -1941,5 +1649,5 @@ void AvaAudioProcessorEditor::setDockOnly(bool dockOnly)
         if (root->getVisibleEditor() != root) root->getVisibleEditor()->updateSectionStates();
         root->resized();
     }
-    root->storeEditorStateToValueTree();
+    root->storeEditorUiState();
 }

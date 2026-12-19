@@ -166,7 +166,8 @@ void AvaAudioProcessorEditor::pasteAllEqlFilters()
     for (auto& section : filterSections)
         if (section != nullptr) section->refreshTypeDependentControls(false);
     enforceSingleExpandedFilterSection((*order)[0]);
-    storeEditorStateToValueTree();
+    storeEditorUiState();
+    storeFilterDisplayOrderToValueTree();
     updateSectionStates();
     resized();
     scheduleHistorySnapshot();
@@ -256,7 +257,7 @@ void AvaAudioProcessorEditor::setupEqlControls(juce::AudioProcessorValueTreeStat
             auto* filter = filterSections[size_t(filterIndex)].get();
             if (filter == nullptr) return;
             enforceSingleExpandedFilterSection(filterIndex);
-            storeEditorStateToValueTree();
+            storeEditorUiState();
             selectFilterSection(filterIndex);
         };
         const auto moveFilter = [this, filterIndex](int delta)
@@ -306,7 +307,8 @@ void AvaAudioProcessorEditor::setupEqlControls(juce::AudioProcessorValueTreeStat
             filterDisplayOrder[static_cast<size_t>(newFilterIndex)] = newFilterIndex;
             resetFilterSectionUiState(getActiveFilterCount() - 1);
             enforceSingleExpandedFilterSection(newFilterIndex);
-            storeEditorStateToValueTree();
+            storeEditorUiState();
+            storeFilterDisplayOrderToValueTree();
             selectFilterSection(newFilterIndex);
         }
 
@@ -379,7 +381,8 @@ void AvaAudioProcessorEditor::setupEqlControls(juce::AudioProcessorValueTreeStat
             if (section != nullptr) section->refreshTypeDependentControls();
         const auto nextIndex = getFilterIndexForOrderPosition(juce::jmin(orderPosition, getActiveFilterCount() - 1));
         enforceSingleExpandedFilterSection(nextIndex);
-        storeEditorStateToValueTree();
+        storeEditorUiState();
+        storeFilterDisplayOrderToValueTree();
         updateSectionStates();
         resized();
         if (nextIndex >= 0) selectFilterSection(nextIndex);

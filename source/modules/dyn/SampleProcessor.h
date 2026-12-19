@@ -159,7 +159,6 @@ private:
         int lookaheadSamples = 0;
         double lookaheadCurve = 0.0;
         int bufferSize = 1;
-        int dryBufferSize = 1;
         int latencySamples = 0;
     };
 

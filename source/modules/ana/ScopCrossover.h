@@ -4,9 +4,9 @@
 
 namespace ana::dsp
 {
-// Compatibility names for SCOP; all filter coefficients and processing live in AVA.
+// SCOP uses AVA’s crossover filters with its own analysis history.
 // Each analyzer owns independent history; never mutate the audio-path splitter.
-class LinkwitzRileyCrossover final
+class ScopCrossover final
 {
 public:
     using Splitter = ava::crossover::Splitter;

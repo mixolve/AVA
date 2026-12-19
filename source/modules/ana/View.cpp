@@ -19,7 +19,6 @@
 #include "CorrView.h"
 #include "LvlsView.h"
 #include "Theme.h"
-#include "SquareControl.h"
 #include "ScopLayout.h"
 #include "EditorMinimumWidth.h"
 #include "NumericValueBox.h"
@@ -38,24 +37,24 @@ juce::String parameterHelp(const juce::String& id)
         {"monitor", "Selects the signal displayed by the analyzer."},
         {"overall-monitor", "Selects channels for the full source waveform."},
         {"monitor-mode", "Selects the channels used by this graph."},
-        {"compensation", "Compensates for latency when aligning the display."},
-        {"kst", "Selects the second offline take instead of the first."},
+        {"compensation", "Compensates display alignment latency"},
+        {"kst", "Selects the second offline take"},
         {"time", "Sets the display duration in milliseconds."},
         {"note-length", "Sets the display duration in musical notes."},
         {"time-base", "Selects a time unit for the display duration."},
         {"freq-scale", "Selects the layout of the frequency axis."},
         {"palette", "Selects the spectrogram color palette."},
         {"fft-size", "Sets the Fourier analysis window size."},
-        {"fft-overlap", "Sets the overlap between Fourier analysis windows."},
-        {"time-overlap", "Sets the time overlap between spectrogram updates."},
+        {"fft-overlap", "Sets FFT window overlap"},
+        {"time-overlap", "Sets spectrogram update overlap"},
         {"avg-time", "Sets the time used to average spectral data."},
-        {"smoothing", "Smooths changes between neighboring frequencies."},
-        {"slope", "Tilts the display level across the frequency range."},
+        {"smoothing", "Smooths neighbouring frequencies"},
+        {"slope", "Tilts display level across frequencies"},
         {"range-high", "Sets the upper limit of the display range."},
         {"range-low", "Sets the lower limit of the display range."},
         {"hi-quality", "Enables high-quality spectrogram rendering."},
         {"left-to-right", "Draws the live display from left to right."},
-        {"split-view", "Displays the selected channel pair in separate plots."},
+        {"split-view", "Splits channel pair into separate plots"},
         {"filled", "Fills the area below the graph."},
         {"graph-2", "Shows the second graph."},
         {"graph-1-type", "Chooses what the first graph displays."},
@@ -64,7 +63,7 @@ juce::String parameterHelp(const juce::String& id)
         {"graph-2-color", "Sets the color of the second graph."},
         {"graph-opacity", "Sets the opacity of the graph."},
         {"anti-alias", "Smooths jagged edges in the graph."},
-        {"clear-on-play", "Clears the accumulated display at playback start."},
+        {"clear-on-play", "Clears display at playback start"},
         {"reset-click", "Enables resetting the display by clicking it."},
         {"zoom-horiz", "Shows horizontal zoom controls."},
         {"zoom-vert", "Shows vertical zoom controls."},
@@ -72,7 +71,7 @@ juce::String parameterHelp(const juce::String& id)
         {"ro-vert", "Shows vertical axis readouts."},
         {"cur-hzr", "Shows the horizontal cursor value."},
         {"cur-vert", "Shows the vertical cursor value."},
-        {"cur-note", "Shows the musical note at the cursor frequency."},
+        {"cur-note", "Shows musical note at cursor frequency"},
         {"cross-count", "Sets the number of crossover points."},
         {"opacity", "Sets the opacity of the waveform."},
         {"tools", "Shows the scope editing tools."},
@@ -82,9 +81,9 @@ juce::String parameterHelp(const juce::String& id)
     };
     const auto key = id.containsChar('/') ? id.fromLastOccurrenceOf("/", false, false) : id;
     if (id == "corr/mode") return "Selects the correlation analysis mode.";
-    if (id == "unit/main/monitor") return "Selects the source monitored in offline analysis.";
-    if (id == "lvls/peak-rms/range-high") return "Sets the upper peak and RMS display limit in dB.";
-    if (id == "lvls/peak-rms/range-low") return "Sets the lower peak and RMS display limit in dB.";
+    if (id == "unit/main/monitor") return "Selects offline monitoring source";
+    if (id == "lvls/peak-rms/range-high") return "Sets upper peak/RMS display limit in dB";
+    if (id == "lvls/peak-rms/range-low") return "Sets lower peak/RMS display limit in dB";
     if (id.startsWith("lvls/") && key == "range-high") return "Sets the upper loudness display limit in LUFS.";
     if (id.startsWith("lvls/") && key == "range-low") return "Sets the lower loudness display limit in LUFS.";
     if (key.startsWith("cross-") && key != "cross-count") return "Sets the frequency of this crossover point.";
@@ -100,6 +99,7 @@ public:
     explicit AnaRowsControl(juce::String name) : caption(std::move(name)) { setName(caption); getProperties().set("anaRangeActivityTile", true); }
     void paint(juce::Graphics& g) override
     {
+        ava::manual_text::Scope manualText(*this, {}, false, ava::manual_text::isSingleCell(*this));
         ControlAppearance style;
         style.paint(g, getLocalBounds(), this);
         if (headerAndMiddle != nullptr) return;
@@ -109,8 +109,7 @@ public:
         if (headerAccessory != nullptr) header = controlStripCell(header, 0, 2);
         const auto face = paintControlTextButton(g, header,
             false, false, false, uiGreyLight, false, false, &ink, controlNameAccent(*this));
-        drawLoopingText(g, caption, face, makeUiFont(), juce::Justification::centred,
-            0.0, 0.0f, false, true, ink);
+        drawScrollableText(g, caption, face, makeUiFont(), juce::Justification::centred, 0.0f, ink);
     }
     void resized() override
     {
@@ -155,7 +154,7 @@ public:
         : slotAssignment(std::move(assignSlot)), spec(p), scop(p), corr(p), lvls(p), processor(p) {
         setName("editor"); getProperties().set("emptyEditorBackground",true);
         for (auto* c: views()) addChildComponent(*c);
-        updateButton.setSlotIndicatorVisible(false); updateButton.setTextHorizontalInset(2);
+        updateButton.setTextHorizontalInset(2);
         updateButton.setComponentID("update-settings");
         updateButton.getProperties().set("passiveStatusIndicator", true);
         updateButton.setInteractionEnabled(false);
@@ -465,10 +464,7 @@ std::optional<int> parseCoordinate(const juce::String& text)
 AnalyzerPlacement savedPlacement(const Processor& processor)
 {
     const auto& state = processor.getParameters().state;
-    const auto minimum = boundedSize({0, 0});
-    AnalyzerPlacement result {std::nullopt, boundedSize({
-        int(state.getProperty(Processor::editorWidthStateKey, minimum.x)),
-        int(state.getProperty(Processor::editorHeightStateKey, minimum.y))})};
+    AnalyzerPlacement result {std::nullopt, boundedSize({0, 0})};
     const auto parts = juce::StringArray::fromTokens(state.getProperty(Processor::editorBoundsStateKey).toString(), ",", "");
     if (parts.size() == 4)
     {
@@ -477,28 +473,20 @@ AnalyzerPlacement savedPlacement(const Processor& processor)
         if (x && y && w && h && *w > 0 && *h > 0)
             return {Position {*x, *y}, boundedSize({*w, *h})};
     }
-    // V3–V5 project chunks kept position and dimensions separately.
-    const auto pos = juce::StringArray::fromTokens(state.getProperty(Processor::editorPositionStateKey).toString(), ",", "");
-    if (pos.size() == 2)
+    if (parts.size() == 2)
     {
-        const auto x = parseCoordinate(pos[0]), y = parseCoordinate(pos[1]);
-        if (x && y) result.position = Position {*x, *y};
-    }
-    if (!result.position && state.hasProperty(Processor::editorXStateKey) && state.hasProperty(Processor::editorYStateKey))
-    {
-        const auto x = parseCoordinate(state.getProperty(Processor::editorXStateKey).toString());
-        const auto y = parseCoordinate(state.getProperty(Processor::editorYStateKey).toString());
-        if (x && y) result.position = Position {*x, *y};
+        const auto w = parseCoordinate(parts[0]), h = parseCoordinate(parts[1]);
+        if (w && h && *w > 0 && *h > 0) result.size = boundedSize({*w, *h});
     }
     return result;
 }
 void storePlacement(Processor& processor, const AnalyzerPlacement& placement)
 {
-    if (!placement.position) return;
-    const auto p = *placement.position;
     const auto size = boundedSize(placement.size);
-    processor.getParameters().state.setProperty(Processor::editorBoundsStateKey,
-        juce::String(p.x) + "," + juce::String(p.y) + "," + juce::String(size.x) + "," + juce::String(size.y), nullptr);
+    auto bounds = juce::String(size.x) + "," + juce::String(size.y);
+    if (placement.position)
+        bounds = juce::String(placement.position->x) + "," + juce::String(placement.position->y) + "," + bounds;
+    processor.getParameters().state.setProperty(Processor::editorBoundsStateKey, bounds, nullptr);
 }
 }
 
@@ -881,13 +869,13 @@ void View::buildControls()
             makeToggle(cursor, select(P::specCursorVerticalReadoutParameterId, P::corrCursorVerticalReadoutParameterId),
                        "CV", "Shows the vertical cursor value."),
             makeToggle(cursor, select(P::specCursorNotesParameterId, P::corrCursorNotesParameterId),
-                       "CN", "Shows the musical note at the cursor frequency.")
+                       "CN", "Shows musical note at cursor frequency")
         };
         cursor.bottom = {
             makeToggle(cursor, select(P::specClearOnPlayParameterId, P::corrClearOnPlayParameterId),
-                       "CLR", "Clears the accumulated display at playback start.", realtime),
+                       "CLR", "Clears display at playback start", realtime),
             makeToggle(cursor, select(P::specResetClickParameterId, P::corrResetClickParameterId),
-                       "RST", "Enables resetting the display by clicking the graph.", realtime)
+                       "RST", "Enables click-to-reset graph", realtime)
         };
     };
 
@@ -957,7 +945,7 @@ void View::buildControls()
 
     groupLevelValues("MODE", "Selects analysis mode and display.", modeField, displayField);
     auto takeGroup = std::make_unique<AnaRowsControl>("TAKE");
-    takeGroup->getProperties().set("controlHelp", "Selects the offline take and monitoring options.");
+    takeGroup->getProperties().set("controlHelp", "Selects offline take and monitoring");
     embedValue(*takeGroup, *takeControl);
     embedValue(*takeGroup, *keepField);
     embedValue(*takeGroup, *monitorField);
@@ -967,8 +955,8 @@ void View::buildControls()
     takeGroup->bottom = {keepField, monitorField};
     groupAnchors.emplace_back(takeControl, takeGroup.get());
     groupedControls.push_back(std::move(takeGroup));
-    groupLevelValues("WINDOW", "Opens the analyzer window and controls its pinning.", windowButton, topControl);
-    groupLevelValues("REFR", "Refreshes offline analysis or freezes the live display.", refreshField, freezeControl);
+    groupLevelValues("WINDOW", "Opens or pins the analyzer window", windowButton, topControl);
+    groupLevelValues("REFR", "Refreshes offline or freezes live display", refreshField, freezeControl);
 
     for (bool map : {false, true})
     {
@@ -980,7 +968,7 @@ void View::buildControls()
         if (map)
         {
             auto* leftToRight = add(P::specMapLeftToRightParameterId, "L-TO-R", realtime);
-            groupLevelValues("MONITOR", "Selects input channels and scrolling direction.", monitorField, leftToRight);
+            groupLevelValues("MONITOR", "Selects channels and scroll direction", monitorField, leftToRight);
             auto* scale = add(P::specFrequencyScaleParameterId, "SCALE");
             auto* slope = add(P::specSlopeParameterId, "SLOPE");
             groupLevelValues("SHAPE", "Sets frequency scale and slope.", scale, slope);
@@ -1018,7 +1006,7 @@ void View::buildControls()
             auto& style = addControlGroup(row, P::specFilledDisplayParameterId, "STYLE", "Sets graph fill and anti-aliasing.", {});
             style.middle = {makeToggle(style, P::specFilledDisplayParameterId, "FILLED", "Fills the graph.")};
             style.bottom = {makeToggle(style, P::specAntiAliasParameterId, "ALIAS", "Smooths graph edges.")};
-            auto& graph2 = addControlGroup(row, P::specSecondGraphParameterId, "GRAPH-2", "Sets second graph, offline averaging and opacity.", {});
+            auto& graph2 = addControlGroup(row, P::specSecondGraphParameterId, "GRAPH-2", "Sets graph 2, averaging and opacity", {});
             auto* opacity = add(P::specGraphOpacityParameterId, "OPACITY");
             graph2.middle = {makeToggle(graph2, P::specSecondGraphParameterId, "ON/OFF", "Shows the second graph.", realtime),
                              makeToggle(graph2, P::specFirstGraphAofParameterId, "AOF", "Forces averaging in offline mode.")};
@@ -1072,11 +1060,11 @@ void View::buildControls()
 
     auto* peakHigh = addParameter(lvlsRow, P::lvlsPeakRangeHighParameterId, "PEAK-HI");
     auto* peakLow = addParameter(lvlsRow, P::lvlsPeakRangeLowParameterId, "PEAK-LO");
-    groupLevelValues("PEAK-R", "Sets the upper and lower limits of the peak meter.", peakHigh, peakLow);
+    groupLevelValues("PEAK-R", "Sets upper/lower peak meter limits", peakHigh, peakLow);
 
     auto* lufsHigh = addParameter(lvlsRow, P::lvlsLoudnessRangeHighParameterId, "LUFS-HI");
     auto* lufsLow = addParameter(lvlsRow, P::lvlsLoudnessRangeLowParameterId, "LUFS-LO");
-    groupLevelValues("LUFS-R", "Sets the upper and lower limits of the loudness meter.", lufsHigh, lufsLow);
+    groupLevelValues("LUFS-R", "Sets upper/lower loudness meter limits", lufsHigh, lufsLow);
 
     auto cursor = std::make_unique<AnaRowsControl>("CURSOR");
     cursor->getProperties().set("controlHelp", "Sets the readout interval and display resets.");
@@ -1085,13 +1073,13 @@ void View::buildControls()
     cursor->middle = {interval};
     cursor->bottom = {
         makeToggle(*cursor, P::lvlsClearOnPlayParameterId, "CLR", "Clears the meter at playback start.", realtime),
-        makeToggle(*cursor, P::lvlsResetClickParameterId, "RST", "Enables resetting the meter by clicking the display.", realtime)
+        makeToggle(*cursor, P::lvlsResetClickParameterId, "RST", "Enables click-to-reset meter", realtime)
     };
     groupAnchors.emplace_back(interval, cursor.get());
     groupedControls.push_back(std::move(cursor));
 
     auto& levelViews = addControlGroup(lvlsRow, P::lvlsPeakRmsVisibleParameterId, "VIEWS",
-                                        "Shows the peak, loudness and other meter groups.", {});
+                                        "Shows peak, loudness and other meters", {});
     levelViews.middle = {
         makeToggle(levelViews, P::lvlsPeakRmsVisibleParameterId, "PKR", "Shows the peak and RMS meters."),
         makeToggle(levelViews, P::lvlsLoudnessVisibleParameterId, "LDN", "Shows the loudness meters.")
@@ -1107,7 +1095,7 @@ void View::buildControls()
     auto* slope = addParameter(scopRow, P::scopSlopeParameterId, "SLOPE", {}, {}, [this] {
         if (window) window->content.scop.refreshWaveform();
     });
-    slope->getProperties().set("controlHelp", "Tilts waveform emphasis toward low or high frequencies.");
+    slope->getProperties().set("controlHelp", "Tilts waveform frequency emphasis");
     const auto setLinkedNormalization = [this](bool enabled) {
         if (window) window->content.scop.setLinkedNormalization(enabled);
         else
@@ -1125,7 +1113,7 @@ void View::buildControls()
     normControl->setToggleAppearance(true);
     normControl->setComponentID("ana-norm-all");
     auto actions = std::make_unique<AnaRowsControl>("ACTIONS");
-    actions->getProperties().set("controlHelp", "Normalizes, clears or tilts the waveform display.");
+    actions->getProperties().set("controlHelp", "Normalizes, clears or tilts waveform");
     actions->middle = {
         makeButton(*actions, P::scopLinkedNormalizeParameterId, "NRM", "Normalizes all waveform bands together.",
             [this, setLinkedNormalization] { setLinkedNormalization(!processor->isScopLinkedNormalized()); },
@@ -1141,7 +1129,7 @@ void View::buildControls()
     auto* monitor = addParameter(scopRow, P::scopOverallMonitorParameterId, "FULL-V",
         [this] { return processor->isScopFullSourceView(); });
     auto fullView = std::make_unique<AnaRowsControl>("FULL-V");
-    fullView->getProperties().set("controlHelp", "Shows the full waveform and selects its input channels.");
+    fullView->getProperties().set("controlHelp", "Shows full waveform and input channels");
     fullView->middle = {
         makeButton(*fullView, P::scopOverallFullParameterId, "ON/OFF", "Shows the full source waveform.",
             [this] { processor->setScopFullSourceView(!processor->isScopFullSourceView()); },
@@ -1190,7 +1178,7 @@ void View::buildControls()
             if (window) window->content.scop.refreshBandLayout();
         }, [this] { return processor->isParameterEnabled(P::scopEqualHeightParameterId); }),
         makeToggle(*style, P::scopLeftToRightParameterId, "LR", "Draws the live waveform from left to right.", realtime),
-        makeButton(*style, P::scopStyleParameterId, "ST", "Switches between a filled waveform and an outline.",
+        makeButton(*style, P::scopStyleParameterId, "ST", "Switches filled waveform or outline",
             [this, filled] { processor->setPlainParameter(P::scopStyleParameterId, filled() ? 1.0f : 0.0f); },
             filled)
     };
@@ -1262,7 +1250,7 @@ void View::buildControls()
     using animation::burningFilmProperty;
     groupAnimation("TIMING",
         {burningFilmProperty("speed"), "SPEED", "Sets the animation speed."},
-        {"animation-pause-delay", "DELAY", "Sets the delay before the screensaver starts, in milliseconds."});
+        {"animation-pause-delay", "DELAY", "Sets screensaver start delay in ms"});
     groupAnimation("LIGHT",
         {burningFilmProperty("color"), "COLOR", "Sets the animation color."},
         {burningFilmProperty("glow"), "GLOW", "Sets the glow intensity."});
@@ -1380,13 +1368,7 @@ std::intptr_t WindowSession::handleScreenset(int action, void* data, int length)
             auto placement = savedPlacement(*processor);
             placement.size = boundedSize({loaded->width, loaded->height});
             if (loaded->positioned) placement.position = Position{loaded->x, loaded->y};
-            if (placement.position) storePlacement(*processor, placement);
-            else
-            {
-                auto& state = processor->getParameters().state;
-                state.setProperty(Processor::editorWidthStateKey, placement.size.x, nullptr);
-                state.setProperty(Processor::editorHeightStateKey, placement.size.y, nullptr);
-            }
+            storePlacement(*processor, placement);
             // The incoming geometry must win over any pending mouse gesture.
             if (window) window->restoreGeometryFromState();
             setAnalyzerRequestedOpen(loaded->open);

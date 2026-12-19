@@ -610,18 +610,18 @@ protected:
     AnaModuleProcessor& processor;
     AnaSliderLookAndFeel bandZoomLookAndFeel;
     std::array<std::array<std::unique_ptr<AnaControlButton>, ana::scopChannelModeCount>,
-               ana::dsp::LinkwitzRileyCrossover::numBands> bandModeButtons;
+               ana::dsp::ScopCrossover::numBands> bandModeButtons;
     std::array<std::unique_ptr<AnaControlButton>,
-               ana::dsp::LinkwitzRileyCrossover::numBands> bandClearButtons;
+               ana::dsp::ScopCrossover::numBands> bandClearButtons;
     std::array<std::unique_ptr<AnaControlButton>,
-               ana::dsp::LinkwitzRileyCrossover::numBands> bandSingleViewButtons;
+               ana::dsp::ScopCrossover::numBands> bandSingleViewButtons;
     std::array<std::unique_ptr<juce::Slider>,
-               ana::dsp::LinkwitzRileyCrossover::numBands> bandZoomSliders;
+               ana::dsp::ScopCrossover::numBands> bandZoomSliders;
     std::array<std::unique_ptr<AnaEllipsisLabel>,
-               ana::dsp::LinkwitzRileyCrossover::numBands> bandZoomValueLabels;
+               ana::dsp::ScopCrossover::numBands> bandZoomValueLabels;
     std::array<std::unique_ptr<AnaControlButton>,
-               ana::dsp::LinkwitzRileyCrossover::numBands> bandNormalizeButtons;
-    std::array<float, ana::dsp::LinkwitzRileyCrossover::numBands> bandHeightWeights;
+               ana::dsp::ScopCrossover::numBands> bandNormalizeButtons;
+    std::array<float, ana::dsp::ScopCrossover::numBands> bandHeightWeights;
     bool updatingBandControls = false;
     bool fullSourceView = false;
     int singleViewBand = -1;

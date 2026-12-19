@@ -26,6 +26,5 @@ void AnaSubmoduleButtonAttachment::refreshBinding()
     boundId = id;
     button.getProperties().set("sourceParameterId", sourceId);
     button.getProperties().set("oscParameterId", id);
-    if(auto* control=dynamic_cast<AnaControlButton*>(&button)) control->setSlotIndicatorVisible(false);
     attachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(state, id, button);
 }

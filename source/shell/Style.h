@@ -11,9 +11,6 @@
 
 void paintPluginBackground(juce::Graphics& graphics, juce::Rectangle<int> bounds);
 void paintSearchField(juce::Graphics&, juce::Rectangle<int> bounds);
-void paintControlBlockFrame(juce::Graphics&, juce::Rectangle<int>, const juce::String& title,
-                            juce::Colour colour = juce::Colour(0xffffffff), bool hovered = false,
-                            bool collapsed = false, bool centreInkVertically = false);
 int getEditorContentInset(const juce::Component& component) noexcept;
 int getEditorHeight(const juce::Component& component) noexcept;
 int getEditorWidth(const juce::Component& component) noexcept;
@@ -86,7 +83,6 @@ juce::Font makeUiFont();
 struct UiTextVerticalMetrics
 {
     float capCentreY = 0.0f;
-    float capHeight = 1.0f;
 };
 UiTextVerticalMetrics getUiTextVerticalMetrics();
 struct UiTextLine
@@ -98,8 +94,8 @@ UiTextLine makeUiTextLine(const juce::Font&, const juce::String&, juce::Rectangl
                           juce::Justification, float capCentreY, bool curtailed = false);
 juce::Rectangle<int> getUiEditingTextBand(const juce::Font&, juce::Rectangle<int> face,
                                           juce::Rectangle<int> nativeLine, bool multiline, bool inlineEdit);
-bool drawSearchDisplayText(juce::Graphics&, const juce::String&, juce::Rectangle<int>,
-                           const juce::Font&, double elapsedSeconds, bool startAtBeginning = false);
+void drawSearchDisplayText(juce::Graphics&, const juce::String&, juce::Rectangle<int>,
+                           const juce::Font&);
 bool reservesInternalControlRow(const juce::Component&, juce::Rectangle<int>) noexcept;
 juce::Rectangle<int> getControlTextBounds(const juce::Component& component, juce::Rectangle<int> bounds) noexcept;
 bool drawCompactControlText(juce::Graphics& graphics, const juce::String& text,
@@ -108,33 +104,21 @@ bool drawCompactControlText(juce::Graphics& graphics, const juce::String& text,
                             std::optional<juce::Colour> cacheColour = std::nullopt);
 using ava::ui_svg::paintControlTextInk;
 juce::String visibleControlCaption(const juce::String& text);
-class MarqueeClock
-{
-public:
-    double elapsedSeconds(const juce::String& text);
-    void reset() {}
-};
-
 bool drawSquareControlText(juce::Graphics& graphics, const juce::String& text,
                            juce::Rectangle<int> bounds,
-                           juce::Justification justification, double elapsedSeconds,
+                           juce::Justification justification,
                            bool hyphenateTwoLineCaption = false,
                            std::optional<juce::Colour> cacheColour = std::nullopt);
-bool drawMultilineStatusText(juce::Graphics& graphics, const juce::String& text,
-                             juce::Rectangle<int> bounds, double elapsedSeconds);
+void drawMultilineStatusText(juce::Graphics& graphics, const juce::String& text,
+                             juce::Rectangle<int> bounds);
 int getTextPixelWidth(const juce::Font& font, const juce::String& text);
-bool drawLoopingText(juce::Graphics& graphics,
+bool drawScrollableText(juce::Graphics& graphics,
                      const juce::String& text,
                      const juce::Rectangle<int>& bounds,
                      const juce::Font& font,
                      juce::Justification justification,
-                     double elapsedSeconds,
                      float verticalOffset = 0.0f,
-                     bool startAtBeginning = false,
-                     bool withRelief = false,
                      std::optional<juce::Colour> cacheColour = std::nullopt);
-// pending must belong to component, so both share the same lifetime.
-void scheduleMarqueeRepaint(juce::Component& component, bool& pending);
 using ava::modules::parameters::formatFixedDecimalValue;
 using ava::modules::parameters::formatRangeDecimalValue;
 using ava::modules::parameters::parseNumericInput;
@@ -155,9 +139,6 @@ inline juce::Rectangle<int> getInternalControlStrip(const juce::Component& compo
     return strip;
 }
 
-bool drawEmbeddedButtonText(juce::Graphics&, const juce::String&, juce::Rectangle<int>,
-                            juce::Colour colour, double elapsedSeconds);
-
 inline juce::Rectangle<int> controlStripCell(juce::Rectangle<int> strip, int slot, int columns)
 {
     if (columns <= 1)
@@ -170,8 +151,8 @@ inline juce::Rectangle<int> controlStripCell(juce::Rectangle<int> strip, int slo
     return {left, strip.getY(), right - left, strip.getHeight()};
 }
 
-bool drawEmbeddedButtonText(juce::Graphics&, const juce::String&, juce::Rectangle<int>,
-                            juce::Colour colour = juce::Colour(0xff222222), double elapsedSeconds = 0.0);
+void drawEmbeddedButtonText(juce::Graphics&, const juce::String&, juce::Rectangle<int>,
+                            juce::Colour colour = juce::Colour(0xff222222));
 
 juce::Colour controlNameAccent(const juce::Component&);
 

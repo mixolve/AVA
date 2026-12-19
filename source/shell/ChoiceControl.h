@@ -85,7 +85,6 @@ public:
     void setSelectedChoiceIndex(int index, bool sendNotification);
     void setChoiceEnabled(int index, bool enabled) { setDisplayItemEnabled(index, enabled); }
     void setAlwaysUseChoiceList(bool enabled) { alwaysUseChoiceList = enabled; valueBox->setAlwaysUseChoiceList(enabled); }
-    void setLiveDiscreteDrag(bool enabled) { valueBox->setLiveDiscreteDrag(enabled); }
     bool usesChoiceListWithTwoOptions() const noexcept { return alwaysUseChoiceList; }
     void setChoices(const juce::StringArray& choices);
 private:
@@ -104,7 +103,6 @@ public:
     void setTitleText(const juce::String& text);
     double getValue() const noexcept { return slider.getValue(); }
     void setValue(double normalized, bool sendNotification = false);
-    void setResetValue(double normalized) noexcept { resetNormalizedValue = juce::jlimit(0.0, 1.0, normalized); }
     void setInteractionEnabled(bool enabled);
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     void resized() override;
@@ -127,7 +125,6 @@ private:
     void cancelPendingScroll() noexcept;
     bool scrollPending = false;
     unsigned scrollGeneration = 0;
-    double resetNormalizedValue = 0.0;
     juce::String titleText;
     juce::Slider slider;
     std::unique_ptr<ValueBoxComponent> valueBox;

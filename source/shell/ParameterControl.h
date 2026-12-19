@@ -106,8 +106,6 @@ public:
 private:
     ControlSelectionGesture selectionGesture;
     HostSlotGesture slotGesture;
-    MarqueeClock marqueeClock;
-    bool marqueeRepaintPending=false;
     bool reverseCycleOnClick = false;
     bool persistentToggle = false;
     juce::RangedAudioParameter* parameter = nullptr;

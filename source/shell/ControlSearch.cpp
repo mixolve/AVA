@@ -105,30 +105,27 @@ void ControlSearchPanel::SearchTextEditor::paintOverChildren(juce::Graphics& g)
 {
     ava::manual_text::Scope manualText(*this);
     const auto font = getFont();
-    const auto drawCentredLabel = [&](const juce::String& label, double elapsedSeconds, bool& pending)
+    const auto drawCentredLabel = [&](const juce::String& label)
     {
-        if (drawSearchDisplayText(g, label, getLocalBounds(), font, elapsedSeconds))
-            scheduleMarqueeRepaint(*this, pending);
+        drawSearchDisplayText(g, label, getLocalBounds(), font);
     };
     if (owner.helpText.isEmpty() && owner.hoverStatus.isNotEmpty())
     {
         paintSearchField(g, getLocalBounds());
         const auto& text = owner.hoverStatus;
-        const auto key = text.retainCharacters("ABCDEFGHIJKLMNOPQRSTUVWXYZ |");
-        drawCentredLabel(text, statusMarquee.elapsedSeconds(key), statusMarqueePending);
+        drawCentredLabel(text);
         return;
     }
     if (owner.helpText.isNotEmpty())
     {
         ava::manual_text::Scope helpOnly(*this, {}, true);
-        if (control_help::paint(g, owner.helpText, getLocalBounds(), owner.helpStartedAtMs))
-            scheduleMarqueeRepaint(*this, helpMarqueePending);
+        control_help::paint(g, owner.helpText, getLocalBounds());
         return;
     }
     if (!hasKeyboardFocus(true))
     {
         const auto label = isEmpty() ? owner.emptyFieldLabel : getText();
-        drawCentredLabel(label, 0.0, emptyLabelMarqueePending);
+        drawCentredLabel(label);
         return;
     }
     ReliefTextEditor::paintOverChildren(g);
@@ -190,7 +187,6 @@ void ControlSearchPanel::setHelpText(const juce::String& text)
         resultsScrollBeforeHelp = listViewport.getViewPosition();
 
     helpText = text;
-    helpStartedAtMs = juce::Time::getMillisecondCounterHiRes();
     if (wasShowingHelp != showingHelp)
     {
         input.setReadOnly(showingHelp);
@@ -574,7 +570,6 @@ void ControlSearchPanel::ResultCanvas::paint(juce::Graphics& g)
 {
     ava::manual_text::Scope manualText(*this, g.getClipBounds());
     const auto count = static_cast<int>(owner.results.size());
-    marqueeClocks.resize(static_cast<size_t>(count));
     for (int i = 0; i < count; ++i)
     {
         const auto bounds = juce::Rectangle<int>(0, i * (controlBlockHeaderHeight + rowGap),
@@ -596,9 +591,7 @@ void ControlSearchPanel::ResultCanvas::paint(juce::Graphics& g)
         const juce::Graphics::ScopedSaveState clip(g);
         g.reduceClipRegion(bounds);
         g.setColour(colour);
-        if (drawLoopingText(g, caption, label, makeUiFont(), juce::Justification::centred,
-                            marqueeClocks[static_cast<size_t>(i)].elapsedSeconds(caption),
-                            0.0f, false, true, colour))
-            scheduleMarqueeRepaint(*this, marqueePending);
+        drawScrollableText(g, caption, label, makeUiFont(), juce::Justification::centred,
+                            0.0f, colour);
     }
 }

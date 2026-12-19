@@ -231,7 +231,6 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
         if (auto* prompt = dynamic_cast<PromptComponent*>(textPromptOverlay.get())) prompt->followAnchor(anchor);
     });
     // A single permanent UNIT row, without nested frames or collapse state.
-    unitMainContent.setCollapsible(false);
     unitMainContent.setOpaque(false);
     moduleContent.addAndMakeVisible(unitMainContent);
     unitMainRow.attach("unit-main");
@@ -249,8 +248,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     routingPanel->setOnBack([this] { showUnitPage(UnitPage::main); });
     addChildComponent(*routingPanel);
 
-    linkingContent.setCollapsible(false);
-    ControlAppearance::setGroupRangeAccent(linkingContent, juce::Colours::transparentBlack);
+    ControlAppearance::setGroupNameAccent(linkingContent, juce::Colours::transparentBlack);
     linkingRow.attach("unit-links");
     linkingRow.setScrollLabel("LINKING");
     slotsRow.attach("host-slots");
@@ -314,9 +312,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     unitMainContent.onBackgroundClick = eqlContent.onBackgroundClick;
     instanceContent.onBackgroundClick = eqlContent.onBackgroundClick;
     moduleContent.addAndMakeVisible(instanceContent);
-    mainContent.setCollapsible(false);
     mainContent.setOpaque(false);
-    xoverMainContent.setCollapsible(false);
     xoverMainContent.setOpaque(false);
     moduleContent.addChildComponent(mainContent);
     moduleContent.addChildComponent(xoverMainContent);
@@ -508,7 +504,6 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
         }
         const bool vertical = dockControls.vertical.getToggleState();
         root->getWindowGeometryState().setProperty(shell_editor_ui::key("dock_vertical"), vertical, nullptr);
-        const juce::ScopedValueSetter<bool> guard(root->suppressEditorSizeStateSave, true);
         const auto width = getEditorWidth(*root);
         root->applyDockWindowSize(width, root->getMinimumEditorHeight());
         root->resized();
@@ -644,7 +639,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     opens1Control->setName("opens-1");
     opens1Control->getProperties().set("unitWideDockControl", true);
     opens1Control->getProperties().set("plainActionRows", true);
-    opens1Control->getProperties().set("controlHelp", "ROUTING / CONNECT / COLORS. Click the corresponding row to open the page.");
+    opens1Control->getProperties().set("controlHelp", "Click a row to open its UNIT page");
     opens1Control->getProperties().set("pushActionLabel", "CONNECT");
     opens1Control->setBottomIndicatorsVisible(false, false);
     opens1Control->setNameAction(makeOpen(UnitPage::routing));
@@ -674,11 +669,9 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     const juce::Point<int> editorSize { getEditorWidth(*this),
         isDockOnly() ? getMinimumEditorHeight() : expandedHeight };
     setSize(editorSize.x, editorSize.y);
-    if (getNavigationHost() == this) audioProcessor.setLastEditorSize(editorSize.x, expandedHeight);
 
     restoreEditorUiState();
     restoringEditorUiState = false;
-    suppressEditorSizeStateSave = false;
 
     // Do not resnapshot the entire DSP model on every GUI open. The baseline
     // and both A/B slots are owned by the processor and outlive this editor.
@@ -686,7 +679,8 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     auto& historyState = audioProcessor.getHistoryState();
     const bool needsHistoryBaseline = !audioProcessor.isRoutingInstance()
         && (committedHistorySnapshot.isEmpty()
-            || historyState.committedRevision != audioProcessor.getStateRevision());
+            || (audioProcessor.getContentEditors().size() == 1
+                && historyState.committedRevision != audioProcessor.getStateRevision()));
     const bool needsA = !audioProcessor.isABCompareSnapshotValid(0);
     const bool needsB = !audioProcessor.isABCompareSnapshotValid(1);
     if (needsHistoryBaseline || needsA || needsB)

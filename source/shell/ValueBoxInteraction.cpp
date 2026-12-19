@@ -159,7 +159,7 @@ void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
         const bool isScroll = continuous != nullptr;
         directIndicator->beginFromValue(event.getEventRelativeTo(this),
             RangeIndicator::valueGestureBounds(*this, getValueBounds()),
-            slider, choiceCount(), liveDiscreteDrag, hideCursorOnDrag, isDiscreteChoiceEnabled, isScroll);
+            slider, choiceCount(), hideCursorOnDrag, isDiscreteChoiceEnabled, isScroll);
         repaint();
     }
 }

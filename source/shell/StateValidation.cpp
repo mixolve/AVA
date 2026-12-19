@@ -59,14 +59,6 @@ void retainValidProperties(juce::ValueTree& incoming,
             keepCurrent(property);
             continue;
         }
-        // Older projects may contain a valid legacy 3–5 tile dimension.
-        // Restore it at the new minimum instead of retaining an unrelated size.
-        if ((property == shell_editor_ui::key("editor_columns") || property == shell_editor_ui::key("editor_rows"))
-            && crossover_ui::hasExactIntegerValue(value, 3, 5))
-        {
-            incoming.setProperty(property, 6, nullptr);
-            continue;
-        }
         if (const auto valid = shell_editor_ui::validate(property, value); valid.has_value())
         {
             if (!*valid) keepCurrent(property);
@@ -74,17 +66,6 @@ void retainValidProperties(juce::ValueTree& incoming,
         }
         if (!crossover_ui::validateStateProperty(incoming, property, "crossover").value_or(true))
             keepCurrent(property);
-    }
-
-    const auto width = juce::Identifier(AvaAudioProcessor::editorWidthStateKey);
-    const auto height = juce::Identifier(AvaAudioProcessor::editorHeightStateKey);
-    if (incoming.hasProperty(width) != incoming.hasProperty(height)
-        || (incoming.hasProperty(width)
-            && (!crossover_ui::hasExactIntegerValue(incoming.getProperty(width), 1, maximumStoredEditorDimension)
-                || !crossover_ui::hasExactIntegerValue(incoming.getProperty(height), 1, maximumStoredEditorDimension))))
-    {
-        keepCurrent(width);
-        keepCurrent(height);
     }
 
     check(AvaAudioProcessor::oscEnabledStateKey,

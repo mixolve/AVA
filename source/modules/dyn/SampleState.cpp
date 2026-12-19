@@ -152,7 +152,6 @@ void DspCore::updateDerivedParameters()
     derived.lookaheadCurve = juce::jlimit(-1.0, 1.0, roundToParameterStep(parameters.lookaheadCurve) * 0.01);
     // These are physical storage capacities, not the user's delay setting.
     derived.bufferSize = maxBuf;
-    derived.dryBufferSize = maxBuf;
     derived.latencySamples = derived.lookaheadSamples;
 
     derived.transientGain = ava::modules::dsp::mutedGainToAmp(parameters.transientGain, parameters.transientMute);

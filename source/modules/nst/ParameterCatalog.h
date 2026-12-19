@@ -12,6 +12,7 @@ inline constexpr auto parameterCatalog = std::to_array<SlotDefinition>({
     {ParameterSlot::nstSeedLeft, {"nst.seed-left", ParameterType::floating, 0, 99999, 1, 0, "", 0, "", {.hostSlot = false}}, {"NST", "SEED 1"}},
     {ParameterSlot::nstSeedRight, {"nst.seed-right", ParameterType::floating, 0, 99999, 1, 1, "", 0, "", {.hostSlot = false}}, {"NST", "SEED 2"}},
     {ParameterSlot::nstChunks, {"nst.chunks", ParameterType::choice, 0, 3, 1, 0, "", 2, "", {.hostSlot = false}}, {"NST", "CHUNKS"}},
+    {ParameterSlot::nstSourceGain, {"nst.source-gain", ParameterType::floating, -48, 48, .1f, -6, "dB", 1, "", {.hostSlot = false}}, {"NST", "SOURCE GAIN"}},
     {ParameterSlot::nstBypass, {"nst.bypass", ParameterType::boolean, 0, 1, 1, 0, "", 2, "", {.hostSlot = false}}, {"NST", "BYPASS"}},
     {ParameterSlot::nstHidden, {"nst.hidden", ParameterType::boolean, 0, 1, 1, 0, "", 2, "", {.hostSlot = false}}, {"NST", "HIDDEN"}}
 });

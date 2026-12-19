@@ -15,6 +15,73 @@
 #include <cmath>
 #include <limits>
 
+namespace
+{
+bool scrollTextField(juce::Component& owner, juce::Point<int> point,
+                     const juce::MouseWheelDetails& wheel, bool helpOnly, bool fine)
+{
+    auto* state = ava::manual_text::stateFor(owner);
+    if (state == nullptr) return false;
+    for (auto& field : state->fields)
+    {
+        if (field.maximum <= 0 || !field.bounds.contains(point) || (helpOnly && !field.panOnly)) continue;
+        const auto delta = std::abs(wheel.deltaX) > std::abs(wheel.deltaY) ? wheel.deltaX : wheel.deltaY;
+        const double motion = RangeIndicator::wheelDragPixels(-delta, owner) * (fine ? 0.1 : 1.0);
+        const auto next = juce::jlimit(0.0, double(field.maximum), field.offset + motion);
+        if (!juce::approximatelyEqual(next, field.offset))
+        {
+            field.offset = next;
+            owner.repaint(field.bounds);
+        }
+        return true;
+    }
+    return false;
+}
+
+bool scrollChildText(juce::Component& owner, juce::Point<int> point,
+                     const juce::MouseWheelDetails& wheel, bool helpOnly, bool fine)
+{
+    // Passive and disabled readouts may paint their text but leave hit-testing
+    // to a parent. Search the visible child at this point before that parent.
+    for (int index = owner.getNumChildComponents(); --index >= 0;)
+    {
+        auto* child = owner.getChildComponent(index);
+        if (child == nullptr || !child->isShowing() || ava::manual_text::isPresentationTarget(child)) continue;
+        const auto local = child->getLocalPoint(&owner, point);
+        if (child->getLocalBounds().contains(local)
+            && scrollChildText(*child, local, wheel, helpOnly, fine)) return true;
+    }
+    return scrollTextField(owner, point, wheel, helpOnly, fine);
+}
+}
+
+// Invoked by the JUCE wheel dispatch before controls or their mouse listeners
+// see the event. Unlike a hit-test overlay this leaves click/drag routing intact.
+namespace juce
+{
+bool avaHandleTextWheel(Component&, Point<float>, const MouseWheelDetails&);
+
+bool avaHandleTextWheel(Component& target, Point<float> position, const MouseWheelDetails& wheel)
+{
+    if (target.isCurrentlyBlockedByAnotherModalComponent()) return false;
+    const auto mods = ModifierKeys::getCurrentModifiersRealtime();
+    const bool helpOnly = target.getComponentID() == ava::manual_text::helpShieldId;
+    const auto point = position.roundToInt();
+    auto* editor = dynamic_cast<TextEditor*>(&target);
+    if (editor == nullptr) editor = target.findParentComponentOfClass<TextEditor>();
+    if (editor != nullptr && editor->hasKeyboardFocus(true))
+        return scrollTextField(*editor, editor->getLocalPoint(&target, point), wheel, false, mods.isShiftDown());
+    if (!helpOnly && scrollChildText(target, point, wheel, false, mods.isShiftDown())) return true;
+    for (auto* owner = target.getParentComponent(); owner != nullptr; owner = owner->getParentComponent())
+    {
+        const auto local = owner->getLocalPoint(&target, point);
+        if (!owner->getLocalBounds().contains(local)) return false;
+        if (scrollTextField(*owner, local, wheel, helpOnly, mods.isShiftDown())) return true;
+    }
+    return false;
+}
+}
+
 UiTextVerticalMetrics getUiTextVerticalMetrics()
 {
     // One fixed cap-height reference, measured with the exact UI font.
@@ -33,7 +100,6 @@ UiTextVerticalMetrics getUiTextVerticalMetrics()
         const auto cap = outlineFor("H");
         UiTextVerticalMetrics result;
         result.capCentreY = cap.getCentreY();
-        result.capHeight = juce::jmax(1.0f, cap.getHeight());
         return result;
     }();
     return metrics;
@@ -112,11 +178,9 @@ bool drawCompactControlText(juce::Graphics& graphics, const juce::String& source
 {
     const auto text = uppercaseText(source);
     if (ava::manual_text::needsCellPan(text.trim()))
-        return drawLoopingText(graphics, text.trim(), bounds.reduced(1), makeUiFont(), justification,
-                               0.0, 0.0f, true, true, cacheColour);
+        return drawScrollableText(graphics, text.trim(), bounds.reduced(1), makeUiFont(), justification, 0.0f, cacheColour);
     if (getTextPixelWidth(makeUiFont(), text.trim()) > bounds.reduced(1).getWidth())
-        return drawLoopingText(graphics, text.trim(), bounds.reduced(1), makeUiFont(), justification,
-                               0.0, 0.0f, true, true, cacheColour);
+        return drawScrollableText(graphics, text.trim(), bounds.reduced(1), makeUiFont(), justification, 0.0f, cacheColour);
     if (cacheColour && !text.isEmpty() && text.length() <= 256)
     {
         const auto size = ava::ui_paint_cache::physicalSize(graphics, bounds);
@@ -140,24 +204,22 @@ bool drawCompactControlText(juce::Graphics& graphics, const juce::String& source
     return drawCompactControlTextUncached(graphics, text, bounds, justification);
 }
 
-bool drawMultilineStatusText(juce::Graphics& graphics, const juce::String& source,
-                             juce::Rectangle<int> bounds, double elapsedSeconds)
+void drawMultilineStatusText(juce::Graphics& graphics, const juce::String& source,
+                             juce::Rectangle<int> bounds)
 {
-    if (bounds.isEmpty()) return false;
+    if (bounds.isEmpty()) return;
     const juce::Graphics::ScopedSaveState saved(graphics);
-    if (!graphics.reduceClipRegion(bounds)) return false;
+    if (!graphics.reduceClipRegion(bounds)) return;
     const auto lines = juce::StringArray::fromLines(source.trim());
-    if (lines.isEmpty()) return false;
-    bool scrolling = false;
+    if (lines.isEmpty()) return;
     for (int i = 0; i < lines.size(); ++i)
     {
         const auto top = bounds.getY() + bounds.getHeight() * i / lines.size();
         const auto bottom = bounds.getY() + bounds.getHeight() * (i + 1) / lines.size();
-        scrolling = drawLoopingText(graphics, lines[i].trim(),
+        drawScrollableText(graphics, lines[i].trim(),
             bounds.withY(top).withHeight(bottom - top), makeUiFont(),
-            juce::Justification::centred, elapsedSeconds, 0.0f, false, true) || scrolling;
+            juce::Justification::centred, 0.0f);
     }
-    return scrolling;
 }
 
 juce::String visibleControlCaption(const juce::String& source)
@@ -165,14 +227,8 @@ juce::String visibleControlCaption(const juce::String& source)
     return source.trim().replaceCharacter('\r', ' ');
 }
 
-double MarqueeClock::elapsedSeconds(const juce::String& text)
-{
-    juce::ignoreUnused(text);
-    return 0.0;
-}
-
 bool drawSquareControlText(juce::Graphics& graphics, const juce::String& source,
-                           juce::Rectangle<int> bounds, juce::Justification justification, double elapsedSeconds,
+                           juce::Rectangle<int> bounds, juce::Justification justification,
                            bool hyphenateTwoLineCaption, std::optional<juce::Colour> cacheColour)
 {
     if (bounds.isEmpty()) return false;
@@ -239,8 +295,8 @@ bool drawSquareControlText(juce::Graphics& graphics, const juce::String& source,
                                                   - getTextPixelWidth(font, "00"));
             lineBounds = lineBounds.withTrimmedRight(juce::jmin(spaceWidth, lineBounds.getWidth() - 1));
         }
-        scrolling = drawLoopingText(graphics, line, lineBounds,
-                                    font, justification, elapsedSeconds, 0.0f, false, true, cacheColour) || scrolling;
+        scrolling = drawScrollableText(graphics, line, lineBounds,
+                                    font, justification, 0.0f, cacheColour) || scrolling;
         y += lineHeight;
     }
     return scrolling;
@@ -302,15 +358,12 @@ int getTextPixelWidth(const juce::Font& font, const juce::String& text)
     return width;
 }
 
-static bool drawLoopingTextUncached(juce::Graphics& graphics,
+static bool drawScrollableTextUncached(juce::Graphics& graphics,
                      const juce::String& text,
                      const juce::Rectangle<int>& bounds,
                      const juce::Font& font,
                      const juce::Justification justification,
-                     const double elapsedSeconds,
-                     const float verticalOffset,
-                     const bool startAtBeginning,
-                     const bool withRelief)
+                     const float verticalOffset)
 {
     if (text.isEmpty() || bounds.isEmpty())
         return false;
@@ -321,45 +374,40 @@ static bool drawLoopingTextUncached(juce::Graphics& graphics,
         // JUCE's justifyGlyphs centres by the ink of the current string.
         // Щ, Й, digits and lowercase descenders then move the whole caption.
         // Align horizontally by advance width, and vertically to one fixed H
-        // cap baseline for every rendered string, including marquee copies.
+        // cap baseline for every rendered string, including clipped text.
         const auto line = makeUiTextLine(font, value, area, alignment,
                                          area.getCentreY() + verticalOffset, false);
         if (line.ink.isEmpty()) return;
         // The outer callback clips in unscaled face coordinates. A second
         // clip here would cut off the right edge of a horizontally fitted run.
-        if (withRelief)
-            paintControlTextInk(graphics, line.ink, line.transform);
-        else
-            graphics.fillPath(line.ink, line.transform);
+        paintControlTextInk(graphics, line.ink, line.transform);
     };
-    juce::ignoreUnused(elapsedSeconds, startAtBeginning);
     return ava::manual_text::draw(text, bounds, justification,
         [&](const juce::String& value) { return getTextPixelWidth(font, value); },
-        [&](const juce::String& value, juce::Rectangle<int> area, juce::Justification alignment, juce::Rectangle<int> clipBounds)
+        [&](const juce::String& value, juce::Rectangle<float> area, juce::Justification alignment, juce::Rectangle<int> clipBounds)
         {
             const juce::Graphics::ScopedSaveState clip(graphics);
             if (!graphics.reduceClipRegion(clipBounds)) return;
             const auto width = getTextPixelWidth(font, value);
-            if (width > area.getWidth() && (value.length() == 1 || ava::manual_text::limitCellLines))
+            if (float(width) > area.getWidth() && (value.length() == 1 || value.endsWithChar('*') || ava::manual_text::limitCellLines))
             {
                 const auto scale = float(area.getWidth()) / float(width);
                 graphics.addTransform(juce::AffineTransform::scale(scale, 1.0f).translated(float(area.getX()) * (1.0f - scale), 0.0f));
-                drawText(value, area.toFloat().withWidth(float(width)), alignment);
+                drawText(value, area.withWidth(float(width)), alignment);
             }
-            else drawText(value, area.toFloat(), alignment);
+            else drawText(value, area, alignment);
         });
 }
 
-bool drawLoopingText(juce::Graphics& graphics, const juce::String& source,
+bool drawScrollableText(juce::Graphics& graphics, const juce::String& source,
                      const juce::Rectangle<int>& bounds, const juce::Font& font,
-                     juce::Justification justification, double elapsedSeconds,
-                     float verticalOffset, bool startAtBeginning, bool withRelief,
+                     juce::Justification justification,
+                     float verticalOffset,
                      std::optional<juce::Colour> cacheColour)
 {
     const auto text = uppercaseText(source);
-    // Only cache static captions using the immutable UI typeface. The
-    // animated marquee retains the exact original fractional positioning.
-    if (!ava::manual_text::needsCellPan(text) && cacheColour && withRelief && !text.isEmpty() && text.length() <= 256
+    // Cache only captions that fit their field. Overflow uses the live offset.
+    if (!ava::manual_text::needsCellPan(text) && cacheColour && !text.isEmpty() && text.length() <= 256
         && font == makeUiFont() && getTextPixelWidth(font, text) <= bounds.getWidth())
     {
         const auto size = ava::ui_paint_cache::physicalSize(graphics, bounds);
@@ -374,38 +422,29 @@ bool drawLoopingText(juce::Graphics& graphics, const juce::String& source,
                 return ava::ui_paint_cache::render(size, bounds, [&](juce::Graphics& target, juce::Rectangle<int> local)
                 {
                     target.setColour(*cacheColour);
-                    drawLoopingTextUncached(target, text, local, font, justification,
-                                            0.0, verticalOffset, startAtBeginning, withRelief);
+                    drawScrollableTextUncached(target, text, local, font, justification, verticalOffset);
                 });
             });
             if (image.isValid()) { ava::ui_paint_cache::draw(graphics, image, bounds, size); return false; }
         }
     }
-    return drawLoopingTextUncached(graphics, text, bounds, font, justification, elapsedSeconds,
-                                   verticalOffset, startAtBeginning, withRelief);
+    return drawScrollableTextUncached(graphics, text, bounds, font, justification,
+                                   verticalOffset);
 }
 
-bool drawSearchDisplayText(juce::Graphics& graphics, const juce::String& text,
-                           juce::Rectangle<int> bounds, const juce::Font& font,
-                           double elapsedSeconds, bool startAtBeginning)
+void drawSearchDisplayText(juce::Graphics& graphics, const juce::String& text,
+                           juce::Rectangle<int> bounds, const juce::Font& font)
 {
     // SEARCH's editable text is authoritative: same band, cap baseline,
     // line-outline renderer, relief, and clipping for every display state.
     const auto face = bounds.reduced(ava::ui_svg::controlBevelDepth);
-    if (face.isEmpty() || text.isEmpty()) return false;
+    if (face.isEmpty() || text.isEmpty()) return;
     const auto band = getUiEditingTextBand(font, bounds, bounds, false, false);
     const auto verticalOffset = float(band.getCentreY()) - 0.5f - face.toFloat().getCentreY();
     const juce::Graphics::ScopedSaveState clip(graphics);
-    if (!graphics.reduceClipRegion(face)) return false;
+    if (!graphics.reduceClipRegion(face)) return;
     graphics.setColour(ava::ui_svg::textColourFor(ava::ui_svg::ColourSource::artwork));
-    return drawLoopingText(graphics, text, face, font, juce::Justification::centred,
-                           elapsedSeconds, verticalOffset, startAtBeginning, true);
-}
-
-void scheduleMarqueeRepaint(juce::Component& component, bool& pending)
-{
-    juce::ignoreUnused(component);
-    pending = false; // manual text drag targets repaint only when their offset changes
+    drawScrollableText(graphics, text, face, font, juce::Justification::centred, verticalOffset);
 }
 
 double findNearestChoiceIndex(const double targetValue, const juce::StringArray& choices, const juce::String& enteredText)
@@ -435,11 +474,11 @@ double findNearestChoiceIndex(const double targetValue, const juce::StringArray&
     return static_cast<double>(bestIndex);
 }
 
-bool drawEmbeddedButtonText(juce::Graphics& g, const juce::String& text, juce::Rectangle<int> bounds,
-                            juce::Colour colour, double elapsedSeconds)
+void drawEmbeddedButtonText(juce::Graphics& g, const juce::String& text, juce::Rectangle<int> bounds,
+                            juce::Colour colour)
 {
     g.setColour(colour);
-    return drawLoopingText(g, text.trim(), bounds, makeUiFont(),
-                           juce::Justification::centred, elapsedSeconds,
-                           0.0f, false, true, colour);
+    drawScrollableText(g, text.trim(), bounds, makeUiFont(),
+                           juce::Justification::centred,
+                           0.0f, colour);
 }

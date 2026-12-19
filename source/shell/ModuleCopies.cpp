@@ -188,6 +188,10 @@ bool AvaAudioProcessor::deleteModuleSlot(size_t band,int uid)
     if (target == nullptr) return false;
     const auto type = target->type;
     if (!ava::module_stack::remove(moduleStacks[band], uid)) return false;
+    // All presentations of this processor may have live attachments to the
+    // removed module, including the original window and borrowed UNIT views.
+    if (uid >= ava::module_stack::originalCount || type == module_order::ana)
+        for (auto* editor : getContentEditors()) editor->prepareForProcessorStateRestore();
     // Unbind the owner's automation source before a slot's BP proxy can die.
     invalidateHostSlotTargets();
     if(uid>=ava::module_stack::originalCount) {
@@ -379,13 +383,7 @@ void AvaAudioProcessor::saveModuleCopies(juce::ValueTree& state) const
             slots.add(value);
         }
         juce::Array<juce::var> serials;
-        for (int type = 0; type < ava::module_stack::originalCount; ++type)
-            serials.add(lastCreatedModuleNumbers[band][size_t(type)]);
-        juce::var addedCreated = asObject();
-        for (int type = ava::module_stack::originalCount; type < ava::module_stack::typeCount; ++type)
-            put(addedCreated, juce::Identifier(juce::String(type)),
-                lastCreatedModuleNumbers[band][size_t(type)]);
-        put(range, "addedCreated", addedCreated);
+        for (const auto serial : lastCreatedModuleNumbers[band]) serials.add(serial);
         if (anaOriginals[band]) {
             juce::MemoryBlock bytes;
             anaOriginals[band]->getStateInformation(bytes);
@@ -415,6 +413,7 @@ bool AvaAudioProcessor::restoreModuleCopies(const juce::ValueTree& state)
 {
     if (!state.hasProperty(moduleStackStateKey))
     {
+        for (auto* editor : getContentEditors()) editor->prepareForProcessorStateRestore();
         invalidateHostSlotTargets();
         clearLoadedModuleStateListeners();
         moduleSlotBypassTargets.clear();
@@ -475,21 +474,6 @@ bool AvaAudioProcessor::restoreModuleCopies(const juce::ValueTree& state)
         return previous == nullptr || next == nullptr || previous->type != next->type;
     };
 
-    if (copySetChanged)
-    {
-        const auto selected = selectedModuleCopy.load();
-        if (selected >= ava::module_stack::originalCount)
-        {
-            const auto updated = nextCopies.find(selected);
-            const auto previous = moduleCopies.find(selected);
-            if (updated == nextCopies.end()
-                || previous == moduleCopies.end()
-                || updated->second != previous->second)
-                for (auto* editor : getContentEditors())
-                    editor->prepareForProcessorStateRestore();
-        }
-        clearLoadedModuleStateListeners();
-    }
     const bool anaSetChanged = [&]
     {
         for (size_t band = 0; band < nextStacks.size(); ++band)
@@ -500,6 +484,11 @@ bool AvaAudioProcessor::restoreModuleCopies(const juce::ValueTree& state)
         }
         return false;
     }();
+    if (copySetChanged || anaSetChanged)
+    {
+        for (auto* editor : getContentEditors()) editor->prepareForProcessorStateRestore();
+        clearLoadedModuleStateListeners();
+    }
     if (copySetChanged || anaSetChanged || std::any_of(moduleSlotBypassTargets.begin(), moduleSlotBypassTargets.end(), removesBypassTarget))
         invalidateHostSlotTargets();
     std::erase_if(moduleSlotBypassTargets, removesBypassTarget);

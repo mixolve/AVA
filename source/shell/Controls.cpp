@@ -76,75 +76,7 @@ void InternalControlButton::paintButton(juce::Graphics& graphics, bool hovered, 
     const auto textColour = paintInternalControl(graphics, getLocalBounds(), isEnabled() && !passive, !passive && active,
                                                  !passive && pressed, hover, passive, !passive);
     const auto& label = getButtonText();
-    if (label.isNotEmpty() && drawEmbeddedButtonText(graphics, label, getLocalBounds(), textColour,
-                                                     marqueeClock.elapsedSeconds(label)))
-        scheduleMarqueeRepaint(*this, marqueePending);
-}
-
-bool ControlBlockComponent::isBlockCollapsed(const juce::String& title) const
-{
-    return collapsible && collapsedBlockTitles.contains(title);
-}
-
-void ControlBlockComponent::setBlockCollapsed(const juce::String& title, const bool collapsed)
-{
-    if (!collapsible || title.isEmpty() || isBlockCollapsed(title) == collapsed)
-        return;
-    if (collapsed)
-        collapsedBlockTitles.addIfNotAlreadyThere(title);
-    else
-        collapsedBlockTitles.removeString(title);
-    repaint();
-}
-
-bool ControlBlockComponent::expandAllBlocks()
-{
-    if (!collapsible || collapsedBlockTitles.isEmpty()) return false;
-    collapsedBlockTitles.clear();
-    repaint();
-    return true;
-}
-
-bool ControlBlockComponent::collapseAllBlocks()
-{
-    if (!collapsible) return false;
-
-    const auto previousCount = collapsedBlockTitles.size();
-    for (const auto& frame : controlBlockFrames)
-        if (frame.title.isNotEmpty())
-            collapsedBlockTitles.addIfNotAlreadyThere(frame.title);
-
-    if (collapsedBlockTitles.size() == previousCount) return false;
-    repaint();
-    return true;
-}
-
-juce::String ControlBlockComponent::blockHeaderAt(juce::Point<int> position) const
-{
-    if (!collapsible) return {};
-    for (auto it = controlBlockFrames.rbegin(); it != controlBlockFrames.rend(); ++it)
-        if (it->bounds.withHeight(controlBlockHeaderHeight).contains(position))
-            return it->title;
-    return {};
-}
-
-void ControlBlockComponent::updateHoveredBlock(juce::Point<int> position)
-{
-    const auto title = blockHeaderAt(position);
-    if (hoveredBlockTitle == title) return;
-    hoveredBlockTitle = title;
-    hoveredBlockVisualReady = false;
-    const auto generation = ++hoverGeneration;
-    if (title.isNotEmpty())
-        juce::Timer::callAfterDelay(50,
-            [safe = juce::Component::SafePointer<ControlBlockComponent>(this), title, generation]
-            {
-                if (safe == nullptr || safe->hoverGeneration != generation
-                    || safe->hoveredBlockTitle != title) return;
-                safe->hoveredBlockVisualReady = true;
-                safe->repaint();
-            });
-    repaint();
+    if (label.isNotEmpty()) drawEmbeddedButtonText(graphics, label, getLocalBounds(), textColour);
 }
 
 void ControlBlockComponent::mouseDown(const juce::MouseEvent& event)
@@ -154,43 +86,6 @@ void ControlBlockComponent::mouseDown(const juce::MouseEvent& event)
     // Keep Enter routed to the editor instead of leaving the host focused.
     if (auto* editor = findParentComponentOfClass<AvaAudioProcessorEditor>())
         editor->grabKeyboardFocus();
-}
-
-void ControlBlockComponent::mouseMove(const juce::MouseEvent& event)
-{
-    updateHoveredBlock(event.getPosition());
-}
-
-void ControlBlockComponent::mouseEnter(const juce::MouseEvent& event)
-{
-    updateHoveredBlock(event.getPosition());
-}
-
-void ControlBlockComponent::mouseExit(const juce::MouseEvent&)
-{
-    if (hoveredBlockTitle.isEmpty()) return;
-    hoveredBlockTitle.clear();
-    hoveredBlockVisualReady = false;
-    ++hoverGeneration;
-    repaint();
-}
-
-juce::MouseCursor ControlBlockComponent::getMouseCursor()
-{
-    return juce::MouseCursor::NormalCursor;
-}
-
-void ControlBlockComponent::mouseUp(const juce::MouseEvent& event)
-{
-    if (event.mods.isPopupMenu()) return;
-    const auto title = blockHeaderAt(event.getPosition());
-    if (title.isEmpty() || title != blockHeaderAt(event.getMouseDownPosition())) return;
-    setBlockCollapsed(title, !isBlockCollapsed(title));
-    // Reflow the entire shared block page; it recalculates every frame height
-    // and preserves scroll position when the section is collapsed or expanded.
-    if (auto* editor = findParentComponentOfClass<AvaAudioProcessorEditor>()) editor->resized();
-    else resized();
-    repaint();
 }
 
 bool isManualControlSelected(const juce::Component& component)

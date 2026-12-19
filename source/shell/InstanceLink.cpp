@@ -89,7 +89,6 @@ constexpr const char* unitSyncProperties[] {
     AvaAudioProcessor::linkTargetsStateKey, AvaAudioProcessor::linkSendStateKey,
     AvaAudioProcessor::linkReceiveStateKey, AvaAudioProcessor::linkPausedStateKey,
     AvaAudioProcessor::linkUnitNumberStateKey, AvaAudioProcessor::hostBypassStateKey,
-    "ava.editor.ui.collapsed.shell.unit.sync.sync",
     shell_editor_ui::controlTextureSeedProperty
 };
 
@@ -218,7 +217,7 @@ bool isLocalUnitProperty(const juce::Identifier& key)
 {
     const auto name = key.toString();
     return name.startsWith("ava.routing.") || name.startsWith("ava.link.")
-        || name.startsWith("ava.host_slot.") || name.startsWith("ava.editor.ui.collapsed.shell.unit.sync.");
+        || name.startsWith("ava.host_slot.");
 }
 
 juce::ValueTree processorSettings(const juce::ValueTree& unit, const juce::ValueTree& children, int id, int root)

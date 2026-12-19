@@ -11,7 +11,7 @@ void ScopHistory::reset(const size_t columnCount,
                          const double newTimeMilliseconds,
                          const size_t activeBandCount,
                          const uint64_t writeCursor,
-                         const std::array<ScopChannelMode, dsp::LinkwitzRileyCrossover::numBands>& modes)
+                         const std::array<ScopChannelMode, dsp::ScopCrossover::numBands>& modes)
 {
     timeMilliseconds = newTimeMilliseconds;
     bandCount = activeBandCount;

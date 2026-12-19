@@ -49,6 +49,41 @@ CrossoverRangePage::ParameterRow::ParameterRow(CrossoverRangePage& pageIn,
 
     bindAuxiliary(*control, owner.valueTreeState, auxiliaryToggleParameterId, policy, control.get());
     const juce::String suffix(spec.suffix);
+    if (suffix == "nst.cfg" || suffix == "nst.strength")
+    {
+        const bool guidance = suffix == "nst.cfg";
+        auto secondary = std::make_unique<ParameterControl>(owner.valueTreeState,
+            owner.config.makeRangeParameterId(page.rangeIndex, guidance ? "nst.apg" : "nst.steps"),
+            guidance ? "APG" : "STEPS", guidance ? 2 : 0);
+        secondary->setRangeIndicatorsVisible(false);
+        control->setBottomIndicatorsVisible(false, false);
+        control->getProperties().set("sharedValueTitle", true);
+        control->getProperties().set("footerValue", true);
+        control->setBottomValue(std::move(secondary));
+        if (guidance) page.listenToParameter(parameterId);
+    }
+    if (suffix == "impact")
+    {
+        const auto directionId = owner.config.makeRangeParameterId(page.rangeIndex, "direction");
+        if (auto* direction = owner.valueTreeState.getParameter(directionId))
+        {
+            const auto select = [direction](int index)
+            {
+                direction->beginChangeGesture();
+                direction->setValueNotifyingHost(direction->convertTo0to1(float(index)));
+                direction->endChangeGesture();
+            };
+            const auto active = [direction](int index)
+                { return juce::roundToInt(direction->convertFrom0to1(direction->getValue())) == index; };
+            control->setBottomIndicatorsVisible(false, true);
+            control->setPermanentFooterActions(true);
+            control->setBottomActions({
+                {"L", [select] { select(0); }, [active] { return active(0); }, -1, false, directionId},
+                {"R", [select] { select(1); }, [active] { return active(1); }, -1, false, directionId},
+            });
+            page.listenToParameter(directionId);
+        }
+    }
     if (ava::modules::nst_drop::isSeedParameter(suffix))
         ava::modules::nst_drop::configureSeed(*control, owner.valueTreeState);
     if (auxiliaryIndicator != nullptr) auxiliaryIndicator->onValueChanged = [this] { refreshInteractionState(); };
@@ -77,6 +112,10 @@ void CrossoverRangePage::ParameterRow::refreshInteractionState()
         control->setInteractionEnabled(policy.enabled);
         control->setValuePresentation(policy.presentation);
         control->setTitleText(policy.title != nullptr ? policy.title : controlSpec.label);
+        if (juce::String(controlSpec.suffix) == "impact") control->repaint();
+        if (juce::String(controlSpec.suffix) == "nst.cfg")
+            if (auto* apg = dynamic_cast<ParameterControl*>(control->getBottomValue()))
+                apg->setInteractionEnabled(owner.config.getControlPolicy(page.rangeIndex, "nst.apg").enabled);
         if (ava::modules::nst_drop::isSeedParameter(controlSpec.suffix))
             ava::modules::nst_drop::refreshSeed(*control, policy.enabled);
     }

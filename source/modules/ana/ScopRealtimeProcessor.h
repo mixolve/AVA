@@ -17,7 +17,7 @@ namespace ana
 class MultibandScop
 {
 public:
-    static constexpr size_t numBands = dsp::LinkwitzRileyCrossover::numBands;
+    static constexpr size_t numBands = dsp::ScopCrossover::numBands;
     static constexpr size_t numSourceChannels = 2;
     static constexpr size_t ringCapacity = 524288;
     // Audio-thread min/max pyramid's coarse level. One bucket per 64 original
@@ -45,7 +45,7 @@ public:
     void prepare(double newSampleRate);
     void reset();
     void setCrossoverSettings(size_t crossoverCount,
-                              const dsp::LinkwitzRileyCrossover::CrossoverFrequencies& frequencies);
+                              const dsp::ScopCrossover::CrossoverFrequencies& frequencies);
     void setSlope(float decibelsPerOctave) noexcept;
     void processBlock(const juce::AudioBuffer<float>& buffer) noexcept;
     void copySince(SampleBatch& destination, uint64_t& readCursor) const;
@@ -62,11 +62,11 @@ private:
     static_assert((ringCapacity & (ringCapacity - 1)) == 0, "Ring capacity must be a power of two");
     static_assert((peakRingCapacity & (peakRingCapacity - 1)) == 0, "Peak ring capacity must be a power of two");
 
-    dsp::LinkwitzRileyCrossover crossover;
+    dsp::ScopCrossover crossover;
     scop::SlopeCompensator slopeCompensator;
-    dsp::LinkwitzRileyCrossover::CrossoverFrequencies currentFrequencies =
-        dsp::LinkwitzRileyCrossover::defaultFrequencies;
-    size_t currentCrossoverCount = dsp::LinkwitzRileyCrossover::numCrossovers;
+    dsp::ScopCrossover::CrossoverFrequencies currentFrequencies =
+        dsp::ScopCrossover::defaultFrequencies;
+    size_t currentCrossoverCount = dsp::ScopCrossover::numCrossovers;
     std::array<std::array<std::array<std::atomic<float>, ringCapacity>, numSourceChannels>, numBands> ringBuffers;
     std::array<std::array<std::atomic<float>, ringCapacity>, scop::analysisChannelCount> widebandRingBuffers;
     // Unlike the native ring, these extrema are accumulated on the audio thread

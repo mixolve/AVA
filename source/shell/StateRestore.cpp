@@ -90,11 +90,8 @@ bool AvaAudioProcessor::restoreStateInformation(const void* data,
     auto restoredState = juce::ValueTree::fromXml(*stateXml);
     // Only the public host-state loader above may restore the host bypass.
     restoredState.removeProperty(hostBypassStateKey, nullptr);
-    // Discard the retired UI preference when loading older projects/presets.
-    restoredState.removeProperty(shell_editor_ui::key("invert_show"), nullptr);
     // A project/host chunk restores its saved UNIT texture. Clipboard, A/B,
-    // history and UNIT sync retain the destination seed. Legacy chunks without
-    // a seed keep the one created by the processor until the next project save.
+    // history and UNIT sync retain the destination seed.
     const auto& textureKey = shell_editor_ui::controlTextureSeedKey;
     if (!routingInstance)
     {
@@ -235,8 +232,8 @@ bool AvaAudioProcessor::restoreStateInformation(const void* data,
             success = false;
             continue;
         }
-        if (liveParam.getProperty("value") != child.getProperty("value"))
-            liveParam.setProperty("value", child.getProperty("value"), nullptr);
+        if (!juce::approximatelyEqual(float(liveParam.getProperty("value")), *value))
+            liveParam.setProperty("value", *value, nullptr);
         if (std::abs(parameter->getValue() - normalised) > 1.0e-4f)
         {
             juce::Logger::writeToLog("AVA: failed to apply parameter: " + id);
@@ -400,8 +397,6 @@ bool AvaAudioProcessor::restoreStateInformation(const void* data,
     if (restoredABCompareState.has_value())
         shell_state_serialization::restoreABCompareState(*this, *restoredABCompareState);
     updateShellLatency();
-    setLastEditorSize(static_cast<int>(parameters.state.getProperty(editorWidthStateKey, 0)),
-                      static_cast<int>(parameters.state.getProperty(editorHeightStateKey, 0)));
     refreshOscConfiguration();
     triggerAsyncUpdate();
     if (!success)

@@ -183,7 +183,7 @@ void ParameterField::enableQuickActions(ValueBoxComponent& value)
     quickButton = std::make_unique<InternalControlButton>("Q");
     quickButton->setButtonText("Q");
     quickButton->setComponentID("parameter-quick-actions");
-    quickButton->getProperties().set("controlHelp", "Q. Shows or hides the additional actions for this parameter.");
+    quickButton->getProperties().set("controlHelp", "Shows or hides extra parameter actions");
     quickButton->readActive = [this] { return quickActionsOpen(); };
     quickButton->onClick = [this]
     {
@@ -282,7 +282,7 @@ void ParameterField::paintOverChildren(juce::Graphics& graphics)
         RangeIndicator::paintHover(graphics, *button, *this, fieldBounds, true);
     };
     drawHover(quickButton.get());
-    drawHover(middleAction.get());
+    for (const auto& button : middleActions) drawHover(button.get());
     drawHover(bottomAccessory);
     drawHover(dynamic_cast<AccessoryButton*>(bottomComponent.getComponent()));
     for (const auto& button : bottomActions) drawHover(button.get());
@@ -501,13 +501,23 @@ void ParameterField::layoutBottomAccessory(juce::Rectangle<int> bounds)
     if (quickButton == nullptr)
         for (auto* child : getChildren())
             if (auto* value = dynamic_cast<ValueBoxComponent*>(child)) { enableQuickActions(*value); break; }
-    if (middleAction != nullptr)
+    if (!middleActions.empty())
     {
-        const auto area = quickValue != nullptr ? quickValue->getValueEditBounds()
+        auto area = quickValue != nullptr ? quickValue->getValueEditBounds()
             : getControlTextBounds(*this, bounds);
-        middleAction->setBounds(area);
-        middleAction->setVisible(!quickActionsOpen());
-        middleAction->toFront(false);
+        if (quickValue != nullptr && bool(getProperties().getWithDefault("compactMiddleAction", false)))
+        {
+            const auto text = getControlTextBounds(*quickValue, quickValue->getValueBounds());
+            const auto x = area.getRight() + controlInnerGap;
+            area = juce::Rectangle<int>(x, area.getY(), juce::jmax(0, text.getRight() - x), area.getHeight());
+        }
+        for (int i = 0; i < getMiddleActionCount(); ++i)
+        {
+            auto& button = *middleActions[size_t(i)];
+            button.setBounds(controlStripCell(area, i, getMiddleActionCount()));
+            button.setVisible(!quickActionsOpen());
+            button.toFront(false);
+        }
     }
     const bool showQ = hasQuickButton();
     const bool canOpen = hasQuickActions();
@@ -606,13 +616,23 @@ void ParameterField::layoutBottomAccessory(juce::Rectangle<int> bounds)
 
 void ParameterField::setMiddleAction(BottomAction action)
 {
-    middleAction = std::make_unique<InternalControlButton>(action.label, InternalControlButton::Mode::action);
-    middleAction->setButtonText(action.label);
-    middleAction->onClick = std::move(action.action);
-    middleAction->readActive = std::move(action.isActive);
-    if (action.slotTarget.isNotEmpty())
-        middleAction->slotAssignment = [this, target = action.slotTarget] { return parameter_control_support::makeSlotAssignment(*this, target); };
-    addAndMakeVisible(*middleAction);
+    setMiddleActions({std::move(action)});
+}
+
+void ParameterField::setMiddleActions(std::initializer_list<BottomAction> actions)
+{
+    middleActions.clear();
+    for (const auto& action : actions)
+    {
+        auto button = std::make_unique<InternalControlButton>(action.label, InternalControlButton::Mode::action);
+        button->setButtonText(action.label);
+        button->onClick = action.action;
+        button->readActive = action.isActive;
+        if (action.slotTarget.isNotEmpty())
+            button->slotAssignment = [this, target = action.slotTarget] { return parameter_control_support::makeSlotAssignment(*this, target); };
+        addAndMakeVisible(*button);
+        middleActions.push_back(std::move(button));
+    }
     resized();
 }
 

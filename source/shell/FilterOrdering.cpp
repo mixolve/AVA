@@ -149,7 +149,8 @@ void AvaAudioProcessorEditor::applyFilterSortOrder(const std::vector<int>& order
 
     std::copy(orderedIndices.begin(), orderedIndices.end(), filterDisplayOrder.begin());
 
-    storeEditorStateToValueTree();
+    storeEditorUiState();
+    storeFilterDisplayOrderToValueTree();
     updateSectionStates();
     resized();
     scheduleHistorySnapshot();

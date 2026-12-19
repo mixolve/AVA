@@ -119,30 +119,6 @@ void AvaAudioProcessorEditor::restoreEditorStateFromValueTree()
     restoreEditorUiState();
 }
 
-void AvaAudioProcessorEditor::storeEditorStateToValueTree() noexcept
-{
-    if (!canStoreEditorUiState()) return;
-    storeEditorUiState();
-    auto& state = valueTreeState.state;
-    const auto activeModuleId = juce::String(AvaAudioProcessor::stateIdForModule(audioProcessor.getActiveModule()));
-
-    if (activeModuleId.isNotEmpty())
-        state.setProperty(AvaAudioProcessor::activeModuleStateKey, activeModuleId, nullptr);
-    else
-        state.removeProperty(AvaAudioProcessor::activeModuleStateKey, nullptr);
-
-    storeFilterDisplayOrderToValueTree();
-
-    if (getNavigationHost() == this && !suppressEditorSizeStateSave && !isDockOnly() && getWidth() > 0 && getHeight() > 0)
-    {
-        const juce::Point<int> size { getWidth(), getHeight() };
-        audioProcessor.setLastEditorSize(size.x, size.y);
-        state.setProperty(AvaAudioProcessor::editorWidthStateKey, size.x, nullptr);
-        state.setProperty(AvaAudioProcessor::editorHeightStateKey, size.y, nullptr);
-    }
-
-}
-
 int AvaAudioProcessorEditor::getActiveFilterCount() const noexcept
 {
     if (const auto* eqlProcessor = getActiveEqlProcessor())
@@ -162,10 +138,9 @@ bool AvaAudioProcessorEditor::canStoreEditorUiState() const noexcept
 
 void AvaAudioProcessorEditor::storeEditorUiState()
 {
-    if (!canStoreEditorUiState()) return;
+    if (!canStoreEditorUiState() || observedSelectedBand != audioProcessor.getSelectedCrossoverRange()) return;
     auto& state = valueTreeState.state;
     const auto put = [&state](const char* name, juce::var value) { state.setProperty(shell_editor_ui::key(name), value, nullptr); };
-    put("active_instance", activeInstanceId);
     put("about.expanded", unitPage == UnitPage::about);
 
     {

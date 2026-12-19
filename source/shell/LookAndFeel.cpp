@@ -140,8 +140,8 @@ void AvaAudioProcessorEditor::AvaLookAndFeel::drawPopupMenuItem(juce::Graphics& 
     style.paint(g,itemBounds);
     const auto face = paintControlTextButton(g, itemBounds, isActive && isHighlighted, isActive && isTicked, false,
         isActive ? uiGreyLight : uiIndicatorDisabled);
-    drawLoopingText(g, text, face.reduced(uiGap, 0), makeUiFont(),
-                    juce::Justification::centred, 0.0, 0.0f, true, true);
+    drawScrollableText(g, text, face.reduced(uiGap, 0), makeUiFont(),
+                    juce::Justification::centred, 0.0f);
 }
 
 void AvaAudioProcessorEditor::AvaLookAndFeel::drawPopupMenuItemWithOptions(juce::Graphics& g,

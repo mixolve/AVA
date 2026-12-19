@@ -585,12 +585,12 @@ juce::Colour paletteColour(Palette colour)
     struct Swatch { const char* id; juce::uint32 fallback; };
     static constexpr std::array swatches {
         Swatch{"palette-unit-accent", 0xffff9999}, Swatch{"palette-instance-accent", 0xff99ccff},
-        Swatch{"palette-catalog-accent", 0xffcc99ff}, Swatch{"palette-active-modules-accent", 0xffcc99ff},
+        Swatch{"palette-catalog-accent", 0xffcc99ff},
         Swatch{"palette-module-cycle-1", 0xffffcc99}, Swatch{"palette-module-cycle-2", 0xffffff99},
         Swatch{"palette-module-cycle-3", 0xffccff99}, Swatch{"palette-module-cycle-4", 0xff99ffcc},
         Swatch{"palette-module-cycle-5", 0xff9999ff}, Swatch{"palette-module-cycle-6", 0xffff99cc},
         Swatch{"palette-disabled-control", 0xff888888}, Swatch{"palette-routing-signal-line", 0xffffffff},
-        Swatch{"palette-hover-fill", 0xff666666}, Swatch{"palette-pressed-fill", 0xffffffff},
+        Swatch{"palette-hover-fill", 0xff666666},
         Swatch{"palette-selected-fill", 0xffffffff}, Swatch{"palette-normal-text", 0xff222222},
         Swatch{"palette-hover-text", 0xffffffff},
         Swatch{"palette-search-target-flash", 0xffffffff}
@@ -618,7 +618,6 @@ juce::Colour colourFor(Element element, juce::Colour fallback, ColourSource sour
     {
     case ColourSource::hover: return paletteColour(Palette::hoverFill);
     // PRESS and ACTIVE share one white-face palette and one rendering path.
-    // The old pressed swatch remains parseable for older SVG sheets.
     case ColourSource::pressed:
     case ColourSource::selected: return paletteColour(Palette::selectedFill);
     case ColourSource::artwork: return getShape(element).colour.value_or(fallback);
@@ -774,8 +773,7 @@ uint64_t getControlTextureRasterRevision() noexcept
 }
 
 void paintControlTextureTile(juce::Graphics& graphics, juce::Rectangle<int> bounds,
-                             juce::Colour fallback, int tileIndex, int /*columns*/, int /*rows*/,
-                             juce::Rectangle<float> region)
+                             juce::Colour fallback, int tileIndex)
 {
     if (bounds.isEmpty()) return;
     const juce::Graphics::ScopedSaveState saved(graphics);
@@ -800,20 +798,6 @@ void paintControlTextureTile(juce::Graphics& graphics, juce::Rectangle<int> boun
     const auto drawCrop = [&](juce::Graphics& g, juce::Rectangle<int> target)
     {
         g.setOpacity(1.0f);
-        // Preserve the explicit legacy subregion API (all current control
-        // fills use the full region).
-        if (region != juce::Rectangle<float>(0.0f, 0.0f, 1.0f, 1.0f))
-        {
-            const float x = float(double(textureHash(seed + 101u)) * inverseMax) * float(raster.getWidth() - side);
-            const float y = float(double(textureHash(seed + 233u)) * inverseMax) * float(raster.getHeight() - side);
-            const int left = juce::jlimit(0, raster.getWidth() - 1, juce::roundToInt(x + float(side) * region.getX()));
-            const int top = juce::jlimit(0, raster.getHeight() - 1, juce::roundToInt(y + float(side) * region.getY()));
-            const int right = juce::jlimit(left + 1, raster.getWidth(), juce::roundToInt(x + float(side) * region.getRight()));
-            const int bottom = juce::jlimit(top + 1, raster.getHeight(), juce::roundToInt(y + float(side) * region.getBottom()));
-            g.drawImage(raster, target.getX(), target.getY(), target.getWidth(), target.getHeight(),
-                        left, top, right - left, bottom - top);
-            return;
-        }
         for (int y = 0; y < target.getHeight(); y += maxHeight)
             for (int x = 0; x < target.getWidth(); x += maxWidth)
             {
@@ -834,12 +818,11 @@ void paintControlTextureTile(juce::Graphics& graphics, juce::Rectangle<int> boun
     const auto size = ui_paint_cache::physicalSize(graphics, bounds);
     if (size.usable())
     {
-        // Stable logical address, crop region and destination determine the
+        // Stable logical address and destination determine the
         // sample. Cache the final clipped texture at the physical pixel scale.
-        using Key = std::tuple<uint64_t, int, float, float, float, float, int, int, ava::ui_paint_cache::Size::Key>;
+        using Key = std::tuple<uint64_t, int, int, int, ava::ui_paint_cache::Size::Key>;
         static ui_paint_cache::Cache<Key> cache(32u * 1024u * 1024u);
         const Key key { getControlTextureRasterRevision(), tileIndex,
-                        region.getX(), region.getY(), region.getWidth(), region.getHeight(),
                         bounds.getWidth(), bounds.getHeight(), size.key() };
         const auto tile = cache.get(key, size.bytes(), [&]
         {

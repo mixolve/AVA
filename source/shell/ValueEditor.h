@@ -17,13 +17,19 @@ public:
         return movementPixels * (fine ? 0.1 : 1.0)
             / (4.0 * juce::jmax(1.0, travelPixels));
     }
+    // The same wheel motion corresponds to the same pointer distance in text,
+    // viewport and value controls, including fractional trackpad gestures.
+    static double wheelDragPixels(float delta, const juce::Component& component)
+    {
+        return double(delta) * double(getSquareControlSize(component)) / 4.0;
+    }
     // Shared wheel / trackpad scaling for viewport scroll tiles and normal
     // draggable parameters. The caller chooses the direction for its control.
     static double normalizedWheelDelta(float delta, const juce::Component& component,
                                        juce::Rectangle<int> rail, bool fine)
     {
         const auto travel = juce::jmax(1, rail.getWidth() - rail.getHeight());
-        const auto dragPixels = double(delta) * double(getSquareControlSize(component)) / 4.0;
+        const auto dragPixels = wheelDragPixels(delta, component);
         return normalizedDragDelta(dragPixels, travel, fine);
     }
     static double move(double position, double steps, const juce::ModifierKeys& mods)
@@ -114,7 +120,7 @@ public:
     }
 
     bool beginFromValue(const juce::MouseEvent& event, juce::Rectangle<int> bounds, juce::Slider& slider,
-                        int choices = 0, bool liveDiscrete = false, bool hideCursor = false,
+                        int choices = 0, bool hideCursor = false,
                         const std::function<bool(int)>& isChoiceEnabled = {}, bool reverseContinuousDrag = false)
     {
         if (!event.mods.isLeftButtonDown()) return false;
@@ -129,7 +135,6 @@ public:
         target = &slider;
         moved = false;
         discreteChoices = choices;
-        liveDiscreteDrag = liveDiscrete && choices > 1;
         hideCursorOnDrag = hideCursor;
         reversedContinuousDirection = reverseContinuousDrag;
         position = rangePosition(slider);
@@ -152,8 +157,7 @@ public:
     bool isActive() const { return target != nullptr; }
     bool wasDragged() const { return moved; }
     bool isDragging() const { return isActive() && moved; }
-    // Continuous and opt-in live discrete controls apply on each drag event.
-    // Other discrete controls keep their existing release-to-commit behaviour.
+    // Discrete controls preview during dragging and commit on release.
     double visualPosition() const
     {
         if (!isDragging() || discreteChoices <= 1) return -1.0;
@@ -213,18 +217,15 @@ public:
 
         if (discreteChoices == 0)
             target->setValue(valueAt(*target, position), juce::sendNotificationSync);
-        else if (liveDiscreteDrag)
-            target->setValue(target->proportionOfLengthToValue(visualPosition()), juce::sendNotificationSync);
     }
 
     void end(bool commit = false)
     {
         cursor.end();
-        if (commit && discreteChoices > 0 && !liveDiscreteDrag && moved && target != nullptr)
+        if (commit && discreteChoices > 0 && moved && target != nullptr)
             target->setValue(discreteValueAt(*target, visualPosition(), discreteChoices), juce::sendNotificationSync);
         gesture.reset();
         target = nullptr;
-        liveDiscreteDrag = false;
         hideCursorOnDrag = false;
         reversedContinuousDirection = false;
         dragAxis = DragAxis::unlocked;
@@ -253,7 +254,6 @@ private:
     int travel = 1;
     bool moved = false;
     int discreteChoices = 0;
-    bool liveDiscreteDrag = false;
     bool hideCursorOnDrag = false;
     bool reversedContinuousDirection = false;
 };

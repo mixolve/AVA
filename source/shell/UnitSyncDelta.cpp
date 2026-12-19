@@ -35,12 +35,7 @@ bool isAnaGeometry(const juce::Identifier& key)
 {
     using Ana = ava::modules::ana_module::Processor;
     return key == juce::Identifier(Ana::editorWindowOpenStateKey)
-        || key == juce::Identifier(Ana::editorBoundsStateKey)
-        || key == juce::Identifier(Ana::editorWidthStateKey)
-        || key == juce::Identifier(Ana::editorHeightStateKey)
-        || key == juce::Identifier(Ana::editorPositionStateKey)
-        || key == juce::Identifier(Ana::editorXStateKey)
-        || key == juce::Identifier(Ana::editorYStateKey);
+        || key == juce::Identifier(Ana::editorBoundsStateKey);
 }
 
 bool isLocalNavigation(const juce::Identifier& key)
@@ -52,7 +47,6 @@ bool isLocalNavigation(const juce::Identifier& key)
         || key == shell_editor_ui::pinnedUnitOrderKey
         || key == module_colours::stateKey
         || name.startsWith("ava.editor.ui.scroll.")
-        || name.startsWith("ava.editor.ui.collapsed.")
         || (name.startsWith("ava.crossover.") && name.endsWith(".page_scroll_y"));
 }
 

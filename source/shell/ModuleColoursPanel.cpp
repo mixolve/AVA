@@ -33,10 +33,10 @@ public:
         viewport_scroll::enableClickSteps(verticalScroll, viewport, viewport_scroll::Axis::vertical);
         viewport.onViewChanged = [this] { syncScrollControl(); };
 
-        addControl(content, cycleEnabled, "CYCLE. ENABLES COLORS BY MODULE POSITION. CUSTOM MODULE COLORS TAKE PRIORITY. SIZE SETS THE CYCLE LENGTH.");
+        addControl(content, cycleEnabled, "Cycles colours by module position");
         cycleEnabled.setToggleAppearance(true);
         cycleLength = std::make_unique<LocalChoiceControl>("SIZE", cycleLengths(), int(module_colours::cycleSize) - 1);
-        addControl(content, *cycleLength, "SIZE. SETS HOW MANY COLORS REPEAT ALONG THE MODULE CHAIN.");
+        addControl(content, *cycleLength, "Sets repeating colour cycle length");
         cycleEnabled.onValueChanged = [this]
         {
             auto settings = module_colours::read(windowState());
@@ -58,8 +58,8 @@ public:
             auto& tile = groupTiles[index];
             tile = addColourTile(label, module_colours::toHex(defaultColour),
                 index == module_colours::dockColourIndex
-                    ? "ENTER SIX HEX DIGITS FOR THE NAME COLOR OF PINNED CONTROLS. DEFAULT IS FFFFFF."
-                    : "ENTER SIX HEX DIGITS FOR THIS ROW COLOR. ENTER DEFAULT TO RESET IT.");
+                    ? "Enter six hex digits; default FFFFFF"
+                    : "Enter six hex digits or DEFAULT");
             tile->onValueChanged = [this, index, defaultColour](const juce::String& text)
             {
                 const auto colour = text.trim().equalsIgnoreCase("DEFAULT")
@@ -78,7 +78,7 @@ public:
             const auto label = "CYCLE-" + juce::String(int(index + 1));
             auto& tile = cycleTiles[index];
             tile = addColourTile(label, module_colours::toHex(module_colours::defaultCycleColour(index)),
-                "ENTER SIX HEX DIGITS FOR THIS CYCLE COLOR. ENTER DEFAULT TO RESET IT.");
+                "Enter six hex digits or DEFAULT");
             tile->onValueChanged = [this, index](const juce::String& text)
             {
                 const auto colour = text.trim().equalsIgnoreCase("DEFAULT")
@@ -96,7 +96,7 @@ public:
             const auto index = size_t(type);
             auto& tile = moduleTiles[index];
             tile = addColourTile(juce::String(module_order::descriptions[index].name).toUpperCase(), "AUTO",
-                "ENTER SIX HEX DIGITS FOR A CUSTOM COLOR. ENTER AUTO TO USE THE CYCLE.");
+                "Enter six hex digits or AUTO");
             tile->onValueChanged = [this, index](const juce::String& text)
             {
                 const auto colour = text.trim().equalsIgnoreCase("AUTO")
@@ -172,7 +172,7 @@ private:
                                               const juce::String& help)
     {
         auto tile = std::make_unique<TextControl>(label, initial);
-        addControl(content, *tile, label.replaceCharacter('\n', ' ') + ". " + help);
+        addControl(content, *tile, help);
         return tile;
     }
 
@@ -188,7 +188,7 @@ private:
     {
         const auto value = colour != 0 ? module_colours::toHex(colour) : juce::String("AUTO");
         tile.setValue(value);
-        tile.showPassiveRangeIndicator(juce::Colour(colour));
+        tile.setColourAccent(juce::Colour(colour));
     }
 
     void refresh()

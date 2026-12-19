@@ -1,4 +1,5 @@
 #include "BlockChainProcessor.h"
+#include "../../shell/Processor.h"
 #include "StateValidation.h"
 
 #include "../../crossover/ParameterAccess.h"
@@ -19,7 +20,7 @@ BlockChainProcessor::BlockChainProcessor(juce::AudioProcessor& owner)
         valueTreeState.state.setProperty(ava::modules::chain::gain::stateKey(range),
                                          ava::modules::chain::gain::serialise(ava::modules::chain::gain::defaultOrder), nullptr);
     }
-    valueTreeState.state.setProperty("ava.dcl.width-in-ms", true, nullptr);
+    for (auto& session : nstSessions) session = ava::modules::nst_drop::makeSession(ownerProcessor);
     publishGainOrders();
     valueTreeState.state.addListener(this);
     cacheParameterPointers();
@@ -53,6 +54,9 @@ void BlockChainProcessor::resetProcessingState() noexcept
 void BlockChainProcessor::getStateInformation(juce::MemoryBlock& destData) const
 {
     auto state = const_cast<juce::AudioProcessorValueTreeState&>(valueTreeState).copyState();
+    for (size_t band = 0; band < nstSessions.size(); ++band)
+        state.setProperty("ava.nst.session." + juce::String(int(band)),
+                          ava::modules::nst_drop::saveSessionState(*nstSessions[band]), nullptr);
     if (auto stateXml = state.createXml())
         juce::AudioProcessor::copyXmlToBinary(*stateXml, destData);
 }
@@ -66,44 +70,15 @@ bool BlockChainProcessor::setStateInformation(const void* data, const int sizeIn
 
     auto restoredState = juce::ValueTree::fromXml(*xmlState);
 
-    // Older DCL snapshots stored the width in samples. Convert them exactly
-    // once at restore time; the marker is written to every new snapshot.
-    constexpr const char* dclWidthUnitsKey = "ava.dcl.width-in-ms";
-    if (!restoredState.hasProperty(dclWidthUnitsKey))
-    {
-        const double rate = ownerProcessor.getSampleRate();
-        const double sampleRate = std::isfinite(rate) && rate > 0.0 ? rate : 48000.0;
-        for (auto child : restoredState)
-        {
-            if (!child.hasType("PARAM") ||
-                !child.getProperty("id").toString().endsWith("_dcl.width"))
-                continue;
-            const auto savedSamples = ava::modules::state::parseExactFiniteNumber(child.getProperty("value"));
-            if (!savedSamples.has_value() || *savedSamples < 1.0 || *savedSamples > 128.0)
-                continue;
-            const double milliseconds = std::clamp(*savedSamples * 1000.0 / sampleRate, 0.01, 5.0);
-            child.setProperty("value", std::round(milliseconds * 100.0) / 100.0, nullptr);
-        }
-        restoredState.setProperty(dclWidthUnitsKey, true, nullptr);
-    }
-
-    for (auto child : restoredState)
-    {
-        if (!child.hasType("PARAM") ||
-            !child.getProperty("id").toString().endsWith("_dcl.sensitivity"))
-            continue;
-        const auto saved = ava::modules::state::parseExactFiniteNumber(child.getProperty("value"));
-        if (saved.has_value() && *saved == 0.0)
-            child.setProperty("value", 0.01, nullptr);
-    }
-
-    if (!ava::modules::state::hasValidParameterState(restoredState, valueTreeState)
-        || !crossover_ui::hasValidStateProperties(restoredState, "chain"))
-        return false;
+    if (!ava::modules::state::prepareParameterState(restoredState, valueTreeState)) return false;
+    crossover_ui::removeInvalidStateProperties(restoredState, "chain");
 
     // Restoring a saved pair must not apply the link to intermediate values.
     setParameterListenersEnabled(false);
     valueTreeState.replaceState(restoredState);
+    for (size_t band = 0; band < nstSessions.size(); ++band)
+        ava::modules::nst_drop::restoreSessionState(*nstSessions[band],
+            restoredState.getProperty("ava.nst.session." + juce::String(int(band))).toString());
     resetDelayLinkReference();
     setParameterListenersEnabled(true);
     markParametersDirty();
@@ -163,8 +138,27 @@ void BlockChainProcessor::clearDclRepairedClickCount(const size_t rangeIndex) no
         core->clearDclRepairedClickCount();
 }
 
-void BlockChainProcessor::processBlockRange(size_t rangeIndex, ava::modules::chain::blocks::Id block, juce::AudioBuffer<float>& buffer)
+void BlockChainProcessor::processBlockRange(size_t rangeIndex, ava::modules::chain::blocks::Id block, juce::AudioBuffer<float>& buffer, int blockStart)
 {
+    if (block == ava::modules::chain::blocks::Id::nst)
+    {
+        auto* shell = dynamic_cast<AvaAudioProcessor*>(&ownerProcessor);
+        auto& owner = shell ? static_cast<juce::AudioProcessor&>(shell->getRoutingOwner()) : ownerProcessor;
+        const auto rate = owner.getSampleRate();
+        std::optional<double> time;
+        if (rate > 0)
+            if (auto* head = owner.getPlayHead())
+                if (auto position = head->getPosition(); position && position->getIsPlaying())
+                    if (auto seconds = position->getTimeInSeconds()) time = *seconds + blockStart / rate;
+
+        using Slot = ava::modules::chain::parameters::ParameterSlot;
+        const auto& raw = rawRangeParameters[rangeIndex];
+        const auto* mode = raw[size_t(Slot::nstMode)];
+        const auto* gain = raw[size_t(Slot::nstSourceGain)];
+        if (mode && gain)
+            ava::modules::nst_drop::processLive(*nstSessions[rangeIndex], buffer, time, rate, 1 + int(mode->load()), gain->load());
+        return;
+    }
     auto* core = processorBank.getProcessor(rangeIndex);
     if (core == nullptr || buffer.getNumChannels() < 1) return;
     if (block == ava::modules::chain::blocks::Id::varispeed ||
@@ -299,6 +293,5 @@ void BlockChainProcessor::setGainOrder(const size_t range, const ava::modules::c
 std::shared_ptr<ava::modules::nst_drop::Session> BlockChainProcessor::getNstSession(size_t band)
 {
     auto& session = nstSessions.at(band);
-    if (!session) session = ava::modules::nst_drop::makeSession();
     return session;
 }

@@ -172,6 +172,7 @@ inline constexpr std::array<ParameterSlot, numParameterSlots> parameterOrder {{
     ParameterSlot::dclSensitivity, ParameterSlot::dclMaxWidth,
     ParameterSlot::dclDelta,
     ParameterSlot::dclBypass, ParameterSlot::dclHidden,
+    ParameterSlot::nstSourceGain,
 }};
 
 static_assert(parameterOrder.size() == numParameterSlots);
@@ -231,7 +232,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
                     if (slot == ParameterSlot::shiftPitchMode) return { "SPEED", "QUALITY", "CONSIST" };
                     if (slot == ParameterSlot::shiftDetector) return { "COMPND", "PERC", "SOFT" };
                     if (slot == ParameterSlot::shiftTransients) return { "CRISP", "MIXED", "SMOOTH" };
-                    return { "LEFT", "RIGHT" };
+                    return { "L", "R" };
                 }();
                 group->addChild(makeChoiceParameter(parameterId, parameterName, choices, juce::roundToInt(spec.defaultValue)));
             }
@@ -272,12 +273,14 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
                     range, spec.defaultValue,
                     [decimalPlaces = spec.displayDecimals,
                      gain = juce::String(spec.suffix).endsWith(".gain"),
+                     sourceGain = slot == ParameterSlot::nstSourceGain,
                      harmonic = slot == ParameterSlot::satH1 || slot == ParameterSlot::satH2
                              || slot == ParameterSlot::satH3 || slot == ParameterSlot::satH4
                              || slot == ParameterSlot::satH5 || slot == ParameterSlot::satH6
                              || slot == ParameterSlot::satH7 || slot == ParameterSlot::satH8]
                     (float value) -> ValueText
                     {
+                        if (sourceGain && value <= -48.0f) return ValueText::named("MUTED", true);
                         if (harmonic && value <= ava::modules::sat::harmonicOffDb) return ValueText::named("MUTED", true);
                         if (gain && ava::modules::dsp::isGainMuted(value)) return ValueText::named("MUTED", true);
                         return ava::modules::parameters::formatFixedDecimalValue(value, decimalPlaces);

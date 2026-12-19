@@ -117,18 +117,10 @@ void AvaAudioProcessor::writeStateInformation(juce::MemoryBlock& destData, const
     // Range expansion is handled in prepareToPlay / the model-update path.
     const auto snapshotRevision = getStateRevision();
     const auto snapshotViewRevision = getRoutingOwner().viewStateRevision.load(std::memory_order_relaxed);
-    const auto editorWidth = lastEditorWidth.load(std::memory_order_relaxed);
-    const auto editorHeight = lastEditorHeight.load(std::memory_order_relaxed);
     auto state = parameters.copyState();
     // Do not prune host-slot assignments from serialized snapshots merely
     // because a temporary offline render model cannot resolve the target.
     // The host parameter IDs remain fixed and the model is re-bound on load.
-
-    if (editorWidth > 0 && editorHeight > 0)
-    {
-        state.setProperty(editorWidthStateKey, editorWidth, nullptr);
-        state.setProperty(editorHeightStateKey, editorHeight, nullptr);
-    }
 
     // Keep all loaded module states even during a transient `none` selection.
     // Losing the CHAIN state here would also lose LISTEN and the other blocks.
@@ -170,16 +162,6 @@ void AvaAudioProcessor::writeStateInformation(juce::MemoryBlock& destData, const
             cachedHostViewRevision = snapshotViewRevision;
         }
     }
-}
-
-void AvaAudioProcessor::setLastEditorSize(const int width, const int height) noexcept
-{
-    const auto newWidth = juce::jmax(0, width);
-    const auto newHeight = juce::jmax(0, height);
-    const auto oldWidth = lastEditorWidth.exchange(newWidth, std::memory_order_relaxed);
-    const auto oldHeight = lastEditorHeight.exchange(newHeight, std::memory_order_relaxed);
-    if (oldWidth != newWidth || oldHeight != newHeight)
-        notifyHostOfViewChange();
 }
 
 // All non-parameter host state notifications are batched and sent by the

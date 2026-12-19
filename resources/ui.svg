@@ -197,7 +197,6 @@
   <path id="inner-button-fill" class="st34" d="M11,144h36v13H11v-13Z"/>
   <path id="inner-indicator-fill" class="st34" d="M49,144h36v13h-36v-13Z"/>
   <rect id="palette-hover-fill" class="st32" x="112" y="80" width="20" height="20"/>
-  <rect id="palette-pressed-fill" class="st31" x="140" y="80" width="20" height="20"/>
   <rect id="palette-selected-fill" class="st31" x="168" y="80" width="20" height="20"/>
   <rect id="palette-normal-text" class="st27" x="196" y="80" width="20" height="20"/>
   <rect id="palette-hover-text" class="st31" x="224" y="80" width="20" height="20"/>
@@ -310,7 +309,6 @@
   <rect id="palette-unit-accent" class="st36" x="112" y="108" width="20" height="20"/>
   <rect id="palette-instance-accent" class="st30" x="140" y="108" width="20" height="20"/>
   <rect id="palette-catalog-accent" class="st41" x="168" y="108" width="20" height="20"/>
-  <rect id="palette-active-modules-accent" class="st41" x="196" y="108" width="20" height="20"/>
   <rect id="palette-disabled-control" class="st39" x="224" y="108" width="20" height="20"/>
   <rect id="palette-routing-signal-line" class="st31" x="252" y="108" width="20" height="20"/>
   <rect id="palette-module-cycle-1" class="st37" x="112" y="136" width="20" height="20"/>

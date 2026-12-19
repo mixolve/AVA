@@ -502,43 +502,10 @@ void AvaAudioProcessor::refreshHostSlotTargets()
                     triggerAsyncUpdate();
                 }));
 
-    const auto isNstTarget = [&](const juce::String& id)
-    {
-        if (id.isEmpty()) return false;
-        int instance = topology.rootInstanceId;
-        juce::String local;
-        if (!ava::routing::parseParameterTarget(id, instance, local))
-        {
-            instance = topology.rootInstanceId;
-            local = id;
-        }
-        size_t band = 0;
-        int uid = -1;
-        if (!ava::module_slot_targets::parse(local, band, uid)) return false;
-        if (uid == ava::module_stack::originalUid(module_order::nst)) return true;
-        const auto child = instance != topology.rootInstanceId && routingRuntime != nullptr
-            ? routingRuntime->getInstanceHandle(instance) : nullptr;
-        const auto* processor = instance == topology.rootInstanceId ? this : child.get();
-        if (processor == nullptr) return false;
-        const auto found = processor->moduleCopies.find(uid);
-        return found != processor->moduleCopies.end() && found->second->type == module_order::nst;
-    };
     for (int slotIndex = 0; slotIndex < assignableHostSlotCount; ++slotIndex)
     {
         const auto key = getHostSlotTargetStateKey(slotIndex);
-        auto targetParameterId = parameters.state.getProperty(key).toString();
-        int retiredInstance = 0;
-        juce::String retiredLocal;
-        // Old project bindings for the removed instance SOLO must not remain active.
-        const bool retiredSolo = targetParameterId == "solo-ins"
-            || (ava::routing::parseParameterTarget(targetParameterId, retiredInstance, retiredLocal)
-                && retiredLocal == "solo-ins");
-        const bool removedTarget = isNstTarget(targetParameterId) || retiredSolo;
-        if (removedTarget)
-        {
-            parameters.state.removeProperty(key, nullptr);
-            targetParameterId.clear();
-        }
+        const auto targetParameterId = parameters.state.getProperty(key).toString();
         auto* target = findHostSlotTarget(targetParameterId);
         const auto index = size_t(slotIndex);
         const auto previousTarget = hostSlotTargets[index].exchange(target, std::memory_order_acq_rel);
@@ -564,9 +531,6 @@ void AvaAudioProcessor::refreshHostSlotTargets()
             binding->bind(source);
             binding->domain = getFilterParameterDomain(targetParameterId);
         }
-        if (removedTarget)
-            if (auto* parameter = hostSlotParameters[index])
-                parameter->setValueNotifyingHost(0.0f);
         // Do not destroy an assignment just because its source is temporarily
         // unresolved. During freeze/unfreeze the routing and child processors
         // are restored in several steps; the next refresh will rebind it.

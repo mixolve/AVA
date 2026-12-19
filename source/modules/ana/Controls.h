@@ -3,7 +3,6 @@
 #include <JuceHeader.h>
 #include "UppercaseText.h"
 #include "HoverAnimation.h"
-#include "SlotIndicator.h"
 #include "../../shell/HostSlotGesture.h"
 
 #include <functional>
@@ -81,7 +80,6 @@ public:
 private:
     AnaHoverAnimation hover { *this };
     void alignEditorToPaintedText();
-    bool marqueePending = false;
     int textVerticalOffset = 0;
     bool hideWhenEmpty = false;
 };
@@ -103,48 +101,21 @@ public:
         repaint();
     }
     bool isInteractionEnabled() const { return interactionEnabled; }
-    void setSquareStyle(bool enabled)
-    {
-        squareStyle = enabled;
-        if (enabled && !squareHover.has_value()) squareHover.emplace(*this, true);
-        if (!enabled) squareHover.reset();
-        resized();
-        repaint();
-    }
-    void setSquareRailVisible(bool visible) { squareRailVisible=visible; resized(); repaint(); }
-    bool hasSquareRail() const { return squareRailVisible || getClickingTogglesState(); }
-    void resized() override;
-    void setSlotIndicatorVisible(bool /* visible */) { bottomSlotVisible=false; resized(); repaint(); }
-    void bindHostSlots(AnaHostSlots* slots,std::function<juce::String()> id) { slotIndicator.bind(slots,std::move(id)); resized(); }
-    std::function<juce::String()> valueTextProvider;
-    std::function<bool()> isMarked;
-    std::function<void()> onMark;
-    std::function<void()> onResetRequested;
     void setDrawBorder(bool shouldDraw) noexcept { drawBorder = shouldDraw; repaint(); }
     void setTextHorizontalInset(int inset) { textHorizontalInset=juce::jmax(0,inset); repaint(); }
     void mouseDown(const juce::MouseEvent& event) override;
     void mouseDrag(const juce::MouseEvent& event) override;
     void mouseUp(const juce::MouseEvent& event) override;
-    bool hitTest(int x, int y) override;
 
 private:
     void timerCallback() override;
-    juce::Rectangle<int> squareCaptionBounds() const
-    { return ana::ui::square::valueBounds(getLocalBounds()); }
     HostSlotGesture slotGesture;
-    AnaSlotIndicator slotIndicator;
-    int squareFooterActionCount() const { return int(squareStyle && bottomSlotVisible && slotIndicator.hasTarget()); }
     int textHorizontalInset=8;
     bool interactionEnabled=true;
-    bool bottomSlotVisible=false;
     bool clickHeld = false;
     bool clickFlash = false;
     AnaHoverAnimation hoverAnimation { *this };
-    bool marqueePending = false;
     bool drawBorder = true;
-    bool squareStyle = false, squareRailVisible = false, marking = false;
-    std::optional<ana::ui::square::Hover> squareHover;
-    ana::ui::square::CaptionClock captionClock;
 };
 
 class AnaSliderLookAndFeel final : public juce::LookAndFeel_V4

@@ -1,7 +1,6 @@
 #include "Controls.h"
 #include "Theme.h"
 #include "ValueRange.h"
-#include "SquareControl.h"
 #include "PointerInput.h"
 
 #include <algorithm>
@@ -87,7 +86,7 @@ void AnaSliderLookAndFeel::drawLinearSlider(juce::Graphics& graphics,
     {
         graphics.setColour(ana::ui::white);
         graphics.setFont(ana::ui::makeFont());
-        ana::ui::drawLoopingText(graphics, slider.getTextFromValue(slider.getValue()),
+        ana::ui::drawScrollableText(graphics, slider.getTextFromValue(slider.getValue()),
                           ana::ui::readoutTextBounds(bounds.toNearestInt().reduced(ana::ui::gap.pixels(), 1)),
                           ana::ui::makeFont(), juce::Justification::centred);
     }

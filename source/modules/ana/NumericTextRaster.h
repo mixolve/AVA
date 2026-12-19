@@ -57,8 +57,8 @@ public:
         return result;
     }
 
-    bool prepare(const juce::String& text, juce::Rectangle<int> field,
-                 juce::Rectangle<int> textBounds, float deviceScale, double elapsed)
+    void prepare(const juce::String& text, juce::Rectangle<int> field,
+                 juce::Rectangle<int> textBounds, float deviceScale)
     {
         const auto scale=juce::jmax(1.0f,deviceScale);
         const auto scrolling=ana::ui::getTextPixelWidth(ana::ui::makeFont(),text)>textBounds.getWidth();
@@ -71,11 +71,10 @@ public:
                              juce::roundToInt(static_cast<float>(field.getHeight())*scale),true);
             juce::Graphics g(mask); g.addTransform(juce::AffineTransform::scale(scale));
             g.setFont(ana::ui::makeFont()); g.setColour(juce::Colours::white);
-            ana::ui::drawLoopingText(g,text,textBounds,ana::ui::makeFont(),juce::Justification::centred,elapsed);
+            ana::ui::drawScrollableText(g,text,textBounds,ana::ui::makeFont(),juce::Justification::centred);
             mask=centreRaster(mask,correction*scale);
             cachedText=text; cachedField=field; cachedTextBounds=textBounds; cachedScale=scale;
         }
-        return scrolling;
     }
     void draw(juce::Graphics& g) const
     {

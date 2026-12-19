@@ -247,7 +247,7 @@ void AnaOfflineScopView::updateFrame()
 
     const auto waveformColumnCount = getWaveformColumnCount();
     const auto activeBandCount = processor.getCrossoverCount() + 1;
-    std::array<ana::ScopChannelMode, ana::dsp::LinkwitzRileyCrossover::numBands> currentModes;
+    std::array<ana::ScopChannelMode, ana::dsp::ScopCrossover::numBands> currentModes;
     auto channelModeChanged = false;
 
     if (fullSourceView != processor.isScopFullSourceView())

@@ -32,7 +32,6 @@ public:
     };
 
     static constexpr size_t blockSize = 256;
-    static constexpr size_t processingDelaySamples = 0;
 
     SlopeCompensator() = default;
     SlopeCompensator(const SlopeCompensator&) = delete;

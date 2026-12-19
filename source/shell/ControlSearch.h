@@ -8,11 +8,10 @@
 
 struct ControlSearchEntry
 {
-    enum class Action { none, scrollTop, collapseAll, about };
+    enum class Action { none, scrollTop, about };
     juce::String name;
     juce::String location;
     juce::Component::SafePointer<juce::Component> target;
-    juce::String blockTitle; // Nonempty for a block-header result.
     Action action = Action::none;
 };
 
@@ -58,10 +57,6 @@ private:
     private:
         ControlSearchPanel& owner;
         bool selectOnMouseUp = false;
-        bool helpMarqueePending = false;
-        bool emptyLabelMarqueePending = false;
-        MarqueeClock statusMarquee;
-        bool statusMarqueePending = false;
     };
 
     // TextEditor owns internal mouse targets; observe the whole SEARCH tree
@@ -110,7 +105,6 @@ private:
             shownHoveredRow = -1;
             pressedRow = -1;
             ++hoverGeneration;
-            marqueeClocks.clear();
             repaint();
         }
     private:
@@ -120,8 +114,6 @@ private:
         int shownHoveredRow = -1;
         int pressedRow = -1;
         int hoverGeneration = 0;
-        bool marqueePending = false;
-        std::vector<MarqueeClock> marqueeClocks;
     };
 
     SearchTextEditor input;
@@ -150,7 +142,6 @@ private:
     std::vector<ControlSearchEntry> results;
     juce::String helpText, hoverStatus;
     juce::String emptyFieldLabel;
-    double helpStartedAtMs = 0.0;
     juce::Point<int> resultsScrollBeforeHelp;
     int selectedRow = -1;
     bool resultsDismissed = false;

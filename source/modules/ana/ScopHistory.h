@@ -18,7 +18,7 @@ public:
                double timeMilliseconds,
                size_t activeBandCount,
                uint64_t writeCursor,
-               const std::array<ScopChannelMode, dsp::LinkwitzRileyCrossover::numBands>& modes);
+               const std::array<ScopChannelMode, dsp::ScopCrossover::numBands>& modes);
     void resize(size_t columnCount);
     void clearBand(size_t bandIndex);
     void clearWideband();
@@ -30,11 +30,11 @@ public:
     void appendColumn(size_t activeBandCount);
     void writeColumn(size_t activeBandCount, size_t columnIndex);
 
-    std::array<ScopChannelMode, dsp::LinkwitzRileyCrossover::numBands> channelModes {};
-    std::array<scop::AnalysisChannelEnvelopes, dsp::LinkwitzRileyCrossover::numBands> bands;
+    std::array<ScopChannelMode, dsp::ScopCrossover::numBands> channelModes {};
+    std::array<scop::AnalysisChannelEnvelopes, dsp::ScopCrossover::numBands> bands;
     scop::AnalysisChannelEnvelopes wideband;
-    std::array<AnalysisChannelSamples, dsp::LinkwitzRileyCrossover::numBands> columnMinimums;
-    std::array<AnalysisChannelSamples, dsp::LinkwitzRileyCrossover::numBands> columnMaximums;
+    std::array<AnalysisChannelSamples, dsp::ScopCrossover::numBands> columnMinimums;
+    std::array<AnalysisChannelSamples, dsp::ScopCrossover::numBands> columnMaximums;
     AnalysisChannelSamples widebandColumnMinimums;
     AnalysisChannelSamples widebandColumnMaximums;
     uint64_t readCursor = 0;

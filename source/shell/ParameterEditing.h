@@ -32,6 +32,8 @@ public:
     void setBottomActions(std::initializer_list<BottomAction> actions);
     void setPermanentFooterActions(bool enabled);
     void setMiddleAction(BottomAction action);
+    void setMiddleActions(std::initializer_list<BottomAction> actions);
+    int getMiddleActionCount() const noexcept { return int(middleActions.size()); }
     // Temporarily replace the existing indicator row without discarding its
     // actions, state, or callbacks (used by the SEARCH clipboard controls).
     void setTemporaryBottomActions(std::initializer_list<BottomAction> actions);
@@ -81,7 +83,7 @@ protected:
 
 private:
     std::unique_ptr<InternalControlButton> quickButton;
-    std::unique_ptr<InternalControlButton> middleAction;
+    std::vector<std::unique_ptr<InternalControlButton>> middleActions;
     juce::Component::SafePointer<ValueBoxComponent> quickValue;
     bool quickOpen = false, quickEditing = false;
     bool permanentFooterActions = false;

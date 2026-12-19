@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <chrono>
 
 namespace ana::lvls
 {
@@ -81,9 +80,6 @@ float LvlsProcessor::Biquad::process(const float input) noexcept
 void LvlsProcessor::prepare(const double newSampleRate, const int maximumBlockSamples) noexcept
 {
     sampleRate = std::max(1.0, newSampleRate);
-    measuredBatches = 0;
-    serialTaskMicroseconds = parallelTaskMicroseconds = 0.0;
-    useThreadPool = true;
     loudnessFrameSampleCount = static_cast<uint32_t>(std::max(1.0, std::round(sampleRate * loudnessFrameStepSeconds)));
     const auto maximumRmsWindowSamples = static_cast<size_t>(std::ceil(sampleRate * 3.0));
     for (auto& history : rmsPowerHistory)
@@ -475,7 +471,8 @@ void LvlsProcessor::processBlock(const juce::AudioBuffer<float>& buffer,
     }
     if (processLoudnessSignal && integratedFrameWriteCount != previousIntegratedFrameCount
         && loudnessPowerWriteCount >= momentaryWindowSamples)
-        updateIntegrated(static_cast<uint32_t>(meters.size()), sampleCount);
+        for (auto& meter : meters)
+            meter.publishedIntegratedLufs.store(meter.getIntegratedLufs(), std::memory_order_release);
     if (options.loudness)
         for (auto& meter : meters)
             meter.publish(loudnessPowerWriteCount >= momentaryWindowSamples,
@@ -484,49 +481,6 @@ void LvlsProcessor::processBlock(const juce::AudioBuffer<float>& buffer,
         publishedLoudnessRange.store(getLoudnessRange(), std::memory_order_release);
 
     revision.fetch_add(1, std::memory_order_release);
-}
-
-void LvlsProcessor::setThreadPool(void* context, RequestTasks request) noexcept
-{
-    threadPoolContext = context;
-    requestTasks = request;
-}
-
-void LvlsProcessor::updateIntegrated(uint32_t tasks, int samples) noexcept
-{
-    constexpr int minimumParallelBlockSamples = 1024;
-    constexpr unsigned int calibrationBatches = 8;
-    const auto eligible = samples >= minimumParallelBlockSamples && requestTasks != nullptr && useThreadPool;
-    const auto measuring = eligible && measuredBatches < calibrationBatches;
-    const auto tryParallel = eligible && (!measuring || measuredBatches % 2 != 0);
-    const auto start = measuring ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
-    const auto executed = tryParallel && requestTasks(threadPoolContext, tasks);
-    if (!executed)
-        for (uint32_t task = 0; task < tasks; ++task)
-            runIntegratedTask(task);
-
-    if (tryParallel && !executed)
-    {
-        useThreadPool = false;
-        return;
-    }
-
-    if (measuring)
-    {
-        const auto elapsed = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - start).count();
-        (executed ? parallelTaskMicroseconds : serialTaskMicroseconds) += elapsed;
-        if (++measuredBatches == calibrationBatches)
-            useThreadPool = parallelTaskMicroseconds < serialTaskMicroseconds * 0.9;
-    }
-}
-
-void LvlsProcessor::runIntegratedTask(uint32_t task) noexcept
-{
-    if (task < loudness.size())
-    {
-        auto& meter = loudness[task];
-        meter.publishedIntegratedLufs.store(meter.getIntegratedLufs(), std::memory_order_release);
-    }
 }
 
 void LvlsProcessor::Loudness::publish(bool momentaryReady, bool shortTermReady) noexcept

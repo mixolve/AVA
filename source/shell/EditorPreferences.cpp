@@ -12,7 +12,7 @@ enum EditorPropertyPolicy { audioState = 0, viewState = 1, preservedPreference =
 int editorPropertyPolicy(const juce::Identifier& property)
 {
     auto policy = audioState;
-    for (const auto* name : { AvaAudioProcessor::editorWidthStateKey, AvaAudioProcessor::editorHeightStateKey,
+    for (const auto* name : {
             AvaAudioProcessor::oscEnabledStateKey, AvaAudioProcessor::oscInputPortStateKey,
             AvaAudioProcessor::oscOutputHostStateKey, AvaAudioProcessor::oscOutputPortStateKey })
         if (property == juce::Identifier(name)) { policy = preservedPreference; break; }
@@ -26,15 +26,8 @@ int editorPropertyPolicy(const juce::Identifier& property)
         || property == shell_editor_ui::key("pinned_routing_order")
         || property == shell_editor_ui::pinnedUnitOrderKey) policy = preservedPreference;
     if (property == juce::Identifier(AvaAudioProcessor::activeModuleStateKey)
-        || property == juce::Identifier(AvaAudioProcessor::editorWidthStateKey)
-        || property == juce::Identifier(AvaAudioProcessor::editorHeightStateKey)
         || property == juce::Identifier(ava::modules::ana_module::Processor::editorWindowOpenStateKey)
         || property == juce::Identifier(ava::modules::ana_module::Processor::editorBoundsStateKey)
-        || property == juce::Identifier(ava::modules::ana_module::Processor::editorWidthStateKey)
-        || property == juce::Identifier(ava::modules::ana_module::Processor::editorHeightStateKey)
-        || property == juce::Identifier(ava::modules::ana_module::Processor::editorPositionStateKey)
-        || property == juce::Identifier(ava::modules::ana_module::Processor::editorXStateKey)
-        || property == juce::Identifier(ava::modules::ana_module::Processor::editorYStateKey)
         // Root history already omits A/B memories. Nested instances serialize
         // them too; initialising those memories on first open is not an edit.
         || property == juce::Identifier(AvaAudioProcessor::abCompareSnapshotAStateKey)
@@ -113,12 +106,7 @@ bool transformAnaStackPositions(juce::XmlElement& target, const juce::XmlElement
         auto live = liveObject != nullptr ? decodeEmbeddedState(liveObject->getProperty(stateKey).toString()) : EmbeddedState {};
         bool changed = false;
         for (const auto* property : { ava::modules::ana_module::Processor::editorWindowOpenStateKey,
-                                      ava::modules::ana_module::Processor::editorBoundsStateKey,
-                                      ava::modules::ana_module::Processor::editorWidthStateKey,
-                                      ava::modules::ana_module::Processor::editorHeightStateKey,
-                                      ava::modules::ana_module::Processor::editorPositionStateKey,
-                                      ava::modules::ana_module::Processor::editorXStateKey,
-                                      ava::modules::ana_module::Processor::editorYStateKey })
+                                      ava::modules::ana_module::Processor::editorBoundsStateKey })
         {
             if (live.xml != nullptr && live.xml->hasTagName("ANA_PARAMETERS") && live.xml->hasAttribute(property))
             {

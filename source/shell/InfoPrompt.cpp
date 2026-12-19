@@ -139,8 +139,8 @@ public:
         }
 
         linkButton.getProperties().set("controlHelp", urlText.startsWithIgnoreCase("ava-licenses://")
-            ? juce::String("LICENSES. Opens the bundled third-party licenses in your default browser.")
-            : linkButton.getButtonText() + ". Opens this link in your default browser.");
+            ? juce::String("Opens bundled licenses in your browser")
+            : juce::String("Opens link in your browser"));
         addAndMakeVisible(linkButton);
     }
 

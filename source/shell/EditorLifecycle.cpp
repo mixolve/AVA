@@ -36,7 +36,7 @@ AvaAudioProcessorEditor::~AvaAudioProcessorEditor()
     audioProcessor.removeContentEditor(this);
     commitPendingHistorySnapshot(true);
     unregisterParameterListeners();
-    storeEditorStateToValueTree();
+    storeEditorUiState();
     stopTimer();
     pinnedRoutingViewport.onViewChanged = {};
     quickAccessViewport.onViewChanged = {};
@@ -121,9 +121,17 @@ void AvaAudioProcessorEditor::timerCallback()
 
     const auto activeModule = audioProcessor.getActiveModule();
     const auto moduleStateChanged = displayedModule != activeModule;
+    const bool bandChanged = observedSelectedBand != audioProcessor.getSelectedCrossoverRange();
+    const bool modelChanged = observedEditorModelRevision != audioProcessor.getEditorModelRevision();
 
-    if (moduleStateChanged)
-        resyncEditorFromProcessorState();
+    if (!processorStateResyncPending.load() && !audioProcessor.isRestoringState()
+        && !isMouseButtonDown(true))
+    {
+        if (moduleStateChanged || bandChanged)
+            resyncEditorFromProcessorState();
+        else if (modelChanged)
+            scheduleModuleControlsRefresh(true);
+    }
 
     updateInstanceScrollLabel();
     if (moduleList != nullptr && filterViewport.isVisible())
@@ -305,7 +313,6 @@ private:
 void AvaAudioProcessorEditor::selectControlHelp(juce::Component* target, juce::Point<int> screen)
 {
     juce::String hint;
-    if (auto* drag = dynamic_cast<ava::manual_text::DragTarget*>(target)) target = drag->getTextOwner();
     for (auto* item = target; item != nullptr && item != this; item = item->getParentComponent())
         if (item->getName() == "SEARCH") return;
     for (auto* item = target; item != nullptr && item != this; item = item->getParentComponent())
@@ -316,7 +323,6 @@ void AvaAudioProcessorEditor::selectControlHelp(juce::Component* target, juce::P
     }
     // A click on an unrecognised control/background must not run its action.
     controlHelpText = std::move(hint);
-    controlHelpStartedAtMs = juce::Time::getMillisecondCounterHiRes();
     updateControlHelp();
     repaint();
 }
@@ -343,7 +349,6 @@ void AvaAudioProcessorEditor::updateControlHelp()
     juce::String hint;
     if (hit != nullptr && visible->isParentOf(hit))
     {
-        if (auto* drag = dynamic_cast<ava::manual_text::DragTarget*>(hit)) hit = drag->getTextOwner();
         for (auto* item = hit; item != nullptr && item != visible; item = item->getParentComponent())
         {
             if (ava::manual_text::isPresentationTarget(item)) continue;
@@ -354,7 +359,6 @@ void AvaAudioProcessorEditor::updateControlHelp()
     if (hint != controlHelpText)
     {
         controlHelpText = std::move(hint);
-        controlHelpStartedAtMs = juce::Time::getMillisecondCounterHiRes();
         repaint();
     }
     auto* panel = getSharedSearchPanel();
@@ -380,8 +384,7 @@ void AvaAudioProcessorEditor::paintControlHelpOverlay(juce::Graphics& graphics)
     const auto gap = getUiGap(*this);
     const auto bounds = getLocalBounds().reduced(gap, 0).withTrimmedTop(gap)
         .withHeight(controlBlockHeaderHeight);
-    if (control_help::paint(graphics, controlHelpText, bounds, controlHelpStartedAtMs))
-        scheduleMarqueeRepaint(*this, controlHelpMarqueePending);
+    control_help::paint(graphics, controlHelpText, bounds);
 }
 
 bool AvaAudioProcessorEditor::keyPressed(const juce::KeyPress& key)

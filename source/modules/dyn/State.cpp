@@ -17,11 +17,10 @@ bool DynModuleProcessor::setStateInformation(const void* data, const int sizeInB
     if (xmlState == nullptr)
         return false;
 
-    const auto restoredState = juce::ValueTree::fromXml(*xmlState);
+    auto restoredState = juce::ValueTree::fromXml(*xmlState);
 
-    if (!ava::modules::state::hasValidParameterState(restoredState, valueTreeState)
-        || !crossover_ui::hasValidStateProperties(restoredState, "dyn"))
-        return false;
+    if (!ava::modules::state::prepareParameterState(restoredState, valueTreeState)) return false;
+    crossover_ui::removeInvalidStateProperties(restoredState, "dyn");
 
     setParameterListenersEnabled(false);
     valueTreeState.replaceState(restoredState);

@@ -147,7 +147,7 @@ std::optional<std::vector<juce::ValueTree>> eql_state::readBankState(
         if (!wrapper.hasType(rangeStateType)
             || wrapper.getProperty(rangeIndexKey).toString() != juce::String(range)
             || wrapper.getNumChildren() != 1
-            || !isValidModuleState(wrapper.getChild(0), parameters))
+            || !wrapper.getChild(0).hasType(parameters.state.getType()))
             return std::nullopt;
         states.push_back(wrapper.getChild(0));
     }

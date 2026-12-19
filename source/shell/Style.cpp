@@ -103,8 +103,7 @@ int getEditorHeight(const juce::Component& component) noexcept
     return expandedHeightForRows(defaultEditorRows);
 }
 
-ControlTextureSample resolveControlTextureSample(juce::Rectangle<int> bounds,
-                                                   juce::Component* owner, int /*subIndex*/)
+int resolveControlTextureIndex(juce::Rectangle<int> bounds, juce::Component* owner)
 {
     if (owner == nullptr) return {};
     AvaAudioProcessorEditor* root = nullptr;
@@ -133,22 +132,20 @@ ControlTextureSample resolveControlTextureSample(juce::Rectangle<int> bounds,
     const auto unitSeed = juce::uint32(int(unitView->getRootWindowState().getProperty(
         shell_editor_ui::controlTextureSeedKey, 0)));
     const auto index = (x * 0x9e3779b1u ^ y * 0x85ebca77u ^ unitSeed) & 0x7fffffffu;
-    return { static_cast<int>(index), 1, 1 };
+    return static_cast<int>(index);
 }
 
 void paintControlFill(juce::Graphics& graphics, juce::Rectangle<int> bounds,
-                      juce::Colour colour, juce::Component* owner, int subIndex)
+                      juce::Colour colour, juce::Component* owner)
 {
-    const auto sample = resolveControlTextureSample(bounds, owner, subIndex);
-    ava::ui_svg::paintControlTextureTile(graphics, bounds, colour,
-                                        sample.index, sample.columns, sample.rows, sample.region);
+    ava::ui_svg::paintControlTextureTile(graphics, bounds, colour, resolveControlTextureIndex(bounds, owner));
 }
 
-juce::Colour ControlAppearance::inheritedRangeAccent(const juce::Component& component)
+juce::Colour ControlAppearance::inheritedNameAccent(const juce::Component& component)
 {
     for (auto* current = &component; current != nullptr; current = current->getParentComponent())
-        if (current->isColourSpecified(rangeAccentColourId))
-            return current->findColour(rangeAccentColourId);
+        if (current->isColourSpecified(nameAccentColourId))
+            return current->findColour(nameAccentColourId);
     return juce::Colours::transparentBlack;
 }
 
@@ -157,13 +154,13 @@ juce::Colour controlNameAccent(const juce::Component& component)
     if (isManualControlSelected(component))
         if (const auto* editor = component.findParentComponentOfClass<AvaAudioProcessorEditor>())
             return juce::Colour(module_colours::read(editor->getRootWindowState()).dockColour);
-    return ControlAppearance::inheritedRangeAccent(component);
+    return ControlAppearance::inheritedNameAccent(component);
 }
 
-void ControlAppearance::setGroupRangeAccent(juce::Component& component, juce::Colour colour)
+void ControlAppearance::setGroupNameAccent(juce::Component& component, juce::Colour colour)
 {
-    if (component.isColourSpecified(rangeAccentColourId) && component.findColour(rangeAccentColourId) == colour) return;
-    component.setColour(rangeAccentColourId, colour);
+    if (component.isColourSpecified(nameAccentColourId) && component.findColour(nameAccentColourId) == colour) return;
+    component.setColour(nameAccentColourId, colour);
     component.repaint();
 }
 
@@ -226,66 +223,6 @@ int getSquareControlSize(const juce::Component&) noexcept
 int getCompactControlSize(const juce::Component& component) noexcept
 {
     return (getSquareControlSize(component) - getUiGap(component)) / 2;
-}
-
-namespace
-{
-juce::Path makeControlBlockTitlePath(juce::Rectangle<int> header, const juce::String& title,
-                                     bool centreInkVertically)
-{
-    // All section headers share the same cap baseline, including when the
-    // legacy centreInkVertically flag is set. Letter outlines never move it.
-    juce::ignoreUnused(centreInkVertically);
-    const auto font = makeUiFont();
-    juce::GlyphArrangement glyphs;
-    glyphs.addLineOfText(font, title.toUpperCase(), 0.0f, 0.0f);
-    juce::Path ink;
-    glyphs.createPath(ink);
-    const auto inkBounds = ink.getBounds();
-    const auto metrics = getUiTextVerticalMetrics();
-    const auto textArea = header.reduced(uiGap, 0).toFloat();
-    if (!inkBounds.isEmpty() && !textArea.isEmpty())
-    {
-        constexpr float verticalInset = 2.0f;
-        const auto maxHalfHeight = juce::jmax(1.0f, textArea.getHeight() * 0.5f - verticalInset);
-        // Fit against fixed cap height, not a letter-dependent ink extent.
-        const auto scale = juce::jmin(1.0f,
-            juce::jmin(textArea.getWidth() / inkBounds.getWidth(),
-                       maxHalfHeight / (metrics.capHeight * 0.5f)));
-        const auto x = textArea.getCentreX() - inkBounds.getCentreX() * scale;
-        const auto y = textArea.getCentreY() - metrics.capCentreY * scale;
-        ink.applyTransform(juce::AffineTransform::scale(scale).translated(x, y));
-        return ink;
-    }
-    return {};
-}
-}
-
-void paintControlBlockFrame(juce::Graphics& graphics, juce::Rectangle<int> bounds, const juce::String& title,
-                            juce::Colour colour, bool hovered, bool collapsed, bool centreInkVertically)
-{
-    if (bounds.isEmpty()) return;
-    const auto header = bounds.withHeight(controlBlockHeaderHeight);
-    const auto effectiveColour = hovered ? ava::ui_svg::paletteColour(ava::ui_svg::Palette::hoverFill)
-        : (colour == uiWhite ? uiWhite : uiGreyDark);
-    graphics.setColour(effectiveColour);
-    graphics.fillRect(header);
-    ava::ui_svg::paintControlRelief(graphics, header, false);
-    graphics.setColour(hovered ? ava::ui_svg::textColourFor(ava::ui_svg::ColourSource::hover)
-        : effectiveColour == uiGreyDark ? uiWhite : ava::ui_svg::textColourFor(ava::ui_svg::ColourSource::artwork));
-    const auto titleArea = header.reduced(uiGap, 0);
-    if (getTextPixelWidth(makeUiFont(), title.toUpperCase()) > titleArea.getWidth())
-        drawLoopingText(graphics, title.toUpperCase(), titleArea, makeUiFont(),
-                        juce::Justification::centred, 0.0, 0.0f, true, true);
-    else
-        paintControlTextInk(graphics, makeControlBlockTitlePath(header, title, centreInkVertically), {});
-    if (collapsed) return;
-    const auto thickness = juce::jmin(controlBlockFrameThickness, juce::jmin(bounds.getWidth(), bounds.getHeight()));
-    graphics.setColour(effectiveColour);
-    graphics.fillRect(bounds.withWidth(thickness));
-    graphics.fillRect(bounds.withLeft(bounds.getRight() - thickness));
-    graphics.fillRect(bounds.withHeight(thickness));
-    graphics.fillRect(bounds.withTop(bounds.getBottom() - thickness));
 }
 
 bool isHoverInversionReady(juce::Component& component, const bool hovering, const char* region)

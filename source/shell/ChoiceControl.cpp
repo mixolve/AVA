@@ -275,7 +275,7 @@ LocalContinuousControl::LocalContinuousControl(const juce::String& title)
     // their viewport has no overflow. Named content rows keep their caption.
     valueBox->getProperties().set("keepScrollCaptionActive",
         !title.equalsIgnoreCase("VSCR") && !title.equalsIgnoreCase("HSCR"));
-    valueBox->onResetRequested = [this] { setValue(resetNormalizedValue, true); flushPendingScroll(); };
+    valueBox->onResetRequested = [this] { setValue(0.0, true); flushPendingScroll(); };
     slider.onValueChange = [this] { queueScroll(); };
     setBottomIndicatorsVisible(false, false);
     // The fixed pinned strip is outside the scrolling content and must paint

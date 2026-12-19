@@ -148,14 +148,6 @@ inline bool hasPluginKeyboardFocus(const juce::Component& component)
 
 inline std::optional<bool> validate(const juce::Identifier& property, const juce::var& value)
 {
-    const auto collapsedPrefix = key("collapsed.").toString();
-    if (property.toString().startsWith(collapsedPrefix))
-    {
-        const auto id = property.toString().substring(collapsedPrefix.length());
-        return id.isNotEmpty() && id.length() <= 160
-            && id.containsOnly("abcdefghijklmnopqrstuvwxyz0123456789.-_")
-            && crossover_ui::hasExactBooleanValue(value);
-    }
     const auto selectionPrefix = key("selected.").toString();
     if (property.toString().startsWith(selectionPrefix))
     {
@@ -230,7 +222,7 @@ inline std::optional<bool> validate(const juce::Identifier& property, const juce
             if (value.toString() == juce::String(step)) return true;
         return false;
     }
-    for (const auto* name : { "about.expanded", "dock_only", "dock_vertical", "dock_hidden", "routing.containers" })
+    for (const auto* name : { "about.expanded", "dock_only", "dock_vertical", "dock_hidden", "routing.containers", "modules_active_view" })
         if (property == key(name)) return crossover_ui::hasExactBooleanValue(value);
     for (const auto* name : { "active_instance", "scroll.eql", "scroll.routing.x", "scroll.routing.y" })
         if (property == key(name)) return crossover_ui::hasExactIntegerValue(value, 0, std::numeric_limits<int>::max());

@@ -18,11 +18,9 @@ public:
     static constexpr const char* scopEqualHeightParameterId="scop/equal-height";
     static constexpr const char* scopOverallFullParameterId="scop/overall-full";
     static constexpr const char* scopClearParameterId="scop/clear";
-    static constexpr const char* dockSizeParameterId="unit/main/dock-count";
     static constexpr const char* analysisModeParameterId = "mode";
     static constexpr const char* offlineMonitorParameterId = "unit/main/monitor";
     static constexpr const char* offlineKeepSecondTakeParameterId = "unit/main/kst";
-    static constexpr const char* offlineRefreshParameterId = "unit/main/refr";
     static constexpr const char* compensationParameterId = "unit/compensation";
     static constexpr const char* scopLeftToRightParameterId = "scop/left-to-right";
     static constexpr const char* specResetClickParameterId = "spec/freq/reset-click";
@@ -32,7 +30,6 @@ public:
     static constexpr const char* moduleParameterId = "module";
     // Five display choices share the selected analyzer and SPEC view.
     static constexpr const char* displayChoiceParameterId = "unit/display";
-    static constexpr const char* screensaverParameterId = "screensaver";
     static constexpr const char* specViewParameterId = "spec/view";
     static constexpr const char* scopTimeParameterId = "scop/time";
     static constexpr const char* scopTimeBaseParameterId = "scop/time-base";
@@ -128,40 +125,32 @@ public:
     static constexpr const char* lvlsMidSideModeParameterId = "lvls/peak-rms/ms-mode";
     static constexpr const char* crossoverCountParameterId = "scop/cross-count";
     static constexpr const char* editorWindowOpenStateKey = "ana.editor.open";
-    static constexpr const char* editorWidthStateKey = "ana.editor.width";
-    static constexpr const char* editorHeightStateKey = "ana.editor.height";
-    // One atomic property for the native window position. The X/Y keys are
-    // read for compatibility with V3 project chunks.
-    static constexpr const char* editorPositionStateKey = "ana.editor.position";
-    // Canonical project geometry (native logical X/Y, component width/height).
     static constexpr const char* editorBoundsStateKey = "ana.editor.bounds";
-    static constexpr const char* editorXStateKey = "ana.editor.x";
-    static constexpr const char* editorYStateKey = "ana.editor.y";
     static constexpr const char* scopSingleViewStateKey = "ana.scop.singleView";
-    inline static constexpr std::array<const char*, ana::dsp::LinkwitzRileyCrossover::numBands> scopBandHeightStateKeys {
+    inline static constexpr std::array<const char*, ana::dsp::ScopCrossover::numBands> scopBandHeightStateKeys {
         "ana.scop.height1", "ana.scop.height2", "ana.scop.height3",
         "ana.scop.height4", "ana.scop.height5", "ana.scop.height6"
     };
-    inline static constexpr std::array<const char*, ana::dsp::LinkwitzRileyCrossover::numCrossovers> crossoverParameterIds {
+    inline static constexpr std::array<const char*, ana::dsp::ScopCrossover::numCrossovers> crossoverParameterIds {
         "scop/cross-1", "scop/cross-2", "scop/cross-3", "scop/cross-4", "scop/cross-5"
     };
-    inline static constexpr std::array<const char*, ana::dsp::LinkwitzRileyCrossover::numBands> scopChannelModeParameterIds {
+    inline static constexpr std::array<const char*, ana::dsp::ScopCrossover::numBands> scopChannelModeParameterIds {
         "scop/band-1/mode", "scop/band-2/mode", "scop/band-3/mode",
         "scop/band-4/mode", "scop/band-5/mode", "scop/band-6/mode"
     };
-    inline static constexpr std::array<const char*, ana::dsp::LinkwitzRileyCrossover::numBands> scopVerticalZoomParameterIds {
+    inline static constexpr std::array<const char*, ana::dsp::ScopCrossover::numBands> scopVerticalZoomParameterIds {
         "scop/band-1/zoom", "scop/band-2/zoom", "scop/band-3/zoom",
         "scop/band-4/zoom", "scop/band-5/zoom", "scop/band-6/zoom"
     };
-    inline static constexpr std::array<const char*, ana::dsp::LinkwitzRileyCrossover::numBands> scopNormalizeParameterIds {
+    inline static constexpr std::array<const char*, ana::dsp::ScopCrossover::numBands> scopNormalizeParameterIds {
         "scop/band-1/normalize", "scop/band-2/normalize", "scop/band-3/normalize",
         "scop/band-4/normalize", "scop/band-5/normalize", "scop/band-6/normalize"
     };
-    inline static constexpr std::array<const char*, ana::dsp::LinkwitzRileyCrossover::numBands> scopRangeStartParameterIds {
+    inline static constexpr std::array<const char*, ana::dsp::ScopCrossover::numBands> scopRangeStartParameterIds {
         "scop/band-1/range-start", "scop/band-2/range-start", "scop/band-3/range-start",
         "scop/band-4/range-start", "scop/band-5/range-start", "scop/band-6/range-start"
     };
-    inline static constexpr std::array<const char*, ana::dsp::LinkwitzRileyCrossover::numBands> scopRangeEndParameterIds {
+    inline static constexpr std::array<const char*, ana::dsp::ScopCrossover::numBands> scopRangeEndParameterIds {
         "scop/band-1/range-end", "scop/band-2/range-end", "scop/band-3/range-end",
         "scop/band-4/range-end", "scop/band-5/range-end", "scop/band-6/range-end"
     };
@@ -180,11 +169,7 @@ public:
     void setOfflineProvider(ReaperSourceProvider* provider) noexcept { offlineProvider = provider; }
     void requestOfflineAnalysis(size_t columns, bool force = false, bool map = false, size_t rows = 2);
     std::shared_ptr<const ana::offline::AnalysisResult> getAnalysisResult() const;
-    juce::Image getCachedOfflineSpectrogramImage() const { return cachedMap; }
-    void setCachedOfflineSpectrogramImage(const juce::Image& image) { cachedMap = image; }
     bool isOfflineAvailable() const noexcept;
-    int getOfflineTrackNumber() const { return 0; }
-    juce::String getOfflineTrackName() const { return "ANA"; }
     int getSelectedOfflineTakeNumber() const noexcept;
     void setSelectedOfflineTakeNumber(int);
     void forceOfflineRefresh();
@@ -212,12 +197,12 @@ public:
     bool isScopLinkedNormalized() const noexcept;
     bool areScopBandsEqualHeight() const noexcept;
     void setScopBandsEqualHeight(bool);
-    std::array<float, ana::dsp::LinkwitzRileyCrossover::numBands> getScopBandHeightWeights() const noexcept;
+    std::array<float, ana::dsp::ScopCrossover::numBands> getScopBandHeightWeights() const noexcept;
     int getScopSingleViewBand() const noexcept;
     bool isScopFullSourceView() const noexcept;
     void setCorrMode(int);
     void constrainCorrRangeForMode(int);
-    void setScopBandHeightWeights(const std::array<float, ana::dsp::LinkwitzRileyCrossover::numBands>&);
+    void setScopBandHeightWeights(const std::array<float, ana::dsp::ScopCrossover::numBands>&);
     void setAnalyzerPageState(ana::AnalyzerPage);
     void setSpecMapView(bool);
     void setScopSingleViewBand(int);
@@ -243,7 +228,7 @@ public:
     bool isOfflineMode() const noexcept;
     int getCorrModeIndex() const noexcept;
     size_t getCrossoverCount() const noexcept;
-    ana::dsp::LinkwitzRileyCrossover::CrossoverFrequencies getCrossoverFrequencies() const noexcept;
+    ana::dsp::ScopCrossover::CrossoverFrequencies getCrossoverFrequencies() const noexcept;
     void getStateInformation(juce::MemoryBlock&) const;
     bool setStateInformation(const void*, int);
     ana::spec::SpecProcessor& getSpecProcessor() noexcept { return specProcessor; }
@@ -276,7 +261,6 @@ private:
     ana::corr::CorrProcessor corrProcessor;
     ana::lvls::LvlsProcessor lvlsProcessor;
     ReaperSourceProvider* offlineProvider = nullptr; // message-thread only; detached before provider destruction
-    juce::Image cachedMap;
     std::atomic<uint64_t> scopClearRevision { 0 };
     std::atomic<double> hostTempoBpm { 120.0 };
     std::atomic<int> hostTransport { -1 };

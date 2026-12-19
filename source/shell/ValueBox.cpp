@@ -193,7 +193,15 @@ juce::Rectangle<int> ValueBoxComponent::getValueEditBounds() const
         const auto available = juce::jmax(0, area.getHeight() - controlInnerGap);
         const auto row = bool(getProperties().getWithDefault("embeddedValueRow", false))
             ? available / 2 : controlContentRowHeight(getHeight());
-        return area.removeFromBottom(juce::jmin(available, row));
+        area = area.removeFromBottom(juce::jmin(available, row));
+    }
+    if (const auto* field = findParentComponentOfClass<ParameterField>();
+        field != nullptr && bool(field->getProperties().getWithDefault("compactMiddleAction", false)))
+    {
+        const auto count = field->getMiddleActionCount();
+        const auto usable = juce::jmax(0, area.getWidth() - count * controlInnerGap);
+        const auto width = juce::jmin(area.getHeight(), usable / (count + 1));
+        area.removeFromRight(count * (width + controlInnerGap));
     }
     return area;
 }
@@ -255,8 +263,6 @@ void ValueBoxComponent::setTextInputActive(const bool shouldBeActive)
 
     textInputActive = shouldBeActive;
     if (auto* field = findParentComponentOfClass<ParameterField>()) field->setQuickEditing(shouldBeActive);
-    if (!hasSeparateValueZone()) marqueeClock.reset();
-    valueMarqueeClock.reset();
     if (shouldBeActive)
     {
         reverseStepClickPending = false;
@@ -623,8 +629,7 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
                 enabled && nameClickDown,
                 enabled ? uiGreyLight : uiIndicatorDisabled, false, false, &nameInk, controlNameAccent(*this));
             const auto name = idleTextProvider ? singleLineCaption(idleTextProvider()) : juce::String();
-            drawLoopingText(g, name, nameFace, makeUiFont(), juce::Justification::centred,
-                0.0, 0.0f, false, true, nameInk);
+            drawScrollableText(g, name, nameFace, makeUiFont(), juce::Justification::centred, 0.0f, nameInk);
         }
         const bool toggle = bool(getProperties().getWithDefault("persistentToggle", false));
         const bool active = (toggle && getDisplayedValue() >= 0.5) || (momentaryAction != nullptr && momentaryRestingState);
@@ -637,8 +642,7 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
             const auto prefix = getParentComponent() != nullptr
                 ? getParentComponent()->getProperties()["valueDisplayPrefix"].toString() : juce::String();
             const bool namedToggle = toggle && prefix.isNotEmpty() && (text.equalsIgnoreCase("ON") || text.equalsIgnoreCase("OFF"));
-            drawLoopingText(g, namedToggle ? prefix.trimEnd() : text, face, makeUiFont(), juce::Justification::centred,
-                0.0, 0.0f, false, true, valueInk);
+            drawScrollableText(g, namedToggle ? prefix.trimEnd() : text, face, makeUiFont(), juce::Justification::centred, 0.0f, valueInk);
         }
         return;
     }
@@ -692,7 +696,7 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
     const bool captionPressed = arrangementDragging || bodyHeld || textInputActive
         || (interactionEnabled && isEnabled() && pressPreviewPosition >= 0.0);
     const bool editingNumeric = textInputActive && choiceCount() == 0;
-    // Split controls always show both strings. Legacy shared faces keep
+    // Split controls always show both strings. Shared faces keep
     // their normal hover behaviour without a global inversion preference.
     const auto valueText = !editingNumeric && (splitValue || valueVisible || idleTextProvider == nullptr)
         ? displayTextProvider ? displayTextProvider() : slider.getTextFromValue(getDisplayedValue()) : juce::String();
@@ -723,8 +727,6 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
     if (pushRow && valueText.isNotEmpty() && !valueText.equalsIgnoreCase("ON")
         && !valueText.equalsIgnoreCase("OFF"))
         text = (text + " " + valueText.replaceCharacters("\r\n", "  ").trim()).trim();
-    const auto elapsed = marqueeClock.elapsedSeconds(text);
-    const auto valueElapsed = valueMarqueeClock.elapsedSeconds(singleLineValue);
     const bool compact = getHeight() <= getCompactControlSize(*this) + 2
         && getWidth() <= getCompactControlSize(*this) + 2;
     const bool squareCaption = std::abs(getHeight() - getSquareControlSize(*this)) <= 1;
@@ -748,10 +750,10 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
         const auto cacheColour = std::optional<juce::Colour>{captionColour};
         if (splitValue)
         {
-            // Both rows use the existing font, marquee and SVG control face.
+            // Both rows use the existing font and SVG control face.
             // Only the lower face changes state or gets replaced by TextPrompt.
-            const bool captionScrolling = drawLoopingText(target, text, textBounds,
-                makeUiFont(), juce::Justification::centred, elapsed, 0.0f, false, true, cacheColour);
+            const bool captionScrolling = drawScrollableText(target, text, textBounds,
+                makeUiFont(), juce::Justification::centred, 0.0f, cacheColour);
             if (pickRow) return captionScrolling;
             juce::Colour valueColour;
             const auto valueTextBounds = paintControlTextButton(target, valueBounds,
@@ -766,8 +768,8 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
                     valueTextBounds.reduced(getUiGap(*this), 0),
                     juce::Justification::centred, valueColour) || captionScrolling;
             }
-            const bool valueScrolling = drawLoopingText(target, singleLineValue, valueTextBounds,
-                makeUiFont(), juce::Justification::centred, valueElapsed, 0.0f, false, true, valueColour);
+            const bool valueScrolling = drawScrollableText(target, singleLineValue, valueTextBounds,
+                makeUiFont(), juce::Justification::centred, 0.0f, valueColour);
             return captionScrolling || valueScrolling;
         }
         if (editingNumeric) return false;
@@ -779,14 +781,14 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
                                    juce::Justification::centred, cacheColour);
         }
         if (squareCaption)
-            return drawSquareControlText(target, text, textBounds, juce::Justification::centred, elapsed,
+            return drawSquareControlText(target, text, textBounds, juce::Justification::centred,
                                          idleTextProvider != nullptr && showIdleContent, cacheColour);
         bool scrolling = false;
         {
             const juce::Graphics::ScopedSaveState saved(target);
             target.reduceClipRegion(getValueBounds());
             target.setFont(makeUiFont());
-            scrolling = drawLoopingText(target, text, textBounds, makeUiFont(), juce::Justification::centred, elapsed, 0.0f, false, true, cacheColour);
+            scrolling = drawScrollableText(target, text, textBounds, makeUiFont(), juce::Justification::centred, 0.0f, cacheColour);
         }
         return scrolling;
     };
@@ -814,8 +816,8 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
         && (size.snapped || (std::abs(double(size.width) - bounds.getWidth() * double(scale)) < 0.01
         && std::abs(double(size.height) - bounds.getHeight() * double(scale)) < 0.01)))
     {
-        const auto sample = resolveControlTextureSample(bounds.reduced(1), this);
-        const auto key = std::make_tuple(revision, sample.key(), bounds.getWidth(), bounds.getHeight(),
+        const auto sample = resolveControlTextureIndex(bounds.reduced(1), this);
+        const auto key = std::make_tuple(revision, sample, bounds.getWidth(), bounds.getHeight(),
             size.key(), scale, captionBounds.getX(), captionBounds.getY(),
             captionBounds.getWidth(), captionBounds.getHeight(), juce::int64(base), nameAccent.getARGB(),
             isManualControlSelected(*this), captionHovered, interactionEnabled && isEnabled() && (compactOn || latchedToggleOn),
@@ -841,7 +843,7 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
             return;
         }
     }
-    if (drawTile(g)) scheduleMarqueeRepaint(*this, marqueeRepaintPending);
+    drawTile(g);
 }
 
 int ValueBoxComponent::bottomIndicatorAt(juce::Point<int> point) const
@@ -1049,9 +1051,7 @@ void ValueBoxComponent::paintRangeIndicators(juce::Graphics& g, juce::Component&
                     textColour = ava::ui_svg::textColourFor(source);
                 }
                 const auto label = juce::String(index == 0 ? "SL" : "BP");
-                if (drawEmbeddedButtonText(g, label, marker, textColour,
-                        value->bottomMarqueeClocks[static_cast<size_t>(index)].elapsedSeconds(label)))
-                    scheduleMarqueeRepaint(*value, value->marqueeRepaintPending);
+                drawEmbeddedButtonText(g, label, marker, textColour);
             }
             value->paintValueFrame(g, bounds, true);
             return;

@@ -33,7 +33,7 @@ public:
     int getShiftLatencySamples() const noexcept;
     int getMaximumVarispeedLatencySamples() const noexcept;
     size_t getCreatedRangeCount() const noexcept;
-    void processBlockRange(size_t rangeIndex, ava::modules::chain::blocks::Id block, juce::AudioBuffer<float>& buffer);
+    void processBlockRange(size_t rangeIndex, ava::modules::chain::blocks::Id block, juce::AudioBuffer<float>& buffer, int blockStart = 0);
     int getBlockRangeLatency(size_t rangeIndex, ava::modules::chain::blocks::Id block) const noexcept;
     std::uint64_t getDclRepairedClickCount(size_t rangeIndex) const noexcept;
     void clearDclRepairedClickCount(size_t rangeIndex) noexcept;

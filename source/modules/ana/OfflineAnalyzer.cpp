@@ -145,7 +145,7 @@ void accumulateEnvelope(scop::AnalysisChannelEnvelopes& envelopes,
 }
 
 void accumulateScopSample(offline::AnalysisResult& result,
-                           dsp::LinkwitzRileyCrossover& crossover,
+                           dsp::ScopCrossover& crossover,
                            scop::SlopeCompensator& slopeCompensator,
                            const size_t column,
                            const float left,
@@ -399,7 +399,7 @@ static bool analyseHostTakeChoice(
     offline::AnalysisResult& result,
     juce::AudioFormatReader& reader,
     const offline::SourceChoice& choice,
-    const dsp::LinkwitzRileyCrossover::CrossoverFrequencies& frequencies,
+    const dsp::ScopCrossover::CrossoverFrequencies& frequencies,
     const size_t crossoverCount,
     const float scopSlopeDbPerOctave,
     const bool includeScop,
@@ -453,7 +453,7 @@ static bool analyseHostTakeChoice(
     }
 
     resetSegmentStreams(result, includeSpec && specMapWriter == nullptr, includeCorr);
-    dsp::LinkwitzRileyCrossover crossover;
+    dsp::ScopCrossover crossover;
     scop::SlopeCompensator slopeCompensator;
     if (includeScop)
     {
@@ -492,7 +492,7 @@ static bool analyseHostTakeChoices(
     const ReaderFactory& readerFactory,
     const std::vector<offline::SourceChoice>& choices,
     const int takeNumber,
-    const dsp::LinkwitzRileyCrossover::CrossoverFrequencies& frequencies,
+    const dsp::ScopCrossover::CrossoverFrequencies& frequencies,
     const size_t crossoverCount,
     const float scopSlopeDbPerOctave,
     const size_t columnCount,
@@ -634,7 +634,7 @@ std::shared_ptr<AnalysisResult> analyseReaperSources(
     const auto includeCorr = request.analyzerPage == AnalyzerPage::corr;
     const auto includeLvls = request.analyzerPage == AnalyzerPage::lvls;
     const auto crossoverCount = std::min(request.crossoverCount,
-                                         dsp::LinkwitzRileyCrossover::numCrossovers);
+                                         dsp::ScopCrossover::numCrossovers);
     const LvlsConfig lvlsConfig {
         { request.includeLvlsPeakRms, request.includeLvlsLoudness, request.includeLvlsMetrics },
         request.lvlsRmsWindowMs, request.lvlsPeakHoldMs

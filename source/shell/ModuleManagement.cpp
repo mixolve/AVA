@@ -493,8 +493,7 @@ void AvaAudioProcessor::valueTreePropertyChanged(juce::ValueTree& tree, const ju
             // announced. Notify once per completed move/resize (one bounds property),
             // but do not increment the audio/history revision. WIND must be
             // announced too, otherwise REAPER may retain a closed chunk.
-            if ((property == juce::Identifier(ava::modules::ana_module::Processor::editorPositionStateKey)
-                 || property == juce::Identifier(ava::modules::ana_module::Processor::editorBoundsStateKey)
+            if ((property == juce::Identifier(ava::modules::ana_module::Processor::editorBoundsStateKey)
                  || property == juce::Identifier(ava::modules::ana_module::Processor::editorWindowOpenStateKey))
                 && !suppressHostStateNotifications.load(std::memory_order_relaxed))
             {

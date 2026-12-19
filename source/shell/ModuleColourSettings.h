@@ -10,8 +10,6 @@ inline const juce::Identifier stateKey { "ava.editor.ui.module_colours" };
 inline constexpr size_t cycleSize = 6;
 
 enum class Group { unit, instance, modules, count };
-// Retain the retired fourth colour token solely for old project compatibility.
-inline constexpr size_t storedGroupCount = size_t(Group::count) + 1;
 inline constexpr std::array<const char*, size_t(Group::count) + 1> groupLabels {
     "UNIT", "INST&X", "MODULES", "TO-DOCK"
 };
@@ -21,7 +19,7 @@ inline constexpr size_t dockColourIndex = size_t(Group::count);
 inline juce::uint32 defaultGroupColour(size_t index)
 {
     using ava::ui_svg::Palette;
-    constexpr std::array roles {Palette::unit, Palette::instance, Palette::modules, Palette::modact};
+    constexpr std::array roles {Palette::unit, Palette::instance, Palette::modules};
     return ava::ui_svg::paletteColour(roles[index]).getARGB();
 }
 
@@ -36,9 +34,9 @@ inline juce::uint32 defaultCycleColour(size_t index)
 
 struct Settings
 {
-    std::array<juce::uint32, storedGroupCount> groups = []
+    std::array<juce::uint32, size_t(Group::count)> groups = []
     {
-        std::array<juce::uint32, storedGroupCount> colours {};
+        std::array<juce::uint32, size_t(Group::count)> colours {};
         for (size_t i = 0; i < colours.size(); ++i) colours[i] = defaultGroupColour(i);
         return colours;
     }();
@@ -82,84 +80,35 @@ inline std::optional<juce::uint32> parseHex(juce::String text)
     return 0xff000000u | juce::uint32(text.getHexValue32());
 }
 
-inline juce::String encodeLegacy(const Settings& settings)
+inline juce::String encode(const Settings& settings)
 {
     juce::StringArray tokens { settings.cycleEnabled ? "1" : "0", juce::String(settings.cycleLength) };
     for (auto colour : settings.cycle) tokens.add(toHex(colour));
     for (auto colour : settings.overrides) tokens.add(colour == 0 ? juce::String("AUTO") : toHex(colour));
     for (auto colour : settings.groups) tokens.add(toHex(colour));
+    tokens.add(toHex(settings.dockColour));
     return tokens.joinIntoString("|");
-}
-
-inline juce::String encode(const Settings& settings)
-{
-    return encodeLegacy(settings) + "|" + toHex(settings.dockColour);
 }
 
 inline std::optional<Settings> decode(const juce::var& value)
 {
-    Settings settings;
-    constexpr auto baseTokenCount = 2 + cycleSize + module_order::descriptions.size();
-    constexpr auto tokenCount = baseTokenCount + storedGroupCount;
     if (!value.isString()) return std::nullopt;
-    auto encoded = value.toString();
-    if (encoded.length() > int((tokenCount + 1) * 7)) return std::nullopt;
-    auto tokens = juce::StringArray::fromTokens(encoded, "|", "");
-    if (tokens.size() == int(tokenCount + 1))
+    const auto tokens = juce::StringArray::fromTokens(value.toString(), "|", "");
+    Settings settings;
+    int index = 0;
+    const auto next = [&]() { return index < tokens.size() ? tokens[index++] : juce::String(); };
+    const auto enabled = next();
+    if (enabled == "0" || enabled == "1") settings.cycleEnabled = enabled == "1";
+    const auto length = next().getIntValue();
+    if (juce::isPositiveAndBelow(length - 1, int(settings.cycle.size()))) settings.cycleLength = length;
+    const auto readColour = [&](juce::uint32& colour)
     {
-        const auto last = tokens[tokens.size() - 1];
-        const auto parsed = parseHex(last);
-        if (!parsed || last != toHex(*parsed)) return std::nullopt;
-        settings.dockColour = *parsed;
-        tokens.remove(tokens.size() - 1);
-        encoded = tokens.joinIntoString("|");
-    }
-    const int baseSize = int(baseTokenCount);
-    const int totalSize = int(tokenCount);
-    if (tokens.size() >= baseSize - 2 && tokens.size() < baseSize)
-    {
-        while (tokens.size() < baseSize) tokens.add("AUTO");
-        encoded = tokens.joinIntoString("|");
-    }
-    else if (tokens.size() >= totalSize - 2 && tokens.size() < totalSize)
-    {
-        while (tokens.size() < totalSize)
-            tokens.insert(tokens.size() - int(storedGroupCount), "AUTO");
-        encoded = tokens.joinIntoString("|");
-    }
-    const auto hasGroupColours = tokens.size() == int(tokenCount);
-    if ((!hasGroupColours && tokens.size() != int(baseTokenCount)) || (tokens[0] != "0" && tokens[0] != "1"))
-        return std::nullopt;
-
-    settings.cycleEnabled = tokens[0] == "1";
-    settings.cycleLength = tokens[1].getIntValue();
-    if (settings.cycleLength < 1 || settings.cycleLength > int(settings.cycle.size()))
-        return std::nullopt;
-
-    int index = 2;
-    for (auto& colour : settings.cycle)
-    {
-        const auto parsed = parseHex(tokens[index++]);
-        if (!parsed) return std::nullopt;
-        colour = *parsed;
-    }
-    for (auto& colour : settings.overrides)
-    {
-        const auto token = tokens[index++];
-        if (token == "AUTO") continue;
-        const auto parsed = parseHex(token);
-        if (!parsed) return std::nullopt;
-        colour = *parsed;
-    }
-    if (hasGroupColours)
-        for (auto& colour : settings.groups)
-        {
-            const auto parsed = parseHex(tokens[index++]);
-            if (!parsed) return std::nullopt;
-            colour = *parsed;
-        }
-    const auto canonical = encodeLegacy(settings);
-    if (!(hasGroupColours ? canonical == encoded : canonical.startsWith(encoded + "|"))) return std::nullopt;
+        if (const auto parsed = parseHex(next())) colour = *parsed;
+    };
+    for (auto& colour : settings.cycle) readColour(colour);
+    for (auto& colour : settings.overrides) readColour(colour);
+    for (auto& colour : settings.groups) readColour(colour);
+    readColour(settings.dockColour);
     return settings;
 }
 

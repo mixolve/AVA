@@ -76,16 +76,13 @@ inline std::optional<bool> validateStateProperty(const juce::ValueTree& state,
     return std::nullopt;
 }
 
-inline bool hasValidStateProperties(const juce::ValueTree& state, const juce::String& moduleKey)
+inline void removeInvalidStateProperties(juce::ValueTree& state, const juce::String& moduleKey)
 {
-    for (int propertyIndex = 0; propertyIndex < state.getNumProperties(); ++propertyIndex)
+    for (int index = state.getNumProperties(); --index >= 0;)
     {
-        const auto property = state.getPropertyName(propertyIndex);
-
+        const auto property = state.getPropertyName(index);
         if (!validateStateProperty(state, property, moduleKey).value_or(true))
-            return false;
+            state.removeProperty(property, nullptr);
     }
-
-    return true;
 }
 }

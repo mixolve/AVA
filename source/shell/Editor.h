@@ -97,7 +97,7 @@ public:
         for (size_t index = 0; index < emptySlots.size(); ++index)
         {
             const auto bounds = emptySlots[index];
-            style.paintBackground(graphics, bounds, this, static_cast<int>(index));
+            style.paintBackground(graphics, bounds, this);
             style.paintFrame(graphics, bounds);
         }
     }
@@ -321,7 +321,6 @@ private:
     void restoreEditorStateFromValueTree();
     void restoreFilterDisplayOrderFromValueTree();
     void storeFilterDisplayOrderToValueTree() noexcept;
-    void storeEditorStateToValueTree() noexcept;
     bool canStoreEditorUiState() const noexcept;
     void storeEditorUiState();
     void restoreEditorUiState();
@@ -504,9 +503,7 @@ private:
     std::unique_ptr<juce::Component> controlHelpClickShield;
     void selectControlHelp(juce::Component* target, juce::Point<int> screen);
     juce::String controlHelpText;
-    double controlHelpStartedAtMs = 0.0;
     bool controlHelpOverlayVisible = false;
-    bool controlHelpMarqueePending = false;
     void paintControlHelpOverlay(juce::Graphics&);
     void updateControlHelp();
     void updateNstHoverStatus();
@@ -523,7 +520,6 @@ private:
 
     bool updatingPinnedSearchPosition = false;
     juce::Component::SafePointer<juce::Component> searchFlashTarget;
-    juce::String searchFlashBlockTitle;
     uint32_t searchFlashStarted = 0;
     ava::ui_frame::Task searchFlashFrame{*this, [this] { updateSearchFlash(); }};
     bool searchFlashOn = false;
@@ -588,7 +584,6 @@ private:
     bool suppressFilterSectionValueChangeHandlers = false;
     bool initialKeyboardFocusPending = true;
     bool suppressProcessorStateResync = false;
-    bool suppressEditorSizeStateSave = true;
     std::atomic<bool> suppressHistorySnapshots { false };
     bool shellStateListenerRegistered = false;
     std::atomic<bool> processorStateResyncPending { false };
@@ -600,6 +595,8 @@ private:
     std::atomic<bool>& pendingHistorySnapshot = audioProcessor.getHistoryState().pending;
     std::atomic<uint32_t>& lastHistoryChangeTimeMs = audioProcessor.getHistoryState().lastChange;
     uint64_t observedStateRevision = 0;
+    uint64_t observedEditorModelRevision = 0;
+    size_t observedSelectedBand = 0;
     uint32_t lastClipIndicatorTimeMs = 0;
     uint32_t lastClipEventCount = 0;
     bool clipIndicatorShown = false;

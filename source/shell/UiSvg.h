@@ -46,8 +46,8 @@ constexpr ColourSource controlFaceSource(bool active, bool pressed, bool hovered
     return controlFaceVisual(active, pressed, hovered, idle).source;
 }
 
-enum class Palette { unit, instance, modules, modact, cycle1, cycle2, cycle3, cycle4, cycle5, cycle6,
-                     disabled, routingSignal, hoverFill, pressedFill, selectedFill, text, hoverText, searchFlash, count };
+enum class Palette { unit, instance, modules, cycle1, cycle2, cycle3, cycle4, cycle5, cycle6,
+                     disabled, routingSignal, hoverFill, selectedFill, text, hoverText, searchFlash, count };
 
 juce::Colour paletteColour(Palette);
 juce::Colour colourFor(Element, juce::Colour fallback, ColourSource = ColourSource::artwork);
@@ -65,9 +65,7 @@ uint64_t getBackgroundRasterRevision() noexcept;
 void prepareControlTextureAsync();
 void waitForControlTexture();
 uint64_t getControlTextureRasterRevision() noexcept;
-void paintControlTextureTile(juce::Graphics&, juce::Rectangle<int>, juce::Colour fallback,
-                             int tileIndex, int columns, int rows,
-                             juce::Rectangle<float> region = {0.0f, 0.0f, 1.0f, 1.0f});
+void paintControlTextureTile(juce::Graphics&, juce::Rectangle<int>, juce::Colour fallback, int tileIndex);
 void paintControlRelief(juce::Graphics&, juce::Rectangle<int>, bool depressed, bool contactShadow = true);
 void paintControlFrameShadow(juce::Graphics&, juce::Rectangle<int> frameBounds);
 // All navigation/action arrows use the same page-corner-arrow SVG path.

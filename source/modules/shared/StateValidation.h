@@ -116,32 +116,31 @@ inline std::optional<float> readSavedParameterValue(const juce::ValueTree& child
     if (child.getNumChildren() != 0) return std::nullopt;
     const auto value = parseExactFiniteNumber(child.getProperty("value"));
     const auto& range = parameter.getNormalisableRange();
-    if (!value || *value < double(range.start) - 1.0e-5 || *value > double(range.end) + 1.0e-5)
-        return std::nullopt;
-    return static_cast<float>(*value);
+    if (!value) return std::nullopt;
+    return static_cast<float>(juce::jlimit(double(range.start), double(range.end), *value));
 }
 
-// JUCE applies the recognized IDs and supplies the live values for absent IDs.
-inline bool hasValidParameterState(const juce::ValueTree& candidate,
-                                   const juce::AudioProcessorValueTreeState& parameters)
+// Restore current parameter IDs independently. Invalid or unknown records
+// cannot prevent other values from being loaded into the live APVTS.
+inline bool prepareParameterState(juce::ValueTree& candidate,
+                                  const juce::AudioProcessorValueTreeState& parameters)
 {
     if (!candidate.hasType(parameters.state.getType())) return false;
 
     juce::HashMap<juce::String, bool> received;
-    for (const auto child : candidate)
+    for (int index = candidate.getNumChildren(); --index >= 0;)
     {
-        if (!child.hasType("PARAM")) return false;
-
+        auto child = candidate.getChild(index);
         const auto id = child.getProperty("id").toString();
-        if (id.isEmpty()) return false;
-
-        const auto* parameter = parameters.getParameter(id);
-        if (parameter == nullptr) continue;
-
-        if (received.contains(id) || !readSavedParameterValue(child, *parameter))
-            return false;
-
+        const auto* parameter = child.hasType("PARAM") ? parameters.getParameter(id) : nullptr;
+        const auto value = parameter != nullptr ? readSavedParameterValue(child, *parameter) : std::nullopt;
+        if (!value || received.contains(id))
+        {
+            candidate.removeChild(index, nullptr);
+            continue;
+        }
         received.set(id, true);
+        child.setProperty("value", *value, nullptr);
     }
     return true;
 }

@@ -21,6 +21,7 @@ struct Slot {
     int created = 1;
     bool enabled = true; // Independent BP (false = bypassed)
     bool shown = false;  // MODULES activation and editor visibility
+    bool operator==(const Slot&) const = default;
 };
 // Only a switched-on MODULES tile that is not BP-bypassed may run DSP.
 // Collapsing the MODULES section itself does not change this state.

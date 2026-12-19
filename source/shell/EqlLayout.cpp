@@ -78,13 +78,11 @@ void AvaAudioProcessorEditor::layoutEqlModuleSections(juce::Rectangle<int>& view
     const juce::Rectangle<int> gridBounds {0, 0, width, getSquareControlSize(*this)};
     const auto moduleHeight = layoutEqlControlRows(eqlScrollRows, rows, gridBounds, eqlShowParams);
 
-    filterContent.controlBlockFrames.clear();
     filterContent.setInterceptsMouseClicks(false, true);
     filterContent.setBounds(0, 0, width, moduleHeight);
     for (auto& section : filterSections)
         if (section != nullptr)
         {
-            section->body.controlBlockFrames.clear();
             section->body.setInterceptsMouseClicks(false, true);
             section->body.setBounds(0, 0, width, moduleHeight);
         }
@@ -134,9 +132,9 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
     const auto scroll = filterViewport.getViewPositionY();
     const auto palette = module_colours::read(getRootWindowState());
     using module_colours::Group;
-    ControlAppearance::setGroupRangeAccent(unitMainContent, palette.groupAccent(Group::unit));
-    ControlAppearance::setGroupRangeAccent(mainContent, palette.groupAccent(Group::instance));
-    ControlAppearance::setGroupRangeAccent(xoverMainContent, palette.groupAccent(Group::instance));
+    ControlAppearance::setGroupNameAccent(unitMainContent, palette.groupAccent(Group::unit));
+    ControlAppearance::setGroupNameAccent(mainContent, palette.groupAccent(Group::instance));
+    ControlAppearance::setGroupNameAccent(xoverMainContent, palette.groupAccent(Group::instance));
     layoutEqlModuleSections(bounds);
     const auto blockWidth = filterViewport.getWidth();
     const auto instanceInset = getUiGap(*this);
@@ -156,7 +154,6 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
         unitZoomControl.get(), unitWidthControl.get(), unitDockSizeControl.get(),
         unitSampleRateLabel.get(), clipCountControl.get()
     };
-    unitMainContent.controlBlockFrames.clear();
     unitMainContent.setBounds(instanceInset, 0, innerBlockWidth, squareSize);
     unitMainRow.layoutInline({0, 0, innerBlockWidth, squareSize},
                              unitControls, true);
@@ -185,7 +182,7 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
     const auto modulesY = 0;
     if (moduleList != nullptr)
     {
-        moduleList->setRangeAccents(palette.groupAccent(Group::modules), palette.groupAccent(Group::modules));
+        moduleList->setNameAccents(palette.groupAccent(Group::modules), palette.groupAccent(Group::modules));
         const juce::Rectangle<int> boundsForModules {instanceInset, modulesY, innerBlockWidth,
                                                      ModuleList::getContentHeight(*this)};
         if (moduleList->getBounds() == boundsForModules) moduleList->resized();
@@ -375,7 +372,7 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
             block->setBounds({});
             continue;
         }
-        ControlAppearance::setGroupRangeAccent(*block, accent);
+        ControlAppearance::setGroupNameAccent(*block, accent);
         const auto ownerBand = activeBand;
         const auto ownerUid = slot.uid;
         auto readBypass = [safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this),

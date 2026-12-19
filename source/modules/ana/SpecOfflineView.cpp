@@ -628,7 +628,6 @@ void AnaOfflineSpecView::updateFrame()
             {
                 if (displayedOfflineRevision == 0) {
                     offlineSpectrogramImage = {};
-                    processor.setCachedOfflineSpectrogramImage({});
                 }
                 scheduleMapImageRebuild();
                 repaint();

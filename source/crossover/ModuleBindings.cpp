@@ -179,8 +179,7 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
         parameterControl("law", "LAW", 2),
     });
     addBlock(Id::shear, {
-        parameterControl("impact", "IMPACT", 2, -1, true),
-        choiceControl("direction", "DIRECT"),
+        parameterControl("impact", "IMPACT", 2),
     });
     addBlock(Id::balance, {
         parameterControl("mid.balance", "MID", 2, -1, true),
@@ -295,13 +294,12 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
         return spec;
     };
     addBlock(Id::nst, {
-        choiceControl("nst.mode", "MODE"),
-        parameterControl("nst.strength", "FORCE", 0),
-        parameterControl("nst.steps", "STEPS", 0),
+        nstControl("nst.mode", "MODE"),
+        nstControl("nst.source", "SOURCE"),
+        parameterControl("nst.strength", "SAMPLE", 0),
         parameterControl("nst.seed-left", "SEED-1", 0),
         parameterControl("nst.seed-right", "SEED-2", 0),
-        parameterControl("nst.cfg", "CFG", 2),
-        parameterControl("nst.apg", "APG", 2),
+        parameterControl("nst.cfg", "GUIDE", 2),
         choiceControl("nst.chunks", "CHUNKS"),
         startControlRow(nstControl("nst.file", "DROP")),
         nstControl("nst.start", "ACTIONS"),
@@ -325,6 +323,8 @@ CrossoverModuleComponent::Config makeBlockChainCrossoverConfig(BlockChainProcess
         if (suffix == "nst.file")
             return ava::modules::nst_drop::makePanel(processor.getNstSession(band), processor.getValueTreeState(), band);
         namespace nst = ava::modules::nst_drop;
+        if (suffix == "nst.mode") return nst::makeModeControl(processor.getNstSession(band), processor.getValueTreeState(), band);
+        if (suffix == "nst.source") return nst::makeSourceControl(processor.getNstSession(band), processor.getValueTreeState(), band);
         if (suffix == "nst.start")
             return nst::makeStartControl(processor.getNstSession(band), processor.getValueTreeState(), band);
         if (suffix == "nst.progress") return nst::makeProgressControl(processor.getNstSession(band));

@@ -74,7 +74,7 @@ struct SpectrogramMap
 
 struct AnalysisResult
 {
-    std::array<scop::AnalysisChannelEnvelopes, dsp::LinkwitzRileyCrossover::numBands> bands;
+    std::array<scop::AnalysisChannelEnvelopes, dsp::ScopCrossover::numBands> bands;
     scop::AnalysisChannelEnvelopes wideband;
     size_t activeBandCount = 0;
     double startTimeSeconds = 0.0;

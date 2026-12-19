@@ -1,4 +1,5 @@
 #include "DropPanel.h"
+#include "../../shell/Processor.h"
 #include "../../shell/Controls.h"
 #include "../../shell/ChoiceControl.h"
 #include "../../shell/ParameterControl.h"
@@ -57,15 +58,229 @@ RenderSettings readSettings(juce::AudioProcessorValueTreeState& state, size_t ba
 }
 }
 
-class Session
+class Session : private juce::Timer
 {
-public:
-    ~Session()
+    struct ItemBinding
     {
+        void* project = nullptr;
+        void* item = nullptr;
+        juce::String guid;
+        double start = 0, end = 0;
+        bool valid = false;
+        bool contains(double position) const noexcept { return valid && position >= start && position < end; }
+        bool operator==(const ItemBinding&) const = default;
+    };
+
+    struct Audio { juce::AudioBuffer<float> data; double rate = 0; };
+    using Voices = std::array<Audio, 2>;
+    struct RenderRecord
+    {
+        juce::String guid;
+        double start = 0, end = 0;
+        std::array<juce::File, 3> files;
+        bool operator==(const RenderRecord&) const = default;
+    };
+    struct RenderedItem
+    {
+        ItemBinding binding;
+        std::shared_ptr<const Voices> voices;
+    };
+    struct RenderInput { juce::File file; ItemBinding target; };
+    struct RenderTask
+    {
+        juce::File work, input;
+        std::array<juce::File, 3> destinations;
+        ItemBinding target;
+    };
+
+public:
+    explicit Session(juce::AudioProcessor& owner) : shell(dynamic_cast<AvaAudioProcessor*>(&owner)) {}
+    bool available() const { return api<void*>("CreateTakeAudioAccessor") != nullptr; }
+    std::atomic<bool> live {false}, kst {false};
+    std::atomic<int> mono {0};
+    std::atomic<bool> sourceSolo {false}, sourceMuted {false};
+
+    void toggleLive()
+    {
+        if (!available()) return;
+        live = !live.load();
+        if (live)
+        {
+            if (!itemValid) bindItem();
+            if (itemValid)
+                attachUnboundResult(currentBinding());
+            startTimerHz(10);
+        }
+        else stopTimer();
+        sourceSettingsChanged();
+    }
+
+    void toggleKst()
+    {
+        if (!available() || isBusy()) return;
+        kst = !kst.load();
+        sourceSettingsChanged();
+    }
+
+    void sourceSettingsChanged() { if (shell) shell->notifyHostOfStateChange(); }
+
+    void process(juce::AudioBuffer<float>& buffer, std::optional<double> time, double rate,
+                 int mode, float sourceGainDb)
+    {
+        if (!live || rate <= 0 || buffer.getNumChannels() < 2) return;
+
+        const juce::SpinLock::ScopedTryLockType lock(audioLock);
+        const bool canRead = time.has_value() && lock.isLocked();
+        const bool hasVoices = canRead && !renderedItems.empty();
+        const auto channel = mono.load();
+        const bool solo = sourceSolo.load();
+        const auto gain = sourceMuted.load() ? 0.0f : juce::Decibels::decibelsToGain(sourceGainDb, -48.0f);
+        auto* left = buffer.getWritePointer(0);
+        auto* right = buffer.getWritePointer(1);
+
+        for (int i = 0; i < buffer.getNumSamples(); ++i)
+        {
+            const auto position = time.value_or(0.0) + double(i) / rate;
+            auto sample = [](const Audio& audio, int c, double offset)
+            {
+                const auto pos = offset * audio.rate;
+                const auto n = audio.data.getNumSamples();
+                if (pos < 0 || pos >= n || n == 0) return 0.0f;
+                const auto index = int(pos);
+                const auto* data = audio.data.getReadPointer(juce::jmin(c, audio.data.getNumChannels() - 1));
+                return data[index] + float(pos - index) * (data[juce::jmin(index + 1, n - 1)] - data[index]);
+            };
+
+            // SOURCE always monitors the live input. KST only selects the take
+            // captured by START for generation.
+            const auto l = left[i], r = right[i];
+            const auto dry = gain * (channel == 0 ? .5f * (l + r) : channel == 1 ? .5f * (l - r) : channel == 2 ? l : r);
+
+            float voice1 = 0.0f, voice2 = 0.0f;
+            bool active = false;
+            if (!solo && hasVoices)
+                for (const auto& rendered : renderedItems)
+                {
+                    if (!rendered.binding.contains(position)) continue;
+                    const auto offset = position - rendered.binding.start;
+                    voice1 += sample((*rendered.voices)[0], 0, offset);
+                    if (mode == 2) voice2 += sample((*rendered.voices)[1], 0, offset);
+                    active = true;
+                }
+
+            if (!active) left[i] = right[i] = dry;
+            else if (mode == 1) { left[i] = dry; right[i] = voice1; }
+            else { left[i] = dry + voice1; right[i] = dry + voice2; }
+        }
+    }
+
+    ~Session() override
+    {
+        stopTimer();
         cancel = true;
         if (worker.joinable()) worker.join();
         for (const auto& directory : temporaryImports)
             directory.deleteRecursively();
+    }
+
+    juce::String saveState() const
+    {
+        juce::XmlElement xml("NST");
+        xml.setAttribute("live", live.load());
+        xml.setAttribute("kst", kst.load());
+        xml.setAttribute("source", mono.load());
+        xml.setAttribute("solo", sourceSolo.load());
+        xml.setAttribute("muted", sourceMuted.load());
+
+        const juce::ScopedLock lock(resultLock);
+        for (const auto& result : savedResults)
+        {
+            auto* entry = xml.createNewChildElement("RENDER");
+            entry->setAttribute("guid", result.guid);
+            entry->setAttribute("start", result.start);
+            entry->setAttribute("end", result.end);
+            for (size_t i = 0; i < result.files.size(); ++i)
+                if (result.files[i] != juce::File())
+                    entry->setAttribute("file" + juce::String(int(i)), result.files[i].getFullPathName());
+        }
+        return xml.toString(juce::XmlElement::TextFormat().singleLine());
+    }
+
+    void restoreState(const juce::String& text)
+    {
+        const auto xml = juce::parseXML(text);
+        const bool valid = xml != nullptr && xml->hasTagName("NST");
+        std::vector<RenderRecord> records;
+        if (valid)
+            for (auto* entry : xml->getChildIterator())
+            {
+                if (!entry->hasTagName("RENDER")) continue;
+                RenderRecord record;
+                record.guid = entry->getStringAttribute("guid");
+                record.start = entry->getDoubleAttribute("start");
+                record.end = entry->getDoubleAttribute("end");
+                for (size_t i = 0; i < record.files.size(); ++i)
+                {
+                    const auto path = entry->getStringAttribute("file" + juce::String(int(i)));
+                    if (juce::File::isAbsolutePath(path)) record.files[i] = juce::File(path);
+                }
+                if (record.files[0] != juce::File()) records.push_back(std::move(record));
+            }
+
+        live = valid && xml->getBoolAttribute("live");
+        kst = valid && xml->getBoolAttribute("kst");
+        mono = valid ? juce::jlimit(0, 3, xml->getIntAttribute("source")) : 0;
+        sourceSolo = valid && xml->getBoolAttribute("solo");
+        sourceMuted = valid && xml->getBoolAttribute("muted");
+
+        bool changed;
+        {
+            const juce::ScopedLock lock(resultLock);
+            changed = savedResults != records;
+        }
+        if (changed)
+        {
+            // State restoration can also be called without an editor, for
+            // example by REAPER's offline render worker. Decode locally on
+            // that thread, and resolve REAPER handles later on the timer.
+            cancel = true;
+            if (worker.joinable()) worker.join();
+            std::vector<RenderedItem> loaded;
+           #if AVA_NST_RENDERER
+            for (const auto& record : records)
+            {
+                try
+                {
+                    auto audio = std::make_shared<Voices>();
+                    (*audio)[0] = loadAudio(record.files[0]);
+                    if (record.files[1] != juce::File()) (*audio)[1] = loadAudio(record.files[1]);
+                    loaded.push_back({{nullptr, nullptr, record.guid, record.start, record.end, false}, std::move(audio)});
+                }
+                catch (const std::exception& error)
+                {
+                    juce::Logger::writeToLog("AVA NST: restore render: " + juce::String::fromUTF8(error.what()));
+                }
+            }
+           #endif
+            const bool missing = loaded.size() != records.size();
+            {
+                const juce::SpinLock::ScopedLockType lock(audioLock);
+                renderedItems.swap(loaded);
+            }
+            {
+                const juce::ScopedLock lock(resultLock);
+                savedResults = std::move(records);
+            }
+            if (missing) status = "RENDER FILE MISSING";
+            cancel = false;
+        }
+        if (live.load())
+        {
+            startTimerHz(10);
+            if (auto* manager = juce::MessageManager::getInstanceWithoutCreating(); manager && manager->isThisTheMessageThread())
+                timerCallback();
+        }
+        else stopTimer();
     }
 
     bool accepts(const juce::File& file) const
@@ -100,7 +315,8 @@ public:
             && parent.isAChildOf(juce::File::getSpecialLocation(juce::File::tempDirectory)))
             temporaryImports.push_back(parent);
         source = file;
-        outputs = {};
+        sourceFromItem = false;
+        bindItem();
         finishedElapsed = 0.0;
         renderInfo.clear();
         status = "SOURCE\nREADY";
@@ -113,7 +329,7 @@ public:
     {
         if (isBusy()) return;
         source = juce::File{};
-        outputs = {};
+        sourceFromItem = false;
         renderInfo.clear();
         finishedElapsed = 0.0;
         status = "IMPORTING FILE";
@@ -130,7 +346,14 @@ public:
 
     bool hasSource() const { return source.existsAsFile(); }
     juce::File sourceFile() const { return source; }
-    bool canStart() const { return !isBusy() && hasSource(); }
+    bool canStart() const
+    {
+       #if AVA_NST_RENDERER
+        return !isBusy() && (hasSource() || available());
+       #else
+        return false;
+       #endif
+    }
     int progress() const { return percentage.load(); }
 
     double elapsedSeconds() const
@@ -157,75 +380,118 @@ public:
 
     void start(RenderSettings settings)
     {
+       #if AVA_NST_RENDERER
         if (!canStart()) return;
-        drop(source, std::move(settings));
+        std::vector<RenderInput> inputs;
+        size_t captureErrors = 0;
+        if (available() && (live.load() || kst.load() || !hasSource() || sourceFromItem))
+        {
+            const auto candidates = collectItems();
+            if (candidates.empty()) { reportImportStatus("SELECT REAPER ITEM"); return; }
+            const auto takeIndex = kst.load() ? 1 : 0;
+            for (const auto& target : candidates)
+            {
+                const auto file = captureItemForRender(target, takeIndex);
+                if (file != juce::File()) inputs.push_back({file, target});
+                else ++captureErrors;
+            }
+            if (inputs.empty()) return;
+            if (captureErrors > 0)
+                juce::Logger::writeToLog("AVA NST: skipped " + juce::String(int(captureErrors)) + " unavailable items");
+            source = inputs.back().file;
+            sourceFromItem = true;
+        }
+        else if (hasSource())
+            inputs.push_back({source, currentBinding()});
+        else
+        {
+            reportImportStatus("LOAD AUDIO");
+            return;
+        }
+        startBatch(inputs, std::move(settings), captureErrors);
+       #else
+        juce::ignoreUnused(settings);
+       #endif
     }
 
-    void drop(const juce::File& file, RenderSettings settings)
+    void startBatch(const std::vector<RenderInput>& inputs, RenderSettings settings, size_t skipped)
     {
        #if AVA_NST_RENDERER
         if (busy.load()) return;
         if (worker.joinable()) worker.join();
-        if (file.isDirectory())
-        {
-            selectWeights(file);
-            return;
-        }
         finishedElapsed = 0.0;
         renderInfo.clear();
         const auto weights = selectedWeights();
-        if (!hasWeights(weights))
-        {
-            status = "DROP\nWEIGHTS";
-            return;
-        }
-        outputs = {};
+        if (!hasWeights(weights)) { status = "DROP\nWEIGHTS"; return; }
 
-        const auto id = juce::Uuid().toString().substring(0, 12);
-        const auto work = juce::File::getSpecialLocation(juce::File::tempDirectory)
-            .getChildFile("ava-nst-" + id);
         const auto renders = juce::File::getSpecialLocation(juce::File::userMusicDirectory)
             .getChildFile("AVA NST Renders");
         status = "FILE ERROR";
-        if (work.createDirectory().failed()) return;
-        const auto input = work.getChildFile("source" + file.getFileExtension());
-        if (renders.createDirectory().failed() || !file.copyFileTo(input))
+        if (renders.createDirectory().failed()) return;
+        std::vector<RenderTask> tasks;
+        for (const auto& entry : inputs)
         {
-            work.deleteRecursively();
-            return;
+            const auto id = juce::Uuid().toString().substring(0, 12);
+            auto work = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("ava-nst-" + id);
+            const auto input = work.getChildFile("source" + entry.file.getFileExtension());
+            if (work.createDirectory().failed() || !entry.file.copyFileTo(input))
+            {
+                work.deleteRecursively();
+                ++skipped;
+                continue;
+            }
+            const auto stem = entry.file.getFileNameWithoutExtension() + " - NST " + id;
+            auto destinations = std::array<juce::File, 3>{renders.getChildFile(stem + " - 1.wav"), {}, {}};
+            if (settings.voiceCount == 2)
+            {
+                destinations[1] = renders.getChildFile(stem + " - 2.wav");
+                destinations[2] = renders.getChildFile(stem + " - Both.wav");
+            }
+            tasks.push_back({work, input, destinations, entry.target});
         }
-
-        const auto stem = file.getFileNameWithoutExtension() + " - NST " + id;
-        auto destinations = std::array<juce::File, 3>{renders.getChildFile(stem + " - 1.wav"), {}, {}};
-        if (settings.voiceCount == 2)
-        {
-            destinations[1] = renders.getChildFile(stem + " - 2.wav");
-            destinations[2] = renders.getChildFile(stem + " - Both.wav");
-        }
+        if (tasks.empty()) return;
         cancel = false;
         percentage = 0;
         renderStartedAt = juce::Time::getMillisecondCounterHiRes();
         busy = true;
         try
         {
-            worker = std::thread([this, work, input, weights, destinations, renderSettings = std::move(settings)]
+            worker = std::thread([this, tasks, weights, skipped, renderSettings = std::move(settings)]
             {
-                render(work, input, weights, destinations, renderSettings);
+                bool failed = false;
+                for (size_t i = 0; i < tasks.size(); ++i)
+                {
+                    const auto& task = tasks[i];
+                    if (!cancel.load())
+                        failed = !render(task.work, task.input, weights, task.destinations,
+                                         renderSettings, task.target, i, tasks.size()) || failed;
+                    task.work.deleteRecursively();
+                }
+                if (skipped > 0)
+                    renderInfo += (renderInfo.isNotEmpty() ? " | " : "") + juce::String(int(skipped)) + " ITEMS SKIPPED";
+                status = failed && !cancel.load() ? "RENDER\nERROR" : "DROP\nHERE";
+                finishedElapsed = (juce::Time::getMillisecondCounterHiRes() - renderStartedAt) / 1000.0;
+                busy = false;
             });
         }
         catch (...)
         {
             busy = false;
-            work.deleteRecursively();
+            for (const auto& task : tasks) task.work.deleteRecursively();
         }
        #else
-        juce::ignoreUnused(file, settings);
+        juce::ignoreUnused(inputs, settings, skipped);
        #endif
     }
 
     juce::String label() const
     {
        #if AVA_NST_RENDERER
+        if (status == "SOURCE\nREADY") return "DROP\nREADY";
+        if (status == "SELECT REAPER ITEM") return "DROP\nITEM";
+        if (status == "SECOND TAKE MISSING") return "DROP\nNO TAKE";
+        if (status == "TAKE AUDIO ERROR" || status == "RENDER FILE MISSING") return "DROP\nERROR";
+        if (status == "DROP\nWEIGHTS") return status;
         return "DROP\nHERE";
        #else
         return status;
@@ -266,7 +532,11 @@ public:
     }
 
     bool isBusy() const { return busy.load(); }
-    juce::File result(Result which) const { return busy.load() ? juce::File() : outputs[size_t(which)]; }
+    juce::File result(Result which) const
+    {
+        const juce::ScopedLock lock(resultLock);
+        return savedResults.empty() ? juce::File() : savedResults.back().files[size_t(which)];
+    }
 
 private:
    #if AVA_NST_RENDERER
@@ -321,8 +591,9 @@ private:
         return mono;
     }
 
-    void render(const juce::File& work, const juce::File& input, const juce::File& weights,
-                const std::array<juce::File, 3>& destinations, const RenderSettings& settings) noexcept
+    bool render(const juce::File& work, const juce::File& input, const juce::File& weights,
+                const std::array<juce::File, 3>& destinations, const RenderSettings& settings,
+                ItemBinding target, size_t index, size_t total) noexcept
     {
         bool ready = false;
         juce::String exceptionDetail;
@@ -352,10 +623,21 @@ private:
             while (!job.isFinished())
             {
                 if (cancel.load()) job.cancel();
-                percentage = job.progress();
+                percentage = int((index * 100 + size_t(juce::jlimit(0, 100, job.progress()))) / total);
                 std::this_thread::sleep_for(std::chrono::milliseconds(60));
             }
-            ready = !cancel.load() && job.exitCode() == 0;
+            if (!cancel.load() && job.exitCode() == 0)
+            {
+                auto generated = std::make_shared<Voices>();
+                (*generated)[0] = loadAudio(destinations[0]);
+                if (settings.voiceCount == 2) (*generated)[1] = loadAudio(destinations[1]);
+                if (!cancel.load())
+                {
+                    publishRender(target, destinations, std::move(generated));
+                    percentage = int((index + 1) * 100 / total);
+                    ready = true;
+                }
+            }
         }
         catch (const std::exception& error)
         {
@@ -364,14 +646,7 @@ private:
         }
 
         const auto detail = work.getChildFile("render.log").loadFileAsString().trim();
-        if (ready)
-        {
-            outputs = destinations;
-            // The progress control already reports the render result. Keep
-            // technical block/pass counts out of the hover information line.
-            renderInfo.clear();
-        }
-        else
+        if (!ready)
         {
             if (detail.isNotEmpty()) juce::Logger::writeToLog("AVA NST: " + detail);
             for (const auto& destination : destinations)
@@ -380,19 +655,283 @@ private:
             renderInfo = cancel.load() ? juce::String("RENDER STOPPED") : "RENDER ERROR";
             if (!cancel.load() && error.isNotEmpty()) renderInfo += " | " + error;
         }
-        status = (ready || cancel.load()) ? "DROP\nHERE" : "RENDER\nERROR";
-        finishedElapsed = (juce::Time::getMillisecondCounterHiRes() - renderStartedAt) / 1000.0;
-        work.deleteRecursively();
-        busy = false;
+        return ready;
     }
    #endif
 
+    AvaAudioProcessor* const shell;
+    bool sourceFromItem = false;
+    juce::SpinLock audioLock;
+    std::vector<RenderedItem> renderedItems;
+    void* project = nullptr;
+    void* item = nullptr;
+    juce::String itemGuid;
+    std::atomic<bool> itemValid {false};
+    std::atomic<double> itemPosition {0}, itemEnd {0};
+
+    template<class F> F api(const char* name) const
+    { return shell ? reinterpret_cast<F>(shell->getHostTrackContext().getReaperApi(name)) : nullptr; }
+
+    ItemBinding currentBinding() const noexcept
+    {
+        return {project, item, itemGuid, itemPosition.load(), itemEnd.load(), itemValid.load()};
+    }
+
+    juce::String guidFor(void* handle) const
+    {
+        const auto getGuid = api<bool (*)(void*, const char*, char*, bool)>("GetSetMediaItemInfo_String");
+        char guid[64]{};
+        if (handle && getGuid && getGuid(handle, "GUID", guid, false))
+            return juce::String::fromUTF8(guid);
+        return {};
+    }
+
+    ItemBinding bindingFor(void* projectHandle, void* itemHandle) const
+    {
+        ItemBinding binding;
+        const auto valid = api<bool (*)(void*, void*, const char*)>("ValidatePtr2");
+        const auto value = api<double (*)(void*, const char*)>("GetMediaItemInfo_Value");
+        if (!projectHandle || !itemHandle || !valid || !value || !valid(projectHandle, itemHandle, "MediaItem*"))
+            return binding;
+        binding.project = projectHandle;
+        binding.item = itemHandle;
+        binding.guid = guidFor(itemHandle);
+        binding.start = value(itemHandle, "D_POSITION");
+        binding.end = binding.start + value(itemHandle, "D_LENGTH");
+        binding.valid = std::isfinite(binding.start) && std::isfinite(binding.end) && binding.end > binding.start;
+        return binding;
+    }
+
+    void publishRender(const ItemBinding& target, const std::array<juce::File, 3>& files,
+                       std::shared_ptr<const Voices> audio)
+    {
+        RenderedItem next{target, std::move(audio)};
+        {
+            const juce::SpinLock::ScopedLockType lock(audioLock);
+            const auto existing = std::find_if(renderedItems.begin(), renderedItems.end(),
+                [&target](const auto& entry) { return entry.binding.guid == target.guid; });
+            if (existing == renderedItems.end()) renderedItems.push_back(std::move(next));
+            else std::swap(*existing, next);
+        }
+        // Old audio in next is released on the render worker after the swap.
+        {
+            const juce::ScopedLock lock(resultLock);
+            std::erase_if(savedResults, [&target](const auto& entry) { return entry.guid == target.guid; });
+            savedResults.push_back({target.guid, target.start, target.end, files});
+        }
+        sourceSettingsChanged();
+    }
+
+    void attachUnboundResult(const ItemBinding& target)
+    {
+        if (!target.valid || target.guid.isEmpty()) return;
+        RenderedItem retired;
+        bool attached = false;
+        {
+            const juce::SpinLock::ScopedLockType lock(audioLock);
+            auto unbound = std::find_if(renderedItems.begin(), renderedItems.end(), [](const auto& entry)
+            { return entry.binding.guid.isEmpty(); });
+            if (unbound != renderedItems.end())
+            {
+                auto duplicate = std::find_if(renderedItems.begin(), renderedItems.end(), [&](const auto& entry)
+                { return entry.binding.guid == target.guid; });
+                if (duplicate != renderedItems.end())
+                {
+                    std::swap(retired, *duplicate);
+                    renderedItems.erase(duplicate);
+                    unbound = std::find_if(renderedItems.begin(), renderedItems.end(), [](const auto& entry)
+                    { return entry.binding.guid.isEmpty(); });
+                }
+                unbound->binding = target;
+                attached = true;
+            }
+        }
+        if (attached)
+        {
+            const juce::ScopedLock lock(resultLock);
+            std::erase_if(savedResults, [&](const auto& record) { return record.guid == target.guid; });
+            for (auto& record : savedResults)
+                if (record.guid.isEmpty())
+                {
+                    record.guid = target.guid;
+                    record.start = target.start;
+                    record.end = target.end;
+                }
+        }
+    }
+
+    void timerCallback() override
+    {
+        if (!available()) return;
+        const auto location = shell->getHostTrackContext().getFxLocation();
+        auto* hostProject = reinterpret_cast<void*>(location.project);
+        if (!hostProject) return;
+
+        const auto selected = bindingFor(project, item);
+        itemPosition = selected.start;
+        itemEnd = selected.end;
+        itemValid = selected.valid;
+        if (selected.valid) itemGuid = selected.guid;
+
+        std::vector<ItemBinding> previous;
+        {
+            const juce::SpinLock::ScopedTryLockType lock(audioLock);
+            if (!lock.isLocked()) return;
+            for (const auto& entry : renderedItems) previous.push_back(entry.binding);
+        }
+        const auto count = api<int (*)(void*)>("CountMediaItems");
+        const auto at = api<void* (*)(void*, int)>("GetMediaItem");
+        auto refreshed = previous;
+        for (auto& binding : refreshed)
+        {
+            auto current = binding.project == hostProject ? bindingFor(hostProject, binding.item) : ItemBinding{};
+            if (current.valid && current.guid == binding.guid)
+            {
+                binding = std::move(current);
+                continue;
+            }
+            binding.valid = false;
+            binding.item = nullptr;
+            binding.project = hostProject;
+            if (binding.guid.isEmpty() || !count || !at) continue;
+            for (int i = 0, n = count(hostProject); i < n; ++i)
+            {
+                auto* candidate = at(hostProject, i);
+                if (guidFor(candidate) != binding.guid) continue;
+                binding = bindingFor(hostProject, candidate);
+                break;
+            }
+        }
+        if (refreshed == previous) return;
+        {
+            const juce::SpinLock::ScopedTryLockType lock(audioLock);
+            if (!lock.isLocked()) return;
+            for (size_t i = 0; i < previous.size(); ++i)
+            {
+                const auto found = std::find_if(renderedItems.begin(), renderedItems.end(),
+                    [&](const auto& entry) { return entry.binding == previous[i]; });
+                if (found != renderedItems.end()) found->binding = refreshed[i];
+            }
+        }
+    }
+
+    std::vector<ItemBinding> collectItems() const
+    {
+        std::vector<ItemBinding> items;
+        if (!available()) return items;
+        const auto location = shell->getHostTrackContext().getFxLocation();
+        auto* hostProject = reinterpret_cast<void*>(location.project);
+        if (!hostProject) return items;
+        const auto add = [&](void* handle)
+        {
+            auto binding = bindingFor(hostProject, handle);
+            if (binding.valid && binding.guid.isNotEmpty()) items.push_back(std::move(binding));
+        };
+        const auto selected = api<void* (*)(void*, int)>("GetSelectedMediaItem");
+        const auto selectedCount = api<int (*)(void*)>("CountSelectedMediaItems");
+        const auto takeItem = api<void* (*)(void*)>("GetMediaItemTake_Item");
+        const auto countItems = api<int (*)(void*)>("CountTrackMediaItems");
+        const auto trackItem = api<void* (*)(void*, int)>("GetTrackMediaItem");
+        const auto selectedTrack = api<void* (*)(void*, int)>("GetSelectedTrack");
+        auto* track = reinterpret_cast<void*>(location.track);
+        if (location.take && takeItem)
+            add(takeItem(reinterpret_cast<void*>(location.take)));
+        else if (selected && selectedCount && selectedCount(hostProject) > 0)
+        {
+            for (int i = 0, n = selectedCount(hostProject); i < n; ++i) add(selected(hostProject, i));
+        }
+        else if (countItems && trackItem)
+        {
+            if ((!track || location.trackNumber == 0) && selectedTrack)
+                track = selectedTrack(hostProject, 0);
+            if (track)
+                for (int i = 0, n = countItems(track); i < n; ++i) add(trackItem(track, i));
+        }
+        std::stable_sort(items.begin(), items.end(), [](const auto& a, const auto& b) { return a.start < b.start; });
+        return items;
+    }
+
+    bool bindItem()
+    {
+        const auto items = collectItems();
+        const auto binding = items.empty() ? ItemBinding{} : items.front();
+        project = binding.project;
+        item = binding.item;
+        itemGuid = binding.guid;
+        itemPosition = binding.start;
+        itemEnd = binding.end;
+        itemValid = binding.valid;
+        return binding.valid;
+    }
+
+    juce::File captureItemForRender(const ItemBinding& target, int takeIndex)
+    {
+       #if AVA_NST_RENDERER
+        if (!available()) return {};
+        const auto fail = [this](const char* message)
+        {
+            reportImportStatus(message);
+            return juce::File{};
+        };
+        const auto getTake = api<void* (*)(void*, int)>("GetTake");
+        const auto create = api<void* (*)(void*)>("CreateTakeAudioAccessor");
+        const auto destroy = api<void (*)(void*)>("DestroyAudioAccessor");
+        const auto read = api<int (*)(void*, int, int, double, int, double*)>("GetAudioAccessorSamples");
+        const auto validate = api<bool (*)(void*)>("AudioAccessorValidateState");
+        const auto start = api<double (*)(void*)>("GetAudioAccessorStartTime");
+        const auto end = api<double (*)(void*)>("GetAudioAccessorEndTime");
+        if (!target.valid || !getTake || !create || !destroy || !read || !start || !end) return fail("TAKE AUDIO ERROR");
+        auto* take = getTake(target.item, takeIndex);
+        if (!take) return fail(takeIndex == 1 ? "SECOND TAKE MISSING" : "TAKE AUDIO ERROR");
+        auto* accessor = create(take);
+        if (!accessor) return fail("TAKE AUDIO ERROR");
+        const juce::ScopeGuard cleanup {[&] { destroy(accessor); }};
+        if (validate) validate(accessor);
+        constexpr int rate = 48000;
+        const auto first = start(accessor);
+        const auto duration = end(accessor) - first;
+        if (!(duration > 0 && duration * rate < std::numeric_limits<int>::max())) return fail("TAKE AUDIO ERROR");
+        juce::AudioBuffer<float> samples(2, int(std::ceil(duration * rate)));
+        std::vector<double> interleaved(8192);
+        for (int i = 0; i < samples.getNumSamples(); i += 4096)
+        {
+            const int count = juce::jmin(4096, samples.getNumSamples() - i);
+            std::fill(interleaved.begin(), interleaved.end(), 0.0);
+            if (read(accessor, rate, 2, first + double(i) / rate, count, interleaved.data()) < 0) return fail("TAKE AUDIO ERROR");
+            for (int j = 0; j < count; ++j)
+                for (int c = 0; c < 2; ++c) samples.setSample(c, i + j, float(interleaved[size_t(2*j+c)]));
+        }
+        const auto dir = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("ava-nst-take-" + juce::Uuid().toString());
+        if (dir.createDirectory().failed()) return fail("TAKE AUDIO ERROR");
+        temporaryImports.push_back(dir);
+        const auto file = dir.getChildFile("take.wav");
+        try { writeAudio(file, samples, rate); } catch (...) { return fail("TAKE AUDIO ERROR"); }
+        return file;
+       #else
+        juce::ignoreUnused(target, takeIndex);
+        return {};
+       #endif
+    }
+
+   #if AVA_NST_RENDERER
+    static Audio loadAudio(const juce::File& file)
+    {
+        auto reader = openAudio(file);
+        Audio audio;
+        audio.rate = reader->sampleRate;
+        audio.data.setSize(int(juce::jmin(2u, reader->numChannels)), int(reader->lengthInSamples));
+        if (!reader->read(&audio.data, 0, audio.data.getNumSamples(), 0, true, true))
+            throw std::runtime_error("Cannot read live audio");
+        return audio;
+    }
+   #endif
     juce::File source;
     std::vector<juce::File> temporaryImports;
     std::thread worker;
     std::atomic<bool> cancel {false}, busy {false};
     std::atomic<int> percentage {0};
-    std::array<juce::File, 3> outputs;
+    mutable juce::CriticalSection resultLock;
+    std::vector<RenderRecord> savedResults;
     double renderStartedAt = 0.0, finishedElapsed = 0.0;
     juce::String renderInfo, weightsStatusText;
     juce::uint32 lastWeightsCheck = 0;
@@ -417,7 +956,7 @@ public:
         tile.getProperties().set("readoutFooterAction", true);
         tile.setBottomIndicator(0, { [this] { return session->isBusy() ? -1 : 0; },
             [this](bool) { chooseSource(); }}, "LOAD");
-        tile.getProperties().set("controlHelp", "DROP AN AUDIO FILE HERE, OR PRESS LOAD TO OPEN A FILE. START RENDERS THE SELECTED FILE.");
+        tile.getProperties().set("controlHelp", "Drop audio here or click LOAD");
         getProperties().set("disableDockSelection", true);
         timerCallback();
         startTimerHz(8);
@@ -559,7 +1098,76 @@ private:
     juce::uint32 pendingSizeChangedAt = 0, pendingUntil = 0;
 };
 
-std::shared_ptr<Session> makeSession() { return std::make_shared<Session>(); }
+std::shared_ptr<Session> makeSession(juce::AudioProcessor& owner) { return std::make_shared<Session>(owner); }
+juce::String saveSessionState(const Session& session) { return session.saveState(); }
+void restoreSessionState(Session& session, const juce::String& state) { session.restoreState(state); }
+void processLive(Session& session, juce::AudioBuffer<float>& buffer, std::optional<double> position, double rate, int mode, float sourceGainDb)
+{ session.process(buffer, position, rate, mode, sourceGainDb); }
+
+std::unique_ptr<juce::Component> makeModeControl(std::shared_ptr<Session> session, juce::AudioProcessorValueTreeState& state, size_t band)
+{
+    auto control = std::make_unique<ChoiceControl>(state, parameterId(band, "nst.mode"), "MODE");
+    control->setBottomActions({
+        {"LIV", [session] { session->toggleLive(); }, [session] { return session->live.load(); }},
+        {"KST", [session] { session->toggleKst(); }, [session] { return session->kst.load(); }}
+    });
+    control->setPermanentFooterActions(true);
+    return control;
+}
+
+class SourceControl final : public juce::Component, private juce::Timer
+{
+public:
+    SourceControl(std::shared_ptr<Session> sessionIn, juce::AudioProcessorValueTreeState& state, size_t band)
+        : session(std::move(sessionIn)),
+          choice("SOURCE", juce::StringArray{"MC", "SC", "LC", "RC"}, session->mono.load())
+    {
+        choice.setBottomIndicatorsVisible(false, false);
+        choice.getProperties().set("sharedValueTitle", true);
+        choice.getProperties().set("footerValue", true);
+        choice.getProperties().set("compactMiddleAction", true);
+        choice.setMiddleActions({
+            {"S", [this] { session->sourceSolo = !session->sourceSolo.load(); session->sourceSettingsChanged(); },
+                  [this] { return session->sourceSolo.load(); }},
+            {"M", [this] { session->sourceMuted = !session->sourceMuted.load(); session->sourceSettingsChanged(); },
+                  [this] { return session->sourceMuted.load(); }}
+        });
+        choice.onValueChanged = [this] { session->mono = choice.getSelectedChoiceIndex(); session->sourceSettingsChanged(); };
+
+        auto gain = std::make_unique<ParameterControl>(state, parameterId(band, "nst.source-gain"), "GAIN", 1);
+        gain->setRangeIndicatorsVisible(false);
+        gainControl = gain.get();
+        choice.setBottomValue(std::move(gain));
+        addAndMakeVisible(choice);
+        timerCallback();
+        startTimerHz(20);
+    }
+
+    void resized() override { choice.setBounds(getLocalBounds()); }
+
+private:
+    void timerCallback() override
+    {
+        const auto selected = session->mono.load();
+        if (choice.getSelectedChoiceIndex() != selected) choice.setSelectedChoiceIndex(selected, false);
+        const bool enabled = session->live.load();
+        if (enabled == choice.isEnabled()) return;
+        choice.setEnabled(enabled);
+        choice.setInteractionEnabled(enabled);
+        gainControl->setInteractionEnabled(enabled);
+        choice.repaint();
+    }
+
+    std::shared_ptr<Session> session;
+    LocalChoiceControl choice;
+    ParameterControl* gainControl = nullptr;
+};
+
+std::unique_ptr<juce::Component> makeSourceControl(std::shared_ptr<Session> session,
+    juce::AudioProcessorValueTreeState& state, size_t band)
+{
+    return std::make_unique<SourceControl>(std::move(session), state, band);
+}
 
 void configureSeed(ParameterControl& control, juce::AudioProcessorValueTreeState& state)
 {
@@ -664,7 +1272,7 @@ public:
         getProperties().set("disableDockSelection", true);
         addAndMakeVisible(tile);
         configureActionTile(tile, row, "ACTIONS");
-        addPush(row, "START", "START. RENDERS THE LOADED AUDIO FILE.", [this]
+        addPush(row, "START", "Renders loaded file or REAPER item", [this]
         {
             if (session->canStart()) session->start(readSettings(state, band));
             timerCallback();
@@ -782,8 +1390,8 @@ public:
             constexpr const char* labels[] {"1", "2", "BOTH"};
             tile.addAndMakeVisible(footer);
             constexpr const char* hints[] {
-                "DRAG 1. DRAG THE FIRST GENERATED VOICE AS A MONO WAV.",
-                "DRAG 2. DRAG THE SECOND GENERATED VOICE AS A MONO WAV.",
+                "Drag generated voice 1 as mono WAV",
+                "Drag generated voice 2 as mono WAV",
                 "BOTH. DRAG THE TWO VOICES AS A STEREO WAV."};
             for (size_t index = 0; index < 3; ++index)
             {
@@ -791,7 +1399,7 @@ public:
                 auto& targetRow = index == 2 ? footer : row;
                 if (kind == Kind::saves)
                 {
-                    addPush(targetRow, labels[index], juce::String("SAVE ") + labels[index] + ". SAVES THE GENERATED WAV FILE.",
+                    addPush(targetRow, labels[index], juce::String("SAVE ") + labels[index] + ": exports generated WAV",
                             [this, result] { chooseFile(result); });
                     continue;
                 }
@@ -837,7 +1445,7 @@ private:
             if (state != displayedWeightsState)
             {
                 displayedWeightsState = state;
-                tile.getProperties().set("controlHelp", "WEIGHTS. " + state + ". LOAD CHOOSES THE WEIGHTS FOLDER. DWNLOAD OPENS THE MODEL DOWNLOADS.");
+                tile.getProperties().set("controlHelp", "Weights " + state + "; LOAD/DWNLOAD");
             }
            #if AVA_NST_RENDERER
             const bool available = !session->isBusy();
