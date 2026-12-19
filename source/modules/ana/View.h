@@ -1,4 +1,5 @@
 #pragma once
+#include "../../shell/ModuleActions.h"
 #include "Processor.h"
 #include "ReaperSourceProvider.h"
 #include "../../shell/Controls.h"
@@ -59,8 +60,7 @@ public:
     explicit View(std::shared_ptr<WindowSession>);
     ~View() override;
     Processor* identity() const noexcept { return session->isRetired() ? nullptr : processor.get(); }
-    void configure(juce::String caption, std::function<bool()> readBP, std::function<void()> toggleBP,
-                   std::function<void()> copy, std::function<void()> paste);
+    void configure(juce::String caption, const ModuleActions& actions);
     void resized() override;
     int preferredHeight(int width) const;
 private:

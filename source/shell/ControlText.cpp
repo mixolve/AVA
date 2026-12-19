@@ -156,7 +156,7 @@ static bool drawCompactControlTextUncached(juce::Graphics& graphics, const juce:
     const auto shape = ink.getBounds();
     if (shape.isEmpty()) return false;
 
-    const auto zone = bounds.toFloat().reduced(1.0f);
+    const auto zone = bounds.toFloat().reduced(float(ava::manual_text::textInset), 1.0f);
     if (zone.isEmpty()) return false;
     const auto metrics = getUiTextVerticalMetrics();
     const auto width = shape.getWidth();
@@ -178,10 +178,9 @@ bool drawCompactControlText(juce::Graphics& graphics, const juce::String& source
 {
     const auto text = uppercaseText(source);
     const auto trimmed = text.trim();
-    const auto textBounds = bounds.reduced(1);
     if (ava::manual_text::needsCellPan(trimmed)
-        || getTextPixelWidth(makeUiFont(), trimmed) > textBounds.getWidth())
-        return drawScrollableText(graphics, trimmed, textBounds, makeUiFont(), justification, 0.0f, cacheColour);
+        || getTextPixelWidth(makeUiFont(), trimmed) > bounds.getWidth() - 2 * ava::manual_text::textInset)
+        return drawScrollableText(graphics, trimmed, bounds, makeUiFont(), justification, 0.0f, cacheColour);
     if (cacheColour && !text.isEmpty() && text.length() <= 256)
     {
         const auto size = ava::ui_paint_cache::physicalSize(graphics, bounds);
@@ -409,7 +408,7 @@ bool drawScrollableText(juce::Graphics& graphics, const juce::String& source,
     const auto text = uppercaseText(source);
     // Cache only captions that fit their field. Overflow uses the live offset.
     if (!ava::manual_text::needsCellPan(text) && cacheColour && !text.isEmpty() && text.length() <= 256
-        && font == makeUiFont() && getTextPixelWidth(font, text) <= bounds.getWidth())
+        && font == makeUiFont() && getTextPixelWidth(font, text) <= bounds.getWidth() - 2 * ava::manual_text::textInset)
     {
         const auto size = ava::ui_paint_cache::physicalSize(graphics, bounds);
         if (size.usable())

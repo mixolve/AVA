@@ -144,9 +144,12 @@ juce::String AvaAudioProcessor::getHostSlotDisplayName(const int slot, juce::Str
         {
             const auto slots = processor->getModuleStackForRange(moduleBand);
             if (const auto* found = ava::module_stack::find(slots, moduleUid))
+            {
+                const auto number = ava::module_stack::shownNumber(slots, moduleUid);
                 return withInstance(juce::String(module_order::descriptions[size_t(found->type)].name)
-                    + " (" + juce::String(ava::module_stack::displayOrdinal(slots, moduleUid)).paddedLeft('0', 2)
-                    + ") / BAND " + juce::String(int(moduleBand) + 1) + " / BP");
+                    + (number > 0 ? juce::String(number) : juce::String())
+                    + " / BAND " + juce::String(int(moduleBand) + 1) + " / BP");
+            }
         }
     }
     int copyUid = -1;
@@ -166,12 +169,12 @@ juce::String AvaAudioProcessor::getHostSlotDisplayName(const int slot, juce::Str
             if (found != processor->moduleCopies.end() && found->second != nullptr)
             {
                 const auto& copy = *found->second;
-                const auto ordinal = ava::module_stack::displayOrdinal(processor->moduleStacks[size_t(copy.range)], copyUid);
+                const auto number = ava::module_stack::shownNumber(processor->moduleStacks[size_t(copy.range)], copyUid);
                 size_t band = size_t(copy.range);
                 juce::String suffix;
                 if (!parseOscBandParameterId(copyLocal, band, suffix)) suffix = copyLocal;
                 controlName = juce::String(module_order::descriptions[size_t(copy.type)].name).toUpperCase()
-                    + " (" + juce::String(ordinal).paddedLeft('0', 2) + ") / BAND "
+                    + (number > 0 ? juce::String(number) : juce::String()) + " / BAND "
                     + juce::String(int(band) + 1) + " / " + getOscDisplayName(suffix);
             }
         }

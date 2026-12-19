@@ -3,7 +3,7 @@
 #include "FilterSection.h"
 #include "OscPanel.h"
 #include "EqlCopyEditor.h"
-#include "ModuleList.h"
+#include "ModuleCatalog.h"
 #include "../crossover/Editor.h"
 
 #include <algorithm>
@@ -146,6 +146,8 @@ std::vector<ControlSearchEntry> AvaAudioProcessorEditor::findControls(const juce
     };
 
     visit(moduleContent, {});
+    for (auto* row : getHeaderRows())
+        if (row != nullptr) visit(*row, {});
     visit(linkingContent, {"UNIT", "CONNECT"});
     std::stable_sort(matches.begin(), matches.end(), [](const auto& left, const auto& right)
     {
@@ -231,11 +233,11 @@ void AvaAudioProcessorEditor::navigateToSearchResult(ControlSearchEntry result)
     else if (eqlScrollRows[1] != nullptr && eqlScrollRows[1]->containsTarget(target)) eqlShowParams = true;
     for (auto& [uid, editor] : eqlCopyEditors)
         if (editor != nullptr) editor->revealTarget(target);
-    if (unitMainRow.containsTarget(target)) mainHeaderPage = MainHeaderPage::unit;
+    if (moduleCatalog != nullptr && moduleCatalog->containsTarget(target)) mainHeaderPage = MainHeaderPage::modules;
+    else if (unitMainRow.containsTarget(target)) mainHeaderPage = MainHeaderPage::unit;
     else if (instanceMainRow.containsTarget(target)) mainHeaderPage = MainHeaderPage::instance;
     else if (xoverMainRow.containsTarget(target)) mainHeaderPage = MainHeaderPage::xover;
     updateMainHeaderVisibility();
-    if (moduleList != nullptr) moduleList->revealTarget(target);
     if (auto* editor = dynamic_cast<CrossoverModuleComponent*>(crossoverEditor.get()))
         editor->revealCrossoverTarget(target);
     if (changed) updateSectionStates();
@@ -255,11 +257,15 @@ void AvaAudioProcessorEditor::navigateToSearchResult(ControlSearchEntry result)
                 row->setViewPosition(item.getRight() - visible.getWidth(), 0);
         }
 
-    const auto rect = content.getLocalArea(target, targetRect);
-    const auto viewportHeight = viewport.getHeight();
-    const auto centered = rect.getCentreY() - viewportHeight / 2;
-    const auto maximum = juce::jmax(0, content.getHeight() - viewportHeight);
-    viewport.setViewPosition(0, juce::jlimit(0, maximum, centered));
+    // Header-row targets are always on screen; only module content scrolls.
+    if (content.isParentOf(target))
+    {
+        const auto rect = content.getLocalArea(target, targetRect);
+        const auto viewportHeight = viewport.getHeight();
+        const auto centered = rect.getCentreY() - viewportHeight / 2;
+        const auto maximum = juce::jmax(0, content.getHeight() - viewportHeight);
+        viewport.setViewPosition(0, juce::jlimit(0, maximum, centered));
+    }
     storeEditorUiState();
 
     searchFlashTarget = target;

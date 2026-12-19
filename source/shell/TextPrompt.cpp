@@ -159,7 +159,12 @@ public:
             textEditor.setInputFilter(new KeyboardLayoutEditorInputFilter(), true);
             currentText = uppercaseText(currentText);
         }
-        if (multiline) textEditor.setMultiLine(true, false);
+        wrapsText = multiline;
+        if (multiline)
+        {
+            textEditor.setMultiLine(true, true);
+            textEditor.setIndents(ava::ui_svg::controlBevelDepth, 0);
+        }
         textEditor.setText(std::move(currentText), false);
         textEditor.setReturnKeyStartsNewLine(false);
         textEditor.setEscapeAndReturnKeysConsumed(true);
@@ -546,7 +551,9 @@ private:
                 properties.set("textBottomInset", bottom);
                 properties.set("textSideInset", left);
                 properties.set("textRightInset", right);
-                textEditor.setBorder(juce::BorderSize<int>(top, left, bottom, right));
+                // Wrapped text keeps the same side margin as the painted value.
+                const auto margin = wrapsText ? ava::manual_text::textInset - ava::ui_svg::controlBevelDepth : 0;
+                textEditor.setBorder(juce::BorderSize<int>(top, left + margin, bottom, right + margin));
             }
             anchorBounds = getLocalArea(anchorComponent, area);
             ControlAppearance::setGroupNameAccent(textEditor, ControlAppearance::inheritedNameAccent(*anchorComponent));
@@ -566,6 +573,7 @@ private:
     DismissCallback onDismiss;
     CloseCallback onClose;
     bool closePending = false;
+    bool wrapsText = false;
     bool initialSelectionDone = false;
     bool checkingBackground = false;
     const bool allowEmpty;

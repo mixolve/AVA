@@ -146,11 +146,10 @@ void AvaAudioProcessorEditor::valueTreePropertyChanged(juce::ValueTree& treeWhos
     if (treeWhosePropertyHasChanged == valueTreeState.state
         && property == shell_editor_ui::key("control_help_enabled"))
     {
-        // Reflect help mode in the embedded ? indicator even after a state
-        // restore or a change initiated outside the button itself.
+        // Reflect help mode in the ? button even after a state restore.
         if (pinnedVerticalScrollControl != nullptr)
             for (auto* child : pinnedVerticalScrollControl->getChildren())
-                if (child->getComponentID() == "vertical-scroll-help-toggle") child->repaint();
+                child->repaint();
         updateControlHelp();
     }
     // Zoom and dock layout are presentation settings, not DAW undo events.

@@ -327,8 +327,7 @@ juce::String dockReadoutText(AvaAudioProcessor& processor, const juce::var& meta
         if (auto* state = dockParameterState(processor, metadata, degreeId))
         {
             const auto degree = crossover_ui::readRawParameter(*state, degreeId, 0.0f);
-            const auto flip = crossover_ui::readRawParameter(*state, flipId, 0.0f) >= 0.5f
-                && crossover_ui::readRawParameter(*state, flipId + ".bypass", 0.0f) < 0.5f;
+            const auto flip = crossover_ui::readRawParameter(*state, flipId, 0.0f) >= 0.5f;
             return crossover_ui::getOrthogonalPositionDescription(degree, flip);
         }
         return "—";
@@ -751,6 +750,8 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
         for (auto* child : component.getChildren()) self(self, *child);
     };
     scan(scan, moduleContent);
+    for (auto* row : getHeaderRows())
+        if (row != nullptr) scan(scan, *row);
     // The page can be closed, but its active selectors must remain valid DOCK sources.
     for (auto* child : linkingContent.getChildren())
         if (child->isVisible()) scan(scan, *child);
@@ -1145,7 +1146,7 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
             }
         }
         if (auto* field = dynamic_cast<LocalChoiceControl*>(copy.get()); field != nullptr
-            && (field->getTitleText() == "MODE-S" || field->getTitleText() == "DOCK-S"))
+            && (field->getTitleText() == "MODE-S" || field->getTitleText() == "BM-DOCK"))
             if (auto* original = dynamic_cast<ParameterField*>(source)) field->mirrorBottomActions(*original);
         std::unique_ptr<AccessoryButton> accessoryCopy;
         if (auto* mirror = dynamic_cast<ParameterField*>(copy.get()))
@@ -1477,7 +1478,7 @@ void AvaAudioProcessorEditor::syncQuickAccessControls()
             if (auto* mirror = dynamic_cast<LocalChoiceControl*>(copy))
             {
                 if (original == abControl.get()) refreshABCompareCopyAction(*mirror);
-                if (original->getTitleText() == "MODE-S" || original->getTitleText() == "DOCK-S")
+                if (original->getTitleText() == "MODE-S" || original->getTitleText() == "BM-DOCK")
                     mirror->mirrorBottomActions(*original);
                 if (original->getTitleText() == "OSC" && oscPanel != nullptr) oscPanel->refreshStatusRow(*mirror);
                 if (original == unitNumberControl.get())

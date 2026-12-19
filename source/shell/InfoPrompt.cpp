@@ -370,7 +370,7 @@ public:
         back.setBottomIndicatorsVisible(false, false);
         back.getProperties().set("disableDockSelection", true);
         back.getProperties().set("unitPageBack", true);
-        back.getProperties().set("controlHelp", "BACK. RETURNS TO THE UNIT CONTROLS.");
+        back.getProperties().set("controlHelp", "Goes back to the main page");
         back.onTrigger = std::move(onBack);
         addAndMakeVisible(back);
     }

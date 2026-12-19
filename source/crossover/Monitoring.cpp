@@ -166,17 +166,11 @@ void CrossoverModuleComponent::updateRangeNavigation()
     visibleRangeIndex = juce::jmin(visibleRangeIndex, activeRangeCount - 1);
     for (size_t range = 0; range < numRanges; ++range)
     {
-        if (auto* control = bandControls[range].get())
+        if (auto* button = bandChoiceButtons[range])
         {
-            // With XOV=0 there is no other band to navigate to. Disable the
-            // entire BAND-1 control, including its SL host-slot indicator.
-            // Restore normal interaction as soon as XOV creates another band.
-            const auto selectable = activeRangeCount > 1 && range < activeRangeCount;
-            control->setInteractionEnabled(selectable);
-            // Keep Ctrl+click docking available even when navigation is inactive.
-            control->setInterceptsMouseClicks(true, true);
-            control->setSelectionHighlighted(range == visibleRangeIndex && range < activeRangeCount);
-            control->getProperties().set("inactiveCrossoverBand", range >= activeRangeCount);
+            // With XOV=0 there is no other band to choose.
+            button->setEnabled(activeRangeCount > 1 && range < activeRangeCount);
+            button->repaint();
         }
         if (auto* page = rangePages[range].get()) page->refreshExternalState();
     }
@@ -186,12 +180,5 @@ void CrossoverModuleComponent::updateRangeNavigation()
 bool CrossoverModuleComponent::revealCrossoverTarget(const juce::Component* target)
 {
     if (crossoverSettingsControls != nullptr && crossoverSettingsControls->revealTarget(target)) return true;
-    for (size_t range = 0; range < getActiveRangeCount(); ++range)
-        if (auto* band = bandControls[range].get(); band != nullptr
-            && (band == target || band->isParentOf(target)))
-        {
-            if (range != visibleRangeIndex) selectCrossoverRange(range);
-            return true;
-        }
     return false;
 }

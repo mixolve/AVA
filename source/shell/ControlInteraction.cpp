@@ -20,6 +20,8 @@ bool isMouseHovering(const juce::Component& component,juce::Rectangle<int> regio
     for (const auto& source : desktop.getMouseSources())
     {
         if (! source.isMouse()) continue;
+        // A value drag hides the cursor and moves it virtually.
+        if (source.isUnboundedMouseMovementEnabled()) continue;
         // A drag captures its original component. Do not hover unrelated
         // controls just because the virtual pointer crosses their bounds.
         if (source.isDragging() && source.hasMovedSignificantlySincePressed())

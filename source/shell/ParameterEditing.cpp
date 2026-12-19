@@ -172,27 +172,28 @@ ValueBoxComponent::BottomIndicator parameter_control_support::makeParameterToggl
 void parameter_control_support::bindBypassIndicator(ValueBoxComponent& value,
     std::function<juce::String()> parameterId, juce::AudioProcessorValueTreeState& state)
 {
-    value.bottomIndicators[1] = makeParameterToggleIndicator(bypassFor(state, parameterId()));
+    auto* bypass = bypassFor(state, parameterId());
+    value.bottomIndicators[1] = makeParameterToggleIndicator(bypass);
+    value.bypassAttachment = bypass != nullptr
+        ? std::make_unique<juce::ParameterAttachment>(*bypass, [&value](float) { repaintValueOverlay(value); })
+        : nullptr;
 }
 
 void ParameterField::enableQuickActions(ValueBoxComponent& value)
 {
     quickValue = &value;
     if (quickButton != nullptr) return;
-    quickButton = std::make_unique<InternalControlButton>("Q");
-    quickButton->setButtonText("Q");
+    quickButton = std::make_unique<InternalControlButton>("MENU");
+    quickButton->setButtonText("MENU");
     quickButton->setComponentID("parameter-quick-actions");
-    quickButton->getProperties().set("controlHelp", "Shows or hides extra parameter actions");
+    quickButton->getProperties().set("controlHelp", "Shows or hides extra buttons for this control");
     quickButton->readActive = [this] { return quickActionsOpen(); };
     quickButton->onClick = [this]
     {
         if (!hasQuickActions() || quickEditing || quickValue == nullptr
             || quickValue->isTextEditing() || juce::Component::getCurrentlyModalComponent() != nullptr) return;
         if (auto* editor = findParentComponentOfClass<AvaAudioProcessorEditor>(); editor != nullptr && editor->hasActiveTextPrompt()) return;
-        quickOpen = !quickOpen;
-        layoutBottomAccessory(getLocalBounds());
-        repaintValueOverlay(*quickValue);
-        repaint();
+        setQuickOpen(!quickOpen);
     };
     addChildComponent(quickButton.get());
 }
@@ -229,6 +230,31 @@ bool ParameterField::hasQuickActions() const noexcept
         && temporaryBottomActions.empty() && getQuickActionCount() >= 4;
 }
 
+ParameterField::~ParameterField()
+{
+    juce::Desktop::getInstance().removeGlobalMouseListener(&outsideAction);
+}
+
+void ParameterField::setQuickOpen(bool open)
+{
+    if (quickOpen == open) return;
+    quickOpen = open;
+    auto& desktop = juce::Desktop::getInstance();
+    desktop.removeGlobalMouseListener(&outsideAction);
+    if (open) desktop.addGlobalMouseListener(&outsideAction);
+    layoutBottomAccessory(getLocalBounds());
+    if (quickValue != nullptr) repaintValueOverlay(*quickValue);
+    repaint();
+}
+
+bool ParameterField::quickSharesFooter() const
+{
+    if (bool(getProperties().getWithDefault("footerValue", false))) return true;
+    if (bottomComponent != nullptr && dynamic_cast<juce::Button*>(bottomComponent.getComponent()) == nullptr) return true;
+    return std::any_of(bottomActions.begin(), bottomActions.end(), [](const auto& button)
+        { return bool(button->getProperties().getWithDefault("passiveBottomAction", false)); });
+}
+
 void ParameterField::setQuickEditing(bool editing)
 {
     quickEditing = editing;
@@ -252,7 +278,7 @@ juce::Rectangle<int> ParameterField::secondaryTextBounds(juce::Rectangle<int> bo
     if (bool(getProperties().getWithDefault("footerValue", false)))
     {
         const auto strip = getInternalControlStrip(*this, bounds);
-        return hasQuickActions() ? strip.withLeft(controlStripCell(strip, 1, 3).getX()) : strip;
+        return hasQuickActions() ? controlStripCell(strip, 1, 2) : strip;
     }
     auto area = getControlTextBounds(*this, bounds);
     if (bool(getProperties().getWithDefault("sharedValueTitle", false)))
@@ -518,7 +544,9 @@ void ParameterField::layoutBottomAccessory(juce::Rectangle<int> bounds)
     {
         quickButton->setVisible(canOpen);
         quickButton->setEnabled(canOpen && !quickEditing);
-        quickButton->setBounds(controlStripCell(getInternalControlStrip(*this, bounds), 0, 3));
+        // MENU takes the whole footer unless a value or readout stays beside it.
+        const auto strip = getInternalControlStrip(*this, bounds);
+        quickButton->setBounds(quickSharesFooter() ? controlStripCell(strip, 0, 2) : strip);
     }
     const auto& actions = temporaryBottomActions.empty() ? bottomActions : temporaryBottomActions;
     if (!canOpen)
@@ -572,12 +600,14 @@ void ParameterField::layoutBottomAccessory(juce::Rectangle<int> bounds)
         bottomAccessory->setBounds(quickActionCell(bounds, slot++, total));
         bottomAccessory->setVisible(open);
     }
-    const auto footer = strip.withLeft(controlStripCell(strip, 1, 3).getX());
-    int footerSlot = 1;
+    const auto footer = controlStripCell(strip, 1, 2);
+    const auto passiveCount = int(std::count_if(bottomActions.begin(), bottomActions.end(), [](const auto& button)
+        { return bool(button->getProperties().getWithDefault("passiveBottomAction", false)); }));
+    int footerSlot = 0;
     for (auto& button : bottomActions)
     {
         const bool passive = bool(button->getProperties().getWithDefault("passiveBottomAction", false));
-        button->setBounds(passive ? controlStripCell(strip, juce::jmin(2, footerSlot++), 3)
+        button->setBounds(passive ? controlStripCell(footer, footerSlot++, passiveCount)
                                   : quickActionCell(bounds, slot++, total));
         button->setVisible(temporaryBottomActions.empty() && (passive ? !open : open));
         if (button->isVisible()) button->toFront(false);

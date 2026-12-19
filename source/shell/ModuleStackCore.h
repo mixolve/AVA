@@ -73,15 +73,17 @@ inline bool reorder(Order& order,const std::vector<int>& ids) {
 }
 // Display position among currently existing slots of the same module type.
 // Persistent created/UID identities remain independent from presentation.
-inline int displayOrdinal(const Order& order, int uid) {
+// Number shown after the module name: 0 while the type has a single shown instance.
+inline int shownNumber(const Order& order, int uid) {
     const auto* target = find(order, uid);
     if (target == nullptr) return 0;
-    int ordinal = 0;
+    int count = 0, number = 0;
     for (const auto& slot : order) {
-        if (slot.type == target->type) ++ordinal;
-        if (slot.uid == uid) return ordinal;
+        if (slot.type != target->type || !slot.shown) continue;
+        ++count;
+        if (slot.uid == uid) number = count;
     }
-    return 0;
+    return count > 1 ? number : 0;
 }
 inline int nextSerial(const Order& order,int type,int previous=1) {
     for(const auto& slot:order)if(slot.type==type)previous=std::max(previous,slot.created);

@@ -1,3 +1,4 @@
+#include "ModuleCatalog.h"
 #include "ChoiceControl.h"
 #include "Editor.h"
 #include "OscPanel.h"
@@ -117,9 +118,10 @@ void AvaAudioProcessorEditor::cycleMainHeaderPage()
 {
     switch (mainHeaderPage)
     {
+        case MainHeaderPage::modules: mainHeaderPage = MainHeaderPage::unit; break;
         case MainHeaderPage::unit: mainHeaderPage = MainHeaderPage::instance; break;
         case MainHeaderPage::instance: mainHeaderPage = MainHeaderPage::xover; break;
-        case MainHeaderPage::xover: mainHeaderPage = MainHeaderPage::unit; break;
+        case MainHeaderPage::xover: mainHeaderPage = MainHeaderPage::modules; break;
     }
     updateMainHeaderVisibility();
     repaint();
@@ -127,9 +129,11 @@ void AvaAudioProcessorEditor::cycleMainHeaderPage()
 
 void AvaAudioProcessorEditor::updateMainHeaderVisibility()
 {
-    unitMainContent.setVisible(mainHeaderPage == MainHeaderPage::unit);
-    mainContent.setVisible(mainHeaderPage == MainHeaderPage::instance);
-    xoverMainContent.setVisible(mainHeaderPage == MainHeaderPage::xover);
+    const bool shown = filterViewport.isVisible() && !isDockOnly() && !hasUnitPage();
+    if (moduleCatalog != nullptr) moduleCatalog->setVisible(shown && mainHeaderPage == MainHeaderPage::modules);
+    unitMainContent.setVisible(shown && mainHeaderPage == MainHeaderPage::unit);
+    mainContent.setVisible(shown && mainHeaderPage == MainHeaderPage::instance);
+    xoverMainContent.setVisible(shown && mainHeaderPage == MainHeaderPage::xover);
 }
 
 void AvaAudioProcessorEditor::updateInstanceScrollLabel()
@@ -167,10 +171,12 @@ void AvaAudioProcessorEditor::updateSectionStates()
     {
         filterViewport.setVisible(false);
         moduleContent.setVisible(false);
+        updateMainHeaderVisibility();
         return;
     }
     moduleContent.setVisible(true);
     filterViewport.setVisible(true);
+    updateMainHeaderVisibility();
     updateEqlSectionStates(activeFilterCount);
 }
 

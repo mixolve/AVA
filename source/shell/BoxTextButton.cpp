@@ -87,8 +87,7 @@ bool BoxTextButton::hasQuickButton() const
 
 bool BoxTextButton::isQuickIndicator(int index) const
 {
-    return !bool(getProperties().getWithDefault("moduleChainTile", false))
-        && juce::isPositiveAndBelow(index, int(bottomIndicators.size()))
+    return juce::isPositiveAndBelow(index, int(bottomIndicators.size()))
         && bottomIndicatorVisible[size_t(index)] && bottomIndicators[size_t(index)].write != nullptr
         && !(index == 0 && bool(getProperties().getWithDefault("readoutFooterAction", false)));
 }
@@ -106,11 +105,7 @@ juce::Rectangle<int> BoxTextButton::getBottomIndicatorBounds(int index) const
         if (bool(getProperties().getWithDefault("routingPinnedTile", false)))
             return index == 0 ? getActionBounds()
                 : controlStripCell(getInternalControlStrip(*this, getLocalBounds()), index - 1, 2);
-        // CAT and ACT share the two ordering buttons; DELETE uses row two.
-        if (bool(getProperties().getWithDefault("moduleChainTile", false)) && index == 1)
-            return getActionBounds();
-        if (bool(getProperties().getWithDefault("moduleChainTile", false))
-            || bool(getProperties().getWithDefault("moduleCatalogTile", false)))
+        if (bool(getProperties().getWithDefault("moduleCatalogTile", false)))
             return controlStripCell(getInternalControlStrip(*this, getLocalBounds()), index == 0 ? 0 : 1, 2);
         if (index == 0 && bool(getProperties().getWithDefault("readoutFooterAction", false)))
         {
@@ -227,7 +222,7 @@ void BoxTextButton::paintBottomIndicators(juce::Graphics& graphics)
         const auto hover = enabled && isMouseHovering(*this, q);
         const auto ink = paintInternalControl(graphics, q, enabled, enabled && quickActionsOpen,
             enabled && quickPointerDown, hover && !quickPointerDown, false, true);
-        drawEmbeddedButtonText(graphics, "Q", q, ink);
+        drawEmbeddedButtonText(graphics, "MENU", q, ink);
     }
     for (int index = 0; index < int(bottomIndicators.size()); ++index)
             if (bottomIndicatorVisible[static_cast<size_t>(index)])
@@ -285,8 +280,7 @@ bool BoxTextButton::hasActionRow() const
     if (!reservesInternalControlRow(*this, getLocalBounds())) return false;
     // Routing instance tiles are push controls. Host slot fields and NST
     // status/drag surfaces are not ordinary action buttons.
-    return bool(getProperties().getWithDefault("moduleChainTile", false))
-        || selectsByName()
+    return selectsByName()
         || bool(getProperties().getWithDefault("pageCornerArrow", false))
         || (onClick != nullptr && clickOnRelease != ClickOnRelease::none
             && !getComponentID().startsWith("host-slot-")
@@ -386,9 +380,7 @@ void BoxTextButton::paintButton(juce::Graphics& graphics, const bool shouldDrawB
                 ? juce::Colours::transparentBlack : controlNameAccent(*this), isManualControlSelected(*this));
         const auto name = visibleControlCaption(text).replaceCharacters("\r\n", "  ").trim();
         drawScrollableText(graphics, name, face, makeUiFont(), textJustification, 0.0f, captionColour);
-        // The active chain tile draws DELETE through the indicator renderer,
-        // keeping the same callback and hit rectangle as the original DL.
-        if (pick || bool(getProperties().getWithDefault("moduleChainTile", false)))
+        if (pick)
         {
             paintBottomIndicators(graphics);
             return;

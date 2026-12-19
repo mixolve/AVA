@@ -8,6 +8,7 @@
 #include "../shell/Style.h"
 #include "../modules/shared/BlockChainProcessor.h"
 #include "../modules/dcl/RepairCountControl.h"
+#include "../shell/ToggleGridControl.h"
 #include "../modules/dyn/Processor.h"
 #include "../modules/shared/DspUtilities.h"
 
@@ -140,15 +141,18 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
         }
     };
 
+    const auto toggleGroup = [](const char* suffix, const char* label)
+    {
+        CrossoverControlSpec spec;
+        spec.kind = ControlKind::custom;
+        spec.suffix = suffix;
+        spec.label = label;
+        return spec;
+    };
     addBlock(Id::listen, {
-        toggleControl("lc", "L-TO-C", false),
-        toggleControl("rc", "R-TO-C"),
-        toggleControl("mc", "M-TO-C"),
-        toggleControl("sc", "S-TO-C"),
+        toggleGroup("lsn.center", "CENTER"),
+        toggleGroup("lsn.place", "PLACE"),
         toggleControl("ms+3", "MS+3"),
-        toggleControl("ll", "L-TO-L"),
-        toggleControl("rr", "R-TO-R"),
-        toggleControl("ss", "S-TO-S"),
     });
     addBlock(Id::gain, {
         []
@@ -191,14 +195,10 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
             spec.hasTopGap = true;
             return spec;
         }(),
-        toggleControl("flip-right", "FLIP-R", false),
         readoutControl("degree", "INFO", "flip-right", false),
     });
     addBlock(Id::rect, {
-        toggleControl("hpos", "HALFPOS", true, 2),
-        toggleControl("hneg", "HALFNEG"),
-        toggleControl("fpos", "FULLPOS", true, 2),
-        toggleControl("fneg", "FULLNEG"),
+        toggleGroup("rct.impact", "IMPACT"),
     });
     addBlock(Id::comb, {
         [] {
@@ -318,6 +318,30 @@ CrossoverModuleComponent::Config makeBlockChainCrossoverConfig(BlockChainProcess
     CrossoverModuleComponent::Config config;
     config.processorIdentity = &processor;
     config.makeCustomControl=[&processor](size_t band,const juce::String& suffix)->std::unique_ptr<juce::Component>{
+        const auto toggleGrid = [&processor, band](const char* title, const char* help,
+                                                   std::initializer_list<std::pair<const char*, const char*>> items)
+            -> std::unique_ptr<juce::Component>
+        {
+            const auto id = [band](const char* local) { return ava::crossover::parameters::makeRangeParameterId(band, local); };
+            auto& state = processor.getValueTreeState();
+            const auto* item = items.begin();
+            if (items.size() == 3)
+                return std::make_unique<ToggleGridControl>(state, title, help, std::initializer_list<ToggleGridControl::Item> {
+                    { item[0].first, id(item[0].second) }, { item[1].first, id(item[1].second) }, { item[2].first, id(item[2].second) } });
+            jassert(items.size() == 4);
+            return std::make_unique<ToggleGridControl>(state, title, help, std::initializer_list<ToggleGridControl::Item> {
+                { item[0].first, id(item[0].second) }, { item[1].first, id(item[1].second) },
+                { item[2].first, id(item[2].second) }, { item[3].first, id(item[3].second) } });
+        };
+        if (suffix == "lsn.center")
+            return toggleGrid("CENTER", "Listen to left, right, mid or side alone through both speakers",
+                              { {"L", "lc"}, {"R", "rc"}, {"M", "mc"}, {"S", "sc"} });
+        if (suffix == "lsn.place")
+            return toggleGrid("PLACE", "Listen to left, right or side alone, where it normally sits",
+                              { {"L", "ll"}, {"R", "rr"}, {"S", "ss"} });
+        if (suffix == "rct.impact")
+            return toggleGrid("IMPACT", "Half-wave removes one side of the waveform; full-wave folds it over. Positive or negative",
+                              { {"HUP", "hpos"}, {"HDW", "hneg"}, {"FUP", "fpos"}, {"FDW", "fneg"} });
         if (suffix == "dcl.clicks")
             return ava::modules::declick::makeRepairCountControl(processor, band);
         if (suffix == "nst.file")

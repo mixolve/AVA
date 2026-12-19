@@ -2,7 +2,7 @@
 #include "ViewportScrollControl.h"
 #include "Editor.h"
 #include "UiPixelContext.h"
-#include "ModuleList.h"
+#include "ModuleCatalog.h"
 #include "InstanceLink.h"
 #include "EditorStateSchema.h"
 #include "ClipboardTransfer.h"
@@ -232,7 +232,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     });
     // A single permanent UNIT row, without nested frames or collapse state.
     unitMainContent.setOpaque(false);
-    moduleContent.addAndMakeVisible(unitMainContent);
+    addAndMakeVisible(unitMainContent);
     unitMainRow.attach("unit-main");
     unitMainRow.setScrollLabel("UNIT");
     unitMainRow.setScrollActions(
@@ -275,7 +275,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     linkingBackControl->setComponentID("linking-back");
     linkingBackControl->getProperties().set("unitPageBack", true);
     linkingBackControl->getProperties().set("disableDockSelection", true);
-    linkingBackControl->getProperties().set("controlHelp", "BACK. RETURNS TO THE UNIT CONTROLS.");
+    linkingBackControl->getProperties().set("controlHelp", "Goes back to the main page");
     linkingBackControl->setBottomIndicatorsVisible(false, false);
     linkingBackControl->onTrigger = [this] { showUnitPage(UnitPage::main); };
     addChildComponent(*linkingBackControl);
@@ -314,8 +314,8 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     moduleContent.addAndMakeVisible(instanceContent);
     mainContent.setOpaque(false);
     xoverMainContent.setOpaque(false);
-    moduleContent.addChildComponent(mainContent);
-    moduleContent.addChildComponent(xoverMainContent);
+    addChildComponent(mainContent);
+    addChildComponent(xoverMainContent);
     xoverMainContent.onBackgroundClick = eqlContent.onBackgroundClick;
     xoverMainRow.attach("xover-main");
     xoverMainRow.setScrollLabel("XOVER");
@@ -337,7 +337,6 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     if (routingInstanceId == 0 && foreignViewHost == nullptr)
     {
         controlSearchPanel = std::make_unique<ControlSearchPanel>();
-        controlSearchPanel->setEmptyFieldLabel(audioProcessor.getHostTrackName());
         controlSearchPanel->getProperties().set("foregroundOccluder", true);
         controlSearchPanel->findMatches = [this](const juce::String& query)
         {
@@ -421,7 +420,15 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
                   {
                       auto* visibleEditor = getVisibleEditor();
                       visibleEditor->showUnitPage(UnitPage::about);
-                  }}
+                  }},
+        {"?", [this]
+                  {
+                      const auto id = shell_editor_ui::key("control_help_enabled");
+                      auto& state = getWindowGeometryState();
+                      state.setProperty(id, !bool(state.getProperty(id, false)), nullptr);
+                  },
+              [this] { return bool(getWindowGeometryState().getProperty(
+                           shell_editor_ui::key("control_help_enabled"), false)); }}
     });
     pinnedVerticalScrollControl->onValueChanged = [this]
     {
@@ -512,7 +519,11 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     addChildComponent(dockSortOverlay);
     // The search is a fixed overlay, not a child of the scrolling canvas.
     // Its space is still reserved by layoutUnifiedBlocks().
-    if (controlSearchPanel != nullptr) addAndMakeVisible(*controlSearchPanel);
+    if (controlSearchPanel != nullptr)
+    {
+        addAndMakeVisible(*controlSearchPanel);
+        addChildComponent(controlSearchPanel->getResultsZone());
+    }
     filterViewport.setViewedComponent(&moduleContent, false);
     filterViewport.onViewChanged = [this]
     {
@@ -604,9 +615,6 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     for (size_t index = 0; index < 2; ++index)
         eqlScrollRows[index]->setNameAction([this] { eqlShowParams = !eqlShowParams; resized(); });
     // PRESET and PARAMS share the top row, but retain independent scroll offsets.
-    eqlScrollRows[1]->setScrollActions(
-        {"CP", "eql-filter-copy", [this] { if (copyFilterButton && copyFilterButton->onTrigger) copyFilterButton->onTrigger(); }},
-        {"PT", "eql-filter-paste", [this] { if (pasteFilterButton && pasteFilterButton->onTrigger) pasteFilterButton->onTrigger(); }});
     eqlScrollRows[2]->setScrollActions(
         {"AD", "eql-filter-add", [this] { if (addFilterButton && addFilterButton->onTrigger) addFilterButton->onTrigger(); }},
         {"SR", "eql-sort-filters", [this] { sortFilterSections(); clearKeyboardFocus(*this); }},
@@ -639,7 +647,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     opens1Control->setName("opens-1");
     opens1Control->getProperties().set("unitWideDockControl", true);
     opens1Control->getProperties().set("plainActionRows", true);
-    opens1Control->getProperties().set("controlHelp", "Click a row to open its UNIT page");
+    opens1Control->getProperties().set("controlHelp", "Opens the ROUTING, CONNECT or COLORS page");
     opens1Control->getProperties().set("pushActionLabel", "CONNECT");
     opens1Control->setBottomIndicatorsVisible(false, false);
     opens1Control->setNameAction(makeOpen(UnitPage::routing));

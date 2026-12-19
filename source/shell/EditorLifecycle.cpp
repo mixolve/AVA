@@ -1,5 +1,5 @@
 #include "EqlCopyEditor.h"
-#include "ModuleList.h"
+#include "ModuleCatalog.h"
 #include "Editor.h"
 #include "ControlHelp.h"
 #include "EditorStateSchema.h"
@@ -134,8 +134,8 @@ void AvaAudioProcessorEditor::timerCallback()
     }
 
     updateInstanceScrollLabel();
-    if (moduleList != nullptr && filterViewport.isVisible())
-        moduleList->refreshItemsIfChanged();
+    if (moduleCatalog != nullptr && filterViewport.isVisible())
+        moduleCatalog->refreshIfChanged();
     const auto clipEventCount = audioProcessor.getRoutingOwner().getGlobalClipEventCount();
     const auto now = juce::Time::getMillisecondCounter();
     if (linkingViewport.isShowing() && now - lastHostSlotClipboardCheckMs >= 500)
@@ -144,7 +144,6 @@ void AvaAudioProcessorEditor::timerCallback()
         && now - lastHostTrackNameRefreshMs >= 250)
     {
         lastHostTrackNameRefreshMs = now;
-        controlSearchPanel->setEmptyFieldLabel(getDisplayedUnitView()->audioProcessor.getHostTrackName());
     }
 
     {
@@ -220,14 +219,13 @@ void AvaAudioProcessorEditor::timerCallback()
 void AvaAudioProcessorEditor::updateNstHoverStatus()
 {
     auto* visibleEditor = getVisibleEditor();
-    auto* panel = getSharedSearchPanel();
-    if (panel != nullptr && (!panel->isShowing() || isDockOnly())) panel = nullptr;
-    if (nstStatusPanel != panel)
+    const auto show = [this](const juce::String& text)
     {
-        if (nstStatusPanel != nullptr) nstStatusPanel->setHoverStatus({});
-        nstStatusPanel = panel;
-    }
-    if (panel == nullptr) return;
+        if (nstStatusText == text) return;
+        nstStatusText = text;
+        repaint();
+    };
+    if (isDockOnly()) { show({}); return; }
 
     const auto screen = juce::Desktop::getInstance().getMainMouseSource().getScreenPosition().roundToInt();
     auto* hit = juce::Desktop::getInstance().findComponentAt(screen);
@@ -250,13 +248,13 @@ void AvaAudioProcessorEditor::updateNstHoverStatus()
             {
                 if (auto session = chain->getNstSession(band))
                 {
-                    panel->setHoverStatus(ava::modules::nst_drop::getStatusText(*session));
+                    show(ava::modules::nst_drop::getStatusText(*session));
                     return;
                 }
             }
             break;
         }
-    panel->setHoverStatus({});
+    show({});
 }
 
 namespace
@@ -313,24 +311,38 @@ private:
 void AvaAudioProcessorEditor::updateControlHelp()
 {
     if (getNavigationHost() != this) return;
-    const bool enabled = !isDockOnly() && isShowing() && juce::ModifierKeys::getCurrentModifiersRealtime().isAltDown();
+    const bool enabled = !isDockOnly() && isShowing()
+        && bool(getWindowGeometryState().getProperty(shell_editor_ui::key("control_help_enabled"), false));
+    if (controlHelpClickShield != nullptr) controlHelpClickShield->setVisible(false);
+    const auto show = [this](bool visible)
+    {
+        if (visible)
+        {
+            if (controlHelpBlocker.getParentComponent() != this) addChildComponent(controlHelpBlocker);
+            controlHelpBlocker.setBounds(getControlHelpBounds());
+            controlHelpBlocker.toFront(false);
+        }
+        controlHelpBlocker.setVisible(visible);
+        if (controlHelpOverlayVisible != visible)
+        {
+            controlHelpOverlayVisible = visible;
+            repaint();
+        }
+    };
     if (!enabled)
     {
-        if (controlHelpClickShield != nullptr) controlHelpClickShield->setVisible(false);
-        if (controlHelpPanel != nullptr) controlHelpPanel->setHelpText({});
-        controlHelpPanel = nullptr;
         controlHelpText.clear();
-        if (std::exchange(controlHelpOverlayVisible, false)) repaint();
+        show(false);
         updateNstHoverStatus();
         return;
     }
-    if (nstStatusPanel != nullptr) nstStatusPanel->setHoverStatus({});
-    if (controlHelpClickShield != nullptr) controlHelpClickShield->setVisible(false);
+    nstStatusText.clear();
     const auto screen = juce::Desktop::getInstance().getMainMouseSource().getScreenPosition().roundToInt();
     auto* hit = juce::Desktop::getInstance().findComponentAt(screen);
     auto* visible = getVisibleEditor();
     juce::String hint;
-    if (hit != nullptr && visible->isParentOf(hit))
+    // The covered INSTS/UNITS row has no hints of its own.
+    if (hit != nullptr && visible->isParentOf(hit) && !getControlHelpBounds().contains(getLocalPoint(nullptr, screen)))
     {
         for (auto* item = hit; item != nullptr && item != visible; item = item->getParentComponent())
         {
@@ -339,41 +351,45 @@ void AvaAudioProcessorEditor::updateControlHelp()
             if (hint.isNotEmpty()) break;
         }
     }
-    if (hint != controlHelpText)
+    // Keep the last hint while the pointer crosses gaps and backgrounds.
+    if (hint.isEmpty() && controlHelpText.isEmpty()) hint = "HOVER A CONTROL TO SEE WHAT IT DOES";
+    if (hint.isNotEmpty() && hint != controlHelpText)
     {
         controlHelpText = std::move(hint);
         repaint();
     }
-    auto* panel = getSharedSearchPanel();
-    if (panel != nullptr && !panel->isShowing()) panel = nullptr;
-    if (controlHelpPanel != panel)
-    {
-        if (controlHelpPanel != nullptr) controlHelpPanel->setHelpText({});
-        controlHelpPanel = panel;
-    }
-    if (panel != nullptr) panel->setHelpText(controlHelpText);
-    const bool showOverlay = panel == nullptr && controlHelpText.isNotEmpty();
-    if (controlHelpOverlayVisible != showOverlay)
-    {
-        controlHelpOverlayVisible = showOverlay;
-        repaint();
-    }
+    // The row is needed for typing and results; other pages have no such row.
+    const auto* search = getSharedSearchPanel();
+    show(!visible->hasUnitPage()
+         && (search == nullptr || (!search->hasKeyboardFocus(true) && !search->hasShownResults())));
+}
+
+juce::Rectangle<int> AvaAudioProcessorEditor::getControlHelpBounds() const
+{
+    // One field over the whole INSTS/UNITS row, as tall as its controls.
+    const auto gap = getUiGap(*this);
+    return getLocalBounds().reduced(gap, 0).withTrimmedTop(gap).withHeight(getSquareControlSize(*this));
 }
 
 void AvaAudioProcessorEditor::paintControlHelpOverlay(juce::Graphics& graphics)
 {
-    if (isDockOnly() || !controlHelpOverlayVisible || controlHelpText.isEmpty()) return;
-    ava::manual_text::Scope helpOnly(*this, {}, true);
-    const auto gap = getUiGap(*this);
-    const auto bounds = getLocalBounds().reduced(gap, 0).withTrimmedTop(gap)
-        .withHeight(controlBlockHeaderHeight);
-    control_help::paint(graphics, controlHelpText, bounds);
+    const bool help = controlHelpOverlayVisible && controlHelpText.isNotEmpty();
+    if (isDockOnly() || (!help && nstStatusText.isEmpty())) return;
+    const auto bounds = getControlHelpBounds();
+    if (help)
+    {
+        ava::manual_text::Scope helpOnly(*this, {}, true);
+        control_help::paint(graphics, controlHelpText, bounds);
+        return;
+    }
+    paintSearchField(graphics, bounds);
+    graphics.setColour(juce::Colour(0xff222222));
+    graphics.setFont(makeUiFont());
+    graphics.drawText(nstStatusText, bounds, juce::Justification::centred);
 }
 
 bool AvaAudioProcessorEditor::keyPressed(const juce::KeyPress& key)
 {
-    if (juce::ModifierKeys::getCurrentModifiersRealtime().isAltDown()
-        && !isDockOnly()) return false;
     if (!key.isKeyCode(juce::KeyPress::returnKey)) return false;
 
     // A prompt, text/numeric edit or search input owns its Enter key. Do not

@@ -33,10 +33,10 @@ public:
         viewport_scroll::enableClickSteps(verticalScroll, viewport, viewport_scroll::Axis::vertical);
         viewport.onViewChanged = [this] { syncScrollControl(); };
 
-        addControl(content, cycleEnabled, "Cycles colours by module position");
+        addControl(content, cycleEnabled, "Colours modules by their position in the chain");
         cycleEnabled.setToggleAppearance(true);
         cycleLength = std::make_unique<LocalChoiceControl>("SIZE", cycleLengths(), int(module_colours::cycleSize) - 1);
-        addControl(content, *cycleLength, "Sets repeating colour cycle length");
+        addControl(content, *cycleLength, "After how many modules the colours start over");
         cycleEnabled.onValueChanged = [this]
         {
             auto settings = module_colours::read(windowState());

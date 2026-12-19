@@ -96,6 +96,8 @@ public:
     void detach() noexcept;
     void bindParameter(juce::RangedAudioParameter& target, bool cycleChoices = false, juce::UndoManager* undo = nullptr);
     std::function<void()> onValueChanged;
+    // Lit state of a button that selects something instead of owning a parameter.
+    std::function<bool()> activeProvider;
     void bindLowerMuteThreshold(ParameterControl& gain, double threshold);
     void placeIn(juce::Rectangle<int> valueBounds);
     void paintButton(juce::Graphics&, bool hovered, bool pressed) override;

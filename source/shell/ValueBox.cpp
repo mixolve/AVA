@@ -117,6 +117,27 @@ juce::Rectangle<int> ValueBoxComponent::getBottomIndicatorBounds(juce::Rectangle
     return controlStripCell(strip, index == 0 ? 0 : int(left), juce::jmax(1, int(left) + int(right)));
 }
 
+namespace
+{
+// Word-wraps into the upper line; the remainder stays on the lower line and
+// scrolls there if it is still too long.
+bool drawTwoRowText(juce::Graphics& g, const juce::String& source, juce::Rectangle<int> area, juce::Colour colour)
+{
+    const auto text = uppercaseText(source).trim();
+    const auto font = makeUiFont();
+    const auto width = area.getWidth() - 2 * ava::manual_text::textInset;
+    if (getTextPixelWidth(font, text) <= width)
+        return drawScrollableText(g, text, area, font, juce::Justification::centred, 0.0f, colour);
+    int count = 1;
+    while (count < text.length() && getTextPixelWidth(font, text.substring(0, count + 1)) <= width) ++count;
+    const auto space = text.substring(0, count + 1).lastIndexOfChar(' ');
+    if (space > 0) count = space;
+    const auto upper = area.removeFromTop(area.getHeight() / 2);
+    drawScrollableText(g, text.substring(0, count).trimEnd(), upper, font, juce::Justification::centred, 0.0f, colour);
+    return drawScrollableText(g, text.substring(count).trimStart(), area, font, juce::Justification::centred, 0.0f, colour);
+}
+}
+
 void ValueBoxComponent::enablementChanged()
 {
     if (!isEnabled())
@@ -186,8 +207,10 @@ juce::Rectangle<int> ValueBoxComponent::getValueEditBounds() const
         // The value always occupies the middle row of a standard tile.
         // The bottom row remains reserved even without internal controls.
         const auto available = juce::jmax(0, area.getHeight() - controlInnerGap);
-        const auto row = bool(getProperties().getWithDefault("embeddedValueRow", false))
-            ? available / 2 : controlContentRowHeight(getHeight());
+        const auto contentRow = controlContentRowHeight(getHeight());
+        const auto row = bool(getProperties().getWithDefault("embeddedValueRow", false)) ? available / 2
+            : bool(getProperties().getWithDefault("twoRowValue", false)) ? 2 * contentRow + controlInnerGap
+            : contentRow;
         area = area.removeFromBottom(juce::jmin(available, row));
     }
     if (const auto* field = findParentComponentOfClass<ParameterField>();
@@ -620,7 +643,7 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
         if (!bool(getProperties().getWithDefault("embeddedValueOnly", false)))
         {
             const auto nameFace = paintControlTextButton(g, nameBounds,
-                enabled && bool(onNameClick) && isMouseHovering(*this, nameBounds), false,
+                enabled && (onNameClick || onNameDrag) && isMouseHovering(*this, nameBounds), false,
                 enabled && nameClickDown,
                 enabled ? uiGreyLight : uiIndicatorDisabled, false, false, &nameInk, controlNameAccent(*this));
             const auto name = idleTextProvider ? singleLineCaption(idleTextProvider()) : juce::String();
@@ -683,7 +706,7 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
     // Keep the underlying face in the SAME selected/recessed state as the
     // mouse-down preview. The floating editor draws this exact face as well;
     // there is no grey/raised frame flash when the pointer is released.
-    const bool sortableCaption = onMomentaryDrag != nullptr || selectsByName() || bool(onNameClick);
+    const bool sortableCaption = onMomentaryDrag != nullptr || selectsByName() || onNameClick || onNameDrag;
     const bool sortNameHover = captionActive && sortableCaption && !momentaryDragging
         && (isMouseHovering(*this, captionBounds) || dragTargetHighlighted);
     const bool sortNamePressed = captionActive && sortableCaption
@@ -763,6 +786,8 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
                     valueTextBounds.reduced(getUiGap(*this), 0),
                     juce::Justification::centred, valueColour) || captionScrolling;
             }
+            if (bool(getProperties().getWithDefault("twoRowValue", false)))
+                return drawTwoRowText(target, singleLineValue, valueTextBounds, valueColour) || captionScrolling;
             const bool valueScrolling = drawScrollableText(target, singleLineValue, valueTextBounds,
                 makeUiFont(), juce::Justification::centred, 0.0f, valueColour);
             return captionScrolling || valueScrolling;

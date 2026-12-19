@@ -99,7 +99,6 @@ enum class ParameterSlot : size_t
     shiftGainPitched,
     varispeedRate,
     varispeedThreshold, varispeedRetrigger, varispeedCrossfade, varispeedPreserve, varispeedBypass, varispeedHidden, varispeedUnits, varispeedQuality,
-    flipRightBypass,
     shiftSoloOrig,
     shiftSoloPitched,
     shiftGainOrigBypass,

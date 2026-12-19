@@ -113,7 +113,7 @@ void AvaAudioProcessorEditor::setupShellControls()
 
     juce::StringArray dockSizes;
     for (int size = 1; size <= 12; ++size) dockSizes.add(juce::String(size));
-    unitDockSizeControl = std::make_unique<LocalChoiceControl>("DOCK-S", dockSizes,
+    unitDockSizeControl = std::make_unique<LocalChoiceControl>("BM-DOCK", dockSizes,
         shell_editor_ui::dockControlCount(getRootWindowState()) - 1);
     unitDockSizeControl->setName("DOCK\nSIZE"); // Preserve existing dock pins.
     unitDockSizeControl->setBottomIndicatorsVisible(false, false);
@@ -125,7 +125,7 @@ void AvaAudioProcessorEditor::setupShellControls()
     unitDockSizeControl->setBottomActions({{"HIDE",
         [safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this)]
         {
-            // A pinned DOCK-S can also be clicked in compact mode. Expand first
+            // A pinned BM-DOCK can also be clicked in compact mode. Expand first
             // so hiding never strands the user in an empty compact window.
             juce::MessageManager::callAsync([safe]
             {
@@ -140,6 +140,7 @@ void AvaAudioProcessorEditor::setupShellControls()
         },
         [this] { return bool(getWindowGeometryState().getProperty(shell_editor_ui::key("dock_hidden"), false)); }}});
     unitMainRow.content.addAndMakeVisible(*unitDockSizeControl);
+
 
     unitSampleRateLabel = std::make_unique<SquareTextLabel>();
     unitSampleRateLabel->setName("sample-rate");

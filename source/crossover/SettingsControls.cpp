@@ -3,6 +3,7 @@
 #include "UiSupport.h"
 #include "../shell/ChoiceControl.h"
 #include "../shell/ParameterControl.h"
+#include "../shell/ValueEditor.h"
 
 using namespace crossover_ui;
 
@@ -53,6 +54,15 @@ public:
             splitCycle->addChildComponent(*control);
             splitControls[index] = std::move(control);
         }
+        splitCountControl->getProperties().set("embeddedValueRow", true);
+        splitCountControl->getProperties().set("controlHelp", "Number of split points. 0 processes the whole range as one band");
+        for (auto* child : splitCountControl->getChildren())
+            if (auto* box = dynamic_cast<ValueBoxComponent*>(child))
+            {
+                box->getProperties().set("embeddedValueRow", true);
+                box->getProperties().set("embeddedValueOnly", true);
+            }
+        splitCycle->setFooter(*splitCountControl);
         showSplit(0);
         syncTypeControl = std::make_unique<ChoiceControl>(owner.valueTreeState,
             owner.config.makeCrossoverParameterId("sync-type"), "NOTE-S");
@@ -91,8 +101,7 @@ public:
     {
         InstanceMainRows rows;
         rows.secondary = {processingInputControl.get(), nullptr, nullptr};
-        rows.splits[0] = splitCountControl.get();
-        rows.splits[1] = splitCycle.get();
+        rows.split = splitCycle.get();
         rows.actions = {soloModeControl.get(), nullptr};
         return rows;
     }

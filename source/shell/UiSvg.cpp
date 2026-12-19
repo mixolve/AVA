@@ -32,8 +32,6 @@ constexpr int sheetHeight = 224;
 const std::array specs {
     ElementSpec { "plugin-background",  {0, 0, sheetWidth, sheetHeight} },
     ElementSpec { "plugin-frame",       {1, 1, sheetWidth - 2, sheetHeight - 2}, true },
-    ElementSpec { "search-results-frame", {9, 30, 518, 37}, true, 0xffffffffu },
-    ElementSpec { "search-result-fill",      {18, 38, 500, 22}, false, 0xffffffffu },
     ElementSpec { "_x5F_control-tile-fill", {8, 80, 80, 80}, false, 0xff444444u },
     ElementSpec { "control-caption-fill",       {11, 98, 74, 44}, false, 0xffbbbbbbu },
     ElementSpec { "control-frame",      {8.5f, 80.5f, 79, 79}, true, 0xffbbbbbbu },

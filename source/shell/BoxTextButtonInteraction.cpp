@@ -70,9 +70,6 @@ void BoxTextButton::mouseDown(const juce::MouseEvent& event)
         return;
     }
 
-    if (bool(getProperties().getWithDefault("moduleChainTile", false))
-        && !getDockNameBounds().contains(event.getPosition())) return;
-
     if (bool(getProperties().getWithDefault("rowReadout", false)))
     {
         if (!bool(getProperties().getWithDefault("rowReadoutDrag", false))
@@ -96,11 +93,7 @@ void BoxTextButton::mouseDown(const juce::MouseEvent& event)
         // Pinned navigation tiles drag from the caption, not the action row.
         const bool captionDrag = dragFromNameOnly && onControlDrag != nullptr
             && getDockNameBounds().contains(event.getPosition());
-        // Keep the existing Ctrl-click permanent removal shortcut on the name.
-        const bool moduleRemove = bool(getProperties().getWithDefault("moduleChainTile", false))
-            && event.mods.isCtrlDown()
-            && getDockNameBounds().contains(event.getPosition());
-        if (!captionDrag && !moduleRemove && !selectsByName()) return;
+        if (!captionDrag && !selectsByName()) return;
     }
 
     const auto modifiedClick = (onModifiedClick != nullptr
@@ -208,16 +201,12 @@ void BoxTextButton::mouseUp(const juce::MouseEvent& event)
 
     // The release position is authoritative for clicks; only an actual
     // onControlDrag gesture suppresses the click.
-    const auto actCtrlClick = bool(getProperties().getWithDefault("moduleChainTile", false))
-        && clickModifiers.isCtrlDown()
-        && getDockNameBounds().contains(event.getPosition())
-        && getDockNameBounds().contains(event.getMouseDownPosition());
     const auto shouldClick = pointerDown && !dragActive
         && contains(event.getPosition())
         && (selectsByName() ? !event.mouseWasDraggedSinceMouseDown()
             && getDockNameBounds().contains(event.getPosition())
             && getDockNameBounds().contains(event.getMouseDownPosition())
-            : (!hasActionRow() || actCtrlClick || (getActionBounds().contains(event.getPosition())
+            : (!hasActionRow() || (getActionBounds().contains(event.getPosition())
                 && getActionBounds().contains(event.getMouseDownPosition()))))
         && !(reservesInternalControlRow(*this, getLocalBounds())
              && getInternalControlStrip(*this, getLocalBounds()).contains(event.getPosition()));

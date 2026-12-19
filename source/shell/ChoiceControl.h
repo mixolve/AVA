@@ -110,6 +110,9 @@ public:
     // Body click steps the associated viewport by exactly one tile/row.
     // Dragging the rail still uses the continuous range indicator.
     std::function<void(int)> onStepRequested;
+    void setNameDragAction(std::function<void(const juce::MouseEvent&, bool)> action)
+    { valueBox->onNameDrag = std::move(action); valueBox->repaint(); }
+    void setDropHighlighted(bool highlighted) { valueBox->setDragTargetHighlighted(highlighted); }
     void setNameAction(std::function<void()> action) { valueBox->onNameClick = std::move(action); valueBox->repaint(); }
     void finishScrollGesture() { flushPendingScroll(); }
     void stepByClick(int direction)

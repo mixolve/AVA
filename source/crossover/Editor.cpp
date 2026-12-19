@@ -1,4 +1,5 @@
 #include "../shell/ViewportScrollControl.h"
+#include "../shell/ToggleGridControl.h"
 #include "Editor.h"
 #include "Page.h"
 #include "RangePage.h"
@@ -72,32 +73,30 @@ CrossoverModuleComponent::CrossoverModuleComponent(Config configIn)
     visibleRangeIndex = juce::jmin(visibleRangeIndex, getActiveRangeCount() - 1);
 
     if (config.showCrossoverNavigation)
+    {
+        bandChoiceControl = std::make_unique<ToggleGridControl>("BAND-CH", "Chooses which frequency band the modules below belong to", 3);
         for (size_t range = 0; range < numRanges; ++range)
         {
-            auto button = std::make_unique<PushControl>("BAND-" + juce::String(int(range + 1)), false);
-            button->getProperties().set("pushPicksItem", true);
-            button->setRangeIndicatorsVisible(false);
-            button->setBottomIndicatorsVisible(config.showCrossoverSolo, false);
-            // Each tile selects its own band; the independent SOLO button is in row two.
-            button->onTrigger = [this, range] { if (range < getActiveRangeCount()) selectCrossoverRange(range); };
-            if (config.showCrossoverSolo)
-            {
-                const auto id = config.makeCrossoverSoloParameterId(range);
-                button->bindParameterIndicators(&valueTreeState, id);
-                auto indicator = std::make_unique<AccessoryButton>("SOLO");
-                indicator->bindParameter(valueTreeState, id);
-                // BAND and SOLO refer to the same parameter for SL. Pin the
-                // complete BAND tile, never its embedded SOLO face separately.
-                indicator->getProperties().set("independentDockSelection", false);
-                indicator->getProperties().set("disableDockSelection", true);
-                indicator->onClick = [this, range] { toggleManualSolo(range); };
-                button->getProperties().set("middleBandSolo", true);
-                button->setBottomAccessory(indicator.get());
-                bandSoloIndicators[range] = std::move(indicator);
-            }
-            addAndMakeVisible(*button);
-            bandControls[range] = std::move(button);
+            auto button = std::make_unique<AccessoryButton>(juce::String(int(range + 1)));
+            button->getProperties().set("disableDockSelection", true);
+            button->activeProvider = [this, range] { return range == visibleRangeIndex; };
+            button->onClick = [this, range] { if (range < getActiveRangeCount()) selectCrossoverRange(range); };
+            bandChoiceButtons[range] = &bandChoiceControl->add(std::move(button));
         }
+        addAndMakeVisible(*bandChoiceControl);
+        if (config.showCrossoverSolo)
+        {
+            bandSoloControl = std::make_unique<ToggleGridControl>("BAND-SS", "Plays only the chosen frequency bands", 3);
+            for (size_t range = 0; range < numRanges; ++range)
+            {
+                auto button = std::make_unique<AccessoryButton>(juce::String(int(range + 1)));
+                button->bindParameter(valueTreeState, config.makeCrossoverSoloParameterId(range));
+                button->onClick = [this, range] { toggleManualSolo(range); };
+                bandSoloButtons[range] = &bandSoloControl->add(std::move(button));
+            }
+            addAndMakeVisible(*bandSoloControl);
+        }
+    }
 
     if (config.showCrossoverControls) crossoverSettingsControls = makeCrossoverSettingsControls(*this);
     updateSoloState();
@@ -157,14 +156,10 @@ CrossoverModuleComponent::CrossoverModuleComponent(Config configIn)
         }
 }
 
-void CrossoverModuleComponent::configureModuleScrollTile(const juce::String& title,
-                                                        const std::function<bool()>& isBypassed,
-                                                        const std::function<void()>& toggle,
-                                                        const std::function<void()>& copy,
-                                                        const std::function<void()>& paste)
+void CrossoverModuleComponent::configureModuleScrollTile(const juce::String& title, const ModuleActions& actions)
 {
     for (const auto& page : rangePages)
-        if (page != nullptr) CrossoverRangePage::configureModuleScrollTile(*page, title, isBypassed, toggle, copy, paste);
+        if (page != nullptr) CrossoverRangePage::configureModuleScrollTile(*page, title, actions);
 }
 
 std::vector<juce::Component*> CrossoverModuleComponent::getMainControls()
@@ -173,9 +168,8 @@ std::vector<juce::Component*> CrossoverModuleComponent::getMainControls()
     pageViewport.setViewedComponent(nullptr, false);
 
     std::vector<juce::Component*> controls;
-    if (config.showCrossoverNavigation)
-        for (const auto& band : bandControls)
-            if (band != nullptr) controls.push_back(band.get());
+    if (bandChoiceControl != nullptr) controls.push_back(bandChoiceControl.get());
+    if (bandSoloControl != nullptr) controls.push_back(bandSoloControl.get());
     return controls;
 }
 
@@ -194,8 +188,8 @@ InstanceMainRows CrossoverModuleComponent::getInstanceMainRows() const
 void CrossoverModuleComponent::updateSoloState()
 {
     for (size_t range = 0; range < numRanges; ++range)
-        if (bandSoloIndicators[range] != nullptr)
-            bandSoloIndicators[range]->setEnabled(!autoSoloEnabled && getActiveRangeCount() > 1 && range < getActiveRangeCount());
+        if (bandSoloButtons[range] != nullptr)
+            bandSoloButtons[range]->setEnabled(!autoSoloEnabled && getActiveRangeCount() > 1 && range < getActiveRangeCount());
 }
 
 CrossoverModuleComponent::~CrossoverModuleComponent()

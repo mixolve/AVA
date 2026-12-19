@@ -1,4 +1,5 @@
 #pragma once
+#include "../shell/ModuleActions.h"
 #include "../shell/Controls.h"
 
 #include "../modules/shared/BlockCatalog.h"
@@ -19,7 +20,7 @@ class BoxTextButton;
 class ChoiceControl;
 class LocalChoiceControl;
 class LocalContinuousControl;
-class PushControl;
+class ToggleGridControl;
 class ParameterControl;
 class AccessoryButton;
 class CrossoverModulePage;
@@ -93,10 +94,7 @@ public:
     void mouseDown(const juce::MouseEvent& event) override;
     void refreshExternalState();
     void refreshRangeControls();
-    void configureModuleScrollTile(const juce::String& title, const std::function<bool()>& isBypassed,
-                                   const std::function<void()>& toggle,
-                                   const std::function<void()>& copy,
-                                   const std::function<void()>& paste);
+    void configureModuleScrollTile(const juce::String& title, const ModuleActions& actions);
     std::vector<juce::Component*> getMainControls();
     std::array<juce::Component*, 2> getMainSyncControls() const;
     InstanceMainRows getInstanceMainRows() const;
@@ -158,8 +156,9 @@ private:
     uint32_t lastAvailabilityRefresh = 0;
     Config config;
     juce::AudioProcessorValueTreeState& valueTreeState;
-    std::array<std::unique_ptr<PushControl>, numRanges> bandControls;
-    std::array<std::unique_ptr<AccessoryButton>, numRanges> bandSoloIndicators;
+    // BAND-CH picks the edited band, BAND-SS solos bands. The buttons are owned by the grids.
+    std::unique_ptr<ToggleGridControl> bandChoiceControl, bandSoloControl;
+    std::array<AccessoryButton*, numRanges> bandChoiceButtons {}, bandSoloButtons {};
     std::array<juce::RangedAudioParameter*, numRanges> soloParameters {};
     juce::RangedAudioParameter* activeSplitCountParameter = nullptr;
     std::array<std::unique_ptr<CrossoverModulePage>, numRanges> rangePages;

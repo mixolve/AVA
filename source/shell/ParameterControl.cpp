@@ -93,6 +93,7 @@ void ParameterControl::detach() noexcept
         valueBox->setNumericControlEnabled(false);
         valueBox->getProperties().set("persistentToggle", false);
         valueBox->bottomIndicators = {};
+        valueBox->bypassAttachment.reset();
         valueBox->slotAssignment = {};
     }
     attachment.reset();
@@ -400,6 +401,7 @@ void AccessoryButton::placeIn(juce::Rectangle<int> valueBounds)
 
 bool AccessoryButton::isActive() const
 {
+    if (activeProvider != nullptr) return activeProvider();
     const auto active = (parameter!=nullptr && parameter->convertFrom0to1(parameter->getValue())>=.5f)
         || (thresholdSource!=nullptr && thresholdSource->getValue()<muteThreshold);
     return active;
@@ -430,6 +432,8 @@ void AccessoryButton::mouseMove(const juce::MouseEvent& event)
     juce::Button::mouseMove(event);
     if (auto* field = findParentComponentOfClass<ParameterField>())
         field->repaintBottomHover(*this);
+    else if (auto* parent = getParentComponent())
+        parent->repaint(getBounds().expanded(3));
 }
 
 void AccessoryButton::mouseDown(const juce::MouseEvent& event)

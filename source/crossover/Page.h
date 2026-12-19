@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../shell/Style.h"
+
 #include <JuceHeader.h>
 #include "../shell/Controls.h"
 
@@ -15,18 +17,35 @@ public:
     CrossoverControlCycle() { setInterceptsMouseClicks(false, true); }
     void showOnly(juce::Component* selected)
     {
-        for (auto* child : getChildren()) child->setVisible(child == selected);
+        for (auto* child : getChildren()) child->setVisible(child == selected || child == footer);
+        if (footer != nullptr) footer->toFront(false);
+    }
+    // A value-only control that stays in the third row whatever is shown above.
+    void setFooter(juce::Component& component)
+    {
+        footer = &component;
+        addAndMakeVisible(component);
+        resized();
     }
     void resized() override
     {
-        for (auto* child : getChildren()) child->setBounds(getLocalBounds());
+        for (auto* child : getChildren())
+            if (child != footer) child->setBounds(getLocalBounds());
+        for (auto* child : getChildren())
+            if (child != footer && footer != nullptr)
+            {
+                footer->setBounds(getInternalControlStrip(*child, getLocalBounds()));
+                break;
+            }
     }
+private:
+    juce::Component* footer = nullptr;
 };
 
 struct InstanceMainRows
 {
     std::array<juce::Component*, 3> secondary {};  // CH IN (includes MUT and SOL)
-    std::array<juce::Component*, 2> splits {};     // XOVERS, one cycling SPLIT cell
+    juce::Component* split = nullptr;              // cycling SPLIT cell with XOVERS below
     std::array<juce::Component*, 2> actions {};    // MODE S (includes AUTO S)
 };
 

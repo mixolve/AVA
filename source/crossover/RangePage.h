@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../shell/ModuleActions.h"
 #include "Editor.h"
 #include "Page.h"
 #include "../modules/shared/DspUtilities.h"
@@ -30,10 +31,7 @@ public:
     void mouseDown(const juce::MouseEvent&) override;
     void hideIndependentBlocks();
     static void configureModuleScrollTile(juce::Component& block, const juce::String& caption,
-                                          const std::function<bool()>& isBypassed,
-                                          const std::function<void()>& toggle,
-                                          const std::function<void()>& copy,
-                                          const std::function<void()>& paste);
+                                          ModuleActions actions);
     std::vector<std::pair<int, juce::Component*>> independentBlocks(juce::Component& parent, int width);
 private:
     void applyGainOrder(const ava::modules::chain::gain::Order& order);

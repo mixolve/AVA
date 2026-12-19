@@ -175,7 +175,7 @@ public:
     {
         clearButton = std::make_unique<InternalControlButton>("clip-clear");
         clearButton->setButtonText("CLEAR");
-        clearButton->getProperties().set("controlHelp", "CLEAR. Resets this clipping counter to zero.");
+        clearButton->getProperties().set("controlHelp", "Sets this clip counter back to zero");
         clearButton->onClick = std::move(action);
         clearButton->slotAssignment = std::move(assignment);
         addAndMakeVisible(*clearButton);
@@ -302,6 +302,8 @@ public:
         }
     };
     std::array<BottomIndicator, 2> bottomIndicators;
+    // Several controls can share one bypass parameter: each repaints on any change.
+    std::unique_ptr<juce::ParameterAttachment> bypassAttachment;
     std::function<HostSlotGesture::Assignment()> slotAssignment;
     bool isBottomIndicatorVisible(int index) const;
     bool areRangeIndicatorsVisible() const;
@@ -324,6 +326,9 @@ public:
     void setHideCursorOnDrag(bool enabled) noexcept { hideCursorOnDrag = enabled; }
     std::function<void()> onResetRequested;
     std::function<void()> onNameClick;
+    // Dragging the name; the click action fires only when no drag started.
+    std::function<void(const juce::MouseEvent&, bool released)> onNameDrag;
+    bool nameDragging = false;
     void setIdleTextProvider(std::function<juce::String()> provider);
     juce::Rectangle<int> getValueBounds() const;
     bool hasSeparateValueZone() const;

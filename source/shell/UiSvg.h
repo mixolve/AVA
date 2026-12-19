@@ -5,7 +5,7 @@
 
 namespace ava::ui_svg
 {
-enum class Element { pluginBackground, pluginFrame, searchResultsFrame, searchResult,
+enum class Element { pluginBackground, pluginFrame,
                      controlBackground, controlBody, controlFrame,
                      controlButton, controlIndicator, routingPetal,
                      raisedProfile, depressedProfile,

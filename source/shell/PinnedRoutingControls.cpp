@@ -429,7 +429,6 @@ void AvaAudioProcessorEditor::refreshPinnedUnitStrip()
         tile->getProperties().set("routingPinnedTile", true);
         tile->getProperties().set("unitNavigationTile", true);
         tile->getProperties().set("disableDockSelection", true);
-        tile->getProperties().set("controlHelp", "Unit/track/FX slot; click to select UNIT");
         tile->setEnabled(!item.offline);
         tile->setSelectionHighlighted(!item.offline && item.id == selected);
         ValueBoxComponent::BottomIndicator bp;
@@ -489,7 +488,6 @@ void AvaAudioProcessorEditor::refreshNavigationView()
     syncVerticalScrollControl();
     if (controlSearchPanel != nullptr)
     {
-        controlSearchPanel->setEmptyFieldLabel(getDisplayedUnitView()->audioProcessor.getHostTrackName());
         controlSearchPanel->refreshMatches(true);
     }
     raisePinnedControls();

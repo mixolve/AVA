@@ -3,7 +3,7 @@
 #include "FilterSection.h"
 #include "../crossover/Editor.h"
 #include "Metrics.h"
-#include "ModuleList.h"
+#include "ModuleCatalog.h"
 #include "EditorSetup.h"
 #include "PresetSection.h"
 #include "../routing/Panel.h"
@@ -251,6 +251,9 @@ void AvaAudioProcessorEditor::paintOverChildren(juce::Graphics& g)
             auto clip = unitPage == UnitPage::linking
                     ? linkingViewport.getBounds()
                     : filterViewport.getBounds();
+            for (auto* row : getHeaderRows())
+                if (row != nullptr && row->isParentOf(target))
+                    clip = getLocalArea(row, row->getLocalBounds());
             if (unitPage == UnitPage::linking && slotsRow.content.isParentOf(target))
                 clip = clip.getIntersection(getLocalArea(&slotsRow.viewport, slotsRow.viewport.getLocalBounds()));
             if (unitPage == UnitPage::linking && linkingRow.content.isParentOf(target))
@@ -288,16 +291,17 @@ void AvaAudioProcessorEditor::applyPromptVisibility()
         for (auto* component : { blockChainModuleEditor.get(), dynModuleEditor.get() })
             if (component != nullptr) component->setVisible(false);
         filterViewport.setVisible(false);
+        updateMainHeaderVisibility();
     }
 }
 
 void AvaAudioProcessorEditor::raisePinnedControls()
 {
-    std::array<juce::Component*, 4> ordered {};
+    std::array<juce::Component*, 5> ordered {};
     int count = 0;
-    for (auto* component : std::array<juce::Component*, 4>{
-             controlSearchPanel.get(), &pinnedRoutingViewport,
-             pinnedRoutingScrollControl.get(), pinnedVerticalScrollControl.get()})
+    for (auto* component : std::array<juce::Component*, 5>{
+             &pinnedRoutingViewport, pinnedRoutingScrollControl.get(),
+             controlSearchPanel != nullptr ? &controlSearchPanel->getResultsZone() : nullptr, controlSearchPanel.get(), pinnedVerticalScrollControl.get()})
         if (component != nullptr && component->isVisible() && component->getParentComponent() == this)
             ordered[size_t(count++)] = component;
     if (count == 0) return;
@@ -630,25 +634,35 @@ void HeaderControlRow::setScrollLabel(const juce::String& label)
     scrollControl->setName(displayName.replaceCharacter('\n', ' ').toLowerCase());
 }
 
-void HeaderControlRow::setModuleActions(const std::function<bool()>& isBypassed,
-                                        const std::function<void()>& toggle,
-                                        const std::function<void()>& copy,
-                                        const std::function<void()>& paste,
-                                        const juce::String& copyId,
+void HeaderControlRow::setModuleActions(const ModuleActions& actions, const juce::String& copyId,
                                         const juce::String& pasteId, bool permanentFooter)
 {
     if (scrollControl == nullptr) return;
     scrollControl->setPermanentFooterActions(permanentFooter);
-    if (toggle)
-        scrollControl->setBottomActions({{"BP", toggle, isBypassed, -1, false, "module-slot-bypass"}, {"CP", copy, {}}, {"PT", paste, {}}});
+    scrollControl->getProperties().set("moduleHeader", true);
+    scrollControl->setNameDragAction(actions.drag);
+    // MENU page: order actions in row one, settings in row two.
+    const auto up = [move = actions.move] { move(-1); };
+    const auto down = [move = actions.move] { move(1); };
+    if (actions.toggleBypass)
+        scrollControl->setBottomActions({{"UP", up}, {"DL", actions.remove}, {"DN", down},
+            {"BP", actions.toggleBypass, actions.isBypassed, -1, false, "module-slot-bypass"},
+            {"CP", actions.copy}, {"PT", actions.paste}});
     else
-        scrollControl->setBottomActions({{"CP", copy, {}}, {"PT", paste, {}}});
+        scrollControl->setBottomActions({{"UP", up}, {"DL", actions.remove}, {"DN", down},
+            {"CP", actions.copy}, {"PT", actions.paste}});
     for (auto* child : scrollControl->getChildren())
         if (auto* button = dynamic_cast<juce::Button*>(child))
         {
-            if (button->getButtonText() == "CP") button->setComponentID(copyId);
-            else if (button->getButtonText() == "PT") button->setComponentID(pasteId);
+            const auto text = button->getButtonText();
+            if (text == "UP") button->setComponentID("module-up");
+            else if (text == "DL") button->setComponentID("module-delete");
+            else if (text == "DN") button->setComponentID("module-down");
+            else if (text == "CP") button->setComponentID(copyId);
+            else if (text == "PT") button->setComponentID(pasteId);
         }
+    scrollControl->setBottomActionEnabled("UP", actions.canMove(-1));
+    scrollControl->setBottomActionEnabled("DN", actions.canMove(1));
 }
 
 void HeaderControlRow::setScrollAction(ScrollAction action)
@@ -810,10 +824,15 @@ bool AvaAudioProcessorEditor::isDockOnly() const
         && bool(state.getProperty(shell_editor_ui::key("dock_only"), false));
 }
 
-int AvaAudioProcessorEditor::getMainViewportTop(int searchHeight) const noexcept
+int AvaAudioProcessorEditor::getMainViewportTop() const noexcept
 {
-    // Search, then the fixed INSTS row, each followed by the standard gap.
-    return searchHeight + getSquareControlSize(*this) + 3 * getUiGap(*this);
+    return getHeaderRowTop() + getSquareControlSize(*this) + getUiGap(*this);
+}
+
+int AvaAudioProcessorEditor::getHeaderRowTop() const noexcept
+{
+    // Below the pinned INSTS/UNITS row.
+    return getSquareControlSize(*this) + 2 * getUiGap(*this);
 }
 
 int AvaAudioProcessorEditor::getDockStripHeight() const noexcept
@@ -875,7 +894,12 @@ void AvaAudioProcessorEditor::applyDockVisibility()
     if (quickAccessScrollControl != nullptr) quickAccessScrollControl->setVisible(showDock);
     if (!dockOnly) return;
     filterViewport.setVisible(false);
-    if (controlSearchPanel != nullptr) controlSearchPanel->setVisible(false);
+    updateMainHeaderVisibility();
+    if (controlSearchPanel != nullptr)
+    {
+        controlSearchPanel->setVisible(false);
+        controlSearchPanel->getResultsZone().setVisible(false);
+    }
     pinnedRoutingViewport.setVisible(false);
     if (pinnedRoutingScrollControl != nullptr) pinnedRoutingScrollControl->setVisible(false);
     if (pinnedVerticalScrollControl != nullptr) pinnedVerticalScrollControl->setVisible(false);

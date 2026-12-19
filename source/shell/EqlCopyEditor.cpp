@@ -42,9 +42,6 @@ AvaAudioProcessorEditor::EqlCopyEditor::EqlCopyEditor(
     }
     for (size_t index = 0; index < 2; ++index)
         scrollRows[index]->setNameAction([this] { showParams = !showParams; owner.resized(); });
-    scrollRows[1]->setScrollActions(
-        {"CP", "eql-filter-copy", [this] { copyFilter(); }},
-        {"PT", "eql-filter-paste", [this] { pasteFilter(); }});
     scrollRows[2]->setScrollActions(
         {"AD", "eql-filter-add", [this] { addFilter(); }},
         {"SR", "eql-sort-all-filters", [this] { sortFilters(); }},
@@ -276,13 +273,16 @@ void AvaAudioProcessorEditor::EqlCopyEditor::revealTarget(const juce::Component*
 }
 
 void AvaAudioProcessorEditor::EqlCopyEditor::configureScrollTile(const juce::String& caption,
-    const std::function<bool()>& isBypassed, const std::function<void()>& toggle)
+    ModuleActions actions)
 {
     scrollRows.front()->setScrollLabel(caption);
     scrollRows[1]->setScrollLabel(caption);
-    scrollRows.front()->setModuleActions(isBypassed, toggle,
-        [this] { copyAllFilters(); }, [this] { pasteAllFilters(); },
-        "ALL\nCOPY", "ALL\nPASTE");
+    actions.copy = [this] { copyAllFilters(); };
+    actions.paste = [this] { pasteAllFilters(); };
+    scrollRows.front()->setModuleActions(actions, "ALL\nCOPY", "ALL\nPASTE");
+    actions.copy = [this] { copyFilter(); };
+    actions.paste = [this] { pasteFilter(); };
+    scrollRows[1]->setModuleActions(actions, "eql-filter-copy", "eql-filter-paste");
 }
 
 void AvaAudioProcessorEditor::EqlCopyEditor::selectFilter(int filterIndex)

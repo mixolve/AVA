@@ -165,7 +165,7 @@ AnaLvlsView::AnaLvlsView(AnaModuleProcessor& processorRef)
                                static_cast<float>((stereoInput + 1) % 3));
         updateFrame();
     };
-    stereoInputButton.getProperties().set("controlHelp", "Selects L/R or both channels for metering");
+    stereoInputButton.getProperties().set("controlHelp", "Chooses whether the meters read left, right or both channels");
     addAndMakeVisible(stereoInputButton);
     addAndMakeVisible(loudnessChannelButton);
     addAndMakeVisible(peakModeButton);

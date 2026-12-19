@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ModuleActions.h"
 #include "UiSvg.h"
 
 #include "Processor.h"
@@ -29,7 +30,7 @@ class PushControl;
 class ParameterControl;
 class RoutingPanel;
 class OscPanel;
-class ModuleList;
+class ModuleCatalog;
 
 // Implemented by the zoom/DPI wrapper that owns the host-facing editor window.
 class DockWindowResizer
@@ -90,6 +91,8 @@ public:
         if (emptySlots == slots) return;
         emptySlots = std::move(slots);
         repaint();
+        // Removed cells leave their editor-painted shadows in the margin.
+        repaintViewportShadowOverlay(*this);
     }
     void paint(juce::Graphics& graphics) override
     {
@@ -168,8 +171,7 @@ public:
     void layoutInline(juce::Rectangle<int> bounds, std::span<juce::Component* const> controls,
                       bool visible = true, std::span<const int> columnSpans = {});
     void setScrollLabel(const juce::String& label);
-    void setModuleActions(const std::function<bool()>& isBypassed, const std::function<void()>& toggle,
-                          const std::function<void()>& copy, const std::function<void()>& paste,
+    void setModuleActions(const ModuleActions& actions,
                           const juce::String& copyId = "module-copy-settings",
                           const juce::String& pasteId = "module-paste-settings",
                           bool permanentFooter = false);
@@ -291,7 +293,14 @@ private:
     void dismissTextPrompt();
     void prepareChildPrompt();
     void closeTextPrompt();
-    void ensureModuleList();
+    void ensureModuleCatalog();
+    void moveModule(size_t range, int uid, int direction);
+    bool canMoveModule(size_t range, int uid, int direction) const;
+    void removeModule(size_t range, int uid, bool permanently);
+    void dragModule(size_t range, int uid, const juce::MouseEvent& event, bool released);
+    void moveModuleTo(size_t range, int uid, int targetUid);
+    // Shown module tiles in chain order, rebuilt by every layout.
+    std::vector<std::pair<int, juce::Component::SafePointer<juce::Component>>> moduleBlocks;
     void refreshInstanceLinkControls();
     void configureUnitLinkActions(ChoiceField& field);
     void refreshReaperSidechainControls();
@@ -365,7 +374,9 @@ private:
     int getActiveFilterCount() const noexcept;
     void layoutQuickAccessStrip();
     int getDockStripHeight() const noexcept;
-    int getMainViewportTop(int searchHeight) const noexcept;
+    int getMainViewportTop() const noexcept;
+    int getHeaderRowTop() const noexcept;
+    std::array<juce::Component*, 4> getHeaderRows() noexcept;
     int getExpandedMinimumEditorHeight() const;
     void syncQuickAccessControls();
     void layoutCrossoverSection(juce::Rectangle<int>& bounds);
@@ -498,9 +509,11 @@ private:
     std::vector<QuickAccessItem> quickAccessItems;
     juce::String quickAccessOrderCache;
     std::unique_ptr<juce::TooltipWindow> dockTooltipWindow;
-    juce::Component::SafePointer<ControlSearchPanel> controlHelpPanel, nstStatusPanel;
     std::unique_ptr<juce::Component> controlHelpClickShield;
-    juce::String controlHelpText;
+    // Stops clicks reaching the INSTS/UNITS controls hidden under the hint.
+    juce::Component controlHelpBlocker;
+    juce::Rectangle<int> getControlHelpBounds() const;
+    juce::String controlHelpText, nstStatusText;
     bool controlHelpOverlayVisible = false;
     void paintControlHelpOverlay(juce::Graphics&);
     void updateControlHelp();
@@ -528,12 +541,12 @@ private:
     HeaderControlRow instanceMainRow {mainContent};
     BackgroundClickComponent xoverMainContent;
     HeaderControlRow xoverMainRow {xoverMainContent};
-    enum class MainHeaderPage { unit, instance, xover };
-    MainHeaderPage mainHeaderPage = MainHeaderPage::unit;
+    enum class MainHeaderPage { modules, unit, instance, xover };
+    MainHeaderPage mainHeaderPage = MainHeaderPage::modules;
     void cycleMainHeaderPage();
     void updateMainHeaderVisibility();
-    std::unique_ptr<ModuleList> moduleList;
-    int moduleListBand = -1;
+    std::unique_ptr<ModuleCatalog> moduleCatalog;
+    int moduleCatalogBand = -1;
     BackgroundClickComponent instanceContent;
     BackgroundClickComponent eqlContent;
     inline static constexpr std::array eqlScrollLabels {"EQL", "EQL", "FILTERS"};

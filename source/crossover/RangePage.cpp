@@ -192,10 +192,7 @@ void CrossoverRangePage::ParameterGroup::resized()
 }
 
 void CrossoverRangePage::configureModuleScrollTile(juce::Component& block, const juce::String& caption,
-                                                  const std::function<bool()>& isBypassed,
-                                                  const std::function<void()>& toggle,
-                                                  const std::function<void()>& copy,
-                                                  const std::function<void()>& paste)
+                                                  ModuleActions actions)
 {
     HeaderControlRow* row = nullptr;
     bool includeBypass = true;
@@ -209,8 +206,8 @@ void CrossoverRangePage::configureModuleScrollTile(juce::Component& block, const
     if (row != nullptr)
     {
         row->setScrollLabel(caption);
-        row->setModuleActions(isBypassed, includeBypass ? toggle : std::function<void()>{}, copy, paste,
-                              "module-copy-settings", "module-paste-settings", !includeBypass);
+        if (!includeBypass) actions.toggleBypass = {};
+        row->setModuleActions(actions, "module-copy-settings", "module-paste-settings", !includeBypass);
     }
 }
 
@@ -259,8 +256,8 @@ CrossoverRangePage::CrossoverRangePage(CrossoverModuleComponent& ownerIn,
     }
     if(owner.config.moduleKey=="chain") {
         for(const auto& block:ava::modules::chain::blocks::descriptions) {
-            const auto id=owner.config.makeRangeParameterId(rangeIndex,block.hiddenSuffix);
-            listenToParameter(id);
+            listenToParameter(owner.config.makeRangeParameterId(rangeIndex, block.hiddenSuffix));
+            listenToParameter(owner.config.makeRangeParameterId(rangeIndex, block.bypassSuffix));
         }
         refreshBlockVisibility();
     }
@@ -352,6 +349,8 @@ void CrossoverRangePage::handleAsyncUpdate()
 {
     owner.synchroniseManualSoloMaskFromParameters();
     refreshExternalState();
+    // The module header's BP follows bypass changes made from any of its controls.
+    repaint();
 }
 
 void CrossoverRangePage::refreshRows()
@@ -459,7 +458,7 @@ void CrossoverRangePage::addControlSpecs(const std::vector<CrossoverControlSpec>
             row->setName(spec.label);
             row->controlsInRow = spec.controlsInRow;
             if (spec.startNewControlRow) row->getProperties().set("startNewControlRow", true);
-            for (const auto& id : {degreeId, flipId, flipId + ".bypass"})
+            for (const auto& id : {degreeId, flipId})
                 if (owner.valueTreeState.getParameter(id) != nullptr) listenToParameter(id);
             parent.addAndMakeVisible(*row);
             rows.push_back(std::move(row));

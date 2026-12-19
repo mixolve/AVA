@@ -7,6 +7,7 @@ class AccessoryButton;
 class ParameterField : public juce::Component
 {
 public:
+    ~ParameterField() override;
     virtual juce::String getTitleText() const = 0;
     void setBottomAccessory(AccessoryButton* accessory);
     void enableQuickActions(ValueBoxComponent& value);
@@ -17,6 +18,7 @@ public:
     juce::Rectangle<int> primaryTextBounds(juce::Rectangle<int> bounds) const;
     juce::Rectangle<int> secondaryTextBounds(juce::Rectangle<int> bounds) const;
     bool quickActionsOpen() const noexcept { return hasQuickActions() && quickOpen; }
+    bool quickSharesFooter() const;
     void setQuickEditing(bool editing);
     bool isQuickActionAt(juce::Point<int> p) const noexcept
     { return hasQuickActions() && quickButton->isVisible() && quickButton->getBounds().contains(p); }
@@ -85,6 +87,19 @@ private:
     std::vector<std::unique_ptr<InternalControlButton>> middleActions;
     juce::Component::SafePointer<ValueBoxComponent> quickValue;
     bool quickOpen = false, quickEditing = false;
+    // Registered only while MENU is open.
+    struct OutsideAction final : juce::MouseListener
+    {
+        explicit OutsideAction(ParameterField& fieldIn) : field(fieldIn) {}
+        void mouseDown(const juce::MouseEvent& event) override { dismiss(event); }
+        void mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails&) override { dismiss(event); }
+        void dismiss(const juce::MouseEvent& event)
+        {
+            if (event.eventComponent != &field && !field.isParentOf(event.eventComponent)) field.setQuickOpen(false);
+        }
+        ParameterField& field;
+    } outsideAction {*this};
+    void setQuickOpen(bool open);
     bool permanentFooterActions = false;
     bool rangeIndicatorsVisible = true;
     int bottomIndicatorSize = 8;

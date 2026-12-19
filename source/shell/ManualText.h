@@ -8,6 +8,13 @@
 // Each painted text field retains its own bounded horizontal scroll position.
 namespace ava::manual_text
 {
+// Side margin of every text run inside its field.
+inline constexpr int textInset = 4;
+// Very narrow fields give the margin up before the text itself.
+inline int insetFor(int fieldWidth, int markerWidth) noexcept
+{
+    return juce::jlimit(0, textInset, (fieldWidth - 3 * markerWidth) / 2);
+}
 inline constexpr const char* helpShieldId = "ava-control-help-shield";
 inline const juce::Identifier stateKey { "ava.manualTextState" };
 struct Field
@@ -106,6 +113,8 @@ inline bool draw(const juce::String& text, juce::Rectangle<int> bounds,
                  juce::Justification justification, Measure measure, Draw paint)
 {
     if (text.isEmpty() || bounds.isEmpty()) return false;
+    const auto fieldBounds = bounds; // wheel target and offset identity
+    bounds = bounds.reduced(insetFor(bounds.getWidth(), int(measure("*"))), 0);
     const auto length = text.length();
     const auto width = double(measure(text));
     const bool capped = needsCellPan(text);
@@ -133,14 +142,14 @@ inline bool draw(const juce::String& text, juce::Rectangle<int> bounds,
     const auto marker = window;
 
     Field local;
-    local.bounds = bounds;
+    local.bounds = fieldBounds;
     local.text = text;
     Field* field = &local;
     if (paintOwner != nullptr)
     {
         auto* state = stateFor(*paintOwner, true);
         auto it = std::find_if(state->fields.begin(), state->fields.end(),
-            [&](const Field& f) { return f.bounds == bounds; });
+            [&](const Field& f) { return f.bounds == fieldBounds; });
         if (it == state->fields.end())
         {
             state->fields.push_back(local);

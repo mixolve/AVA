@@ -1,10 +1,14 @@
 #pragma once
 
+#include "ChoiceControl.h"
 #include "Controls.h"
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <vector>
+
+class DockSlotContent;
 
 struct ControlSearchEntry
 {
@@ -24,8 +28,9 @@ public:
     std::function<std::vector<ControlSearchEntry>(const juce::String&)> findMatches;
     std::function<void(ControlSearchEntry)> onChoose;
 
-    int getDisplayedHeight() const noexcept;
-    int getPreferredHeight() const noexcept;
+    // Scroll tile plus three result rows; the editor lays it over the header row.
+    juce::Component& getResultsZone() noexcept { return resultsZone; }
+    bool hasShownResults() const noexcept { return !resultsDismissed && !results.empty(); }
     std::function<void()> onDisplayChanged;
     void refreshMatches(bool preservePosition = false);
     void focusSearch();
@@ -34,12 +39,7 @@ public:
     std::function<void(bool, bool, bool)> onClipboardActionsChanged;
     void setClipboardActionHost(juce::Component* host);
     void performClipboardAction(bool paste);
-    void setHelpText(const juce::String& text);
-    void setHoverStatus(const juce::String& text);
-    void setEmptyFieldLabel(const juce::String& text);
     void resized() override;
-    void paint(juce::Graphics&) override;
-    void paintOverChildren(juce::Graphics&) override;
     void visibilityChanged() override;
 
 private:
@@ -120,7 +120,6 @@ private:
     SearchPopupMouseListener searchPopupMouseListener { *this };
     OutsideEditClickListener outsideEditClickListener { *this };
     juce::Component::SafePointer<juce::Component> mouseListenerRoot;
-    juce::String searchTextBeforeEdit;
     juce::Component::SafePointer<juce::Component> clipboardActionHost;
     juce::Range<int> clipboardSelection;
     bool clipboardActionsOpen = false;
@@ -140,12 +139,24 @@ private:
     SearchResultsViewport listViewport;
     ResultCanvas resultsCanvas;
     std::vector<ControlSearchEntry> results;
-    juce::String helpText, hoverStatus;
-    juce::String emptyFieldLabel;
-    juce::Point<int> resultsScrollBeforeHelp;
     int selectedRow = -1;
     bool resultsDismissed = false;
-    juce::Rectangle<int> frame;
+    class ResultsZone final : public juce::Component
+    {
+    public:
+        explicit ResultsZone(ControlSearchPanel& ownerIn) : owner(ownerIn) {}
+        void resized() override;
+    private:
+        juce::Rectangle<int> listFrame() const;
+        ControlSearchPanel& owner;
+    };
+    LocalContinuousControl resultsScroll {"RESULTS"};
+    ResultsZone resultsZone {*this};
+    // The three result cells; the editor paints their frames' shadows.
+    std::unique_ptr<DockSlotContent> resultCells;
+    int rowHeight = 1;
+    void syncResultsScroll();
     void updateQuery();
     void reopenResults();
+    void exitSearch();
 };

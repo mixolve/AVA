@@ -32,62 +32,62 @@ namespace {
 juce::String parameterHelp(const juce::String& id)
 {
     static constexpr std::pair<const char*, const char*> hints[] {
-        {"mode", "Selects live or offline analysis."},
-        {"display", "Selects the analyzer to display."},
-        {"monitor", "Selects the signal displayed by the analyzer."},
-        {"overall-monitor", "Selects channels for the full source waveform."},
-        {"monitor-mode", "Selects the channels used by this graph."},
-        {"compensation", "Compensates display alignment latency"},
-        {"kst", "Selects the second offline take"},
-        {"time", "Sets the display duration in milliseconds."},
-        {"note-length", "Sets the display duration in musical notes."},
-        {"time-base", "Selects a time unit for the display duration."},
-        {"freq-scale", "Selects the layout of the frequency axis."},
-        {"palette", "Selects the spectrogram color palette."},
-        {"fft-size", "Sets the Fourier analysis window size."},
-        {"fft-overlap", "Sets FFT window overlap"},
-        {"time-overlap", "Sets spectrogram update overlap"},
-        {"avg-time", "Sets the time used to average spectral data."},
-        {"smoothing", "Smooths neighbouring frequencies"},
-        {"slope", "Tilts display level across frequencies"},
-        {"range-high", "Sets the upper limit of the display range."},
-        {"range-low", "Sets the lower limit of the display range."},
-        {"hi-quality", "Enables high-quality spectrogram rendering."},
-        {"left-to-right", "Draws the live display from left to right."},
-        {"split-view", "Splits channel pair into separate plots"},
-        {"filled", "Fills the area below the graph."},
-        {"graph-2", "Shows the second graph."},
-        {"graph-1-type", "Chooses what the first graph displays."},
-        {"graph-2-type", "Chooses what the second graph displays."},
-        {"graph-1-color", "Sets the color of the first graph."},
-        {"graph-2-color", "Sets the color of the second graph."},
-        {"graph-opacity", "Sets the opacity of the graph."},
-        {"anti-alias", "Smooths jagged edges in the graph."},
-        {"clear-on-play", "Clears display at playback start"},
-        {"reset-click", "Enables resetting the display by clicking it."},
-        {"zoom-horiz", "Shows horizontal zoom controls."},
-        {"zoom-vert", "Shows vertical zoom controls."},
-        {"ro-horiz", "Shows horizontal axis readouts."},
-        {"ro-vert", "Shows vertical axis readouts."},
-        {"cur-hzr", "Shows the horizontal cursor value."},
-        {"cur-vert", "Shows the vertical cursor value."},
-        {"cur-note", "Shows musical note at cursor frequency"},
-        {"cross-count", "Sets the number of crossover points."},
-        {"opacity", "Sets the opacity of the waveform."},
-        {"tools", "Shows the scope editing tools."},
-        {"rms-window", "Sets the averaging time for the RMS meter."},
-        {"peak-hold", "Sets how long the peak meter holds a maximum."},
-        {"readout-interval", "Sets how often the meter readouts update."},
+        {"mode", "Live follows playback; offline analyses a captured take"},
+        {"display", "Chooses which analyzer view is shown"},
+        {"monitor", "Chooses which signal is shown, such as stereo, left/right or mid/side"},
+        {"overall-monitor", "Channels shown in the unsplit waveform"},
+        {"monitor-mode", "Chooses which channels this graph is built from"},
+        {"compensation", "Delays the picture to line it up with the sound you hear"},
+        {"kst", "Keeps the second offline take so the two can be compared"},
+        {"time", "How many milliseconds of audio the view spans"},
+        {"note-length", "How long a stretch the view spans, as a note length"},
+        {"time-base", "Time is set in milliseconds or as a note length"},
+        {"freq-scale", "How frequencies are spaced along the axis"},
+        {"palette", "Colour scheme of the spectrogram"},
+        {"fft-size", "Larger size shows finer frequency detail but reacts more slowly"},
+        {"fft-overlap", "How much analysis windows overlap. Higher updates more smoothly"},
+        {"time-overlap", "How densely the spectrogram samples time. Higher gives more detail"},
+        {"avg-time", "Averages the spectrum over this time to calm its movement"},
+        {"smoothing", "Evens out neighbouring frequencies for a cleaner curve"},
+        {"slope", "Tilts the picture so that highs or lows are easier to read"},
+        {"range-high", "Loudest level shown"},
+        {"range-low", "Quietest level shown"},
+        {"hi-quality", "Draws a finer spectrogram at a higher CPU cost"},
+        {"left-to-right", "Draws new audio from the left side towards the right"},
+        {"split-view", "Gives each channel of the pair its own plot"},
+        {"filled", "Fills the area under the graph line"},
+        {"graph-2", "Shows or hides the second graph"},
+        {"graph-1-type", "What the first graph shows"},
+        {"graph-2-type", "What the second graph shows"},
+        {"graph-1-color", "Colour of the first graph"},
+        {"graph-2-color", "Colour of the second graph"},
+        {"graph-opacity", "How solid or see-through the graph is"},
+        {"anti-alias", "Draws smoother graph lines"},
+        {"clear-on-play", "Clears the picture each time playback starts"},
+        {"reset-click", "Lets you reset the display by clicking it"},
+        {"zoom-horiz", "Shows or hides the horizontal zoom bar"},
+        {"zoom-vert", "Shows or hides the vertical zoom bar"},
+        {"ro-horiz", "Shows or hides the values along the horizontal axis"},
+        {"ro-vert", "Shows or hides the values along the vertical axis"},
+        {"cur-hzr", "Shows the value at the horizontal line of the cursor"},
+        {"cur-vert", "Shows the value at the vertical line of the cursor"},
+        {"cur-note", "Shows the musical note of the frequency under the cursor"},
+        {"cross-count", "Number of points that split the waveform into frequency bands"},
+        {"opacity", "How solid or see-through the waveform is"},
+        {"tools", "Shows or hides the waveform tools"},
+        {"rms-window", "Time window over which the RMS meter averages"},
+        {"peak-hold", "How long the highest peak stays marked"},
+        {"readout-interval", "How often the meter numbers are refreshed"},
     };
     const auto key = id.containsChar('/') ? id.fromLastOccurrenceOf("/", false, false) : id;
-    if (id == "corr/mode") return "Selects the correlation analysis mode.";
-    if (id == "unit/main/monitor") return "Selects offline monitoring source";
-    if (id == "lvls/peak-rms/range-high") return "Sets upper peak/RMS display limit in dB";
-    if (id == "lvls/peak-rms/range-low") return "Sets lower peak/RMS display limit in dB";
-    if (id.startsWith("lvls/") && key == "range-high") return "Sets the upper loudness display limit in LUFS.";
-    if (id.startsWith("lvls/") && key == "range-low") return "Sets the lower loudness display limit in LUFS.";
-    if (key.startsWith("cross-") && key != "cross-count") return "Sets the frequency of this crossover point.";
-    if (key == "visible") return "Shows this group of meter readouts.";
+    if (id == "corr/mode") return "Chooses how the stereo correlation is shown";
+    if (id == "unit/main/monitor") return "Chooses what you hear while in offline mode";
+    if (id == "lvls/peak-rms/range-high") return "Top of the peak and RMS meter scale, in dB";
+    if (id == "lvls/peak-rms/range-low") return "Bottom of the peak and RMS meter scale, in dB";
+    if (id.startsWith("lvls/") && key == "range-high") return "Top of the loudness meter scale, in LUFS";
+    if (id.startsWith("lvls/") && key == "range-low") return "Bottom of the loudness meter scale, in LUFS";
+    if (key.startsWith("cross-") && key != "cross-count") return "Frequency of this split point";
+    if (key == "visible") return "Shows or hides this group of meter readings";
     for (const auto& [name, description] : hints)
         if (key == name) return description;
     return {};
@@ -770,30 +770,30 @@ void View::buildControls()
         refreshWindowControls();
     });
     windowButton->getProperties().set("pushOpensWindow", true);
-    windowButton->getProperties().set("controlHelp", "Opens or closes the analyzer window.");
+    windowButton->getProperties().set("controlHelp", "Opens or closes the separate analyzer window");
     snapshotsButton = addAction(mainRow, "SNAPS", [this] { showSnapshots(); });
     snapshotsButton->getProperties().set("pageCornerArrow", true);
-    snapshotsButton->getProperties().set("controlHelp", "Opens the saved spectrum snapshots.");
+    snapshotsButton->getProperties().set("controlHelp", "Shows the spectrum snapshots you saved");
     auto* modeField = addParameter(mainRow, P::analysisModeParameterId, "MODE",
         [this] { return offline.isAvailable() || processor->isOfflineMode(); });
     auto* displayField = addParameter(mainRow, P::displayChoiceParameterId, "DISPLAY");
     takeControl = addLocalChoice(mainRow, "TAKE", { "TAKE 1", "TAKE 2" },
         [this](int index) { processor->setSelectedOfflineTakeNumber(index + 1); }, trackTake);
     freezeControl = addLocalChoice(mainRow, "FREEZE", toggleChoices, [this](int index) { setFrozen(index != 0); }, realtime);
-    takeControl->getProperties().set("controlHelp", "Selects the offline take used by the analyzer.");
-    freezeControl->getProperties().set("controlHelp", "Freezes the current live analyzer display.");
+    takeControl->getProperties().set("controlHelp", "Chooses which of the two captured takes is shown");
+    freezeControl->getProperties().set("controlHelp", "Stops the live picture so you can study it");
     freezeControl->setToggleAppearance(true);
     addParameter(mainRow, P::compensationParameterId, "COMP", realtime);
     auto* offlineMonitorField = addParameter(mainRow, P::offlineMonitorParameterId, "MONITOR", offlineReady);
     auto* keepField = addParameter(mainRow, P::offlineKeepSecondTakeParameterId, "KST", offlineReady);
     auto* refreshField = addAction(mainRow, "REFR", [this] { processor->forceOfflineRefresh(); }, offlineReady);
     refreshField->setDisplayText("REFR");
-    refreshField->getProperties().set("controlHelp", "Refreshes the cached offline analysis.");
+    refreshField->getProperties().set("controlHelp", "Analyses the audio again");
     topControl = addLocalChoice(mainRow, "ONTOP", toggleChoices, [this](int index) {
         processor->getParameters().state.setProperty("ana.settings.alwaysOnTop", index != 0, nullptr);
         if (window) window->setPinned(index != 0);
     });
-    topControl->getProperties().set("controlHelp", "Pins the analyzer window above other windows.");
+    topControl->getProperties().set("controlHelp", "Keeps the analyzer window on top of other windows");
     topControl->setToggleAppearance(true);
 
     const auto makeButton = [this](AnaRowsControl& group, const char* id, const char* label,
@@ -849,12 +849,12 @@ void View::buildControls()
             return ana::submodules::selectedId(row == corrRow ? corr : spec, map, corrMode);
         };
         const auto* verticalZoom = select(P::specVerticalZoomParameterId, P::corrVerticalZoomParameterId);
-        auto& views = addControlGroup(row, verticalZoom, "VIEWS", "Shows zoom and axis readout switches.", visible);
+        auto& views = addControlGroup(row, verticalZoom, "VIEWS", "Switches for zoom bars and axis values", visible);
         const auto horizontal = [this, map] { return !map || processor->isOfflineMode(); };
         views.middle = {
-            makeToggle(views, verticalZoom, "ZMV", "Shows vertical zoom controls."),
+            makeToggle(views, verticalZoom, "ZMV", "Shows or hides the vertical zoom bar"),
             makeToggle(views, select(P::specVerticalReadoutsParameterId, P::corrVerticalReadoutsParameterId),
-                       "ROV", "Shows vertical axis readouts.")
+                       "ROV", "Shows or hides the values along the vertical axis")
         };
         views.bottom = {
             makeToggle(views, select(P::specHorizontalZoomParameterId, P::corrHorizontalZoomParameterId),
@@ -867,17 +867,17 @@ void View::buildControls()
         auto& cursor = addControlGroup(row, horizontalCursor, "CURSOR",
                                        "Controls cursor readouts and display resets.", std::move(visible));
         cursor.middle = {
-            makeToggle(cursor, horizontalCursor, "CH", "Shows the horizontal cursor value."),
+            makeToggle(cursor, horizontalCursor, "CH", "Shows the value at the horizontal line of the cursor"),
             makeToggle(cursor, select(P::specCursorVerticalReadoutParameterId, P::corrCursorVerticalReadoutParameterId),
-                       "CV", "Shows the vertical cursor value."),
+                       "CV", "Shows the value at the vertical line of the cursor"),
             makeToggle(cursor, select(P::specCursorNotesParameterId, P::corrCursorNotesParameterId),
-                       "CN", "Shows musical note at cursor frequency")
+                       "CN", "Shows the musical note of the frequency under the cursor")
         };
         cursor.bottom = {
             makeToggle(cursor, select(P::specClearOnPlayParameterId, P::corrClearOnPlayParameterId),
-                       "CLR", "Clears display at playback start", realtime),
+                       "CLR", "Clears the picture each time playback starts", realtime),
             makeToggle(cursor, select(P::specResetClickParameterId, P::corrResetClickParameterId),
-                       "RST", "Enables click-to-reset graph", realtime)
+                       "RST", "Lets you reset the graph by clicking it", realtime)
         };
     };
 
@@ -914,9 +914,9 @@ void View::buildControls()
         time->addChildComponent(*field);
         groupedFields.push_back(field);
     }
-    timeBase->getProperties().set("controlHelp", "Selects milliseconds or musical note length.");
-    timeMs->getProperties().set("controlHelp", "Sets the display duration in milliseconds.");
-    timeNote->getProperties().set("controlHelp", "Sets the display duration in musical notes.");
+    timeBase->getProperties().set("controlHelp", "Time is set in milliseconds or as a note length");
+    timeMs->getProperties().set("controlHelp", "How many milliseconds of audio the view spans");
+    timeNote->getProperties().set("controlHelp", "How long a stretch the view spans, as a note length");
     timeBase->setVisible(true);
     time->middle = {timeBase};
     groupRefresh.push_back([this, timePtr, timeMs, timeNote, map] {
@@ -945,9 +945,9 @@ void View::buildControls()
         groupedControls.push_back(std::move(group));
     };
 
-    groupLevelValues("MODE", "Selects analysis mode and display.", modeField, displayField);
+    groupLevelValues("MODE", "Chooses live or offline analysis and which view is shown", modeField, displayField);
     auto takeGroup = std::make_unique<AnaRowsControl>("TAKE");
-    takeGroup->getProperties().set("controlHelp", "Selects offline take and monitoring");
+    takeGroup->getProperties().set("controlHelp", "Chooses the captured take and whether you hear it");
     embedValue(*takeGroup, *takeControl);
     embedValue(*takeGroup, *keepField);
     embedValue(*takeGroup, *offlineMonitorField);
@@ -957,8 +957,8 @@ void View::buildControls()
     takeGroup->bottom = {keepField, offlineMonitorField};
     groupAnchors.emplace_back(takeControl, takeGroup.get());
     groupedControls.push_back(std::move(takeGroup));
-    groupLevelValues("WINDOW", "Opens or pins the analyzer window", windowButton, topControl);
-    groupLevelValues("REFR", "Refreshes offline or freezes live display", refreshField, freezeControl);
+    groupLevelValues("WINDOW", "Opens the analyzer window or keeps it on top", windowButton, topControl);
+    groupLevelValues("REFR", "Offline: analyse again. Live: freeze the picture", refreshField, freezeControl);
 
     for (bool map : {false, true})
     {
@@ -970,23 +970,23 @@ void View::buildControls()
         if (map)
         {
             auto* leftToRight = add(P::specMapLeftToRightParameterId, "L-TO-R", realtime);
-            groupLevelValues("MONITOR", "Selects channels and scroll direction", monitorField, leftToRight);
+            groupLevelValues("MONITOR", "Chooses the channels shown and the scrolling direction", monitorField, leftToRight);
             auto* scale = add(P::specFrequencyScaleParameterId, "SCALE");
             auto* slope = add(P::specSlopeParameterId, "SLOPE");
-            groupLevelValues("SHAPE", "Sets frequency scale and slope.", scale, slope);
+            groupLevelValues("SHAPE", "Spacing of the frequency axis and the tilt of the picture", scale, slope);
             auto* mapMs = add(P::specMapTimeParameterId, "TIME", realtime, [this] { return !processor->isSpecMapTimeNoteBased(); });
             auto* mapNote = add(P::specMapNoteLengthParameterId, "TIME", realtime, [this] { return processor->isSpecMapTimeNoteBased(); });
             auto* mapBase = add(P::specMapTimeBaseParameterId, "TIMEBAS", realtime);
             groupTime(mapMs, mapNote, mapBase, true);
             auto* palette = add(P::specMapColourMapParameterId, "PALETTE");
             auto* hqr = add(P::specMapHighQualityRenderingParameterId, "HQR");
-            groupLevelValues("PALETTE", "Sets colour palette and rendering quality.", palette, hqr);
+            groupLevelValues("PALETTE", "Colours of the map and how finely it is drawn", palette, hqr);
             auto* fftSize = add(P::specFftSizeParameterId, "FFT-SZ");
             auto* overlap = add(P::specMapTimeOverlapParameterId, "TIME-OVR");
-            groupLevelValues("FFT", "Sets FFT size and time overlap.", fftSize, overlap);
+            groupLevelValues("FFT", "Frequency detail and how densely time is sampled", fftSize, overlap);
             auto* high = add(P::specRangeHighParameterId, "AMP-HI");
             auto* low = add(P::specRangeLowParameterId, "AMP-LO");
-            groupLevelValues("AMP-R", "Sets amplitude range.", high, low);
+            groupLevelValues("AMP-R", "Loudest and quietest level shown", high, low);
         }
         else
         {
@@ -995,7 +995,7 @@ void View::buildControls()
                 const auto value = mode ? static_cast<ana::spec::MonitorMode>(juce::roundToInt(mode->load())) : ana::spec::MonitorMode::stereo;
                 return value == ana::spec::MonitorMode::leftRight || value == ana::spec::MonitorMode::midSide;
             });
-            groupLevelValues("MONITOR", "Selects input channels and split display.", monitorField, splitField);
+            groupLevelValues("MONITOR", "Chooses the channels shown and whether they get separate views", monitorField, splitField);
             auto* scale = add(P::specFrequencyScaleParameterId, "SCALE");
             auto* fftSize = add(P::specFftSizeParameterId, "FFT-SZ");
             auto* fftOverlap = add(P::specFftOverlapParameterId, "FFT-OVR");
@@ -1004,14 +1004,14 @@ void View::buildControls()
             auto* smooth = add(P::specSmoothingParameterId, "SMOOTH");
             groupLevelValues("FILTER", "Sets averaging time and frequency smoothing.", avg, smooth);
             auto* slope = add(P::specSlopeParameterId, "SLOPE");
-            groupLevelValues("SHAPE", "Sets frequency scale and slope.", scale, slope);
+            groupLevelValues("SHAPE", "Spacing of the frequency axis and the tilt of the picture", scale, slope);
             auto& style = addControlGroup(row, P::specFilledDisplayParameterId, "STYLE", "Sets graph fill and anti-aliasing.", {});
-            style.middle = {makeToggle(style, P::specFilledDisplayParameterId, "FILLED", "Fills the graph.")};
-            style.bottom = {makeToggle(style, P::specAntiAliasParameterId, "ALIAS", "Smooths graph edges.")};
+            style.middle = {makeToggle(style, P::specFilledDisplayParameterId, "FILLED", "Fills the area under the graph line")};
+            style.bottom = {makeToggle(style, P::specAntiAliasParameterId, "ALIAS", "Draws smoother graph lines")};
             auto& graph2 = addControlGroup(row, P::specSecondGraphParameterId, "GRAPH-2", "Sets graph 2, averaging and opacity", {});
             auto* opacity = add(P::specGraphOpacityParameterId, "OPACITY");
             graph2.middle = {makeToggle(graph2, P::specSecondGraphParameterId, "ON/OFF", "Shows the second graph.", realtime),
-                             makeToggle(graph2, P::specFirstGraphAofParameterId, "AOF", "Forces averaging in offline mode.")};
+                             makeToggle(graph2, P::specFirstGraphAofParameterId, "AOF", "Averages the picture in offline mode too")};
             embedValue(graph2, *opacity);
             graph2.bottom = {opacity};
             auto* first = add(P::specFirstGraphTypeParameterId, "1ST-TYP");
@@ -1042,8 +1042,8 @@ void View::buildControls()
         const auto* filled = ana::submodules::selectedId(P::corrFilledDisplayParameterId, false, mode);
         const auto* alias = ana::submodules::selectedId(P::corrAntiAliasParameterId, false, mode);
         auto& style = addControlGroup(corrRow, filled, "STYLE", "Sets graph fill and anti-aliasing.", visible);
-        style.middle = {makeToggle(style, filled, "FILLED", "Fills the graph.")};
-        style.bottom = {makeToggle(style, alias, "ALIAS", "Smooths graph edges.")};
+        style.middle = {makeToggle(style, filled, "FILLED", "Fills the area under the graph line")};
+        style.bottom = {makeToggle(style, alias, "ALIAS", "Draws smoother graph lines")};
         auto* graph2 = add(P::corrSecondGraphParameterId, "GRAPH-2", realtime);
         auto* opacity = add(P::corrGraphOpacityParameterId, "OPACITY");
         groupLevelValues("GRAPH-2", "Shows the second graph and sets graph opacity.", graph2, opacity);
@@ -1058,36 +1058,36 @@ void View::buildControls()
 
     auto* rmsWindow = addParameter(lvlsRow, P::lvlsRmsWindowMsParameterId, "RMS-WIN", realtime);
     auto* peakHold = addParameter(lvlsRow, P::lvlsPeakHoldMsParameterId, "PK-HOLD", realtime);
-    groupLevelValues("TIME", "Sets the RMS window and peak hold times.", rmsWindow, peakHold);
+    groupLevelValues("TIME", "Averaging time of the level meter and how long peaks stay visible", rmsWindow, peakHold);
 
     auto* peakHigh = addParameter(lvlsRow, P::lvlsPeakRangeHighParameterId, "PEAK-HI");
     auto* peakLow = addParameter(lvlsRow, P::lvlsPeakRangeLowParameterId, "PEAK-LO");
-    groupLevelValues("PEAK-R", "Sets upper/lower peak meter limits", peakHigh, peakLow);
+    groupLevelValues("PEAK-R", "Top and bottom of the peak meter scale", peakHigh, peakLow);
 
     auto* lufsHigh = addParameter(lvlsRow, P::lvlsLoudnessRangeHighParameterId, "LUFS-HI");
     auto* lufsLow = addParameter(lvlsRow, P::lvlsLoudnessRangeLowParameterId, "LUFS-LO");
-    groupLevelValues("LUFS-R", "Sets upper/lower loudness meter limits", lufsHigh, lufsLow);
+    groupLevelValues("LUFS-R", "Top and bottom of the loudness meter scale", lufsHigh, lufsLow);
 
     auto cursor = std::make_unique<AnaRowsControl>("CURSOR");
-    cursor->getProperties().set("controlHelp", "Sets the readout interval and display resets.");
+    cursor->getProperties().set("controlHelp", "How often numbers update and when the display clears");
     auto* interval = addParameter(lvlsRow, P::lvlsReadoutIntervalMsParameterId, "RO-TIME", realtime);
     embedValue(*cursor, *interval);
     cursor->middle = {interval};
     cursor->bottom = {
-        makeToggle(*cursor, P::lvlsClearOnPlayParameterId, "CLR", "Clears the meter at playback start.", realtime),
-        makeToggle(*cursor, P::lvlsResetClickParameterId, "RST", "Enables click-to-reset meter", realtime)
+        makeToggle(*cursor, P::lvlsClearOnPlayParameterId, "CLR", "Clears the meters each time playback starts", realtime),
+        makeToggle(*cursor, P::lvlsResetClickParameterId, "RST", "Lets you reset a meter by clicking it", realtime)
     };
     groupAnchors.emplace_back(interval, cursor.get());
     groupedControls.push_back(std::move(cursor));
 
     auto& levelViews = addControlGroup(lvlsRow, P::lvlsPeakRmsVisibleParameterId, "VIEWS",
-                                        "Shows peak, loudness and other meters", {});
+                                        "Chooses which groups of meters are visible", {});
     levelViews.middle = {
-        makeToggle(levelViews, P::lvlsPeakRmsVisibleParameterId, "PKR", "Shows the peak and RMS meters."),
-        makeToggle(levelViews, P::lvlsLoudnessVisibleParameterId, "LDN", "Shows the loudness meters.")
+        makeToggle(levelViews, P::lvlsPeakRmsVisibleParameterId, "PKR", "Shows or hides the peak and average level meters"),
+        makeToggle(levelViews, P::lvlsLoudnessVisibleParameterId, "LDN", "Shows or hides the loudness meters")
     };
     levelViews.bottom = {
-        makeToggle(levelViews, P::lvlsMetricsVisibleParameterId, "OTHERS", "Shows the remaining level metrics.")
+        makeToggle(levelViews, P::lvlsMetricsVisibleParameterId, "OTHERS", "Shows or hides the other level readings")
     };
 
     auto* timeMs = addParameter(scopRow, P::scopTimeParameterId, "TIME", realtime, [this] { return !processor->isScopTimeNoteBased(); });
@@ -1097,7 +1097,7 @@ void View::buildControls()
     auto* slope = addParameter(scopRow, P::scopSlopeParameterId, "SLOPE", {}, {}, [this] {
         if (window) window->content.scop.refreshWaveform();
     });
-    slope->getProperties().set("controlHelp", "Tilts waveform frequency emphasis");
+    slope->getProperties().set("controlHelp", "Makes highs or lows stand out more in the waveform picture");
     const auto setLinkedNormalization = [this](bool enabled) {
         if (window) window->content.scop.setLinkedNormalization(enabled);
         else
@@ -1115,7 +1115,7 @@ void View::buildControls()
     normControl->setToggleAppearance(true);
     normControl->setComponentID("ana-norm-all");
     auto actions = std::make_unique<AnaRowsControl>("ACTIONS");
-    actions->getProperties().set("controlHelp", "Normalizes, clears or tilts waveform");
+    actions->getProperties().set("controlHelp", "Tools for the waveform: scale to full height, clear or tilt");
     actions->middle = {
         makeButton(*actions, P::scopLinkedNormalizeParameterId, "NRM", "Normalizes all waveform bands together.",
             [this, setLinkedNormalization] { setLinkedNormalization(!processor->isScopLinkedNormalized()); },
@@ -1131,7 +1131,7 @@ void View::buildControls()
     auto* monitor = addParameter(scopRow, P::scopOverallMonitorParameterId, "FULL-V",
         [this] { return processor->isScopFullSourceView(); });
     auto fullView = std::make_unique<AnaRowsControl>("FULL-V");
-    fullView->getProperties().set("controlHelp", "Shows full waveform and input channels");
+    fullView->getProperties().set("controlHelp", "Shows the unsplit waveform and chooses its channels");
     fullView->middle = {
         makeButton(*fullView, P::scopOverallFullParameterId, "ON/OFF", "Shows the full source waveform.",
             [this] { processor->setScopFullSourceView(!processor->isScopFullSourceView()); },
@@ -1145,9 +1145,9 @@ void View::buildControls()
     auto* crossovers = addParameter(scopRow, P::crossoverCountParameterId, "XOVERS", {}, {}, [this] {
         if (window) window->content.scop.refreshBandLayout();
     });
-    crossovers->getProperties().set("controlHelp", "Sets the number of crossover points.");
+    crossovers->getProperties().set("controlHelp", "Number of points that split the waveform into frequency bands");
     auto splitGroup = std::make_unique<AnaRowsControl>("SPLIT");
-    splitGroup->getProperties().set("controlHelp", "Click the split name to choose a crossover.");
+    splitGroup->getProperties().set("controlHelp", "Split frequency. Click the name to show the next split point");
     auto cycle = std::make_unique<CrossoverControlCycle>();
     auto* cyclePtr = cycle.get();
     std::vector<ParameterControl*> splits;
@@ -1169,7 +1169,7 @@ void View::buildControls()
     groupedControls.push_back(std::move(cycle));
     groupedControls.push_back(std::move(splitGroup));
     auto style = std::make_unique<AnaRowsControl>("STYLE");
-    style->getProperties().set("controlHelp", "Sets waveform layout, rendering and opacity.");
+    style->getProperties().set("controlHelp", "How the waveform is drawn: layout, style and transparency");
     const auto filled = [this] {
         return !processor->isParameterEnabled(P::scopStyleParameterId);
     };
@@ -1179,14 +1179,14 @@ void View::buildControls()
                 processor->isParameterEnabled(P::scopEqualHeightParameterId) ? 0.0f : 1.0f);
             if (window) window->content.scop.refreshBandLayout();
         }, [this] { return processor->isParameterEnabled(P::scopEqualHeightParameterId); }),
-        makeToggle(*style, P::scopLeftToRightParameterId, "LR", "Draws the live waveform from left to right.", realtime),
+        makeToggle(*style, P::scopLeftToRightParameterId, "LR", "Draws new audio from the left side towards the right", realtime),
         makeButton(*style, P::scopStyleParameterId, "ST", "Switches filled waveform or outline",
             [this, filled] { processor->setPlainParameter(P::scopStyleParameterId, filled() ? 1.0f : 0.0f); },
             filled)
     };
     auto* opacity = addParameter(scopRow, P::scopOpacityParameterId, "OPACITY");
     opacity->getProperties().set("embeddedValueRow", true);
-    opacity->getProperties().set("controlHelp", "Sets the opacity of the waveform.");
+    opacity->getProperties().set("controlHelp", "How solid or see-through the waveform is");
     opacity->setBottomIndicatorsVisible(false, false);
     opacity->setRangeIndicatorsVisible(true);
     for (auto* child : opacity->getChildren())
@@ -1202,26 +1202,26 @@ void View::buildControls()
     groupedControls.push_back(std::move(style));
 
     auto& scopeViews = addControlGroup(scopRow, P::scopToolsParameterId, "VIEWS",
-                                       "Shows zoom, readout and scope tool switches.", {});
+                                       "Switches for zoom bars, value readouts and tools", {});
     scopeViews.middle = {
-        makeToggle(scopeViews, P::scopVerticalZoomControlsParameterId, "ZV", "Shows vertical zoom controls."),
-        makeToggle(scopeViews, P::scopVerticalReadoutsParameterId, "RV", "Shows vertical readouts."),
-        makeToggle(scopeViews, P::scopToolsParameterId, "TZ", "Shows scope editing tools.")
+        makeToggle(scopeViews, P::scopVerticalZoomControlsParameterId, "ZV", "Shows or hides the vertical zoom bar"),
+        makeToggle(scopeViews, P::scopVerticalReadoutsParameterId, "RV", "Shows or hides the values along the vertical axis"),
+        makeToggle(scopeViews, P::scopToolsParameterId, "TZ", "Shows or hides the waveform tools")
     };
     scopeViews.bottom = {
-        makeToggle(scopeViews, P::scopHorizontalZoomControlsParameterId, "ZH", "Shows horizontal zoom controls.", offlineReady),
-        makeToggle(scopeViews, P::scopHorizontalReadoutsParameterId, "RH", "Shows horizontal readouts.", offlineReady),
-        makeToggle(scopeViews, P::scopMonitorControlsParameterId, "BM", "Shows band monitoring controls.")
+        makeToggle(scopeViews, P::scopHorizontalZoomControlsParameterId, "ZH", "Shows or hides the horizontal zoom bar", offlineReady),
+        makeToggle(scopeViews, P::scopHorizontalReadoutsParameterId, "RH", "Shows or hides the values along the horizontal axis", offlineReady),
+        makeToggle(scopeViews, P::scopMonitorControlsParameterId, "BM", "Shows or hides the buttons for listening to single bands")
     };
 
     auto saver = std::make_unique<AnaRowsControl>("SAVER");
-    saver->getProperties().set("controlHelp", "Controls when the screensaver starts.");
+    saver->getProperties().set("controlHelp", "Settings for when the screensaver starts");
     auto* saverEnabled = addParameter(animRow, animation::screensaverId, "SAVER");
-    saverEnabled->getProperties().set("controlHelp", "Enables or disables the screensaver.");
+    saverEnabled->getProperties().set("controlHelp", "Turns the screensaver on or off");
     embedValue(*saver, *saverEnabled);
     saver->middle = {saverEnabled};
     saver->bottom = {makeToggle(*saver, "animation-play-on-pause", "ONPAUSE",
-                                 "Starts the screensaver when playback pauses.")};
+                                 "Starts the screensaver when playback is paused")};
     groupAnchors.emplace_back(saverEnabled, saver.get());
     groupedControls.push_back(std::move(saver));
 
@@ -1262,13 +1262,12 @@ void View::buildControls()
 
 }
 
-void View::configure(juce::String name, std::function<bool()> readBP, std::function<void()> toggleBP,
-                     std::function<void()> copy, std::function<void()> paste)
+void View::configure(juce::String name, const ModuleActions& actions)
 {
     caption = std::move(name);
     session->caption = caption;
     rows[mainRow]->setScrollLabel(caption);
-    rows[mainRow]->setModuleActions(readBP, toggleBP, copy, paste);
+    rows[mainRow]->setModuleActions(actions);
     if (window) window->setName(caption);
 }
 

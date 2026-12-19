@@ -979,7 +979,7 @@ public:
         tile.getProperties().set("readoutFooterAction", true);
         tile.setBottomIndicator(0, { [this] { return session->isBusy() ? -1 : 0; },
             [this](bool) { chooseSource(); }}, "LOAD");
-        tile.getProperties().set("controlHelp", "Drop audio here or click LOAD");
+        tile.getProperties().set("controlHelp", "Drop an audio file here or click LOAD to choose the source");
         getProperties().set("disableDockSelection", true);
         timerCallback();
         startTimerHz(8);
@@ -1293,7 +1293,7 @@ public:
         getProperties().set("disableDockSelection", true);
         addAndMakeVisible(tile);
         configureActionTile(tile, row, "ACTIONS");
-        addPush(row, "START", "Renders loaded file or REAPER item", [this]
+        addPush(row, "START", "Generates audio from the loaded file or the selected REAPER item", [this]
         {
             if (session->canStart()) session->start(readSettings(state, band));
             timerCallback();
@@ -1560,6 +1560,7 @@ public:
     {
         addAndMakeVisible(field);
         field.setFreeformInput();
+        field.setTwoRowValue();
         field.setBottomIndicatorsVisible(false, false);
         field.getProperties().set("disableDockSelection", true);
         field.onValueChanged = [this](const juce::String& value)

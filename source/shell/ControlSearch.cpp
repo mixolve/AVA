@@ -1,16 +1,13 @@
 #include "ControlSearch.h"
-#include "ControlHelp.h"
 #include "Editor.h"
+#include "ViewportScrollControl.h"
 #include "Style.h"
 
 #include <utility>
 
 namespace
 {
-constexpr int visibleRows = 4;
-constexpr int resultPadding = controlBlockPadding;
-constexpr int rowGap = uiGap;
-constexpr auto dark = 0xff222222;
+constexpr int rowGap = controlInnerGap;
 
 // macOS also treats Control-click as a secondary click. Recognise both the
 // explicit right button and JUCE's popup modifier consistently in SEARCH.
@@ -37,7 +34,36 @@ ControlSearchPanel::ControlSearchPanel() : input(*this), resultsCanvas(*this)
     input.addMouseListener(&searchPopupMouseListener, true);
 
     listViewport.setViewedComponent(&resultsCanvas, false);
-    addAndMakeVisible(listViewport);
+    resultCells = std::make_unique<DockSlotContent>();
+    resultCells->setInterceptsMouseClicks(false, false);
+    resultsZone.addAndMakeVisible(*resultCells);
+    resultsZone.addAndMakeVisible(listViewport);
+    resultsZone.getProperties().set("foregroundOccluder", true);
+    resultsScroll.setName("results");
+    resultsScroll.setComponentID("control-search-scroll");
+    resultsScroll.getProperties().set("disableDockSelection", true);
+    resultsZone.addAndMakeVisible(resultsScroll);
+    // One click moves exactly one result row.
+    resultsScroll.onStepRequested = [this](int direction)
+    {
+        const auto stride = rowHeight + rowGap;
+        const auto end = viewport_scroll::extent(listViewport, viewport_scroll::Axis::vertical);
+        const auto current = listViewport.getViewPositionY();
+        const auto target = direction > 0 ? (current / stride + 1) * stride
+                                          : ((current + stride - 1) / stride - 1) * stride;
+        listViewport.setViewPosition(0, juce::jlimit(0, end, target));
+    };
+    listViewport.onViewChanged = [this] { syncResultsScroll(); };
+}
+
+void ControlSearchPanel::exitSearch()
+{
+    closeClipboardActions();
+    resultsDismissed = true;
+    refreshMatches();
+    input.giveAwayKeyboardFocus();
+    if (auto* editor = findParentComponentOfClass<AvaAudioProcessorEditor>())
+        editor->grabKeyboardFocus();
 }
 
 void ControlSearchPanel::SearchTextEditor::mouseWheelMove(const juce::MouseEvent& event,
@@ -50,7 +76,7 @@ void ControlSearchPanel::SearchTextEditor::mouseWheelMove(const juce::MouseEvent
 bool ControlSearchPanel::SearchTextEditor::keyPressed(const juce::KeyPress& key)
 {
     if (owner.clipboardActionsOpen) owner.closeClipboardActions();
-    if (owner.helpText.isNotEmpty() || owner.handleSearchKey(key)) return true;
+    if (owner.handleSearchKey(key)) return true;
     return juce::TextEditor::keyPressed(key);
 }
 
@@ -58,6 +84,7 @@ void ControlSearchPanel::SearchTextEditor::focusGained(FocusChangeType cause)
 {
     juce::TextEditor::focusGained(cause);
     owner.beginSearchEdit();
+    if (cause == focusChangedByMouseClick) selectOnMouseUp = true;
     // Select the previous query once on entering search mode. Subsequent
     // clicks while editing must be allowed to position the text caret.
     selectAll();
@@ -67,10 +94,12 @@ void ControlSearchPanel::SearchTextEditor::focusGained(FocusChangeType cause)
 void ControlSearchPanel::SearchTextEditor::focusLost(FocusChangeType cause)
 {
     juce::TextEditor::focusLost(cause);
+    selectOnMouseUp = false;
+    // CP/PT restore their own snapshot; otherwise nothing stays selected.
+    if (!owner.clipboardActionsOpen) moveCaretToEnd(false);
     // Do not dismiss CP/PT here. JUCE can move keyboard focus while handling
     // a secondary click, and clicking an embedded button also moves focus.
     // OutsideEditClickListener owns dismissal on an actual outside click.
-    if (!owner.clipboardActionsOpen) owner.endSearchEdit();
     repaint();
 }
 
@@ -85,7 +114,6 @@ void ControlSearchPanel::SearchTextEditor::mouseDown(const juce::MouseEvent& eve
         return;
     }
     owner.closeClipboardActions();
-    selectOnMouseUp = !hasKeyboardFocus(true);
     owner.reopenResults();
     juce::TextEditor::mouseDown(event);
 }
@@ -109,22 +137,9 @@ void ControlSearchPanel::SearchTextEditor::paintOverChildren(juce::Graphics& g)
     {
         drawSearchDisplayText(g, label, getLocalBounds(), font);
     };
-    if (owner.helpText.isEmpty() && owner.hoverStatus.isNotEmpty())
-    {
-        paintSearchField(g, getLocalBounds());
-        const auto& text = owner.hoverStatus;
-        drawCentredLabel(text);
-        return;
-    }
-    if (owner.helpText.isNotEmpty())
-    {
-        ava::manual_text::Scope helpOnly(*this, {}, true);
-        control_help::paint(g, owner.helpText, getLocalBounds());
-        return;
-    }
     if (!hasKeyboardFocus(true))
     {
-        const auto label = isEmpty() ? owner.emptyFieldLabel : getText();
+        const auto label = isEmpty() ? juce::String("SEARCH") : getText();
         drawCentredLabel(label);
         return;
     }
@@ -175,45 +190,6 @@ void ControlSearchPanel::chooseRow(int index)
         editor->grabKeyboardFocus();
 }
 
-void ControlSearchPanel::setHelpText(const juce::String& text)
-{
-    // Embedded clipboard actions take precedence over explanatory hover text.
-    if (clipboardActionsOpen && text.isNotEmpty()) return;
-    if (helpText == text) return;
-    const auto previousHeight = getDisplayedHeight();
-    const bool wasShowingHelp = helpText.isNotEmpty();
-    const bool showingHelp = text.isNotEmpty();
-    if (showingHelp && !wasShowingHelp)
-        resultsScrollBeforeHelp = listViewport.getViewPosition();
-
-    helpText = text;
-    if (wasShowingHelp != showingHelp)
-    {
-        input.setReadOnly(showingHelp);
-        input.setCaretVisible(!showingHelp);
-        if (previousHeight != getDisplayedHeight() && onDisplayChanged)
-            onDisplayChanged();
-        if (!showingHelp)
-            listViewport.setViewPosition(resultsScrollBeforeHelp);
-    }
-    input.repaint();
-}
-
-void ControlSearchPanel::setHoverStatus(const juce::String& text)
-{
-    if (hoverStatus == text) return;
-    hoverStatus = text;
-    input.repaint();
-}
-
-void ControlSearchPanel::setEmptyFieldLabel(const juce::String& text)
-{
-    const auto label = text.replaceCharacters("\r\n\t", "   ").trim().toUpperCase();
-    if (label == emptyFieldLabel) return;
-    emptyFieldLabel = label;
-    if (input.isEmpty()) input.repaint();
-}
-
 void ControlSearchPanel::focusSearch()
 {
     if (!isShowing()) return;
@@ -233,8 +209,8 @@ void ControlSearchPanel::selectRow(int index)
 {
     if (!juce::isPositiveAndBelow(index, int(results.size()))) return;
     selectedRow = index;
-    const auto rowTop = index * (controlBlockHeaderHeight + rowGap);
-    const auto rowBottom = rowTop + controlBlockHeaderHeight;
+    const auto rowTop = index * (rowHeight + rowGap);
+    const auto rowBottom = rowTop + rowHeight;
     const auto viewTop = listViewport.getViewPositionY();
     if (rowTop < viewTop) listViewport.setViewPosition(0, rowTop);
     else if (rowBottom > viewTop + listViewport.getHeight())
@@ -281,7 +257,6 @@ void ControlSearchPanel::toggleClipboardActions()
         closeClipboardActions();
         return;
     }
-    if (helpText.isNotEmpty()) setHelpText({});
     if (onClipboardActionsChanged == nullptr
         || clipboardActionHost == nullptr || !clipboardActionHost->isShowing()) return;
 
@@ -296,7 +271,6 @@ void ControlSearchPanel::closeClipboardActions()
     clipboardActionsOpen = false;
     if (onClipboardActionsChanged != nullptr)
         onClipboardActionsChanged(false, false, false);
-    if (!input.hasKeyboardFocus(false)) endSearchEdit();
 }
 
 void ControlSearchPanel::performClipboardAction(bool paste)
@@ -313,7 +287,7 @@ void ControlSearchPanel::performClipboardAction(bool paste)
     else if (!clipboardSelection.isEmpty())
         input.copyToClipboard();
     closeClipboardActions();
-    if (input.isShowing() && helpText.isEmpty()) input.grabKeyboardFocus();
+    if (input.isShowing()) input.grabKeyboardFocus();
 }
 
 void ControlSearchPanel::visibilityChanged()
@@ -323,7 +297,6 @@ void ControlSearchPanel::visibilityChanged()
 
 void ControlSearchPanel::beginSearchEdit()
 {
-    searchTextBeforeEdit = input.getText();
     ++searchEditGeneration;
     if (mouseListenerRoot == nullptr)
         if (auto* root = getTopLevelComponent(); root != nullptr && root != this)
@@ -360,49 +333,41 @@ void ControlSearchPanel::OutsideEditClickListener::mouseDown(const juce::MouseEv
 void ControlSearchPanel::handleOutsideEditClick(const juce::MouseEvent& event)
 {
     if (ava::manual_text::isPresentationTarget(event.originalComponent)) return;
+    const auto screen = event.getScreenPosition();
+    if (input.getScreenBounds().contains(screen)
+        || (resultsZone.isShowing() && resultsZone.getScreenBounds().contains(screen)))
+        return; // The field and the results are part of search.
+    // A click on empty space leaves search altogether.
+    if (isEmptyEditorBackground(event.originalComponent)
+        && (input.hasKeyboardFocus(false) || hasShownResults() || !input.isEmpty()))
+    {
+        juce::MessageManager::callAsync([safe = juce::Component::SafePointer<ControlSearchPanel>(this)]
+        {
+            if (safe != nullptr) safe->exitSearch();
+        });
+        return;
+    }
     if (!input.hasKeyboardFocus(false) && !clipboardActionsOpen) return;
     // Switching instances is not a cancellation of the global SEARCH edit.
     for (auto* item = event.originalComponent; item != nullptr; item = item->getParentComponent())
         if (bool(item->getProperties().getWithDefault("routingPinnedTile", false))) return;
-    const auto screen = event.getScreenPosition();
     if (clipboardActionsOpen && clipboardActionHost != nullptr
         && clipboardActionHost->getScreenBounds().contains(screen))
         return; // CP/PT click: leave their buttons in place until mouseUp.
     if (clipboardActionsOpen) closeClipboardActions();
-    if (input.getScreenBounds().contains(screen)
-        || (listViewport.isShowing() && listViewport.getScreenBounds().contains(screen)))
-        return; // Clicking an actual search result is an explicit selection.
-
     // Defer to avoid reflowing the search results midway through another
-    // control's mouse-down handler. Recheck the session to avoid cancelling a
+    // control's mouse-down handler. Recheck the session to avoid dismissing a
     // new edit that might have started in the meantime.
     const auto session = searchEditGeneration;
-    const auto previous = searchTextBeforeEdit;
     juce::MessageManager::callAsync(
-        [safe = juce::Component::SafePointer<ControlSearchPanel>(this), session, previous]
+        [safe = juce::Component::SafePointer<ControlSearchPanel>(this), session]
         {
             if (safe == nullptr || safe->searchEditGeneration != session) return;
-            safe->input.setText(previous, false);
             safe->resultsDismissed = true;
             safe->refreshMatches();
             if (safe->input.hasKeyboardFocus(false))
                 safe->input.giveAwayKeyboardFocus();
         });
-}
-
-int ControlSearchPanel::getPreferredHeight() const noexcept
-{
-    // No results means just the search input: no empty results frame or
-    // "NO MATCHES" placeholder, whether the search is pinned or not.
-    const auto rows = juce::jmin(visibleRows, static_cast<int>(results.size()));
-    if (rows == 0) return controlBlockHeaderHeight;
-    return controlBlockHeaderHeight + 2 * resultPadding
-        + rows * controlBlockHeaderHeight + (rows - 1) * rowGap;
-}
-
-int ControlSearchPanel::getDisplayedHeight() const noexcept
-{
-    return resultsDismissed || helpText.isNotEmpty() ? controlBlockHeaderHeight : getPreferredHeight();
 }
 
 void ControlSearchPanel::updateQuery()
@@ -448,7 +413,7 @@ void ControlSearchPanel::refreshMatches(bool preservePosition)
                 selectedRow = int(i);
                 break;
             }
-    resized();
+    resultsZone.resized();
     listViewport.setViewPosition(preservePosition ? oldPosition : juce::Point<int>{});
     resultsCanvas.repaint();
     if (onDisplayChanged) onDisplayChanged();
@@ -457,55 +422,50 @@ void ControlSearchPanel::refreshMatches(bool preservePosition)
 
 void ControlSearchPanel::resized()
 {
-    const auto width = getWidth();
-    frame = {0, 0, width, getHeight()};
-
     // Keep the full-size native editing field: caret and selection geometry
     // must not be moved together with the custom centred glyphs.
-    input.setBounds(frame.withHeight(controlBlockHeaderHeight));
-    // Search results use the same insets as nested MAIN/module headers.
-    const auto inset = uiGap + controlBlockFrameThickness;
-    const auto area = getHeight() > controlBlockHeaderHeight
-        ? juce::Rectangle<int> {inset, controlBlockHeaderHeight + resultPadding,
-            juce::jmax(0, width - 2 * inset),
-            juce::jmax(0, getHeight() - controlBlockHeaderHeight - 2 * resultPadding)}
-        : juce::Rectangle<int> {};
-    listViewport.setBounds(area);
-    listViewport.setVisible(!area.isEmpty());
-    resultsCanvas.setSize(area.getWidth(), resultsCanvas.getContentHeight());
+    input.setBounds(getLocalBounds());
 }
 
-void ControlSearchPanel::paint(juce::Graphics& g)
+juce::Rectangle<int> ControlSearchPanel::ResultsZone::listFrame() const
 {
-    paintPluginBackground(g, frame.withTrimmedTop(controlBlockHeaderHeight));
+    return getLocalBounds().withTrimmedLeft(getHeight() + getUiGap(*this));
 }
 
-void ControlSearchPanel::paintOverChildren(juce::Graphics& g)
+void ControlSearchPanel::ResultsZone::resized()
 {
-    if (frame.isEmpty()) return;
-    if (getHeight() > controlBlockHeaderHeight)
-    {
-        const auto resultsFrame = frame.withTrimmedTop(controlBlockHeaderHeight);
-        const auto thickness = juce::jmin(controlBlockFrameThickness,
-            juce::jmin(resultsFrame.getWidth(), resultsFrame.getHeight()));
-        const auto inset = float(thickness) * 0.5f;
-        const auto outline = resultsFrame.toFloat().reduced(inset, 0.0f).withTrimmedBottom(inset);
-        ava::ui_svg::stroke(g, ava::ui_svg::Element::searchResultsFrame, outline, uiWhite, float(thickness));
-    }
+    owner.resultsScroll.setBounds(0, 0, getHeight(), getHeight());
+    // Three rows, placed like the three rows of a control tile.
+    owner.rowHeight = juce::jmax(1, controlContentRowHeight(getHeight()));
+    const auto area = listFrame().reduced(controlEdgeInset)
+        .withHeight(3 * owner.rowHeight + 2 * rowGap);
+    owner.listViewport.setBounds(area);
+    owner.resultCells->setBounds(getLocalBounds());
+    std::vector<juce::Rectangle<int>> cells;
+    for (int i = 0; i < 3; ++i)
+        cells.push_back({area.getX(), area.getY() + i * (owner.rowHeight + rowGap), area.getWidth(), owner.rowHeight});
+    owner.resultCells->setEmptySlots(std::move(cells));
+    owner.resultsCanvas.setSize(area.getWidth(), owner.resultsCanvas.getContentHeight());
+    owner.syncResultsScroll();
+}
+
+void ControlSearchPanel::syncResultsScroll()
+{
+    viewport_scroll::sync(resultsScroll, listViewport, viewport_scroll::Axis::vertical);
 }
 
 int ControlSearchPanel::ResultCanvas::getContentHeight() const noexcept
 {
     const auto count = static_cast<int>(owner.results.size());
-    return count > 0 ? count * controlBlockHeaderHeight + (count - 1) * rowGap : 0;
+    return count > 0 ? count * owner.rowHeight + (count - 1) * rowGap : 0;
 }
 
 int ControlSearchPanel::ResultCanvas::rowAt(juce::Point<int> p) const noexcept
 {
     if (p.x < 0 || p.x >= getWidth() || p.y < 0) return -1;
-    const auto stride = controlBlockHeaderHeight + rowGap;
+    const auto stride = owner.rowHeight + rowGap;
     const auto index = p.y / stride;
-    if (p.y % stride >= controlBlockHeaderHeight) return -1;
+    if (p.y % stride >= owner.rowHeight) return -1;
     return juce::isPositiveAndBelow(index, static_cast<int>(owner.results.size())) ? index : -1;
 }
 
@@ -572,22 +532,18 @@ void ControlSearchPanel::ResultCanvas::paint(juce::Graphics& g)
     const auto count = static_cast<int>(owner.results.size());
     for (int i = 0; i < count; ++i)
     {
-        const auto bounds = juce::Rectangle<int>(0, i * (controlBlockHeaderHeight + rowGap),
-                                                  getWidth(), controlBlockHeaderHeight);
+        const auto bounds = juce::Rectangle<int>(0, i * (owner.rowHeight + rowGap),
+                                                  getWidth(), owner.rowHeight);
         if (!g.getClipBounds().intersects(bounds)) continue;
         const bool selected = owner.selectedRow == i;
         const bool hovered = shownHoveredRow == i;
         const bool pressed = pressedRow == i;
-        const auto visual = ava::ui_svg::controlFaceVisual(selected, pressed, hovered);
-        const auto source = visual.source;
-        constexpr auto element = ava::ui_svg::Element::searchResult;
-        ava::ui_svg::fill(g, element, bounds.toFloat(),
-                          pressed ? uiGreyLight : hovered || selected ? juce::Colour(dark) : uiWhite, source);
-        ava::ui_svg::paintControlRelief(g, bounds, visual.depressed);
-        const auto label = bounds.reduced(uiGap, 0);
+        juce::Colour colour;
+        const auto face = paintControlTextButton(g, bounds, hovered, selected, pressed,
+                                                 uiGreyLight, false, false, &colour);
+        const auto label = face.reduced(uiGap, 0);
         if (label.isEmpty()) continue;
         const auto& caption = owner.results[static_cast<size_t>(i)].location;
-        const auto colour = ava::ui_svg::textColourFor(source);
         const juce::Graphics::ScopedSaveState clip(g);
         g.reduceClipRegion(bounds);
         g.setColour(colour);

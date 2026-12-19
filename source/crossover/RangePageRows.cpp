@@ -269,8 +269,7 @@ void CrossoverRangePage::ReadoutRow::resized()
 void CrossoverRangePage::ReadoutRow::updateText()
 {
     const auto degree = readRawParameter(owner.valueTreeState, degreeParameterIdToRead, 0.0f);
-    const auto flipRight = readRawParameter(owner.valueTreeState, flipParameterIdToRead, 0.0f) >= 0.5f
-        && readRawParameter(owner.valueTreeState, flipParameterIdToRead + ".bypass", 0.0f) < 0.5f;
+    const auto flipRight = readRawParameter(owner.valueTreeState, flipParameterIdToRead, 0.0f) >= 0.5f;
     value.setText(getOrthogonalPositionDescription(degree, flipRight), juce::dontSendNotification);
 }
 

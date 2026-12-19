@@ -108,7 +108,6 @@ ava::modules::chain::dsp::DspCore::Parameters BlockChainProcessor::readCrossover
     parameters.msb.side = loadFloat(ParameterSlot::side);
     parameters.ortho.degree = loadFloat(ParameterSlot::degree);
     parameters.ortho.flipRight = loadBool(ParameterSlot::flipRight);
-    parameters.ortho.flipRightBypassed = loadBool(ParameterSlot::flipRightBypass);
     parameters.listen.listenLc = loadBool(ParameterSlot::listenLc);
     parameters.listen.listenRc = loadBool(ParameterSlot::listenRc);
     parameters.listen.listenMc = loadBool(ParameterSlot::listenMc);

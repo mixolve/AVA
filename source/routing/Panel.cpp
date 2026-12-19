@@ -1549,7 +1549,7 @@ RoutingPanel::RoutingPanel(AvaAudioProcessor& processor)
     back.setBottomIndicatorsVisible(false, false);
     back.getProperties().set("disableDockSelection", true);
     back.getProperties().set("foregroundOccluder", true);
-    back.getProperties().set("controlHelp", "BACK. RETURNS TO THE UNIT CONTROLS.");
+    back.getProperties().set("controlHelp", "Goes back to the main page");
     addAndMakeVisible(back);
     const auto addScrollControl = [this](LocalContinuousControl& control, viewport_scroll::Axis axis,
                                           const char* id, const char* help)

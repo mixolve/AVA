@@ -113,7 +113,6 @@ inline constexpr std::array<ParameterSlot, numParameterSlots> parameterOrder {{
     ParameterSlot::varispeedHidden,
     ParameterSlot::varispeedUnits,
     ParameterSlot::varispeedQuality,
-    ParameterSlot::flipRightBypass,
     ParameterSlot::shiftSoloOrig,
     ParameterSlot::shiftSoloPitched,
     ParameterSlot::shiftGainOrigBypass,

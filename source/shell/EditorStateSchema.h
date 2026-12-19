@@ -74,7 +74,7 @@ inline CatalogLayout inactiveModulesOrder(const juce::ValueTree& state)
     if (!parseCatalogLayout(state.getProperty(inactiveModulesOrderKey).toString(), layout))
     {
         layout.fill(-1);
-        std::copy(module_order::defaultCatalogOrder.begin(), module_order::defaultCatalogOrder.end(), layout.begin());
+        std::copy(module_order::defaultCatalogCells.begin(), module_order::defaultCatalogCells.end(), layout.begin());
     }
     return layout;
 }
@@ -222,7 +222,7 @@ inline std::optional<bool> validate(const juce::Identifier& property, const juce
             if (value.toString() == juce::String(step)) return true;
         return false;
     }
-    for (const auto* name : { "about.expanded", "dock_only", "dock_vertical", "dock_hidden", "routing.containers", "modules_active_view" })
+    for (const auto* name : { "about.expanded", "dock_only", "dock_vertical", "dock_hidden", "routing.containers" })
         if (property == key(name)) return crossover_ui::hasExactBooleanValue(value);
     for (const auto* name : { "active_instance", "scroll.eql", "scroll.routing.x", "scroll.routing.y" })
         if (property == key(name)) return crossover_ui::hasExactIntegerValue(value, 0, std::numeric_limits<int>::max());

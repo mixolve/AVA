@@ -32,7 +32,7 @@ void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
     reverseStepClickPending = false;
     sortNamePointerDown = false;
     nameClickDown = false;
-    if (onNameClick && isEnabled() && !textInputActive && !quickActionsOpen()
+    if ((onNameClick || onNameDrag) && isEnabled() && !textInputActive && !quickActionsOpen()
         && event.originalComponent == this && event.mods.isLeftButtonDown()
         && !event.mods.isAnyModifierKeyDown() && !event.mods.isPopupMenu()
         && getSelectionNameBounds().contains(point))
@@ -208,7 +208,22 @@ void ValueBoxComponent::cancelMomentaryPress()
 void ValueBoxComponent::mouseDrag(const juce::MouseEvent& event)
 {
     if (slotGesture.isActive()) return;
-    if (nameClickDown) { repaintValueOverlay(*this); return; }
+    if (nameClickDown)
+    {
+        if (onNameDrag && (nameDragging || event.getDistanceFromDragStart() >= 4))
+        {
+            if (!std::exchange(nameDragging, true))
+            {
+                setMouseCursor(juce::MouseCursor::DraggingHandCursor);
+                juce::Component::beginDragAutoRepeat(40);
+            }
+            const auto action = onNameDrag;
+            action(event, false);
+            return;
+        }
+        repaintValueOverlay(*this);
+        return;
+    }
     if (quickActionsOpen() || resetClickPending || reverseStepClickPending || selectionGesture.isActive()) return;
     if (onMomentaryDrag && momentaryPressed && (momentaryDragging || event.getDistanceFromDragStart() >= 4)) {
         if (!momentaryDragging) {
@@ -248,6 +263,15 @@ void ValueBoxComponent::mouseUp(const juce::MouseEvent& event)
     if (slotGesture.finish(*this, event)) return;
     if (std::exchange(nameClickDown, false))
     {
+        if (std::exchange(nameDragging, false))
+        {
+            juce::Component::beginDragAutoRepeat(0);
+            setMouseCursor(juce::MouseCursor::NormalCursor);
+            repaintValueOverlay(*this);
+            const auto drag = onNameDrag;
+            if (drag) drag(event, true);
+            return;
+        }
         const auto action = onNameClick;
         const bool clicked = isEnabled() && !event.mouseWasDraggedSinceMouseDown()
             && !event.mods.isPopupMenu() && !event.mods.isAnyModifierKeyDown()

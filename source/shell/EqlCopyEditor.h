@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ModuleActions.h"
 #include "Editor.h"
 #include "FilterSection.h"
 #include "PresetSection.h"
@@ -15,8 +16,7 @@ public:
 
     void updateLayout(int width);
     void revealTarget(const juce::Component* target);
-    void configureScrollTile(const juce::String& caption, const std::function<bool()>& isBypassed,
-                             const std::function<void()>& toggle);
+    void configureScrollTile(const juce::String& caption, ModuleActions actions);
     EqlModuleProcessor* getProcessorIdentity() const noexcept { return &processor; }
     int getBand() const noexcept { return band; }
     void refreshPresetsIfCatalogChanged(const juce::String& stamp);

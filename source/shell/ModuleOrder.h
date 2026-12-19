@@ -57,4 +57,12 @@ inline constexpr CatalogOrder defaultCatalogOrder {
     2, 3, 10, 11, 9, 8,
     nst
 };
+// Default catalog placement: six cells per tile (left column, then right), -1 is vacant.
+inline constexpr std::array<int, 30> defaultCatalogCells {
+    eql, sat, -1,     dyn, -1, -1,
+    -1, -1, -1,       9, -1, -1,          // CMB
+    10, 2, sibil,     11, 3, 8,           // SFT, DL, SBL / VSD, PHS, RCT
+    -1, -1, -1,       ana, nst, declick,
+    0, 4, 6,          1, ortho, shear     // LSN, PAN, MSB / GN, ORT, SHR
+};
 }
