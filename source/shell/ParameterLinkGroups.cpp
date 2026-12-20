@@ -31,7 +31,8 @@ void AvaAudioProcessor::applyPendingLinkGroups()
                 juce::JSON::parse(member.getProperty("meta", {}).toString()), handle);
             if (parameter == nullptr) continue;
             lastLinkGroupMove.store(juce::jmax(juce::uint32(1), juce::Time::getMillisecondCounter()), std::memory_order_relaxed);
-            const auto next = juce::jlimit(0.0f, 1.0f, parameter->getValue() + delta);
+            const auto next = juce::jlimit(0.0f, 1.0f,
+                parameter->getValue() + (int(member.getProperty("dir", 1)) < 0 ? -delta : delta));
             if (juce::exactlyEqual(next, parameter->getValue())) continue;
             parameter->beginChangeGesture();
             parameter->setValueNotifyingHost(next);

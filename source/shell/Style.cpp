@@ -156,6 +156,13 @@ juce::Colour controlNameAccent(const juce::Component& component)
     return ControlAppearance::inheritedNameAccent(component);
 }
 
+int controlLinkDirection(const juce::Component& component)
+{
+    const auto* editor = component.findParentComponentOfClass<AvaAudioProcessorEditor>();
+    if (editor == nullptr || !editor->isControlLinkMember(component)) return 0;
+    return editor->isControlLinkInverted(component) ? -1 : 1;
+}
+
 void ControlAppearance::setGroupNameAccent(juce::Component& component, juce::Colour colour)
 {
     if (component.isColourSpecified(nameAccentColourId) && component.findColour(nameAccentColourId) == colour) return;

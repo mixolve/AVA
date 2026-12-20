@@ -316,6 +316,12 @@ public:
     juce::Rectangle<int> getMiddleRowBounds() const;
     // A readout plate (one third of the name row) after the name (two thirds) when the owner asks for it.
     juce::Rectangle<int> getLeadingReadoutBounds() const;
+    // White side marks on the value field of a link member: right with the group, left against it.
+    // The same marks continue outside the frame as two slanted strips meeting in a point, half a gap deep.
+    juce::Rectangle<int> getLinkTipBounds(juce::Rectangle<int> tileBounds) const;
+    juce::Rectangle<int> getLinkFrame(juce::Rectangle<int> tileBounds) const;
+    juce::Rectangle<int> getLinkRow(juce::Rectangle<int> tileBounds) const;
+    void paintLinkTip(juce::Graphics& g, juce::Rectangle<int> tileBounds) const;
     bool valueInFooter() const;
     std::function<void(const juce::MouseEvent&, bool released)> onMomentaryDrag;
     std::function<void()> onMomentaryDragCancelled;
@@ -379,6 +385,7 @@ private:
     ControlSelectionGesture selectionGesture;
     HostSlotGesture slotGesture;
     bool resetClickPending = false;
+    bool linkClickPending = false;
     bool reverseStepClickPending = false;
     void stepDiscreteChoice(int direction);
     int pressedBottomIndicator = -1;

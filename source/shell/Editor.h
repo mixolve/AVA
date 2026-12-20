@@ -208,6 +208,9 @@ public:
     bool shouldShowDock() const;
     void applyDockVisibility();
     bool isControlManuallySelected(const juce::Component& component) const;
+    bool isControlLinkInverted(const juce::Component& component) const;
+    bool isControlLinkMember(const juce::Component& component) const;
+    bool isParameterLinkMode() const noexcept { return getNavigationHost()->linkNavigation; }
     void toggleControlManualSelection(juce::Component& component);
     // DCK / PLK tabs of the dock row.
     struct ParameterLinks;
@@ -484,6 +487,9 @@ private:
     void syncQuickAccessScrollControl();
     DockSlotContent quickAccessContent;
     DockSlotContent linkSlotContent;
+    UiScrollViewport linkViewport;
+    UiScrollViewport& activeDockViewport() noexcept { return linkNavigation ? linkViewport : quickAccessViewport; }
+    DockSlotContent& activeDockContent() noexcept { return linkNavigation ? linkSlotContent : quickAccessContent; }
     uint64_t lastBackgroundRasterRevision = 0;
     uint64_t lastControlTextureRasterRevision = 0;
     struct QuickAccessItem

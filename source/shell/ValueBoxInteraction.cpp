@@ -29,6 +29,7 @@ void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
         return;
     }
     resetClickPending = false;
+    linkClickPending = false;
     reverseStepClickPending = false;
     sortNamePointerDown = false;
     nameClickDown = false;
@@ -59,11 +60,16 @@ void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
     if (ctrlClick && (hasSeparateValueZone() || embedded))
     {
         pointerDown = false;
+        const auto* linkEditor = findParentComponentOfClass<AvaAudioProcessorEditor>();
+        const bool linking = linkEditor != nullptr && linkEditor->isParameterLinkMode();
         if (getValueEditBounds().contains(point))
         {
-            resetClickPending = onResetRequested != nullptr && momentaryAction == nullptr;
+            // In PLK Ctrl+click on a value adds it to the group instead of resetting it.
+            if (linking) linkClickPending = momentaryAction == nullptr;
+            else resetClickPending = onResetRequested != nullptr && momentaryAction == nullptr;
             return;
         }
+        if (linking) return;
         // Only the name row can start a dock selection. Gaps and the internal
         // control row are not alternative reset or dock targets.
         auto name = getControlTextBounds(*this, getValueBounds());
@@ -233,7 +239,7 @@ void ValueBoxComponent::mouseDrag(const juce::MouseEvent& event)
         repaintValueOverlay(*this);
         return;
     }
-    if (quickActionsOpen() || resetClickPending || reverseStepClickPending || selectionGesture.isActive()) return;
+    if (quickActionsOpen() || resetClickPending || linkClickPending || reverseStepClickPending || selectionGesture.isActive()) return;
     if (onMomentaryDrag && momentaryPressed && (momentaryDragging || event.getDistanceFromDragStart() >= 4)) {
         if (!momentaryDragging) {
             momentaryDragging = true;
@@ -310,6 +316,15 @@ void ValueBoxComponent::mouseUp(const juce::MouseEvent& event)
                 stepDiscreteChoice(-1);
             }
         }
+        return;
+    }
+    if (std::exchange(linkClickPending, false))
+    {
+        if (!event.mouseWasDraggedSinceMouseDown()
+            && getValueEditBounds().contains(event.getEventRelativeTo(this).getPosition()))
+            if (auto* editor = findParentComponentOfClass<AvaAudioProcessorEditor>())
+                editor->toggleControlManualSelection(*this);
+        repaintValueOverlay(*this);
         return;
     }
     if (std::exchange(resetClickPending, false))

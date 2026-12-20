@@ -163,6 +163,8 @@ void drawEmbeddedButtonText(juce::Graphics&, const juce::String&, juce::Rectangl
                             juce::Colour colour = juce::Colour(0xff222222));
 
 juce::Colour controlNameAccent(const juce::Component&);
+// Direction of a member of the shown link group: 1 with the group, -1 against it, 0 not a member.
+int controlLinkDirection(const juce::Component&);
 
 inline juce::Rectangle<int> paintControlTextButton(juce::Graphics& g, juce::Rectangle<int> bounds, bool hovered = false, bool active = false, bool pressed = false, juce::Colour normal = juce::Colour(0xffbbbbbb), bool persistentToggleOn = false, bool informationalReadout = false, juce::Colour* captionColour = nullptr, juce::Colour nameAccent = juce::Colours::transparentBlack, bool dockMarked = false)
 {

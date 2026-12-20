@@ -477,28 +477,31 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     {
         const bool vertical = isDockOnly()
             && bool(getWindowGeometryState().getProperty(shell_editor_ui::key("dock_vertical"), false));
+        auto& shown = activeDockViewport();
+        const auto& content = activeDockContent();
         const auto maximum = juce::jmax(0, vertical
-            ? quickAccessContent.getHeight() - quickAccessViewport.getHeight()
-            : quickAccessContent.getWidth() - quickAccessViewport.getWidth());
+            ? content.getHeight() - shown.getHeight()
+            : content.getWidth() - shown.getWidth());
         const auto offset = juce::roundToInt(quickAccessScrollControl->getValue() * double(maximum));
-        quickAccessViewport.setViewPosition(vertical ? 0 : offset, vertical ? offset : 0);
+        shown.setViewPosition(vertical ? 0 : offset, vertical ? offset : 0);
     };
     quickAccessScrollControl->onStepRequested = [this] (int direction)
     {
         const bool vertical = isDockOnly()
             && bool(getWindowGeometryState().getProperty(shell_editor_ui::key("dock_vertical"), false));
-        viewport_scroll::step(quickAccessViewport,
+        viewport_scroll::step(activeDockViewport(),
             vertical ? viewport_scroll::Axis::vertical : viewport_scroll::Axis::horizontal,
             direction, *quickAccessScrollControl);
     };
     quickAccessViewport.onViewChanged = [this] { syncQuickAccessScrollControl(); };
+    linkViewport.onViewChanged = [this] { syncQuickAccessScrollControl(); };
     quickAccessScrollControl->setBottomComponent(dockControls);
     quickAccessScrollControl->getProperties().set("middleActionsInName", true);
     quickAccessScrollControl->setMiddleActions({
         {"DCK", [this] { showDockTab(false); }, [this] { return !linkNavigation; },
          -1, false, {}, false, "Shows the docked controls"},
         {"PLK", [this] { showDockTab(true); }, [this] { return linkNavigation; },
-         -1, false, {}, false, "Parameter link groups; ctrl+click names"}});
+         -1, false, {}, false, "Link groups; ctrl+click a value: +, then -, then off"}});
     quickAccessStrip.addAndMakeVisible(*quickAccessScrollControl);
     // Marking remains visible at the source in the scrolling viewport;
     // mirrored dock controls use their ordinary neutral frame and rail.

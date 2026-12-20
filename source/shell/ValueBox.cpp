@@ -13,6 +13,7 @@ namespace
 constexpr int rangeActivityThickness = 4;
 constexpr int rangeActivityFrameGap = 2;
 constexpr int rangeActivityMinimumWidth = 4;
+constexpr int linkBarThickness = 2;
 
 juce::Component* anaRangeActivityTile(const ValueBoxComponent& value)
 {
@@ -471,6 +472,49 @@ void ValueBoxComponent::paintValueFrame(juce::Graphics& g, juce::Rectangle<int> 
     style.paintFrame(g, bounds);
 }
 
+// The frame belongs to the whole tile, even when this value is a second one embedded in it.
+juce::Rectangle<int> ValueBoxComponent::getLinkFrame(juce::Rectangle<int> tileBounds) const
+{
+    auto* outer = const_cast<ValueBoxComponent*>(this)->rangeActivityTarget();
+    auto frame = outer != nullptr && outer != this ? getLocalArea(outer, outer->getValueBounds()) : getValueBounds();
+    frame.translate(tileBounds.getX() - getValueBounds().getX(), tileBounds.getY() - getValueBounds().getY());
+    return frame;
+}
+
+juce::Rectangle<int> ValueBoxComponent::getLinkRow(juce::Rectangle<int> tileBounds) const
+{
+    auto row = getValueEditBounds();
+    row.translate(tileBounds.getX() - getValueBounds().getX(), tileBounds.getY() - getValueBounds().getY());
+    return row;
+}
+
+juce::Rectangle<int> ValueBoxComponent::getLinkTipBounds(juce::Rectangle<int> tileBounds) const
+{
+    const auto direction = controlLinkDirection(*this);
+    if (direction == 0) return {};
+    const auto frame = getLinkFrame(tileBounds);
+    const auto row = getLinkRow(tileBounds);
+    const auto depth = getUiGap(*this) / 2;
+    return { direction > 0 ? frame.getRight() - 1 - linkBarThickness : frame.getX() + 1 - depth,
+             row.getY(), depth + linkBarThickness, row.getHeight() };
+}
+
+void ValueBoxComponent::paintLinkTip(juce::Graphics& g, juce::Rectangle<int> tileBounds) const
+{
+    const auto area = getLinkTipBounds(tileBounds);
+    if (area.isEmpty()) return;
+    const auto direction = controlLinkDirection(*this);
+    // A solid bar on the frame edge, then a point continuing it into the gap.
+    const auto base = float(direction > 0 ? area.getRight() - getUiGap(*this) / 2 : area.getX() + getUiGap(*this) / 2);
+    const auto tip = float(direction > 0 ? area.getRight() : area.getX());
+    const auto middle = float(area.getY()) + float(area.getHeight()) / 2.0f;
+    g.setColour(uiWhite);
+    g.fillRect(direction > 0 ? area.withWidth(linkBarThickness) : area.withTrimmedLeft(getUiGap(*this) / 2).withWidth(linkBarThickness));
+    juce::Path path;
+    path.addTriangle(base, float(area.getY()), tip, middle, base, float(area.getBottom()));
+    g.fillPath(path);
+}
+
 ValueBoxComponent* ValueBoxComponent::rangeActivityTarget()
 {
     if (!bool(getProperties().getWithDefault("embeddedValueRow", false))) return this;
@@ -617,11 +661,30 @@ void ValueBoxComponent::paintRangeActivityOverlays(juce::Graphics& g, juce::Comp
                 activityVisible = getVisibleControlBounds(*parent, root);
                 break;
             }
-        if (!dirty.intersects(activityVisible.expanded(1, rangeActivityThickness + rangeActivityFrameGap + 1))) return;
+        if (!dirty.intersects(activityVisible.expanded(getUiGap(item), rangeActivityThickness + rangeActivityFrameGap + 1))) return;
         if (auto* value = dynamic_cast<ValueBoxComponent*>(&item))
         {
-            if (value->rangeActivitySource == nullptr || value->quickActionsOpen()) return;
+            if (value->quickActionsOpen()) return;
             const auto bounds = root.getLocalArea(value, value->getValueBounds());
+            if (const auto tip = value->getLinkTipBounds(bounds); !tip.isEmpty())
+            {
+                // The tip lies in the gap beside the tile, so it is painted at editor level.
+                auto tipClip = tip.expanded(1, 1).getIntersection(root.getLocalBounds().reduced(2));
+                tipClip = tipClip.getIntersection({ tipClip.getX(), visible.getY(), tipClip.getWidth(), visible.getHeight() });
+                const juce::Graphics::ScopedSaveState tipSaved(g);
+                if (!tipClip.isEmpty() && g.reduceClipRegion(tipClip))
+                {
+                    for (const auto* cover : foreground)
+                        if (cover != value && !cover->isParentOf(value))
+                            g.excludeClipRegion(getVisibleControlBounds(*cover, root));
+                    for (const auto& mask : popupMasks)
+                        if (mask.first != value && !mask.first->isParentOf(value))
+                            g.excludeClipRegion(mask.second);
+                    ava::ui_pixel_context::applyScrollOverlayCorrection(g, *value, root);
+                    value->paintLinkTip(g, bounds);
+                }
+            }
+            if (value->rangeActivitySource == nullptr) return;
             // Do not show a floating strip for a row whose upper edge has
             // already scrolled out of view. Clip horizontally as usual.
             if (visible.getY() > bounds.getY() + 1) return;

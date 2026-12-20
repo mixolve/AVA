@@ -54,7 +54,7 @@ public:
     inline static constexpr auto paramGlobalBypassId = "bp";
     inline static constexpr auto paramClearUnitClipsId = "action-cl-unit-clear";
     inline static constexpr auto paramLinkGroupPrefix = "plink-group-";
-    static constexpr int linkGroupCount = 8;
+    static constexpr int linkGroupCount = 16;
     inline static constexpr auto paramClearInstanceClipsId = "action-cl-ins-clear";
     // Host bypass is deliberately outside APVTS and the internal audio model.
     inline static constexpr auto hostBypassStateKey = "ava.host_bypass";
