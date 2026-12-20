@@ -186,6 +186,8 @@ inline constexpr std::array<ParameterSlot, numParameterSlots> parameterOrder {{
     ParameterSlot::satH6Bypass,
     ParameterSlot::satH7Bypass,
     ParameterSlot::satH8Bypass,
+    ParameterSlot::satSideLrBias,
+    ParameterSlot::satSideMsDrive,
 }};
 
 static_assert(parameterOrder.size() == numParameterSlots);

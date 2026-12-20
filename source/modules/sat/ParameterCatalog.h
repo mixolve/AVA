@@ -26,6 +26,8 @@ inline constexpr auto parameterCatalog = std::to_array<SlotDefinition>({
     {ParameterSlot::satDynamicsSensitivity, {"sat.dynamics-sensitivity", ParameterType::floating, -60, 0, 0.01f, -18.0f, "dB"}, {"SAT / IMPACT", "THRESH"}},
     {ParameterSlot::satDynamicsKnee, {"sat.dynamics-knee", ParameterType::floating, 0, 60, 0.01f, dynamicsKneeDefaultDb, "dB"}, {"SAT / IMPACT", "KNEE"}},
     {ParameterSlot::satMakeSideLr, {"sat.make-side-lr", ParameterType::floating, 0, 100, 0.01f, 0, "%", 2, "sat.make-side-lr.bypass"}, {"SAT", "SIDE LR"}},
+    {ParameterSlot::satSideLrBias, {"sat.side-lr-bias", ParameterType::floating, 0, 24, 0.01f, 12, "dB"}, {"SAT / SIDE LR", "BIAS"}},
+    {ParameterSlot::satSideMsDrive, {"sat.side-ms-drive", ParameterType::floating, -48, 48, 0.01f, 0, "dB"}, {"SAT / SIDE MS", "IN GAIN"}},
     {ParameterSlot::satMakeSideMs, {"sat.make-side-ms", ParameterType::floating, 0, 100, 0.01f, 0, "%", 2, "sat.make-side-ms.bypass"}, {"SAT", "SIDE MS"}},
     {ParameterSlot::satMix, {"sat.mix", ParameterType::floating, 0, 100, 0.01f, 100, "%", 2, "", {"sat.delta", "DELTA"}}, {"SAT", "MIX"}},
     {ParameterSlot::satOutput, {"sat.output", ParameterType::floating, -48, 48, 0.01f, 0, "dB", 2, "", {.auxiliarySuffix = "sat.ag", .auxiliaryLabel = "AG", .secondAuxiliarySuffix = "sat.dc", .secondAuxiliaryLabel = "DC"}}, {"SAT", "OUTPUT"}},

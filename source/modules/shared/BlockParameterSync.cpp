@@ -194,6 +194,8 @@ ava::modules::chain::dsp::DspCore::Parameters BlockChainProcessor::readCrossover
                                   loadBool(ParameterSlot::satH5Phase), loadBool(ParameterSlot::satH6Phase),
                                   loadBool(ParameterSlot::satH7Phase), loadBool(ParameterSlot::satH8Phase) };
     sat.makeSideLr = bypassable(ParameterSlot::satMakeSideLr, ParameterSlot::satMakeSideLrBypass, 0.0f);
+    sat.makeSideLrBias = loadFloat(ParameterSlot::satSideLrBias);
+    sat.makeSideMsDriveDb = loadFloat(ParameterSlot::satSideMsDrive);
     sat.makeSideMs = bypassable(ParameterSlot::satMakeSideMs, ParameterSlot::satMakeSideMsBypass, 0.0f);
     sat.dynamics = bypassable(ParameterSlot::satDynamics, ParameterSlot::satDynamicsBypass, 0.0f);
     sat.dynamicsAttackMs = loadFloat(ParameterSlot::satDynamicsAttack);

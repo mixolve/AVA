@@ -29,6 +29,10 @@ public:
     ParameterField* getBottomValue() const noexcept { return ownedBottomValue.get(); }
     void setSecondBottomValue(std::unique_ptr<ParameterField> component);
     ParameterField* getSecondBottomValue() const noexcept { return secondBottomValue.get(); }
+    // A value that only shows on the MENU page.
+    void setMenuValue(std::unique_ptr<ParameterField> component);
+    // With a menu value, MENU shares the footer with BP instead of hiding it.
+    bool keepsIndicatorsInFooter() const noexcept { return menuValue != nullptr; }
     void mirrorBottomActions(const ParameterField& source);
     struct BottomAction { juce::String label; std::function<void()> action; std::function<bool()> isActive = {}; int slot = -1; bool passive = false; juce::String slotTarget {}; };
     void setBottomActions(std::initializer_list<BottomAction> actions);
@@ -84,6 +88,7 @@ protected:
 
 private:
     std::unique_ptr<InternalControlButton> quickButton;
+    std::unique_ptr<ParameterField> menuValue;
     std::vector<std::unique_ptr<InternalControlButton>> middleActions;
     juce::Component::SafePointer<ValueBoxComponent> quickValue;
     bool quickOpen = false, quickEditing = false;

@@ -214,6 +214,7 @@ bool ParameterField::isQuickIndicator(int index) const noexcept
 
 int ParameterField::getQuickActionCount() const noexcept
 {
+    if (menuValue != nullptr) return 1;
     const bool middleAccessory = bool(getProperties().getWithDefault("middleBandSolo", false));
     int count = int(isQuickIndicator(0)) + int(isQuickIndicator(1)) + int(bottomAccessory != nullptr && !middleAccessory);
     for (const auto& action : bottomActions)
@@ -227,7 +228,7 @@ int ParameterField::getQuickActionCount() const noexcept
 bool ParameterField::hasQuickActions() const noexcept
 {
     return hasQuickButton() && !(permanentFooterActions && getLayoutCellSpan() >= 4)
-        && temporaryBottomActions.empty() && getQuickActionCount() >= 4;
+        && temporaryBottomActions.empty() && (menuValue != nullptr || getQuickActionCount() >= 4);
 }
 
 ParameterField::~ParameterField()
@@ -249,6 +250,7 @@ void ParameterField::setQuickOpen(bool open)
 
 bool ParameterField::quickSharesFooter() const
 {
+    if (menuValue != nullptr && isQuickIndicator(1)) return true;
     if (bool(getProperties().getWithDefault("footerValue", false))) return true;
     if (bottomComponent != nullptr && dynamic_cast<juce::Button*>(bottomComponent.getComponent()) == nullptr) return true;
     return std::any_of(bottomActions.begin(), bottomActions.end(), [](const auto& button)
@@ -350,6 +352,25 @@ void ParameterField::setBottomValue(std::unique_ptr<ParameterField> component)
                 box->getProperties().set("embeddedValueOnly", true);
         }
     setBottomComponent(*ownedBottomValue);
+}
+
+void ParameterField::setMenuValue(std::unique_ptr<ParameterField> component)
+{
+    menuValue = std::move(component);
+    if (menuValue != nullptr)
+    {
+        menuValue->getProperties().set("embeddedValueRow", true);
+        menuValue->setBottomIndicatorsVisible(false, false);
+        for (auto* child : menuValue->getChildren())
+            if (auto* box = dynamic_cast<ValueBoxComponent*>(child))
+            {
+                box->getProperties().set("embeddedValueRow", true);
+                box->getProperties().set("embeddedValueOnly", true);
+            }
+        addChildComponent(*menuValue);
+    }
+    resized();
+    repaint();
 }
 
 void ParameterField::setSecondBottomValue(std::unique_ptr<ParameterField> component)
@@ -493,6 +514,8 @@ juce::Rectangle<int> ParameterField::getBottomSideZone(juce::Rectangle<int> boun
     const auto strip = getInternalControlStrip(*this, bounds);
     if (hasQuickButton())
     {
+        if (keepsIndicatorsInFooter())
+            return side == 1 && isQuickIndicator(1) ? controlStripCell(strip, 2, 3) : juce::Rectangle<int>();
         if (hasQuickActions())
         {
             if (!quickActionsOpen() || !isQuickIndicator(side)) return {};
@@ -546,9 +569,18 @@ void ParameterField::layoutBottomAccessory(juce::Rectangle<int> bounds)
         quickButton->setEnabled(canOpen && !quickEditing);
         // MENU takes the whole footer unless a value or readout stays beside it.
         const auto strip = getInternalControlStrip(*this, bounds);
-        quickButton->setBounds(quickSharesFooter() ? controlStripCell(strip, 0, 2) : strip);
+        quickButton->setBounds(!quickSharesFooter() ? strip
+            : keepsIndicatorsInFooter() ? controlStripCell(strip, 0, 3).getUnion(controlStripCell(strip, 1, 3))
+            : controlStripCell(strip, 0, 2));
     }
     const auto& actions = temporaryBottomActions.empty() ? bottomActions : temporaryBottomActions;
+    if (menuValue != nullptr)
+    {
+        // The top row of the MENU page.
+        menuValue->setBounds(quickActionCell(bounds, 0, 1));
+        menuValue->setVisible(canOpen && open);
+        if (menuValue->isVisible()) menuValue->toFront(false);
+    }
     if (!canOpen)
     {
         const bool editingFooter = !temporaryBottomActions.empty();

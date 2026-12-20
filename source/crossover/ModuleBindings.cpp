@@ -94,6 +94,14 @@ CrossoverControlSpec timeControl(const char* suffix,
 }
 
 // One tile, two settings: the shared name, then a value per row.
+// The tile shows one setting; MENU swaps its rows for a second one and BP.
+CrossoverControlSpec withMenu(CrossoverControlSpec spec, const char* suffix, const char* label)
+{
+    spec.menuSuffix = suffix;
+    spec.menuLabel = label;
+    return spec;
+}
+
 CrossoverControlSpec paired(CrossoverControlSpec spec, const char* suffix, const char* label)
 {
     spec.secondSuffix = suffix;
@@ -267,8 +275,8 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
         parameterControl("sat.drive", "IN-GAIN", 2),
         parameterControl("sat.even", "EVEN", 2),
         parameterControl("sat.odd", "ODD", 2),
-        parameterControl("sat.make-side-lr", "SIDE-LR", 2),
-        parameterControl("sat.make-side-ms", "SIDE-MS", 2),
+        withMenu(parameterControl("sat.make-side-lr", "SIDE-LR", 2), "sat.side-lr-bias", "BIAS"),
+        withMenu(parameterControl("sat.make-side-ms", "SIDE-MS", 2), "sat.side-ms-drive", "IN-GAIN"),
         // Level dynamics of the saturation.
         parameterControl("sat.dynamics", "DYN-AMT", 2),
         paired(parameterControl("sat.dynamics-sensitivity", "DYN-CRV", 2), "sat.dynamics-knee", "KNEE"),

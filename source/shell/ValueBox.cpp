@@ -177,7 +177,8 @@ bool ValueBoxComponent::quickActionsOpen() const
 bool ValueBoxComponent::quickActionsHidden() const
 {
     const auto* field = findParentComponentOfClass<ParameterField>();
-    return field != nullptr && field->hasQuickActions() && !field->quickActionsOpen();
+    return field != nullptr && field->hasQuickActions() && !field->quickActionsOpen()
+        && !field->keepsIndicatorsInFooter();
 }
 
 bool ValueBoxComponent::hasSeparateValueZone() const

@@ -79,6 +79,13 @@ CrossoverRangePage::ParameterRow::ParameterRow(CrossoverRangePage& pageIn,
         addSecondValue(*control, std::move(secondary));
         page.listenToParameter(parameterId);
     }
+    if (spec.menuSuffix != nullptr)
+    {
+        auto hidden = std::make_unique<ParameterControl>(owner.valueTreeState,
+            owner.config.makeRangeParameterId(page.rangeIndex, spec.menuSuffix), spec.menuLabel, 2);
+        hidden->setRangeIndicatorsVisible(false);
+        control->setMenuValue(std::move(hidden));
+    }
     if (suffix == "nst.cfg" || suffix == "nst.strength")
     {
         const bool guidance = suffix == "nst.cfg";
