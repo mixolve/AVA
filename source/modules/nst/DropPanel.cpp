@@ -68,7 +68,12 @@ class Session : private juce::Timer
         double start = 0, end = 0;
         bool valid = false;
         bool contains(double position) const noexcept { return valid && position >= start && position < end; }
-        bool operator==(const ItemBinding&) const = default;
+        bool operator==(const ItemBinding& other) const noexcept
+        {
+            return project == other.project && item == other.item && guid == other.guid
+                && juce::exactlyEqual(start, other.start) && juce::exactlyEqual(end, other.end)
+                && valid == other.valid;
+        }
     };
 
     struct Audio { juce::AudioBuffer<float> data; double rate = 0; };
@@ -78,7 +83,11 @@ class Session : private juce::Timer
         juce::String guid;
         double start = 0, end = 0;
         std::array<juce::File, 3> files;
-        bool operator==(const RenderRecord&) const = default;
+        bool operator==(const RenderRecord& other) const noexcept
+        {
+            return guid == other.guid && juce::exactlyEqual(start, other.start)
+                && juce::exactlyEqual(end, other.end) && files == other.files;
+        }
     };
     struct RenderedItem
     {

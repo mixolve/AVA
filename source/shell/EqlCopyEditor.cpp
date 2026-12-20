@@ -260,7 +260,7 @@ void AvaAudioProcessorEditor::EqlCopyEditor::updateLayout(int width)
     setSize(width, layoutEqlControlRows(scrollRows, rows, grid));
 }
 
-void AvaAudioProcessorEditor::EqlCopyEditor::revealTarget(const juce::Component* target)
+void AvaAudioProcessorEditor::EqlCopyEditor::revealTarget(const juce::Component*)
 {
 }
 

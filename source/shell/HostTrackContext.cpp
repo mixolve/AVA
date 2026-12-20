@@ -76,7 +76,7 @@ static int trackNumber(const ReaperHostContext& host, MediaTrack* track)
     if (const auto read = api<double (*)(MediaTrack*, const char*)>(host, "GetMediaTrackInfo_Value"))
     {
         const auto number = read(track, "IP_TRACKNUMBER");
-        if (number == -1.0) return 0; // Master track (including monitoring FX)
+        if (juce::exactlyEqual(number, -1.0)) return 0; // Master track (including monitoring FX)
         if (number >= 1.0 && number <= double(std::numeric_limits<int>::max())) return int(number);
     }
     return -1;

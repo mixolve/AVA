@@ -117,10 +117,10 @@ private:
     {
         const int step = getSquareControlSize(*this) + getUiGap(*this);
         const int catalogRowHeight = controlContentRowHeight(getSquareControlSize(*this));
-        const int row = juce::jlimit(0, 2, (point.y - controlEdgeInset) / (catalogRowHeight + controlInnerGap));
+        const int gridRow = juce::jlimit(0, 2, (point.y - controlEdgeInset) / (catalogRowHeight + controlInnerGap));
         const int x = juce::jmax(0, point.x);
         const int column = (x % step >= getSquareControlSize(*this) / 2) ? 1 : 0;
-        const int target = 6 * (x / step) + 3 * column + row;
+        const int target = 6 * (x / step) + 3 * column + gridRow;
         if (!juce::isPositiveAndBelow(target, int(catalogOrder.size()))) return;
 
         // Preview against the original dense order, preserving all modules.
