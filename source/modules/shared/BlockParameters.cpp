@@ -58,7 +58,6 @@ inline constexpr std::array<ParameterSlot, numParameterSlots> parameterOrder {{
     ParameterSlot::stereoDelay,
     ParameterSlot::leftDelay,
     ParameterSlot::rightDelay,
-    ParameterSlot::delayLinkOpp,
     ParameterSlot::stereoPhase,
     ParameterSlot::leftPhase,
     ParameterSlot::rightPhase,

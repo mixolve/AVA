@@ -37,7 +37,6 @@ constexpr Hint parameters[] {
     {"stereo.delay", "Shifts both channels in time, in ms. Positive is later, negative is earlier"},
     {"left.delay", "Shifts the left channel in time, in ms. Positive is later, negative is earlier"},
     {"right.delay", "Shifts the right channel in time, in ms. Positive is later, negative is earlier"},
-    {"delay.link.opp", "Opposite link: left and right delays move in opposite directions"},
     {"stereo.phase", "Stereo phase rotation of both channels, in degrees"},
     {"left.phase", "Left channel phase rotation, on top of stereo"},
     {"right.phase", "Right channel phase rotation, on top of stereo"},

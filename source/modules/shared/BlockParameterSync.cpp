@@ -18,27 +18,6 @@ void BlockChainProcessor::cacheParameterPointers()
     ava::crossover::parameters::cacheRangeParameterPointers(valueTreeState,
                                                             rawRangeParameters,
                                                             parameterSpecs);
-    for (size_t range = 0; range < numRanges; ++range)
-    {
-        auto& link = delayLinks[range];
-        for (size_t side = 0; side < 2; ++side)
-        {
-            const auto slot = side == 0 ? ParameterSlot::leftDelay : ParameterSlot::rightDelay;
-            link.parameters[side] = valueTreeState.getParameter(ava::crossover::parameters::makeRangeParameterId(
-                range, parameterSpecs[toIndex(slot)].suffix));
-        }
-    }
-    resetDelayLinkReference();
-}
-
-void BlockChainProcessor::resetDelayLinkReference() noexcept
-{
-    for (size_t range = 0; range < numRanges; ++range)
-    {
-        auto& previous = delayLinks[range].previous;
-        previous[0].store(rawRangeParameters[range][toIndex(ParameterSlot::leftDelay)]->load());
-        previous[1].store(rawRangeParameters[range][toIndex(ParameterSlot::rightDelay)]->load());
-    }
 }
 
 ava::modules::chain::dsp::DspCore::Parameters BlockChainProcessor::readCrossoverRangeParameters(const size_t rangeIndex) const

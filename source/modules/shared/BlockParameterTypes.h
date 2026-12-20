@@ -82,7 +82,6 @@ enum class ParameterSlot : size_t
     orthoHidden,
     rectHidden,
     combHidden,
-    delayLinkOpp,
     combMix,
     shiftPitch,
     shiftFrequency,

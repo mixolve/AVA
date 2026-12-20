@@ -47,8 +47,6 @@ private:
     static constexpr size_t numParameterSlots = ava::modules::chain::parameters::numParameterSlots;
 
     void cacheParameterPointers();
-    void resetDelayLinkReference() noexcept;
-    void updateOppositeDelay(const juce::String& parameterId, float newValue);
     void publishGainOrders();
     void valueTreePropertyChanged(juce::ValueTree&, const juce::Identifier&) override;
     void valueTreeRedirected(juce::ValueTree&) override;
@@ -64,13 +62,6 @@ private:
     std::array<std::array<std::atomic<float>*, numParameterSlots>, numRanges> rawRangeParameters {};
     std::array<ava::modules::chain::dsp::DspCore::Parameters, numRanges> currentRangeParameters {};
     std::array<std::atomic<uint64_t>, numRanges> gainOrders {};
-    struct DelayLinkState
-    {
-        std::array<juce::RangedAudioParameter*, 2> parameters {};
-        std::array<std::atomic<float>, 2> previous {};
-        std::atomic<bool> updating { false };
-    };
-    std::array<DelayLinkState, numRanges> delayLinks;
     std::atomic<bool> parametersDirty { true };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(BlockChainProcessor)

@@ -79,7 +79,6 @@ bool BlockChainProcessor::setStateInformation(const void* data, const int sizeIn
     for (size_t band = 0; band < nstSessions.size(); ++band)
         ava::modules::nst_drop::restoreSessionState(*nstSessions[band],
             restoredState.getProperty("ava.nst.session." + juce::String(int(band))).toString());
-    resetDelayLinkReference();
     setParameterListenersEnabled(true);
     markParametersDirty();
     syncParameters(true);
@@ -201,36 +200,8 @@ void BlockChainProcessor::setParameterListenersEnabled(const bool enabled)
                                                                   enabled);
 }
 
-void BlockChainProcessor::updateOppositeDelay(const juce::String& parameterId, const float newValue)
-{
-    if (!parameterId.endsWith(".delay")) return;
-    using namespace ava::modules::chain::parameters;
-    for (size_t range = 0; range < numRanges; ++range)
-    {
-        auto& link = delayLinks[range];
-        for (size_t side = 0; side < 2; ++side)
-        {
-            if (link.parameters[side] == nullptr || link.parameters[side]->paramID != parameterId) continue;
-            const auto previous = link.previous[side].exchange(newValue);
-            if (rawRangeParameters[range][toIndex(ParameterSlot::delayLinkOpp)]->load() < 0.5f
-                || link.updating.exchange(true)) return;
-            auto* peer = link.parameters[1 - side];
-            const auto peerValue = peer->convertFrom0to1(peer->getValue());
-            const auto& limits = peer->getNormalisableRange();
-            const auto target = limits.snapToLegalValue(juce::jlimit(limits.start, limits.end,
-                peerValue - (newValue - previous)));
-            const auto normalised = peer->convertTo0to1(target);
-            if (!juce::approximatelyEqual(peer->getValue(), normalised))
-                peer->setValueNotifyingHost(normalised);
-            link.updating.store(false);
-            return;
-        }
-    }
-}
-
 void BlockChainProcessor::parameterChanged(const juce::String& parameterId, const float newValue)
 {
-    updateOppositeDelay(parameterId, newValue);
     if (newValue >= 0.5f)
     {
         const auto enforceExclusive = [&] (const auto& slots)

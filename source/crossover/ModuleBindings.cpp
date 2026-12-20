@@ -186,7 +186,6 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
         parameterControl("stereo.delay", "STEREO", 2, -1, true),
         parameterControl("left.delay", "LEFT", 2),
         parameterControl("right.delay", "RIGHT", 2),
-        toggleControl("delay.link.opp", "L-OPP", false),
     });
     addBlock(Id::phase, {
         parameterControl("stereo.phase", "STEREO", 2, -1, true),
