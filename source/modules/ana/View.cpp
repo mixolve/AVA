@@ -107,10 +107,18 @@ public:
         juce::Colour ink;
         auto header = area.removeFromTop(controlContentRowHeight(getHeight()));
         if (headerAccessory != nullptr) header = controlStripCell(header, 0, 2);
-        const auto face = paintControlTextButton(g, header,
-            false, false, false, uiGreyLight, false, false, &ink, controlNameAccent(*this));
+        const auto face = paintControlTextButton(g, header, false, false, false, uiGreyLight,
+            false, false, &ink, controlNameAccent(*this), isManualControlSelected(*this));
         drawScrollableText(g, caption, face, makeUiFont(), juce::Justification::centred, 0.0f, ink);
     }
+    // Ctrl+click on the tile name docks or undocks the whole composite tile.
+    void mouseDown(const juce::MouseEvent& event) override
+    {
+        const auto headerBottom = controlEdgeInset + controlContentRowHeight(getHeight());
+        if (headerAndMiddle == nullptr && event.getPosition().y < headerBottom)
+            selectionGesture.begin(*this, event);
+    }
+    void mouseUp(const juce::MouseEvent& event) override { selectionGesture.finish(event); }
     void resized() override
     {
         auto area = getLocalBounds().reduced(controlEdgeInset);
@@ -144,6 +152,7 @@ public:
     std::vector<std::unique_ptr<InternalControlButton>> buttons;
 private:
     juce::String caption;
+    ControlSelectionGesture selectionGesture;
 };
 // Layout taken from ANA/shell/EditorGeometry.cpp. Use the original graph views,
 // control dimensions, background and reserved UD overlay, not a new graph renderer.
@@ -678,6 +687,20 @@ View::View(std::shared_ptr<WindowSession> s)
         rows[i]->setScrollLabel(names[i]);
     }
     buildControls();
+    // Stable identities let the DOCK rebuild a tile without its source page.
+    for (const auto& [anchor, group] : groupAnchors)
+    {
+        size_t row = 0;
+        for (size_t i = 0; i < fields.size(); ++i)
+            for (const auto& setting : fields[i])
+                if (setting.field.get() == anchor) row = i;
+        juce::String id = anchor->getName();
+        if (auto* number = dynamic_cast<ParameterControl*>(anchor)) id = number->getParameterId();
+        else if (auto* choice = dynamic_cast<ChoiceControl*>(anchor)) id = choice->getParameterId();
+        group->setComponentID("ana-tile-" + juce::String(int(row)) + "-" + id);
+        group->getProperties().set("anaTile", true);
+    }
+    snapshotsButton->getProperties().set("anaTile", true);
     refreshControls();
     startTimerHz(15);
 }
@@ -1276,8 +1299,28 @@ int View::preferredHeight(int) const
     return int(rowCount) * getSquareControlSize(*this) + int(rowCount - 1) * getUiRowGap(*this);
 }
 
+juce::Component* View::showOnlyTile(const juce::String& id)
+{
+    juce::Component* tile = snapshotsButton->getComponentID() == id ? snapshotsButton : nullptr;
+    for (const auto& group : groupedControls)
+        if (group->getComponentID() == id) tile = group.get();
+    if (tile == nullptr) return nullptr;
+    soloTile = tile;
+    addAndMakeVisible(*tile);
+    resized();
+    return tile;
+}
+
 void View::resized()
 {
+    if (soloTile != nullptr)
+    {
+        soloTile->setBounds(getLocalBounds());
+        laidOutCorrMode = processor->getCorrModeIndex();
+        laidOutMapNote = processor->isSpecMapTimeNoteBased();
+        laidOutScopNote = processor->isScopTimeNoteBased();
+        return;
+    }
     const auto side = getSquareControlSize(*this);
     const auto step = side + getUiRowGap(*this);
     for (size_t i = 0; i < rows.size(); ++i)

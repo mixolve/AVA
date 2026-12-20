@@ -109,17 +109,26 @@ void AvaAudioProcessorEditor::updateEqlSectionStates(const int activeFilterCount
     if (filterDragSourceIndex >= activeFilterCount) cancelFilterDrag();
 }
 
-void AvaAudioProcessorEditor::cycleMainHeaderPage()
+void AvaAudioProcessorEditor::showMainHeaderPage(MainHeaderPage page)
 {
-    switch (mainHeaderPage)
-    {
-        case MainHeaderPage::modules: mainHeaderPage = MainHeaderPage::unit; break;
-        case MainHeaderPage::unit: mainHeaderPage = MainHeaderPage::instance; break;
-        case MainHeaderPage::instance: mainHeaderPage = MainHeaderPage::xover; break;
-        case MainHeaderPage::xover: mainHeaderPage = MainHeaderPage::modules; break;
-    }
+    mainHeaderPage = page;
     updateMainHeaderVisibility();
     repaint();
+}
+
+void AvaAudioProcessorEditor::addMainHeaderTabs(HeaderControlRow& row)
+{
+    const auto tab = [this](const char* label, MainHeaderPage page, const char* help)
+    {
+        ParameterField::BottomAction action {label, [this, page] { showMainHeaderPage(page); },
+                                             [this, page] { return mainHeaderPage == page; }};
+        action.help = help;
+        return action;
+    };
+    row.setNameTabs({tab("M", MainHeaderPage::modules, "Shows the MODULES row"),
+                     tab("U", MainHeaderPage::unit, "Shows the UNIT row"),
+                     tab("I", MainHeaderPage::instance, "Shows the INST row"),
+                     tab("X", MainHeaderPage::xover, "Shows the XOVER row")});
 }
 
 void AvaAudioProcessorEditor::updateMainHeaderVisibility()

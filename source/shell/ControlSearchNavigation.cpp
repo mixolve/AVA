@@ -163,8 +163,8 @@ std::vector<ControlSearchEntry> AvaAudioProcessorEditor::findControls(const juce
         }
         return false;
     };
-    if (commandMatches({"ABT", "ABOUT"}))
-        matches.insert(matches.begin(), {"ABT", "VSCR / ABT", {}, ControlSearchEntry::Action::about});
+    if (commandMatches({"AT", "ABOUT"}))
+        matches.insert(matches.begin(), {"AT", "VSCR / AT", {}, ControlSearchEntry::Action::about});
     if (commandMatches({"UP", "TOP"}))
         matches.insert(matches.begin(), {"UP", "ACTION / TOP", {},
             ControlSearchEntry::Action::scrollTop});

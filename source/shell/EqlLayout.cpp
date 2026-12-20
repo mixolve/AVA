@@ -129,6 +129,62 @@ void AvaAudioProcessorEditor::handleEqlBackgroundClick(const juce::MouseEvent&)
     grabKeyboardFocus();
 }
 
+namespace
+{
+juce::String collapsedModuleToken(size_t range, int uid, int created)
+{
+    return juce::String(int(range)) + ":" + juce::String(uid) + ":" + juce::String(created);
+}
+}
+
+bool AvaAudioProcessorEditor::isModuleCollapsed(size_t range, int uid, int created) const
+{
+    return juce::StringArray::fromTokens(valueTreeState.state
+        .getProperty(shell_editor_ui::key("modules_collapsed")).toString(), "|", "")
+        .contains(collapsedModuleToken(range, uid, created));
+}
+
+void AvaAudioProcessorEditor::setModuleCollapsed(size_t range, int uid, int created, bool collapsed)
+{
+    auto tokens = juce::StringArray::fromTokens(valueTreeState.state
+        .getProperty(shell_editor_ui::key("modules_collapsed")).toString(), "|", "");
+    const auto token = collapsedModuleToken(range, uid, created);
+    if (collapsed) tokens.addIfNotAlreadyThere(token);
+    else tokens.removeString(token);
+    valueTreeState.state.setProperty(shell_editor_ui::key("modules_collapsed"), tokens.joinIntoString("|"), nullptr);
+    audioProcessor.notifyHostOfStateChange();
+    resized();
+}
+
+bool AvaAudioProcessorEditor::areAllModulesCollapsed(size_t range) const
+{
+    bool any = false;
+    for (const auto& slot : audioProcessor.getModuleStackForRange(range))
+    {
+        if (!slot.shown) continue;
+        if (!isModuleCollapsed(range, slot.uid, slot.created)) return false;
+        any = true;
+    }
+    return any;
+}
+
+void AvaAudioProcessorEditor::toggleAllModulesCollapsed(size_t range)
+{
+    const bool collapse = !areAllModulesCollapsed(range);
+    auto tokens = juce::StringArray::fromTokens(valueTreeState.state
+        .getProperty(shell_editor_ui::key("modules_collapsed")).toString(), "|", "");
+    for (const auto& slot : audioProcessor.getModuleStackForRange(range))
+    {
+        if (!slot.shown) continue;
+        const auto token = collapsedModuleToken(range, slot.uid, slot.created);
+        if (collapse) tokens.addIfNotAlreadyThere(token);
+        else tokens.removeString(token);
+    }
+    valueTreeState.state.setProperty(shell_editor_ui::key("modules_collapsed"), tokens.joinIntoString("|"), nullptr);
+    audioProcessor.notifyHostOfStateChange();
+    resized();
+}
+
 void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
 {
     const auto scroll = filterViewport.getViewPositionY();
@@ -347,6 +403,9 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
     size_t chainPosition = 0;
     int y = 0;
     moduleBlocks.clear();
+    std::set<int> foldedTiles;
+    // Right edge of the folded run in the current row, or -1 after an open module.
+    int foldedRight = -1;
     for (const auto& slot : slots)
     {
         const auto accent = palette.accent(slot.type, chainPosition);
@@ -389,6 +448,7 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
             }
         };
         const auto type = size_t(slot.type);
+        const auto ownerCreated = slot.created;
         auto caption = juce::String(module_order::descriptions[type].name).toUpperCase();
         if (shownCounts[type] > 1)
             caption << ++shownOrdinals[type];
@@ -416,6 +476,54 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
         {
             if (safe != nullptr) safe->dragModule(ownerBand, ownerUid, event, released);
         };
+        if (isModuleCollapsed(ownerBand, ownerUid, ownerCreated))
+        {
+            block->setVisible(false);
+            block->setBounds({});
+            auto& tile = collapsedModuleTiles[ownerUid];
+            if (tile == nullptr)
+            {
+                tile = std::make_unique<BoxTextButton>();
+                tile->setTextJustification(juce::Justification::centred);
+                tile->getProperties().set("singleLineText", true);
+                tile->getProperties().set("disableDockSelection", true);
+                tile->getProperties().set("controlHelp", "Click to unfold, drag to move");
+                tile->setClickOnRelease(BoxTextButton::ClickOnRelease::withoutFlash);
+                tile->setDragRequiresControl(false);
+                instanceContent.addAndMakeVisible(*tile);
+            }
+            tile->setButtonText(caption);
+            ControlAppearance::setGroupNameAccent(*tile, accent);
+            tile->onClick = [safe, ownerBand, ownerUid, ownerCreated]
+            {
+                juce::MessageManager::callAsync([safe, ownerBand, ownerUid, ownerCreated]
+                    { if (safe != nullptr) safe->setModuleCollapsed(ownerBand, ownerUid, ownerCreated, false); });
+            };
+            tile->onControlDrag = moduleActions.drag;
+            const auto side = getSquareControlSize(*this);
+            const auto height = controlContentRowHeight(side) + 2 * controlEdgeInset;
+            // Neighbouring folded modules share a row until it is full.
+            auto x = foldedRight + getUiGap(*this);
+            if (foldedRight < 0 || x + side > instanceInset + innerBlockWidth)
+            {
+                x = instanceInset;
+                if (y > 0) y += getUiGap(*this);
+                y += height;
+            }
+            tile->setBounds(x, y - height, side, height);
+            tile->setVisible(true);
+            foldedRight = tile->getRight();
+            foldedTiles.insert(ownerUid);
+            moduleBlocks.emplace_back(ownerUid, tile.get());
+            continue;
+        }
+        moduleActions.collapse = [safe, ownerBand, ownerUid, ownerCreated]
+        {
+            // Folding hides the tile being clicked, so it runs after mouseUp returns.
+            juce::MessageManager::callAsync([safe, ownerBand, ownerUid, ownerCreated]
+                { if (safe != nullptr) safe->setModuleCollapsed(ownerBand, ownerUid, ownerCreated, true); });
+        };
+        foldedRight = -1;
         moduleBlocks.emplace_back(ownerUid, block);
         if (slot.type == module_order::eql)
         {
@@ -454,6 +562,9 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
         block->setTopLeftPosition(instanceInset, y);
         y = block->getBottom();
     }
+    if (auto* host = getNavigationHost(); host->getVisibleEditor() == this && host->pinnedVerticalScrollControl != nullptr)
+        host->pinnedVerticalScrollControl->setBottomActionEnabled("CA", !moduleBlocks.empty());
+    std::erase_if(collapsedModuleTiles, [&](const auto& entry) { return !foldedTiles.contains(entry.first); });
     instanceContent.setBounds(0, 0, blockWidth, y);
     updateInstanceScrollLabel();
     // The scrollable canvas ends at the last real control, without FIX-mode padding.

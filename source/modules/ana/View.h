@@ -63,6 +63,8 @@ public:
     void configure(juce::String caption, const ModuleActions& actions);
     void resized() override;
     int preferredHeight(int width) const;
+    // Turns this view into a single DOCK tile; returns it, or null if unknown.
+    juce::Component* showOnlyTile(const juce::String& id);
 private:
     enum Row : size_t { mainRow, freqRow, corrRow, mapRow, lvlsRow, scopRow, animRow, rowCount };
     using Predicate = std::function<bool()>;
@@ -99,6 +101,7 @@ private:
     std::vector<std::function<void()>> groupRefresh;
     std::vector<std::pair<ParameterField*, juce::Component*>> groupAnchors;
     std::vector<ParameterField*> groupedFields;
+    juce::Component* soloTile = nullptr;
     std::array<std::unique_ptr<HeaderControlRow>, rowCount> rows;
     std::unique_ptr<snapshot_ui::SnapshotsPanel> snapshotsPanel;
     PushControl* windowButton = nullptr;

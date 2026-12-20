@@ -220,6 +220,8 @@ inline std::optional<bool> validate(const juce::Identifier& property, const juce
         }
         return order.joinIntoString("|") == raw;
     }
+    if (property == key("modules_collapsed"))
+        return value.isString() && value.toString().length() <= 32768;
     if (property == key("control_help_enabled"))
         return crossover_ui::hasExactBooleanValue(value);
     if (property == key("editor_columns"))

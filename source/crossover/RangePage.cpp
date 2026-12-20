@@ -399,7 +399,16 @@ void CrossoverRangePage::addControlSpecs(const std::vector<CrossoverControlSpec>
     {
         if (spec.kind == ControlKind::custom && owner.config.makeCustomControl)
         {
-            auto row = std::make_unique<CustomRow>(owner.config.makeCustomControl(rangeIndex, spec.suffix));
+            auto custom = owner.config.makeCustomControl(rangeIndex, spec.suffix);
+            // Composite tiles dock as a whole. The two readouts already have their own DOCK form.
+            const juce::String name(spec.suffix);
+            if (custom != nullptr && name != "dcl.clicks" && name != "nst.progress")
+            {
+                custom->setComponentID("custom-" + name);
+                custom->getProperties().set("customTile", name);
+                custom->getProperties().set("customBand", int(rangeIndex));
+            }
+            auto row = std::make_unique<CustomRow>(std::move(custom));
             row->label = spec.label;
             row->setName(spec.label);
             row->hasTopGap = spec.hasTopGap;

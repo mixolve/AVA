@@ -553,6 +553,8 @@ void ParameterField::layoutBottomAccessory(juce::Rectangle<int> bounds)
             const auto x = area.getRight() + controlInnerGap;
             area = juce::Rectangle<int>(x, area.getY(), juce::jmax(0, text.getRight() - x), area.getHeight());
         }
+        if (bool(getProperties().getWithDefault("middleActionsInName", false)) && quickValue != nullptr)
+            area = quickValue->getSelectionNameBounds();
         for (int i = 0; i < getMiddleActionCount(); ++i)
         {
             auto& button = *middleActions[size_t(i)];
@@ -689,6 +691,7 @@ void ParameterField::setMiddleActions(std::initializer_list<BottomAction> action
         button->readActive = action.isActive;
         if (action.slotTarget.isNotEmpty())
             button->slotAssignment = [this, target = action.slotTarget] { return parameter_control_support::makeSlotAssignment(*this, target); };
+        if (action.help.isNotEmpty()) button->getProperties().set("controlHelp", action.help);
         addAndMakeVisible(*button);
         middleActions.push_back(std::move(button));
     }

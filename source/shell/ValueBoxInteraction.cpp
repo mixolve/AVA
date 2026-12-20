@@ -68,7 +68,16 @@ void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
         // control row are not alternative reset or dock targets.
         auto name = getControlTextBounds(*this, getValueBounds());
         name.setBottom(getValueEditBounds().getY() - controlInnerGap);
-        if (!embedded && name.contains(point)) selectionGesture.begin(*this, event);
+        if (!name.contains(point)) return;
+        if (!embedded) selectionGesture.begin(*this, event);
+        // A named value inside a composite ANA tile pins that whole tile.
+        else if (!bool(getProperties().getWithDefault("embeddedValueOnly", false)))
+            for (auto* parent = getParentComponent(); parent != nullptr; parent = parent->getParentComponent())
+                if (parent->getProperties().contains("anaTile"))
+                {
+                    selectionGesture.begin(*parent, event);
+                    break;
+                }
         return;
     }
     const auto* fieldForStrip = findParentComponentOfClass<ParameterField>();

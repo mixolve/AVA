@@ -186,6 +186,8 @@ public:
     // `pinned` stays beside MENU; the others are on the MENU page.
     void setScrollMenu(ScrollAction pinned, std::array<ScrollAction, 4> menu);
     void setNameAction(std::function<void()> action);
+    // Buttons that fill the name row of the scroll tile.
+    void setNameTabs(std::initializer_list<ParameterField::BottomAction> tabs);
     bool containsTarget(const juce::Component* target) const;
     void setScrollActionEnabled(const juce::String& label, bool enabled);
     void repaintScrollAction(const juce::String& label);
@@ -302,6 +304,12 @@ private:
     void moveModuleTo(size_t range, int uid, int targetUid);
     // Shown module tiles in chain order, rebuilt by every layout.
     std::vector<std::pair<int, juce::Component::SafePointer<juce::Component>>> moduleBlocks;
+    // Folded modules show only a name tile, keyed by slot uid.
+    std::map<int, std::unique_ptr<BoxTextButton>> collapsedModuleTiles;
+    bool isModuleCollapsed(size_t range, int uid, int created) const;
+    void setModuleCollapsed(size_t range, int uid, int created, bool collapsed);
+    bool areAllModulesCollapsed(size_t range) const;
+    void toggleAllModulesCollapsed(size_t range);
     void refreshInstanceLinkControls();
     void configureUnitLinkActions(ChoiceField& field);
     void refreshReaperSidechainControls();
@@ -543,7 +551,8 @@ private:
     HeaderControlRow xoverMainRow {xoverMainContent};
     enum class MainHeaderPage { modules, unit, instance, xover };
     MainHeaderPage mainHeaderPage = MainHeaderPage::modules;
-    void cycleMainHeaderPage();
+    void showMainHeaderPage(MainHeaderPage page);
+    void addMainHeaderTabs(HeaderControlRow& row);
     void updateMainHeaderVisibility();
     std::unique_ptr<ModuleCatalog> moduleCatalog;
     int moduleCatalogBand = -1;

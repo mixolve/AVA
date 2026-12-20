@@ -661,6 +661,7 @@ void HeaderControlRow::setModuleActions(const ModuleActions& actions, const juce
             else if (text == "CP") button->setComponentID(copyId);
             else if (text == "PT") button->setComponentID(pasteId);
         }
+    if (actions.collapse) scrollControl->setNameAction(actions.collapse);
     scrollControl->setBottomActionEnabled("UP", actions.canMove(-1));
     scrollControl->setBottomActionEnabled("DN", actions.canMove(1));
 }
@@ -688,6 +689,13 @@ void HeaderControlRow::setScrollActions(ScrollAction first, ScrollAction second,
             if (button->getButtonText() == first.label) button->setComponentID(first.componentId);
             else if (button->getButtonText() == second.label) button->setComponentID(second.componentId);
         }
+}
+
+void HeaderControlRow::setNameTabs(std::initializer_list<ParameterField::BottomAction> tabs)
+{
+    if (scrollControl == nullptr) return;
+    scrollControl->getProperties().set("middleActionsInName", true);
+    scrollControl->setMiddleActions(tabs);
 }
 
 void HeaderControlRow::setNameAction(std::function<void()> action)

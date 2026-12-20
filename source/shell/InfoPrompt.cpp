@@ -243,7 +243,13 @@ public:
         setMouseClickGrabsKeyboardFocus(false);
     }
 
-    int getPreferredHeight(int width) const { return juce::jmin(width, 3 * getSquareControlSize(*this)); }
+    int getPreferredHeight(int width) const
+    {
+        const auto largest = 3 * getSquareControlSize(*this);
+        return juce::jmin(width, limit > 0 ? juce::jmin(limit, largest) : largest);
+    }
+    // Zero keeps the full size; the page lowers it to fit everything.
+    void setHeightLimit(int newLimit) { limit = newLimit; }
 
     void paint(juce::Graphics& graphics) override
     {
@@ -260,6 +266,7 @@ public:
     }
 
 private:
+    int limit = 0;
     juce::Rectangle<int> getImageBounds() const
     {
         const auto side = juce::jmin(getWidth(), getHeight());
@@ -357,6 +364,19 @@ public:
 
     }
 
+    // Shrinks the QR code, down to a still scannable size, so the page fits.
+    void fitQr(int width, int available)
+    {
+        if (qrRow == nullptr) return;
+        qrRow->setHeightLimit(0);
+        const auto excess = getPreferredHeight(width) - available;
+        if (excess <= 0) return;
+        const auto side = getSquareControlSize(*this);
+        const auto wanted = 3 * side - excess;
+        // If even the smallest code cannot make it fit, the page scrolls at full size.
+        if (wanted >= side * 3 / 2) qrRow->setHeightLimit(wanted);
+    }
+
     int getPreferredHeight(int width) const
     {
         int height = getUiGap(*this) * 2;
@@ -434,17 +454,19 @@ public:
         const auto bounds = getLocalBounds();
         back.setBounds(bounds.getX(), bounds.getY(),
                        juce::jmin(side, bounds.getWidth()), juce::jmin(side, bounds.getHeight()));
-        // Keep ABOUT content starting at the top, but centre it across the
-        // full page width instead of shifting the whole document right.
+        // ABOUT content starts at the top and stays centred on the page: the
+        // VSCR column on the right is mirrored by an equal one under BACK.
         auto viewportBounds = bounds;
         viewportBounds.removeFromLeft(gap);
         viewportBounds.removeFromRight(gap);
+        document.fitQr(juce::jmax(1, viewportBounds.getWidth()), viewportBounds.getHeight());
         const bool overflow = document.getPreferredHeight(juce::jmax(1, viewportBounds.getWidth())) > viewportBounds.getHeight();
         scroll.setVisible(overflow);
         if (overflow)
         {
             scroll.setBounds(viewportBounds.removeFromRight(side).withHeight(juce::jmin(side, bounds.getHeight())));
             viewportBounds.removeFromRight(gap);
+            viewportBounds.removeFromLeft(side + gap);
         }
         viewport.setBounds(viewportBounds);
         const auto width = juce::jmax(1, viewportBounds.getWidth());

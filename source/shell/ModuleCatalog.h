@@ -10,7 +10,8 @@ public:
     struct Actions
     {
         std::function<void(int type)> insert;
-        std::function<void()> nextRow;
+        // Puts the M / U / I / X tabs on the MODULES tile.
+        std::function<void(HeaderControlRow&)> addHeaderTabs;
     };
 
     ModuleCatalog(Actions actionsIn, juce::AudioProcessorValueTreeState& state)
@@ -21,7 +22,7 @@ public:
         addAndMakeVisible(block);
         row.attach("modules-catalog");
         row.setScrollLabel("MODULES");
-        row.setNameAction([this] { actions.nextRow(); });
+        actions.addHeaderTabs(row);
         for (const auto typeId : module_order::defaultCatalogOrder)
         {
             const auto& type = module_order::descriptions[size_t(typeId)];

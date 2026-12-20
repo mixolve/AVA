@@ -641,7 +641,10 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
         const auto valueBounds = getValueEditBounds();
         nameBounds.setBottom(valueBounds.getY() - controlInnerGap);
         juce::Colour nameInk, valueInk;
-        if (!bool(getProperties().getWithDefault("embeddedValueOnly", false)))
+        const auto* tabOwner = getParentComponent();
+        const bool tabbed = tabOwner != nullptr
+            && bool(tabOwner->getProperties().getWithDefault("middleActionsInName", false));
+        if (!tabbed && !bool(getProperties().getWithDefault("embeddedValueOnly", false)))
         {
             const auto nameFace = paintControlTextButton(g, nameBounds,
                 enabled && (onNameClick || onNameDrag) && isMouseHovering(*this, nameBounds), false,
@@ -665,6 +668,9 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
         }
         return;
     }
+    const auto* nameTabOwner = getParentComponent();
+    const bool nameTabs = nameTabOwner != nullptr
+        && bool(nameTabOwner->getProperties().getWithDefault("middleActionsInName", false));
     const bool composeTile = ava::manual_text::hasNoContentChildren(*this) && !paintsRangeLocally(*this);
     if (!composeTile) paintValueFrame(g, getValueBounds());
     const auto fittedText = bool(getProperties().getWithDefault("fittedText", false));
@@ -758,7 +764,7 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
     const auto drawCaption = [&](juce::Graphics& target) -> bool
     {
         juce::Colour captionColour;
-        const auto textBounds = paintControlTextButton(target, captionBounds,
+        const auto textBounds = nameTabs ? juce::Rectangle<int>() : paintControlTextButton(target, captionBounds,
             (!splitValue && captionHovered) || sortNameHover || arrangementHover,
             selectedName || (interactionEnabled && isEnabled()
                 && (!actionRow ? (compactOn || latchedToggleOn) : pushRow && selectionHighlighted)),
@@ -774,7 +780,7 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
         {
             // Both rows use the existing font and SVG control face.
             // Only the lower face changes state or gets replaced by TextPrompt.
-            const bool captionScrolling = drawScrollableText(target, text, textBounds,
+            const bool captionScrolling = !nameTabs && drawScrollableText(target, text, textBounds,
                 makeUiFont(), juce::Justification::centred, 0.0f, cacheColour);
             if (pickRow) return captionScrolling;
             juce::Colour valueColour;
@@ -849,7 +855,7 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
             pushRow, toggleRow, pickRow, selectionHighlighted, selectedName, windowOpen, momentaryPressed, momentaryDragging,
             pressPreviewPosition >= 0.0, bodyHeld,
             fittedText, compact, squareCaption, getUiGap(*this), idleTextProvider != nullptr && showIdleContent,
-            splitValue, valueBounds.getY(), valueBounds.getHeight(), ava::manual_text::limitCellLines, text, singleLineValue);
+            splitValue, nameTabs, valueBounds.getY(), valueBounds.getHeight(), ava::manual_text::limitCellLines, text, singleLineValue);
         using Key = std::decay_t<decltype(key)>;
         static ava::ui_paint_cache::Cache<Key> cache(24u * 1024u * 1024u, 768);
         const auto image = cache.get(key, size.bytes(), [&]

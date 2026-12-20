@@ -326,9 +326,9 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     xoverMainRow.setScrollLabel("XOVER");
     instanceMainRow.attach("instance-main");
     instanceMainRow.setScrollLabel("INST");
-    unitMainRow.setNameAction([this] { cycleMainHeaderPage(); });
-    instanceMainRow.setNameAction([this] { cycleMainHeaderPage(); });
-    xoverMainRow.setNameAction([this] { cycleMainHeaderPage(); });
+    addMainHeaderTabs(unitMainRow);
+    addMainHeaderTabs(instanceMainRow);
+    addMainHeaderTabs(xoverMainRow);
     instanceMainRow.setScrollActions(
         {"CP", "instance-copy-all", [this]
             { ava::clipboard::copyInstanceAll(audioProcessor); }},
@@ -421,7 +421,21 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     }
     pinnedVerticalScrollControl->setPermanentFooterActions(true);
     pinnedVerticalScrollControl->setBottomActions({
-        {"ABT", [this]
+        {"CA", [this]
+                  {
+                      juce::MessageManager::callAsync([safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this)]
+                      {
+                          if (safe == nullptr) return;
+                          auto* shown = safe->getVisibleEditor();
+                          shown->toggleAllModulesCollapsed(shown->audioProcessor.getSelectedCrossoverRange());
+                      });
+                  },
+              [this]
+                  {
+                      auto* shown = getVisibleEditor();
+                      return shown->areAllModulesCollapsed(shown->audioProcessor.getSelectedCrossoverRange());
+                  }},
+        {"AT", [this]
                   {
                       auto* visibleEditor = getVisibleEditor();
                       visibleEditor->showUnitPage(UnitPage::about);
@@ -520,7 +534,12 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
         root->applyDockWindowSize(width, root->getMinimumEditorHeight());
         root->resized();
     };
-    pinnedRoutingScrollControl->setNameAction([this] { toggleUnitNavigation(); });
+    pinnedRoutingScrollControl->getProperties().set("middleActionsInName", true);
+    pinnedRoutingScrollControl->setMiddleActions({
+        {"I", [this] { if (unitNavigation) toggleUnitNavigation(); }, [this] { return !unitNavigation; },
+         -1, false, {}, false, "Shows the instances column"},
+        {"U", [this] { if (!unitNavigation) toggleUnitNavigation(); }, [this] { return unitNavigation; },
+         -1, false, {}, false, "Shows the units column"}});
     addChildComponent(dockSortOverlay);
     // The search is a fixed overlay, not a child of the scrolling canvas.
     // Its space is still reserved by layoutUnifiedBlocks().

@@ -15,8 +15,10 @@
 #include "../modules/shared/BlockParameters.h"
 #include "../crossover/ParameterIds.h"
 #include "../crossover/ModuleBindings.h"
+#include "../crossover/Editor.h"
 #include "../modules/dyn/Processor.h"
 #include "../modules/ana/Processor.h"
+#include "../modules/ana/View.h"
 #include "../routing/Panel.h"
 #include "PresetSection.h"
 #include "ParameterControl.h"
@@ -86,6 +88,31 @@ bool isAnaDockControl(const juce::Component& control)
 // A saved dock tile must be reconstructable when the editor which originally
 // supplied it has been closed. All UI-only metadata lives in the owner's state;
 // the sound parameter itself remains in its owning routing instance.
+// Every name inside a composite module tile stands for the whole tile. Its
+// independently pinnable accessory buttons keep their own identity.
+const juce::Component& dockTileSource(const juce::Component& source)
+{
+    if (!bool(source.getProperties().getWithDefault("independentDockSelection", false)))
+        for (auto* part = &source; part != nullptr; part = part->getParentComponent())
+            if (part->getProperties().contains("customTile")) return *part;
+    return source;
+}
+
+// The second and MENU values of a tile, so DOCK can rebuild them without its page.
+juce::var dockValueMetadata(const ParameterField* field)
+{
+    const auto* value = dynamic_cast<const ParameterControl*>(field);
+    if (value == nullptr || value->getBoundState() == nullptr) return {};
+    auto* data = new juce::DynamicObject();
+    data->setProperty("id", value->getParameterId());
+    data->setProperty("title", value->getTitleText());
+    data->setProperty("decimals", value->getEditorDecimals());
+    data->setProperty("state", value->getBoundState()->state.getType().toString());
+    data->setProperty("prefix", value->getProperties()["valueDisplayPrefix"]);
+    data->setProperty("range", value->areRangeIndicatorsVisible());
+    return juce::var(data);
+}
+
 const AccessoryButton* dockEmbeddedAccessory(const juce::Component& source)
 {
     const auto* field = dynamic_cast<const ParameterField*>(&source);
@@ -107,6 +134,20 @@ juce::var dockMetadata(const juce::Component& source, int instanceId, int select
     data->setProperty("uid", module.uid);
     data->setProperty("created", module.created);
     data->setProperty("band", module.band >= 0 ? module.band : selectedBand);
+    if (source.getProperties().contains("customTile"))
+    {
+        data->setProperty("kind", "custom");
+        data->setProperty("id", source.getProperties()["customTile"]);
+        data->setProperty("band", source.getProperties()["customBand"]);
+        return juce::var(data);
+    }
+    if (source.getProperties().contains("anaTile"))
+    {
+        data->setProperty("kind", "anaTile");
+        data->setProperty("id", source.getComponentID());
+        data->setProperty("state", "ANA_PARAMETERS");
+        return juce::var(data);
+    }
     if (const auto* param = dynamic_cast<const ParameterControl*>(&source))
     {
         data->setProperty("kind", "parameter");
@@ -154,6 +195,11 @@ juce::var dockMetadata(const juce::Component& source, int instanceId, int select
         data->setProperty("range", field->areRangeIndicatorsVisible());
         data->setProperty("bottom0", field->isBottomIndicatorVisible(0));
         data->setProperty("bottom1", field->isBottomIndicatorVisible(1));
+        data->setProperty("footer", dockValueMetadata(field->getBottomValue()));
+        data->setProperty("menu", dockValueMetadata(field->getMenuValue()));
+        data->setProperty("sharedValueTitle", field->getProperties()["sharedValueTitle"]);
+        data->setProperty("footerValue", field->getProperties()["footerValue"]);
+        data->setProperty("prefix", field->getProperties()["valueDisplayPrefix"]);
         if (const auto* accessory = dockEmbeddedAccessory(*field))
         {
             data->setProperty("auxiliaryId", accessory->getParameterId());
@@ -453,11 +499,14 @@ void QuickAccessStrip::paintOverChildren(juce::Graphics& graphics)
     ValueBoxComponent::paintRangeIndicators(graphics, *this);
 }
 
-juce::Identifier AvaAudioProcessorEditor::controlSelectionStateKey(const juce::Component& source) const
+juce::Identifier AvaAudioProcessorEditor::controlSelectionStateKey(const juce::Component& component) const
 {
+    const auto& source = dockTileSource(component);
     static const juce::Identifier disabledKey("disableDockSelection"), independentKey("independentDockSelection"),
         explicitSelectionKey("quickAccessSelectionKey"), oscKey("oscParameterId");
-    for (auto* parent = &source; parent != nullptr; parent = parent->getParentComponent())
+    // A composite tile's own parts opt out; only its surroundings can veto it.
+    const bool composite = source.getProperties().contains("customTile");
+    for (auto* parent = composite ? source.getParentComponent() : &source; parent != nullptr; parent = parent->getParentComponent())
         if (bool(parent->getProperties().getWithDefault(disabledKey, false))) return {};
     const juce::Component* control = &source;
     if (!bool(source.getProperties().getWithDefault(independentKey, false)))
@@ -497,7 +546,8 @@ juce::Identifier AvaAudioProcessorEditor::controlSelectionStateKey(const juce::C
     const auto module = dockModuleIdentity(*control);
     if (module.uid >= ava::module_stack::originalCount
         || (module.uid != -1 && isAnaDockControl(*control))
-        || (module.uid >= 0 && bool(control->getProperties().getWithDefault("informationalReadout", false))))
+        || (module.uid >= 0 && (composite
+            || bool(control->getProperties().getWithDefault("informationalReadout", false)))))
         identity = "module-uid:" + juce::String(module.uid)
             + ":band:" + juce::String(module.band) + ":" + identity;
     // Routing instances have their own processors and repeat parameter IDs
@@ -532,8 +582,9 @@ void AvaAudioProcessorEditor::toggleControlManualSelection(juce::Component& comp
     else
     {
         state.setProperty(key, true, nullptr);
-        auto* source = &component;
-        if (!bool(component.getProperties().getWithDefault("independentDockSelection", false)))
+        const juce::Component* source = &dockTileSource(component);
+        if (source == &component
+            && !bool(component.getProperties().getWithDefault("independentDockSelection", false)))
             if (auto* field = component.findParentComponentOfClass<ParameterField>()) source = field;
         if (bool(source->getProperties().getWithDefault("embeddedValueRow", false)))
             if (auto* parent = source->findParentComponentOfClass<ParameterField>()) source = parent;
@@ -691,6 +742,25 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
     bool metadataChanged = false;
     const auto scan = [&](const auto& self, juce::Component& component) -> void
     {
+        if (component.getProperties().contains("anaTile") || component.getProperties().contains("customTile"))
+        {
+            const auto id = controlSelectionStateKey(component).toString();
+            if (id.startsWith(prefix) && bool(dockState.getProperty(juce::Identifier(id), false)))
+            {
+                const auto suffix = id.substring(prefix.length());
+                const auto saved = juce::JSON::parse(dockState.getProperty(dockMetadataKey(suffix)).toString());
+                if (matchesDockSourceOwner(&component, saved, audioProcessor.getRoutingOwner(), routingInstanceId))
+                    sources[suffix] = &component;
+            }
+            // Accessory buttons inside a composite tile stay pinnable on their own.
+            const std::function<void(juce::Component&)> accessories = [&](juce::Component& part)
+            {
+                if (dynamic_cast<AccessoryButton*>(&part) != nullptr) { self(self, part); return; }
+                for (auto* child : part.getChildren()) accessories(*child);
+            };
+            for (auto* child : component.getChildren()) accessories(*child);
+            return;
+        }
         const bool isParameterField = dynamic_cast<ParameterField*>(&component) != nullptr;
         if (isParameterField || dynamic_cast<AccessoryButton*>(&component) != nullptr)
         {
@@ -710,7 +780,19 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
                          && (int(saved.getProperty("uid", -1)) != module.uid
                              || int(saved.getProperty("created", -1)) != module.created))
                         || (embedded != nullptr
-                            && saved.getProperty("auxiliaryId", {}).toString() != auxiliaryId)))
+                            && saved.getProperty("auxiliaryId", {}).toString() != auxiliaryId)
+                        || [&component, &saved]
+                        {
+                            const auto* field = dynamic_cast<const ParameterField*>(&component);
+                            if (field == nullptr) return false;
+                            const auto stale = [&saved](const char* key, const ParameterField* value)
+                            {
+                                const auto live = dockValueMetadata(value);
+                                return !live.isVoid() && saved.getProperty(key, {}).getProperty("id", {}).toString()
+                                    != live.getProperty("id", {}).toString();
+                            };
+                            return stale("footer", field->getBottomValue()) || stale("menu", field->getMenuValue());
+                        }()))
                     {
                         const auto topology = ava::routing::readState(dockState);
                         dockState.setProperty(dockMetadataKey(suffix),
@@ -790,9 +872,15 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
     if (!changed) return;
     // A floating value editor keeps a SafePointer to its source tile. Do not
     // destroy that tile in the middle of an edit when layout refreshes.
+    const std::function<bool(const juce::Component&)> editing = [&](const juce::Component& control)
+    {
+        if (bool(control.getProperties().getWithDefault("dockValueEditing", false))) return true;
+        for (auto* child : control.getChildren())
+            if (editing(*child)) return true;
+        return false;
+    };
     for (const auto& item : quickAccessItems)
-        if (item.control != nullptr
-            && bool(item.control->getProperties().getWithDefault("dockValueEditing", false)))
+        if (item.control != nullptr && editing(*item.control))
             return;
 
     // Drop old APVTS attachments before constructing replacements. This is
@@ -831,6 +919,35 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
         // even while another routing INSTANCE is the currently open page.
         if (metadata.getProperty("kind", {}).toString() == "readout")
             copy = makeDockReadout(*instanceProcessor, metadata);
+        else if (metadata.getProperty("kind", {}).toString() == "custom")
+        {
+            // Module removal tears the DOCK down first, so this chain outlives the tile.
+            if (auto* chain = dockReadoutChain(*instanceProcessor, metadata))
+            {
+                const auto suffixName = metadata.getProperty("id", {}).toString();
+                const auto band = size_t(int(metadata.getProperty("band", -1)));
+                const auto config = crossover_configs::makeBlockChainCrossoverConfig(*chain);
+                if (config.makeCustomControl) copy = config.makeCustomControl(band, suffixName);
+                if (copy != nullptr)
+                {
+                    copy->getProperties().set("customTile", suffixName);
+                    copy->getProperties().set("customBand", int(band));
+                }
+            }
+        }
+        else if (metadata.getProperty("kind", {}).toString() == "anaTile")
+        {
+            if (anaHandle != nullptr)
+            {
+                auto view = std::make_unique<ava::modules::ana_module::View>(instanceProcessor->getAnaWindowSession(
+                    size_t(int(metadata.getProperty("band", -1))), int(metadata.getProperty("uid", -1)), anaHandle));
+                if (auto* tile = view->showOnlyTile(metadata.getProperty("id", {}).toString()))
+                {
+                    tile->getProperties().set("quickAccessSelectionKey", prefix + id);
+                    copy = std::move(view);
+                }
+            }
+        }
         else if (source == nullptr || metadata.getProperty("kind", {}).toString() == "parameter"
             || metadata.getProperty("kind", {}).toString() == "choice"
             || metadata.getProperty("kind", {}).toString() == "accessory")
@@ -1071,6 +1188,57 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
                     { return safe != nullptr && safe->setValue(entered, true); };
                     mirror->setSecondBottomValue(std::move(control));
                 }
+            }
+        }
+        // Second and MENU values come from saved metadata when no source supplied them.
+        if (auto* mirror = dynamic_cast<ParameterField*>(copy.get()))
+        {
+            const auto restore = [&](const char* key) -> std::unique_ptr<ParameterControl>
+            {
+                const auto saved = metadata.getProperty(key, {});
+                const auto paramId = saved.getProperty("id", {}).toString();
+                if (paramId.isEmpty()) return {};
+                auto* state = dockParameterState(*instanceProcessor, metadata, paramId,
+                                                 saved.getProperty("state", {}).toString());
+                if (state == nullptr) return {};
+                auto value = std::make_unique<ParameterControl>(*state, paramId,
+                    saved.getProperty("title", {}).toString(), int(saved.getProperty("decimals", 2)));
+                value->getProperties().set("valueDisplayPrefix", saved.getProperty("prefix", {}));
+                value->setRangeIndicatorsVisible(bool(saved.getProperty("range", false)));
+                return value;
+            };
+            if (mirror->getBottomValue() == nullptr)
+                if (auto footer = restore("footer"))
+                {
+                    for (const auto* property : {"sharedValueTitle", "footerValue"})
+                        mirror->getProperties().set(property, metadata.getProperty(property, {}));
+                    mirror->getProperties().set("valueDisplayPrefix", metadata.getProperty("prefix", {}));
+                    mirror->setBottomIndicatorsVisible(false, false);
+                    mirror->setBottomValue(std::move(footer));
+                }
+            if (auto menu = restore("menu"))
+                mirror->setMenuValue(std::move(menu));
+        }
+        // DYN's L / R direction buttons are plain parameters; keep them without their page.
+        if (auto* impact = dynamic_cast<ParameterControl*>(copy.get()); impact != nullptr && source == nullptr
+            && impact->getBoundState()->state.hasType("dyn_state") && impact->getParameterId().endsWith("_impact"))
+        {
+            const auto directionId = impact->getParameterId().dropLastCharacters(6) + "direction";
+            if (auto* direction = impact->getBoundState()->getParameter(directionId))
+            {
+                const auto select = [direction](int index)
+                {
+                    direction->beginChangeGesture();
+                    direction->setValueNotifyingHost(direction->convertTo0to1(float(index)));
+                    direction->endChangeGesture();
+                };
+                const auto active = [direction](int index)
+                    { return juce::roundToInt(direction->convertFrom0to1(direction->getValue())) == index; };
+                impact->setPermanentFooterActions(true);
+                impact->setBottomActions({
+                    {"L", [select] { select(0); }, [active] { return active(0); }, -1, false, directionId},
+                    {"R", [select] { select(1); }, [active] { return active(1); }, -1, false, directionId},
+                });
             }
         }
         if (auto* numeric = dynamic_cast<ParameterControl*>(copy.get()))

@@ -27,6 +27,7 @@ public:
     void setBottomComponent(juce::Component& component);
     void setBottomValue(std::unique_ptr<ParameterField> component);
     ParameterField* getBottomValue() const noexcept { return ownedBottomValue.get(); }
+    const ParameterField* getMenuValue() const noexcept { return menuValue.get(); }
     void setSecondBottomValue(std::unique_ptr<ParameterField> component);
     ParameterField* getSecondBottomValue() const noexcept { return secondBottomValue.get(); }
     // A value that only shows on the MENU page.
@@ -34,7 +35,7 @@ public:
     // With a menu value, MENU shares the footer with BP instead of hiding it.
     bool keepsIndicatorsInFooter() const noexcept { return menuValue != nullptr; }
     void mirrorBottomActions(const ParameterField& source);
-    struct BottomAction { juce::String label; std::function<void()> action; std::function<bool()> isActive = {}; int slot = -1; bool passive = false; juce::String slotTarget {}; bool pinned = false; };
+    struct BottomAction { juce::String label; std::function<void()> action; std::function<bool()> isActive = {}; int slot = -1; bool passive = false; juce::String slotTarget {}; bool pinned = false; juce::String help {}; };
     void setBottomActions(std::initializer_list<BottomAction> actions);
     void setPermanentFooterActions(bool enabled);
     void setMiddleAction(BottomAction action);

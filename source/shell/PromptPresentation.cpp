@@ -159,7 +159,7 @@ void AvaAudioProcessorEditor::ensureModuleCatalog()
         safe->refreshSharedSearchMatches();
         safe->scheduleHistorySnapshot();
     };
-    actions.nextRow = [safe] { if (safe != nullptr) safe->cycleMainHeaderPage(); };
+    actions.addHeaderTabs = [this](HeaderControlRow& row) { addMainHeaderTabs(row); };
     moduleCatalog = std::make_unique<ModuleCatalog>(std::move(actions), valueTreeState);
     addChildComponent(*moduleCatalog, 0);
     updateMainHeaderVisibility();
@@ -220,10 +220,16 @@ void AvaAudioProcessorEditor::dragModule(size_t range, int uid, const juce::Mous
 
     for (const auto& [blockUid, block] : moduleBlocks)
         if (block != nullptr)
-            if (auto* header = findModuleHeader(*block))
-                header->setDropHighlighted(!released && blockUid == target);
+        {
+            const bool highlighted = !released && blockUid == target;
+            // A folded module is its own name tile; an open one has a header.
+            if (auto* tile = dynamic_cast<BoxTextButton*>(block.getComponent()))
+                tile->setDragTargetHighlighted(highlighted);
+            else if (auto* header = findModuleHeader(*block))
+                header->setDropHighlighted(highlighted);
+        }
 
-    if (!released || target < 0) return;
+    if (!released || target == -1) return;
     // The move relayouts the tile being dragged, so it runs after mouseUp returns.
     juce::MessageManager::callAsync([safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this), range, uid, target]
         { if (safe != nullptr) safe->moveModuleTo(range, uid, target); });
@@ -248,7 +254,9 @@ void AvaAudioProcessorEditor::removeModule(size_t range, int uid)
     const auto stack = audioProcessor.getModuleStackForRange(range);
     const auto* slot = ava::module_stack::find(stack, uid);
     if (slot == nullptr || !slot->shown) return;
+    const auto created = slot->created;
     if (!audioProcessor.deleteModuleSlot(range, uid)) return;
+    if (isModuleCollapsed(range, uid, created)) setModuleCollapsed(range, uid, created, false);
     rebindActiveModuleEditors();
     resized();
     refreshSharedSearchMatches();
