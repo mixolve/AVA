@@ -297,6 +297,34 @@ juce::Rectangle<int> ParameterField::quickActionCell(juce::Rectangle<int> bounds
     const int first = (count + 1) / 2;
     auto top = area.removeFromTop(juce::jmax(0, (area.getHeight() - controlInnerGap) / 2));
     area.removeFromTop(juce::jmin(controlInnerGap, area.getHeight()));
+    // Long captions need more of the row than short ones.
+    if (count == int(bottomActions.size()) && juce::isPositiveAndBelow(slot, count)
+        && bool(getProperties().getWithDefault("captionWeightedMenu", false)))
+    {
+        const int begin = slot < first ? 0 : first, end = slot < first ? first : count;
+        const auto row = slot < first ? top : area;
+        const auto weight = [this](int index) { return bottomActions[size_t(index)]->getButtonText().length() + 1; };
+        int total = 0, before = 0;
+        for (int index = begin; index < end; ++index)
+        {
+            if (index < slot) before += weight(index);
+            total += weight(index);
+        }
+        const auto usable = juce::jmax(0, row.getWidth() - (end - begin - 1) * controlInnerGap);
+        // The last button of the lower row sits exactly under the one above it.
+        if (begin == first)
+        {
+            int topTotal = 0;
+            for (int index = 0; index < first; ++index) topTotal += weight(index);
+            const auto topUsable = juce::jmax(0, top.getWidth() - (first - 1) * controlInnerGap);
+            const auto lastWidth = topUsable - topUsable * (topTotal - weight(first - 1)) / topTotal;
+            const auto rest = juce::jmax(0, row.getWidth() - lastWidth - controlInnerGap);
+            if (end - begin == 2)
+                return slot == begin ? row.withWidth(rest) : row.withTrimmedLeft(rest + controlInnerGap);
+        }
+        const auto left = usable * before / total, right = usable * (before + weight(slot)) / total;
+        return { row.getX() + left + (slot - begin) * controlInnerGap, row.getY(), right - left, row.getHeight() };
+    }
     return slot < first ? controlStripCell(top, slot, juce::jmax(1, first))
                         : controlStripCell(area, slot - first, juce::jmax(1, count - first));
 }
@@ -555,6 +583,8 @@ void ParameterField::layoutBottomAccessory(juce::Rectangle<int> bounds)
         }
         if (bool(getProperties().getWithDefault("middleActionsInName", false)) && quickValue != nullptr)
             area = quickValue->getSelectionNameBounds();
+        if (quickValue != nullptr && !bool(getProperties().getWithDefault("middleActionsInName", false)))
+            if (const auto readout = quickValue->getLeadingReadoutBounds(); !readout.isEmpty()) area = readout;
         for (int i = 0; i < getMiddleActionCount(); ++i)
         {
             auto& button = *middleActions[size_t(i)];
@@ -598,6 +628,11 @@ void ParameterField::layoutBottomAccessory(juce::Rectangle<int> bounds)
             if (middleAccessory && quickValue != nullptr)
             {
                 bottomAccessory->setBounds(quickValue->getValueEditBounds());
+                bottomAccessory->toFront(false);
+            }
+            else if (quickValue != nullptr && quickValue->valueInFooter())
+            {
+                bottomAccessory->setBounds(quickValue->getMiddleRowBounds());
                 bottomAccessory->toFront(false);
             }
             else if (!editingFooter) bottomAccessory->placeIn(bounds);
@@ -685,7 +720,8 @@ void ParameterField::setMiddleActions(std::initializer_list<BottomAction> action
     middleActions.clear();
     for (const auto& action : actions)
     {
-        auto button = std::make_unique<InternalControlButton>(action.label, InternalControlButton::Mode::action);
+        auto button = std::make_unique<InternalControlButton>(action.label,
+            action.passive ? InternalControlButton::Mode::indicator : InternalControlButton::Mode::action);
         button->setButtonText(action.label);
         button->onClick = action.action;
         button->readActive = action.isActive;
@@ -696,6 +732,15 @@ void ParameterField::setMiddleActions(std::initializer_list<BottomAction> action
         middleActions.push_back(std::move(button));
     }
     resized();
+}
+
+void ParameterField::setMiddleActionText(int index, const juce::String& text)
+{
+    if (!juce::isPositiveAndBelow(index, int(middleActions.size()))) return;
+    auto& button = *middleActions[size_t(index)];
+    if (button.getButtonText() == text) return;
+    button.setButtonText(text);
+    button.repaint();
 }
 
 void ParameterField::setPermanentFooterActions(bool enabled)
@@ -747,6 +792,7 @@ void ParameterField::setBottomActions(std::initializer_list<BottomAction> action
         button->getProperties().set("hostSlotActionTarget", action.slotTarget);
         if (action.slotTarget.isNotEmpty())
             button->slotAssignment = [this, target = action.slotTarget] { return parameter_control_support::makeSlotAssignment(*this, target); };
+        if (action.help.isNotEmpty()) button->getProperties().set("controlHelp", action.help);
         addAndMakeVisible(*button);
         bottomActions.push_back(std::move(button));
     }

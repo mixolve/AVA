@@ -493,31 +493,19 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     };
     quickAccessViewport.onViewChanged = [this] { syncQuickAccessScrollControl(); };
     quickAccessScrollControl->setBottomComponent(dockControls);
+    quickAccessScrollControl->getProperties().set("middleActionsInName", true);
+    quickAccessScrollControl->setMiddleActions({
+        {"DCK", [this] { showDockTab(false); }, [this] { return !linkNavigation; },
+         -1, false, {}, false, "Shows the docked controls"},
+        {"PLK", [this] { showDockTab(true); }, [this] { return linkNavigation; },
+         -1, false, {}, false, "Parameter link groups; ctrl+click names"}});
     quickAccessStrip.addAndMakeVisible(*quickAccessScrollControl);
     // Marking remains visible at the source in the scrolling viewport;
     // mirrored dock controls use their ordinary neutral frame and rail.
     quickAccessContent.getProperties().set("suppressManualSelectionHighlight", true);
     quickAccessStrip.getProperties().set("foregroundOccluder", true);
-    dockControls.sort.onClick = [this]
-    {
-        if (isDockOnly())
-        {
-            dockControls.sort.setToggleState(false, juce::dontSendNotification);
-            dockSortOverlay.setVisible(false);
-            return;
-        }
-        dockDragSource = dockDropTarget = -1;
-        for (auto& item : quickAccessItems)
-        {
-            item.control->getProperties().remove("arrangementDragging");
-            item.control->getProperties().remove("arrangementHover");
-            item.control->repaint();
-        }
-        dockSortOverlay.setVisible(dockControls.sort.getToggleState());
-        dockSortOverlay.repaint();
-    };
-    dockSortOverlay.setName("dock-sort-overlay");
-    dockSortOverlay.onGesture = [this](const juce::MouseEvent& event, int phase) { dragDockControl(event, phase); };
+    dockControls.add.onClick = [this] { addParameterLink(); };
+    dockControls.del.onClick = [this] { removeParameterLink(); };
     dockControls.collapse.onClick = [this] { setDockOnly(dockControls.collapse.getToggleState()); };
     dockControls.vertical.onClick = [this]
     {
@@ -536,11 +524,12 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     };
     pinnedRoutingScrollControl->getProperties().set("middleActionsInName", true);
     pinnedRoutingScrollControl->setMiddleActions({
-        {"I", [this] { if (unitNavigation) toggleUnitNavigation(); }, [this] { return !unitNavigation; },
+        {"I", [this] { showPinnedTab(false, false); }, [this] { return !presetNavigation && !unitNavigation; },
          -1, false, {}, false, "Shows the instances column"},
-        {"U", [this] { if (!unitNavigation) toggleUnitNavigation(); }, [this] { return unitNavigation; },
-         -1, false, {}, false, "Shows the units column"}});
-    addChildComponent(dockSortOverlay);
+        {"U", [this] { showPinnedTab(false, true); }, [this] { return !presetNavigation && unitNavigation; },
+         -1, false, {}, false, "Shows the units column"},
+        {"P", [this] { showPinnedTab(true, unitNavigation); }, [this] { return presetNavigation; },
+         -1, false, {}, false, "Shows the unit presets"}});
     // The search is a fixed overlay, not a child of the scrolling canvas.
     // Its space is still reserved by layoutUnifiedBlocks().
     if (controlSearchPanel != nullptr)

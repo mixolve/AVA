@@ -517,6 +517,8 @@ private:
             {
                 auto caption = getControlTextBounds(anchor, anchor.getLocalBounds());
                 caption.setBottom(value->getValueEditBounds().getY() - controlInnerGap);
+                if (const auto readout = value->getLeadingReadoutBounds(); !readout.isEmpty())
+                    caption.setRight(readout.getX() - controlInnerGap);
                 return caption;
             }
             return value->getValueEditBounds();

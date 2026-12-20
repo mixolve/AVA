@@ -23,6 +23,7 @@ int editorPropertyPolicy(const juce::Identifier& property)
     if (name.startsWith(shell_editor_ui::key("selected.").toString())
         || name.startsWith(shell_editor_ui::key("dock.meta.").toString())
         || property == shell_editor_ui::key("quick_access")
+        || property == shell_editor_ui::key("plink")
         || property == shell_editor_ui::key("pinned_routing_order")
         || property == shell_editor_ui::pinnedUnitOrderKey) policy = preservedPreference;
     if (property == juce::Identifier(AvaAudioProcessor::activeModuleStateKey)

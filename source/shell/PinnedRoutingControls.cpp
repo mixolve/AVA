@@ -331,7 +331,7 @@ void AvaAudioProcessorEditor::syncPinnedRoutingScrollControl()
     const auto position = juce::jlimit(0, maximum, pinnedRoutingViewport.getViewPositionX());
     pinnedRoutingScrollControl->setValue(maximum > 0 ? double(position) / double(maximum) : 0.0, false);
     pinnedRoutingScrollControl->setInteractionEnabled(pinnedRoutingScrollControl->isVisible()
-                                                      && maximum > 0);
+                                                      && !presetNavigation && maximum > 0);
 }
 
 void AvaAudioProcessorEditor::toggleUnitNavigation()

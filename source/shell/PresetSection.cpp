@@ -1,14 +1,15 @@
 #include "Editor.h"
 #include "PresetSection.h"
 
-AvaAudioProcessorEditor::PresetsSection::PresetsSection()
+AvaAudioProcessorEditor::PresetsSection::PresetsSection(const juce::String& identityPrefix)
 {
     presetChoice.setBottomIndicatorsVisible(false, false);
     presetChoice.getProperties().set("layoutCellSpan", 2);
     presetChoice.setPermanentFooterActions(true);
     presetChoice.setName("preset-list");
+    presetChoice.getProperties().set("captionWeightedMenu", true);
     presetChoice.setIdleLabelVisible(true);
-    presetChoice.setBottomActions({{"ADD", {}}, {"SAV", {}}, {"REN", {}}, {"DEFAULT", {}}, {"DELETE", {}}});
+    presetChoice.setBottomActions({{"ADD", {}}, {"SAVE", {}}, {"RENAME", {}}, {"DEFAULT", {}}, {"DELETE", {}}});
 
     // ParameterField owns and lays out these five standard internal buttons.
     // Keep non-owning references so both EQL editors can bind their existing actions.
@@ -24,11 +25,11 @@ AvaAudioProcessorEditor::PresetsSection::PresetsSection()
         jassertfalse;
         return static_cast<InternalControlButton*>(nullptr);
     };
-    addButton = bind("ADD", "eql-preset-add");
-    saveButton = bind("SAV", "eql-preset-save");
-    renameButton = bind("REN", "eql-preset-rename");
-    defaultButton = bind("DEFAULT", "eql-preset-default");
-    deleteButton = bind("DELETE", "eql-preset-delete");
+    addButton = bind("ADD", identityPrefix + "add");
+    saveButton = bind("SAVE", identityPrefix + "save");
+    renameButton = bind("RENAME", identityPrefix + "rename");
+    defaultButton = bind("DEFAULT", identityPrefix + "default");
+    deleteButton = bind("DELETE", identityPrefix + "delete");
 
     presetChoice.onValueChanged = [this]
     {

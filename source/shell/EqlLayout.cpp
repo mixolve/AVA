@@ -609,6 +609,7 @@ void AvaAudioProcessorEditor::updatePinnedSearchPosition()
     {
         pinnedRoutingViewport.setVisible(false);
         if (pinnedRoutingScrollControl != nullptr) pinnedRoutingScrollControl->setVisible(false);
+        if (unitPresets != nullptr) unitPresets->presetChoice.setVisible(false);
     }
     if (pinnedVerticalScrollControl != nullptr)
     {
@@ -657,6 +658,12 @@ void AvaAudioProcessorEditor::updatePinnedSearchPosition()
         if (pinnedRoutingContent.getWidth() <= pinnedRoutingViewport.getWidth())
             pinnedRoutingViewport.setViewPosition(0, 0);
         syncPinnedRoutingScrollControl();
+        if (presetNavigation) pinnedRoutingViewport.setVisible(false);
+        if (unitPresets != nullptr)
+        {
+            unitPresets->presetChoice.setBounds(scrollX + scrollStep, routingTop, 2 * tileHeight + gap, tileHeight);
+            unitPresets->presetChoice.setVisible(presetNavigation && !search->hasShownResults());
+        }
         // SEARCH is the third row of the INSTS/UNITS tile.
         search->setBounds(getInternalControlStrip(*pinnedRoutingScrollControl, {0, 0, tileHeight, tileHeight})
                               .translated(scrollX, routingTop));

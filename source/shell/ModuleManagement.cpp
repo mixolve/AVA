@@ -189,6 +189,22 @@ void AvaAudioProcessor::clearLoadedModuleStateListeners()
 
 void AvaAudioProcessor::parameterChanged(const juce::String& parameterID, const float newValue)
 {
+    if (!routingInstance && parameterID.startsWith(paramLinkGroupPrefix))
+    {
+        const auto group = parameterID.fromFirstOccurrenceOf(paramLinkGroupPrefix, false, false).getIntValue() - 1;
+        if (!juce::isPositiveAndBelow(group, linkGroupCount)) return;
+        const auto previous = lastLinkGroupValues[size_t(group)].exchange(newValue, std::memory_order_relaxed);
+        // Restoring a state or preset brings members and group value along together.
+        if (isRestoringState() || suppressHostStateNotifications.load(std::memory_order_relaxed)
+            || juce::exactlyEqual(previous, newValue)) return;
+        auto& pending = pendingLinkGroupDeltas[size_t(group)];
+        const auto delta = (newValue - previous) / 100.0f;
+        auto current = pending.load(std::memory_order_relaxed);
+        while (!pending.compare_exchange_weak(current, current + delta, std::memory_order_acq_rel)) {}
+        linkGroupsPending.store(true, std::memory_order_release);
+        triggerAsyncUpdate();
+        return;
+    }
     for (int slotIndex = 0; slotIndex < assignableHostSlotCount; ++slotIndex)
     {
         if (parameterID == hostSlotParameterIds[static_cast<size_t>(slotIndex)])
@@ -274,6 +290,7 @@ void AvaAudioProcessor::parameterChanged(const juce::String& parameterID, const 
 
 void AvaAudioProcessor::handleAsyncUpdate()
 {
+    applyPendingLinkGroups();
     if (!routingInstance && anaRestorePending.exchange(false, std::memory_order_acq_rel))
     {
         anaHostWaitTicks = 0;

@@ -83,6 +83,7 @@ public:
     LocalChoiceControl(const juce::String& title, const juce::StringArray& choices, int defaultIndex);
     int getSelectedChoiceIndex() const noexcept { return getDisplayIndex(); }
     void setSelectedChoiceIndex(int index, bool sendNotification);
+    void setNameAction(std::function<void()> action) { valueBox->onNameClick = std::move(action); valueBox->repaint(); }
     void setChoiceEnabled(int index, bool enabled) { setDisplayItemEnabled(index, enabled); }
     void setAlwaysUseChoiceList(bool enabled) { alwaysUseChoiceList = enabled; valueBox->setAlwaysUseChoiceList(enabled); }
     bool usesChoiceListWithTwoOptions() const noexcept { return alwaysUseChoiceList; }

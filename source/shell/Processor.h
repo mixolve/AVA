@@ -53,6 +53,8 @@ public:
     inline static constexpr auto paramInstanceMuteId = "mt";
     inline static constexpr auto paramGlobalBypassId = "bp";
     inline static constexpr auto paramClearUnitClipsId = "action-cl-unit-clear";
+    inline static constexpr auto paramLinkGroupPrefix = "plink-group-";
+    static constexpr int linkGroupCount = 8;
     inline static constexpr auto paramClearInstanceClipsId = "action-cl-ins-clear";
     // Host bypass is deliberately outside APVTS and the internal audio model.
     inline static constexpr auto hostBypassStateKey = "ava.host_bypass";
@@ -512,6 +514,20 @@ private:
     std::array<std::atomic<float>, hostAutomationSlotCount> pendingHostSlotValues {};
     // One or more host values must be applied before the next audio block.
     std::atomic<bool> hostSlotAutomationPending { false };
+    // PLK groups as slot targets: changes wait here for the message thread.
+    std::array<std::atomic<float>, linkGroupCount> lastLinkGroupValues {};
+    std::array<std::atomic<float>, linkGroupCount> pendingLinkGroupDeltas {};
+    std::atomic<bool> linkGroupsPending { false };
+    void applyPendingLinkGroups();
+public:
+    juce::String getLinkGroupName(int group) const;
+    float getLinkGroupValue(int group) const;
+    // Sets a group value without moving its members (used when groups are reordered or removed).
+    void setLinkGroupValue(int group, float value);
+    static juce::String getLinkGroupParameterId(int group) { return juce::String(paramLinkGroupPrefix) + juce::String(group + 1); }
+    // Set when a group value moved its members, so the editor does not mistake that for a hand edit.
+    std::atomic<uint32_t> lastLinkGroupMove { 0 };
+private:
     // Suppress quantization/round-trip echoes of values supplied by the DAW.
     std::array<std::atomic<float>, hostAutomationSlotCount> hostDrivenTargetValues {};
     std::map<int, std::unique_ptr<juce::RangedAudioParameter>> routingBypassTargets;

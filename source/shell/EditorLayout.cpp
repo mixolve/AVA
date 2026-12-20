@@ -297,9 +297,10 @@ void AvaAudioProcessorEditor::applyPromptVisibility()
 
 void AvaAudioProcessorEditor::raisePinnedControls()
 {
-    std::array<juce::Component*, 5> ordered {};
+    std::array<juce::Component*, 6> ordered {};
     int count = 0;
-    for (auto* component : std::array<juce::Component*, 5>{
+    for (auto* component : std::array<juce::Component*, 6>{
+             unitPresets != nullptr ? &unitPresets->presetChoice : nullptr,
              &pinnedRoutingViewport, pinnedRoutingScrollControl.get(),
              controlSearchPanel != nullptr ? &controlSearchPanel->getResultsZone() : nullptr, controlSearchPanel.get(), pinnedVerticalScrollControl.get()})
         if (component != nullptr && component->isVisible() && component->getParentComponent() == this)
@@ -346,7 +347,6 @@ void AvaAudioProcessorEditor::finalizeLayout() noexcept
     // Keep the fixed quick-access row in front of the scrolling page but
     // behind prompts and the active nested editor.
     quickAccessStrip.toFront(false);
-    dockSortOverlay.toFront(false);
     updatePinnedSearchPosition();
     // Clear the previous positions when controls move or pages change.
     repaint();
@@ -885,23 +885,10 @@ void AvaAudioProcessorEditor::applyDockVisibility()
     dockControls.collapse.setToggleState(isDockOnly(), juce::dontSendNotification);
     dockControls.vertical.setToggleState(bool(getWindowGeometryState().getProperty(shell_editor_ui::key("dock_vertical"), false)), juce::dontSendNotification);
     const auto dockOnly = isDockOnly();
-    // Compact mode allows orientation changes, but not dock reordering.
+    // Compact mode allows orientation changes; tiles are not reordered there.
     dockControls.vertical.setEnabled(dockOnly);
-    if (dockOnly && dockControls.sort.getToggleState())
-    {
-        dockControls.sort.setToggleState(false, juce::dontSendNotification);
-        dockDragSource = dockDropTarget = -1;
-        for (auto& item : quickAccessItems)
-        {
-            item.control->getProperties().remove("arrangementDragging");
-            item.control->getProperties().remove("arrangementHover");
-            item.control->repaint();
-        }
-    }
-    dockControls.sort.setEnabled(!dockOnly);
     const auto showDock = shouldShowDock();
     quickAccessStrip.setVisible(showDock);
-    dockSortOverlay.setVisible(showDock && !dockOnly && dockControls.sort.getToggleState());
     if (quickAccessScrollControl != nullptr) quickAccessScrollControl->setVisible(showDock);
     if (!dockOnly) return;
     filterViewport.setVisible(false);
@@ -913,6 +900,7 @@ void AvaAudioProcessorEditor::applyDockVisibility()
     }
     pinnedRoutingViewport.setVisible(false);
     if (pinnedRoutingScrollControl != nullptr) pinnedRoutingScrollControl->setVisible(false);
+    if (unitPresets != nullptr) unitPresets->presetChoice.setVisible(false);
     if (pinnedVerticalScrollControl != nullptr) pinnedVerticalScrollControl->setVisible(false);
     if (aboutPanel != nullptr) aboutPanel->setVisible(false);
     if (coloursPanel != nullptr) coloursPanel->setVisible(false);

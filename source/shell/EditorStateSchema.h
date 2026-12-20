@@ -220,6 +220,10 @@ inline std::optional<bool> validate(const juce::Identifier& property, const juce
         }
         return order.joinIntoString("|") == raw;
     }
+    if (property == key("plink"))
+        return value.isString() && value.toString().length() <= 262144;
+    if (property == key("unit_preset"))
+        return value.isString() && value.toString().length() <= 255;
     if (property == key("modules_collapsed"))
         return value.isString() && value.toString().length() <= 32768;
     if (property == key("control_help_enabled"))

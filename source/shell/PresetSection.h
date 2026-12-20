@@ -6,13 +6,13 @@
 
 struct AvaAudioProcessorEditor::PresetsSection
 {
-    PresetsSection();
+    explicit PresetsSection(const juce::String& identityPrefix = "eql-preset-");
 
     void beginRename();
     juce::String getSelectedPresetName() const;
     void setPresetNames(const juce::StringArray& names, const juce::String& preferredSelection);
 
-    LocalChoiceControl presetChoice { "PRESET", juce::StringArray { "DEFAULT" }, 0 };
+    LocalChoiceControl presetChoice { "PRESETS", juce::StringArray { "DEFAULT" }, 0 };
     InternalControlButton* addButton = nullptr;
     InternalControlButton* saveButton = nullptr;
     InternalControlButton* renameButton = nullptr;

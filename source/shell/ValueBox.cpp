@@ -197,7 +197,29 @@ bool ValueBoxComponent::hasSeparateValueZone() const
     return valueBearing && reservesInternalControlRow(*this, getValueBounds());
 }
 
+bool ValueBoxComponent::valueInFooter() const
+{
+    const auto* owner = getParentComponent();
+    return owner != nullptr && bool(owner->getProperties().getWithDefault("valueInFooter", false));
+}
+
 juce::Rectangle<int> ValueBoxComponent::getValueEditBounds() const
+{
+    if (valueInFooter()) return getInternalControlStrip(*this, getValueBounds());
+    return getMiddleRowBounds();
+}
+
+juce::Rectangle<int> ValueBoxComponent::getLeadingReadoutBounds() const
+{
+    const auto* owner = getParentComponent();
+    if (owner == nullptr || !bool(owner->getProperties().getWithDefault("leadingReadout", false))) return {};
+    // The right third of the name row; the name keeps the other two thirds.
+    auto name = getControlTextBounds(*this, getValueBounds());
+    name.setBottom(getMiddleRowBounds().getY() - controlInnerGap);
+    return name.removeFromRight((name.getWidth() - controlInnerGap) / 3);
+}
+
+juce::Rectangle<int> ValueBoxComponent::getMiddleRowBounds() const
 {
     auto area = getControlTextBounds(*this, getValueBounds());
     if (bool(getProperties().getWithDefault("embeddedValueOnly", false))) return area;
@@ -235,7 +257,9 @@ bool ValueBoxComponent::selectsByName() const
 juce::Rectangle<int> ValueBoxComponent::getSelectionNameBounds() const
 {
     auto name = getControlTextBounds(*this, getValueBounds());
-    name.setBottom(getValueEditBounds().getY() - controlInnerGap);
+    name.setBottom(getMiddleRowBounds().getY() - controlInnerGap);
+    if (const auto readout = getLeadingReadoutBounds(); !readout.isEmpty())
+        name.setRight(readout.getX() - controlInnerGap);
     return name;
 }
 
@@ -684,7 +708,9 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
     if (const auto* field = findParentComponentOfClass<ParameterField>(); field != nullptr && field->getBottomValue() != nullptr
         && !bool(field->getProperties().getWithDefault("sharedValueTitle", false)))
         captionBounds = field->primaryTextBounds(getValueBounds());
-    if (splitValue) captionBounds.setBottom(valueBounds.getY() - controlInnerGap);
+    if (splitValue) captionBounds.setBottom(getMiddleRowBounds().getY() - controlInnerGap);
+    if (const auto readout = getLeadingReadoutBounds(); splitValue && !readout.isEmpty())
+        captionBounds.setRight(readout.getX() - controlInnerGap);
     const auto base = getParentComponent() != nullptr
         ? getParentComponent()->getProperties().getWithDefault("textButtonBaseColour", juce::int64(0xffbbbbbb))
         : juce::var(juce::int64(0xffbbbbbb));
@@ -732,7 +758,8 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
     const bool pickRow = selectsByName();
     // Selection is still visible when the only available item cannot be changed.
     // In particular BAND-1 stays selected at XOVERS=0 without enabling SOLO/SL.
-    const bool selectedName = pickRow && selectionHighlighted && isEnabled();
+    const bool selectedName = selectionHighlighted && isEnabled() && (pickRow
+        || (actionOwner != nullptr && bool(actionOwner->getProperties().getWithDefault("namePicked", false))));
     const bool opensWindow = pushRow && actionOwner != nullptr
         && bool(actionOwner->getProperties().getWithDefault("pushOpensWindow", false));
     const bool windowOpen = opensWindow && momentaryRestingState;
@@ -772,7 +799,7 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
             informationalReadout && splitValue ? uiGreyLight
                 : (captionFilled || customActionLabel.isNotEmpty()) && !informationalReadout
                     ? (plainActionRows ? uiGreyLight : juce::Colour(juce::uint32(juce::int64(base)))) : uiIndicatorDisabled,
-            (pickRow && selectionHighlighted) || (!actionRow && latchedToggleOn), informationalReadout && !splitValue, &captionColour,
+            selectedName || (!actionRow && latchedToggleOn), informationalReadout && !splitValue, &captionColour,
             (dockMarked || (!plainActionRows && (splitValue || (idleTextProvider != nullptr && showIdleContent)))) ? nameAccent : juce::Colours::transparentBlack,
             dockMarked);
         const auto cacheColour = std::optional<juce::Colour>{captionColour};

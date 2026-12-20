@@ -40,6 +40,7 @@ public:
     void setPermanentFooterActions(bool enabled);
     void setMiddleAction(BottomAction action);
     void setMiddleActions(std::initializer_list<BottomAction> actions);
+    void setMiddleActionText(int index, const juce::String& text);
     int getMiddleActionCount() const noexcept { return int(middleActions.size()); }
     // Temporarily replace the existing indicator row without discarding its
     // actions, state, or callbacks (used by the SEARCH clipboard controls).

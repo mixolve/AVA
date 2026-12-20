@@ -493,6 +493,15 @@ juce::AudioProcessorValueTreeState::ParameterLayout AvaAudioProcessor::createPar
         false,
         juce::AudioParameterBoolAttributes().withAutomatable(false).withMeta(true)));
 
+    // Link group values: how far each group has moved its members, in % of their travel.
+    for (int group = 0; group < linkGroupCount; ++group)
+        parameterLayout.push_back(ava::modules::parameters::makeFloatParameter(
+            getLinkGroupParameterId(group), "PLINK / " + juce::String(group + 1),
+            juce::NormalisableRange<float> { -100.0f, 100.0f, 0.01f }, 0.0f,
+            [] (float value) -> ava::modules::parameters::ValueText
+                { return ava::modules::parameters::formatFixedDecimalValue(value, 2); }, {}, false,
+            juce::AudioParameterFloatAttributes().withAutomatable(false).withMeta(true)));
+
     parameterLayout.push_back(std::make_unique<juce::AudioParameterBool>(
         juce::ParameterID { paramGlobalBypassId, 1 },
         "AVA / GLOBAL / BP",

@@ -102,6 +102,9 @@ private:
         const int catalogRowHeight = controlContentRowHeight(square);
         const int width = (square - 2 * controlEdgeInset - controlInnerGap) / 2;
         std::vector<juce::Rectangle<int>> frames;
+        // Each block of six sits on an ordinary control tile.
+        for (size_t index = 0; index < catalogOrder.size(); index += 6)
+            frames.emplace_back(int(index / 6) * step, 0, square, square);
         for (size_t index = 0; index < catalogOrder.size(); ++index)
         {
             const juce::Rectangle<int> cell(int(index / 6) * step + controlEdgeInset

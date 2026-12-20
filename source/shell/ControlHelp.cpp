@@ -224,7 +224,7 @@ constexpr Hint controls[] {
     {"XOVERS", "Crossover split point count"},
     {"AUTO-S", "Auto solo of the selected band"},
     {"MODE-S", "Solo mode: exclusive or inclusive"},
-    {"PRESET", "Loads a saved set of EQ filters"},
+    {"PRESETS", "Loads a saved set of EQ filters"},
     {"FILTER TYPE", "Filter type"},
     {"FILTER ORDER", "Filter order. Higher gives a steeper slope"},
     {"FILTER FREQ", "Filter frequency"},
@@ -292,6 +292,11 @@ constexpr Hint identities[] {
     {"sample-rate", "Sample rate of the DAW and the delay the plugin adds"},
     {"status", "FREE: the OSC input port is available. BUSY: something else is using it"},
     {"preset-list", "Click a preset to load its EQ filters"},
+    {"unit-preset-add", "Add: saves the unit as a new preset"},
+    {"unit-preset-save", "Save: overwrites the selected preset"},
+    {"unit-preset-rename", "Rename the selected preset"},
+    {"unit-preset-default", "Preset that new plugin instances start with"},
+    {"unit-preset-delete", "Delete the selected preset"},
     {"eql-preset-add", "Add: saves the filters as a new preset"},
     {"eql-preset-save", "Save: overwrites the selected preset"},
     {"eql-preset-rename", "Rename the selected preset"},
@@ -320,7 +325,8 @@ constexpr Hint identities[] {
     {"unit-paste-settings", "Replaces this unit with the copied setup"},
     {"instance-copy-all", "Copies all settings of the selected instance"},
     {"instance-paste-all", "Puts the copied settings onto this instance"},
-    {"dock-sort", "Turns rearranging of dock tiles on or off"},
+    {"dock-link-add", "Adds a link group"},
+    {"dock-link-del", "Deletes the selected link group"},
     {"dock-collapse", "Switches between the full window and a small dock-only window"},
     {"dock-vertical", "Turns the small dock window between horizontal and vertical"},
     {"routing-back", "Goes back from ROUTING to the main page"},
@@ -382,6 +388,8 @@ juce::String scrollHint(const juce::String& id, const juce::String& title)
     if (title == "HARMNCS") return "Harmonics";
     if (title == "ACTIONS") return "Generation actions";
     if (title == "MODULES") return "Modules";
+    if (title == "INSTS") return "Scrolls the instances. I, U, P switch this row";
+    if (title == "UNITS") return "Scrolls the units. I, U, P switch this row";
     if (id == "nst-scroll") return "NST generator";
     if (title.contains("FILTERS")) return "Equalizer filters";
     if (title.contains("EQL")) return "Equalizer";
@@ -400,7 +408,8 @@ juce::String scrollHint(const juce::String& id, const juce::String& title)
 juce::String embeddedActionHint(juce::Button& button)
 {
     if (!bool(button.getProperties().getWithDefault("embeddedControlButton", false))) return {};
-    if (button.getComponentID().startsWith("eql-preset-"))
+    if (button.getComponentID().startsWith("eql-preset-")
+        || button.getComponentID().startsWith("unit-preset-"))
         if (auto hint = lookup(button.getComponentID(), identities); hint.isNotEmpty()) return hint;
     // A parameter button describes its own parameter: one caption can mean different things.
     if (const auto* accessory = dynamic_cast<const AccessoryButton*>(&button))
@@ -560,6 +569,19 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
     }
     if (auto* tile = dynamic_cast<BoxTextButton*>(&component))
     {
+        if (bool(properties.getWithDefault("routingPinnedTile", false)))
+        {
+            const bool unit = bool(properties.getWithDefault("unitNavigationTile", false));
+            switch (tile->bottomIndicatorAt(point))
+            {
+                case 0: return unit ? "Bypasses that unit in the host" : "Silences this instance";
+                case 1: return "Moves this tile one place to the left";
+                case 2: return "Moves this tile one place to the right";
+                default: break;
+            }
+            return unit ? "Unit / track / slot. Click to open, drag the name to reorder"
+                        : "Click to open this instance, drag the name to reorder";
+        }
         if (tile->isQuickActionButtonAt(point))
             return "Shows or hides the extra buttons of this tile";
         const auto text = tile->getButtonText();

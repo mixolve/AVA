@@ -117,42 +117,6 @@ public:
     void paintOverChildren(juce::Graphics&) override;
 };
 
-class DockSortOverlay final : public juce::Component
-{
-public:
-    DockSortOverlay() { setMouseCursor(juce::MouseCursor::DraggingHandCursor); }
-    ~DockSortOverlay() override { if (dragging) beginDragAutoRepeat(0); }
-    std::function<void(const juce::MouseEvent&, int)> onGesture;
-    void mouseMove(const juce::MouseEvent& event) override
-    { if (!dragging && onGesture) onGesture(event, 3); }
-    void mouseEnter(const juce::MouseEvent& event) override { mouseMove(event); }
-    void mouseExit(const juce::MouseEvent& event) override
-    { if (!dragging && onGesture) onGesture(event, 4); }
-    void mouseDown(const juce::MouseEvent& event) override
-    {
-        if (!event.mods.isLeftButtonDown() || event.mods.isAnyModifierKeyDown()) return;
-        dragging = true;
-        beginDragAutoRepeat(40);
-        if (onGesture) onGesture(event, 0);
-    }
-    void mouseDrag(const juce::MouseEvent& event) override
-    {
-        if (!dragging || event.getDistanceFromDragStart() < 4) return;
-        setMouseCursor(juce::MouseCursor::DraggingHandCursor);
-        if (onGesture) onGesture(event, 1);
-    }
-    void mouseUp(const juce::MouseEvent& event) override
-    {
-        if (!dragging) return;
-        dragging = false;
-        setMouseCursor(juce::MouseCursor::DraggingHandCursor);
-        beginDragAutoRepeat(0);
-        if (onGesture) onGesture(event, 2);
-    }
-private:
-    bool dragging = false;
-};
-
 class HorizontalControlViewport final : public UiScrollViewport
 {
 public:
@@ -245,6 +209,19 @@ public:
     void applyDockVisibility();
     bool isControlManuallySelected(const juce::Component& component) const;
     void toggleControlManualSelection(juce::Component& component);
+    // DCK / PLK tabs of the dock row.
+    struct ParameterLinks;
+    void showDockTab(bool links);
+    void ensureParameterLinks();
+    void syncParameterLinkCells();
+    void updateParameterLinks();
+    void rebaseParameterLinks();
+    void detachParameterLinks();
+    void toggleParameterLink(juce::Component& component);
+    void renameParameterLink(int group);
+    void addParameterLink();
+    void removeParameterLink();
+    void dragParameterLink(int cell, const juce::MouseEvent&, bool released);
     void refreshQuickAccessControls();
     void openAnaSnapshotsPage(juce::Component& panel);
     void closeAnaSnapshotsPage();
@@ -403,6 +380,13 @@ private:
     void refreshPinnedUnitStrip();
     void selectUnit(uint64_t session);
     void toggleUnitNavigation();
+    // I / U / P tabs of the pinned strip.
+    void showPinnedTab(bool presets, bool units);
+    void ensureUnitPresets();
+    void refreshUnitPresetList();
+    void setUnitPresetName(const juce::String& name);
+    void storeUnitPreset(const juce::String& name);
+    void loadUnitPreset(const juce::String& name);
     void refreshNavigationView();
     AvaAudioProcessorEditor* getUnitView() const noexcept;
     AvaAudioProcessorEditor* getNavigationHost() const noexcept;
@@ -486,18 +470,20 @@ private:
     {
         DockControls();
         void resized() override;
-        InternalControlButton sort {"dock-sort", InternalControlButton::Mode::toggle};
         InternalControlButton collapse {"dock-collapse", InternalControlButton::Mode::toggle};
         InternalControlButton vertical {"dock-vertical", InternalControlButton::Mode::toggle};
+        InternalControlButton add {"dock-link-add", InternalControlButton::Mode::action};
+        InternalControlButton del {"dock-link-del", InternalControlButton::Mode::action};
+        void setLinkMode(bool links) { if (linkMode == links) return; linkMode = links; resized(); }
+        bool linkMode = false;
     } dockControls;
-    DockSortOverlay dockSortOverlay;
-    int dockDragSource = -1;
-    int dockDropTarget = -1;
-    void dragDockControl(const juce::MouseEvent&, int phase);
+    void dragDockControl(juce::Component&, const juce::MouseEvent&, bool released);
+    std::shared_ptr<juce::MouseListener> bindDockNameDrag(juce::Component&);
     UiScrollViewport quickAccessViewport;
     std::unique_ptr<LocalContinuousControl> quickAccessScrollControl;
     void syncQuickAccessScrollControl();
     DockSlotContent quickAccessContent;
+    DockSlotContent linkSlotContent;
     uint64_t lastBackgroundRasterRevision = 0;
     uint64_t lastControlTextureRasterRevision = 0;
     struct QuickAccessItem
@@ -513,6 +499,7 @@ private:
         // Owned separately, but parented into the mirrored ParameterField.
         // Destruction order removes the accessory before its parent field.
         std::unique_ptr<juce::Component> accessory;
+        std::shared_ptr<juce::MouseListener> nameDrag;
     };
     std::vector<QuickAccessItem> quickAccessItems;
     juce::String quickAccessOrderCache;
@@ -523,6 +510,8 @@ private:
     juce::Rectangle<int> getControlHelpBounds() const;
     juce::String controlHelpText, nstStatusText;
     bool controlHelpOverlayVisible = false;
+    bool controlHelpInDock = false;
+    juce::Rectangle<int> getControlHelpTopBounds() const;
     void paintControlHelpOverlay(juce::Graphics&);
     void updateControlHelp();
     void updateNstHoverStatus();
@@ -582,6 +571,10 @@ private:
     AvaAudioProcessorEditor* foreignViewHost = nullptr;
     std::unique_ptr<AvaAudioProcessorEditor> foreignUnitEditor;
     bool unitNavigation = false;
+    bool presetNavigation = false;
+    bool linkNavigation = false;
+    std::shared_ptr<ParameterLinks> parameterLinks;
+    std::unique_ptr<PresetsSection> unitPresets;
     int unitNavigationScroll = 0, instanceNavigationScroll = 0;
     std::function<void()> returnToRoutingAction;
     int activeInstanceId = 0;

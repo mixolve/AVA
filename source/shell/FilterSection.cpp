@@ -62,6 +62,8 @@ AvaAudioProcessorEditor::FilterSection::FilterSection(juce::AudioProcessorValueT
     phaseIndicator = std::make_unique<AccessoryButton>("PH");
     phaseIndicator->getProperties().set("disableDockSelection", true);
     phaseIndicator->bindParameter(state, EqlModuleProcessor::getFilterPhaseParamId(filterIndex));
+    // PH takes the middle row and the filter type moves below it.
+    typeControl->getProperties().set("valueInFooter", true);
     typeControl->setBottomAccessory(phaseIndicator.get());
     cacheParameterPointers(state);
     refreshTypeDependentControls();

@@ -67,7 +67,7 @@ void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
         // Only the name row can start a dock selection. Gaps and the internal
         // control row are not alternative reset or dock targets.
         auto name = getControlTextBounds(*this, getValueBounds());
-        name.setBottom(getValueEditBounds().getY() - controlInnerGap);
+        name.setBottom(getMiddleRowBounds().getY() - controlInnerGap);
         if (!name.contains(point)) return;
         if (!embedded) selectionGesture.begin(*this, event);
         // A named value inside a composite ANA tile pins that whole tile.
@@ -83,7 +83,7 @@ void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
     const auto* fieldForStrip = findParentComponentOfClass<ParameterField>();
     const auto emptyStrip = !hasBottomInternalControls()
         && (fieldForStrip == nullptr || fieldForStrip->getBottomComponentCount() == 0);
-    const bool inFooter = reservesInternalControlRow(*this, getValueBounds())
+    const bool inFooter = !valueInFooter() && reservesInternalControlRow(*this, getValueBounds())
         && getInternalControlStrip(*this, getValueBounds()).contains(point);
     if (inFooter && (emptyStrip || (fieldForStrip != nullptr && fieldForStrip->hasQuickButton()))
         && bottomIndicatorAt(point) < 0) return;
@@ -127,7 +127,7 @@ void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
         && !event.mods.isAnyModifierKeyDown() && !event.mods.isPopupMenu())
     {
         auto name = getControlTextBounds(*this, getValueBounds());
-        name.setBottom(getValueEditBounds().getY() - controlInnerGap);
+        name.setBottom(getMiddleRowBounds().getY() - controlInnerGap);
         if (name.contains(point))
         {
             sortNamePointerDown = pointerDown = momentaryPressed = true;

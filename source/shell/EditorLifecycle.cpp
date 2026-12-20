@@ -27,6 +27,7 @@ AvaAudioProcessorEditor::~AvaAudioProcessorEditor()
     if (controlSearchPanel != nullptr)
         controlSearchPanel->onClipboardActionsChanged = {};
     // A deferred mouse-up may still be pending when the editor closes.
+    detachParameterLinks();
     if (hostStateActionTracker != nullptr)
     {
         removeMouseListener(hostStateActionTracker.get());
@@ -49,6 +50,7 @@ AvaAudioProcessorEditor::~AvaAudioProcessorEditor()
 
 void AvaAudioProcessorEditor::timerCallback()
 {
+    updateParameterLinks();
     // The vector background is rendered once on a worker, not on the paint
     // thread. Reveal it as soon as the cached 1064x1064 result is published.
     const auto backgroundRevision = ava::ui_svg::getBackgroundRasterRevision();
@@ -311,6 +313,14 @@ void AvaAudioProcessorEditor::updateControlHelp()
     const bool enabled = !isDockOnly() && isShowing()
         && bool(getWindowGeometryState().getProperty(shell_editor_ui::key("control_help_enabled"), false));
     if (controlHelpClickShield != nullptr) controlHelpClickShield->setVisible(false);
+    const auto screen = juce::Desktop::getInstance().getMainMouseSource().getScreenPosition().roundToInt();
+    // Under the pointer the field moves to the dock, so the top row can be read about.
+    const bool inDock = enabled && getControlHelpTopBounds().contains(getLocalPoint(nullptr, screen));
+    if (inDock != controlHelpInDock)
+    {
+        controlHelpInDock = inDock;
+        repaint();
+    }
     const auto show = [this](bool visible)
     {
         if (visible)
@@ -334,14 +344,12 @@ void AvaAudioProcessorEditor::updateControlHelp()
         return;
     }
     nstStatusText.clear();
-    const auto screen = juce::Desktop::getInstance().getMainMouseSource().getScreenPosition().roundToInt();
     auto* hit = juce::Desktop::getInstance().findComponentAt(screen);
     auto* visible = getVisibleEditor();
     juce::String hint;
-    // The covered INSTS/UNITS row has no hints of its own.
-    if (hit != nullptr && visible->isParentOf(hit) && !getControlHelpBounds().contains(getLocalPoint(nullptr, screen)))
+    if (hit != nullptr && isParentOf(hit) && !getControlHelpBounds().contains(getLocalPoint(nullptr, screen)))
     {
-        for (auto* item = hit; item != nullptr && item != visible; item = item->getParentComponent())
+        for (auto* item = hit; item != nullptr && item != visible && item != this; item = item->getParentComponent())
         {
             if (ava::manual_text::isPresentationTarget(item)) continue;
             hint = control_help::describe(*item, screen);
@@ -365,6 +373,16 @@ void AvaAudioProcessorEditor::updateControlHelp()
 }
 
 juce::Rectangle<int> AvaAudioProcessorEditor::getControlHelpBounds() const
+{
+    const auto top = getControlHelpTopBounds();
+    if (!controlHelpInDock) return top;
+    // Over the dock row, or at the bottom edge when the dock is hidden.
+    const auto y = shouldShowDock() ? quickAccessStrip.getY() + getUiGap(*this)
+                                    : getHeight() - getUiGap(*this) - top.getHeight();
+    return top.withY(y);
+}
+
+juce::Rectangle<int> AvaAudioProcessorEditor::getControlHelpTopBounds() const
 {
     // One field over the whole INSTS/UNITS row, as tall as its controls.
     const auto gap = getUiGap(*this);

@@ -182,6 +182,7 @@ bool AvaAudioProcessorEditor::applyHistorySnapshot(const juce::MemoryBlock& snap
 
     const ScopedAtomicFlag suppressHistory(suppressHistorySnapshots, true);
     pendingHistorySnapshot.store(false, std::memory_order_relaxed);
+    rebaseParameterLinks();
 
     // Restoring the owner's state reconstructs its routing processors. A child
     // editor must be destroyed *before* that happens, otherwise its parameter

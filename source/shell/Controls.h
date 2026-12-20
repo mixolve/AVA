@@ -311,6 +311,12 @@ public:
 
     void setInteractionEnabled(bool shouldEnable);
     void setMomentaryAction(std::function<void()> action) { momentaryAction = std::move(action); }
+    bool isMomentary() const noexcept { return momentaryAction != nullptr; }
+    // The middle row of the tile, and whether the owner moved the value below it.
+    juce::Rectangle<int> getMiddleRowBounds() const;
+    // A readout plate (one third of the name row) after the name (two thirds) when the owner asks for it.
+    juce::Rectangle<int> getLeadingReadoutBounds() const;
+    bool valueInFooter() const;
     std::function<void(const juce::MouseEvent&, bool released)> onMomentaryDrag;
     std::function<void()> onMomentaryDragCancelled;
     void setDragTargetHighlighted(bool highlighted) { if (dragTargetHighlighted != highlighted) { dragTargetHighlighted = highlighted; repaintValueOverlay(*this); } }

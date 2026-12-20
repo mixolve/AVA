@@ -157,6 +157,9 @@ juce::String AvaAudioProcessor::getHostSlotDisplayName(const int slot, juce::Str
     if (local == paramClearUnitClipsId) return withInstance("CL-UNIT CLEAR");
     if (local == paramClearInstanceClipsId) return withInstance("CL-INS CLEAR");
     juce::String controlName;
+    if (local.startsWith(paramLinkGroupPrefix))
+        return withInstance("PLINK / " + getLinkGroupName(
+            local.fromFirstOccurrenceOf(paramLinkGroupPrefix, false, false).getIntValue() - 1).toUpperCase());
     if (ava::module_copy_targets::parse(local, copyUid, copyLocal))
     {
         auto& root = const_cast<AvaAudioProcessor&>(getRoutingOwner());
