@@ -138,9 +138,8 @@ public:
             };
         }
 
-        linkButton.getProperties().set("controlHelp", urlText.startsWithIgnoreCase("ava-licenses://")
-            ? juce::String("Opens bundled licenses in your browser")
-            : juce::String("Opens link in your browser"));
+        // Links explain themselves: no URL tooltip and no hint.
+        linkButton.setTooltip({});
         addAndMakeVisible(linkButton);
     }
 
@@ -231,6 +230,46 @@ private:
     mutable int cachedWidth = -1;
 };
 
+// The bundled Ko-fi QR code; clicking it opens the same page as scanning it.
+class AboutQrRow final : public juce::Component
+{
+public:
+    explicit AboutQrRow(const juce::String& urlText)
+        : url(urlText),
+          image(juce::ImageCache::getFromMemory(BinaryData::kofiqr_png, BinaryData::kofiqr_pngSize))
+    {
+        setMouseCursor(juce::MouseCursor::PointingHandCursor);
+        setWantsKeyboardFocus(false);
+        setMouseClickGrabsKeyboardFocus(false);
+    }
+
+    int getPreferredHeight(int width) const { return juce::jmin(width, 3 * getSquareControlSize(*this)); }
+
+    void paint(juce::Graphics& graphics) override
+    {
+        graphics.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+        graphics.drawImage(image, getImageBounds().toFloat());
+    }
+
+    bool hitTest(int x, int y) override { return getImageBounds().contains(x, y); }
+
+    void mouseUp(const juce::MouseEvent& event) override
+    {
+        if (!event.mods.isPopupMenu() && getImageBounds().contains(event.getPosition()))
+            url.launchInDefaultBrowser();
+    }
+
+private:
+    juce::Rectangle<int> getImageBounds() const
+    {
+        const auto side = juce::jmin(getWidth(), getHeight());
+        return getLocalBounds().withSizeKeepingCentre(side, side);
+    }
+
+    juce::URL url;
+    juce::Image image;
+};
+
 class AboutDocument final : public juce::Component
 {
 public:
@@ -247,6 +286,15 @@ public:
 
             if (trimmed.isEmpty())
                 continue;
+
+            if (trimmed.startsWith("![kofi-qr]("))
+            {
+                auto qr = std::make_unique<AboutQrRow>(
+                    trimmed.fromFirstOccurrenceOf("](", false, false).upToLastOccurrenceOf(")", false, false));
+                contentRows.push_back(qr.get());
+                qrRow = std::move(qr);
+                continue;
+            }
 
             const auto link = parseMarkdownLinkLine(trimmed);
 
@@ -314,10 +362,7 @@ public:
         int height = getUiGap(*this) * 2;
         const auto contentWidth = juce::jmax(1, width - getUiGap(*this) * 2);
         for (auto* row : contentRows)
-        {
-            const auto* text = dynamic_cast<AboutTextRow*>(row);
-            height += (text != nullptr ? text->getPreferredHeight(contentWidth) : rowHeight) + getUiGap(*this);
-        }
+            height += getRowHeight(*row, contentWidth) + getUiGap(*this);
         return height - (contentRows.empty() ? 0 : getUiGap(*this));
     }
 
@@ -331,13 +376,20 @@ public:
         auto bounds = getLocalBounds().reduced(getUiGap(*this));
         for (auto* row : contentRows)
         {
-            const auto* text = dynamic_cast<AboutTextRow*>(row);
-            row->setBounds(bounds.removeFromTop(text != nullptr ? text->getPreferredHeight(bounds.getWidth()) : rowHeight));
+            row->setBounds(bounds.removeFromTop(getRowHeight(*row, bounds.getWidth())));
             bounds.removeFromTop(getUiGap(*this));
         }
     }
 
 private:
+    static int getRowHeight(const juce::Component& row, int width)
+    {
+        if (const auto* text = dynamic_cast<const AboutTextRow*>(&row)) return text->getPreferredHeight(width);
+        if (const auto* qr = dynamic_cast<const AboutQrRow*>(&row)) return qr->getPreferredHeight(width);
+        return rowHeight;
+    }
+
+    std::unique_ptr<AboutQrRow> qrRow;
     std::vector<std::unique_ptr<AboutTextRow>> textRows;
     std::vector<std::unique_ptr<MarkdownLinkRow>> linkRows;
     std::vector<juce::Component*> contentRows;

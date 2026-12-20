@@ -588,6 +588,7 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
         if (auto hint = parameterHint(accessory->getParameterId()); hint.isNotEmpty()) return hint;
         if (auto hint = lookup(caption(accessory->getButtonText()), controls); hint.isNotEmpty()) return hint;
     }
+    if (dynamic_cast<juce::HyperlinkButton*>(&component) != nullptr) return {};
     if (auto* button = dynamic_cast<juce::Button*>(&component))
     {
         if (auto hint = embeddedActionHint(*button); hint.isNotEmpty()) return hint;

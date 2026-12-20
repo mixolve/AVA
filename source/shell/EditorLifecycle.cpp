@@ -352,7 +352,7 @@ void AvaAudioProcessorEditor::updateControlHelp()
     if (hint.isEmpty())
         hint = "ctrl+click: name = dock/undock, value = reset\n"
                "ctrl+shift+click = slot/unslot, shift+click = step back\n"
-               "shift+drag/scroll on value = fine tune";
+               "shift+drag/scroll = fine, click some names = switch view";
     if (hint != controlHelpText)
     {
         controlHelpText = std::move(hint);

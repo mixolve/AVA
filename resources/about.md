@@ -2,7 +2,13 @@ MADE BY MIXOLVE
 
 [WEB](https://mixolve.cc/)
 
-VIBECODED. V:01
+IF YOU FIND THIS PROJECT USEFUL, PLEASE CONSIDER SUPPORTING IT
+
+[KO-FI](https://ko-fi.com/J3J81WXJW3)
+
+![kofi-qr](https://ko-fi.com/J3J81WXJW3)
+
+VIBECODED. V:02
 
 [LICENSES](ava-licenses://open)
 
