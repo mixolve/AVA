@@ -37,12 +37,10 @@ AvaAudioProcessorEditor::EqlCopyEditor::EqlCopyEditor(
     {
         scrollRows[index] = std::make_unique<HeaderControlRow>(*this);
         scrollRows[index]->attach("eql-copy-" + juce::String(uid)
-            + "-row-" + juce::String(int(index) + 1));
+            + "-row-" + juce::String(index == 0 ? 1 : 3));
         scrollRows[index]->setScrollLabel(eqlScrollLabels[index]);
     }
-    for (size_t index = 0; index < 2; ++index)
-        scrollRows[index]->setNameAction([this] { showParams = !showParams; owner.resized(); });
-    scrollRows[2]->setScrollActions(
+    scrollRows[1]->setScrollActions(
         {"AD", "eql-filter-add", [this] { addFilter(); }},
         {"SR", "eql-sort-all-filters", [this] { sortFilters(); }},
         {"DL", "eql-filter-delete", [this] { deleteFilter(); }});
@@ -89,8 +87,8 @@ void AvaAudioProcessorEditor::EqlCopyEditor::initializeControls()
         section->header->setDragAction(
             [this, i](const juce::MouseEvent& event, bool released)
             {
-                if (scrollRows[2] == nullptr) return;
-                auto& rowViewport = scrollRows[2]->viewport;
+                if (scrollRows[1] == nullptr) return;
+                auto& rowViewport = scrollRows[1]->viewport;
                 const auto screen = event.getScreenPosition().toFloat();
                 const auto rowPoint = rowViewport.getLocalPoint(nullptr, screen);
                 const bool inRow = rowViewport.getLocalBounds().toFloat().contains(rowPoint);
@@ -142,7 +140,7 @@ void AvaAudioProcessorEditor::EqlCopyEditor::initializeControls()
             notifyChange();
         };
         for (auto* control : std::array<ParameterControl*, 3> {
-                section->frequencyControl.get(), section->bandwidthControl.get(), section->gainControl.get()})
+                section->frequencyControl, section->bandwidthControl.get(), section->gainControl})
             control->onValueChanged = [this] { if (!updating) owner.scheduleHistorySnapshot(); };
         section->frequencyControl->onResetRequested = [this, i] {
             filters[size_t(i)]->frequencyControl->setValue(defaultFilterFrequencyHz, true);
@@ -158,9 +156,8 @@ void AvaAudioProcessorEditor::EqlCopyEditor::initializeControls()
                 EqlModuleProcessor::getOrderChoiceForSlopeDbPerOct(defaultFilterSlopeDbPerOct), true);
         };
         addAndMakeVisible(*section->header);
-        for (auto* control : std::array<juce::Component*, 5> {
-                 section->typeControl.get(), section->orderControl.get(),
-                 section->frequencyControl.get(), section->bandwidthControl.get(), section->gainControl.get()})
+        for (auto* control : std::array<juce::Component*, 3> {
+                 section->typeControl.get(), section->orderControl.get(), section->bandwidthControl.get()})
         {
             control->getProperties().set("foregroundOccluder", true);
             addAndMakeVisible(*control);
@@ -205,16 +202,11 @@ void AvaAudioProcessorEditor::EqlCopyEditor::refreshFilterControls()
         else f->gainControl->setOverrideText("OFF");
         f->setGainDisplaysDegrees(f->isPhaseEnabled() && availability.gain);
     }
-    if (scrollRows[2] != nullptr)
-    {
-        scrollRows[2]->setScrollActionEnabled("AD", count < EqlModuleProcessor::maxFilterCount);
-        scrollRows[2]->setScrollActionEnabled("DL", count > 1);
-        scrollRows[2]->setScrollActionEnabled("SR", count > 1);
-    }
     if (scrollRows[1] != nullptr)
     {
-        scrollRows[1]->setScrollActionEnabled("CP", count > 0);
-        scrollRows[1]->setScrollActionEnabled("PT", count > 0);
+        scrollRows[1]->setScrollActionEnabled("AD", count < EqlModuleProcessor::maxFilterCount);
+        scrollRows[1]->setScrollActionEnabled("DL", count > 1);
+        scrollRows[1]->setScrollActionEnabled("SR", count > 1);
     }
     if (lastActiveCount != count)
     {
@@ -232,8 +224,8 @@ void AvaAudioProcessorEditor::EqlCopyEditor::updateLayout(int width)
     std::array<std::vector<juce::Component*>, eqlScrollLabels.size()> rows;
     rows[0] = {&presets->presetChoice};
     if (auto* selected = filters[size_t(currentFilter)].get())
-        rows[1] = {selected->typeControl.get(), selected->orderControl.get(),
-            selected->frequencyControl.get(), selected->bandwidthControl.get(), selected->gainControl.get()};
+        rows[0].insert(rows[0].end(), {selected->typeControl.get(), selected->orderControl.get(),
+            selected->bandwidthControl.get()});
 
     const int count = processor.getActiveFilterCount();
     for (int position = 0; position < count; ++position)
@@ -247,10 +239,10 @@ void AvaAudioProcessorEditor::EqlCopyEditor::updateLayout(int width)
         f->header->setBottomActionEnabled("TOL", position > 0);
         f->header->setBottomActionEnabled("TOR", position + 1 < count);
         for (auto* control : std::array<juce::Component*, 5> {
-                f->typeControl.get(), f->orderControl.get(), f->frequencyControl.get(),
-                f->bandwidthControl.get(), f->gainControl.get()})
+                f->typeControl.get(), f->orderControl.get(), f->frequencyControl,
+                f->bandwidthControl.get(), f->gainControl})
             control->setVisible(selected);
-        rows[2].push_back(f->header.get());
+        rows[1].push_back(f->header.get());
     }
     for (int i = count; i < EqlModuleProcessor::maxFilterCount; ++i)
     {
@@ -258,31 +250,26 @@ void AvaAudioProcessorEditor::EqlCopyEditor::updateLayout(int width)
         if (!f) continue;
         f->header->setVisible(false);
         for (auto* control : std::array<juce::Component*, 5> {
-                f->typeControl.get(), f->orderControl.get(), f->frequencyControl.get(),
-                f->bandwidthControl.get(), f->gainControl.get()})
+                f->typeControl.get(), f->orderControl.get(), f->frequencyControl,
+                f->bandwidthControl.get(), f->gainControl})
             control->setVisible(false);
     }
     const juce::Rectangle<int> grid {0, 0, width, getSquareControlSize(*this)};
-    setSize(width, layoutEqlControlRows(scrollRows, rows, grid, showParams));
+    setSize(width, layoutEqlControlRows(scrollRows, rows, grid));
 }
 
 void AvaAudioProcessorEditor::EqlCopyEditor::revealTarget(const juce::Component* target)
 {
-    if (scrollRows[0] != nullptr && scrollRows[0]->containsTarget(target)) showParams = false;
-    else if (scrollRows[1] != nullptr && scrollRows[1]->containsTarget(target)) showParams = true;
 }
 
 void AvaAudioProcessorEditor::EqlCopyEditor::configureScrollTile(const juce::String& caption,
     ModuleActions actions)
 {
     scrollRows.front()->setScrollLabel(caption);
-    scrollRows[1]->setScrollLabel(caption);
-    actions.copy = [this] { copyAllFilters(); };
-    actions.paste = [this] { pasteAllFilters(); };
+    // CP/PT take the whole EQ; with Ctrl they take the selected filter.
+    actions.copy = [this] { if (juce::ModifierKeys::getCurrentModifiers().isCtrlDown()) copyFilter(); else copyAllFilters(); };
+    actions.paste = [this] { if (juce::ModifierKeys::getCurrentModifiers().isCtrlDown()) pasteFilter(); else pasteAllFilters(); };
     scrollRows.front()->setModuleActions(actions, "ALL\nCOPY", "ALL\nPASTE");
-    actions.copy = [this] { copyFilter(); };
-    actions.paste = [this] { pasteFilter(); };
-    scrollRows[1]->setModuleActions(actions, "eql-filter-copy", "eql-filter-paste");
 }
 
 void AvaAudioProcessorEditor::EqlCopyEditor::selectFilter(int filterIndex)

@@ -51,10 +51,12 @@ public:
         {
             const auto zone = cell(index);
             const auto enabled = index == 0 ? canCopy : canPaste;
-            const auto colour = paintInternalControl(g, zone, enabled, false, pressed == index, hovered == index);
+            juce::Rectangle<int> face;
+            const auto colour = paintInternalControl(g, zone, enabled, false, pressed == index, hovered == index,
+                                                     false, false, &face);
 
             const juce::String caption = index == 0 ? "CP" : "PT";
-            drawEmbeddedButtonText(g, caption, zone, colour);
+            drawEmbeddedButtonText(g, caption, face, colour);
         }
     }
 

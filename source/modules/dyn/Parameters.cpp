@@ -262,7 +262,7 @@ ControlPolicy getControlPolicy(const juce::AudioProcessorValueTreeState& state, 
     const auto timeOnly = suffix == "morph" || suffix == "clip-knee" || suffix == "feedback";
     const auto transientSustainOnly = suffix == "trans-gain" || suffix == "sust-gain" || suffix == "retrigger";
     result.visible = (!spectralOnly || spectral) && (!timeOnly || (!spectral && !transientSustain))
-        && (!transientSustainOnly || transientSustain);
+        && (!transientSustainOnly || transientSustain) && (!suffix.startsWith("corr-") || correlation);
     // TENSION is also available in TRANS/SUST. Only COMP/CLIP-specific
     // processing controls remain disabled in TRANS/SUST.
     static const juce::StringArray compClipParameters { "morph", "clip-knee", "ratio", "feedback", "range", "range-curve" };

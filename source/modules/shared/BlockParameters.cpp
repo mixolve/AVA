@@ -172,6 +172,20 @@ inline constexpr std::array<ParameterSlot, numParameterSlots> parameterOrder {{
     ParameterSlot::dclDelta,
     ParameterSlot::dclBypass, ParameterSlot::dclHidden,
     ParameterSlot::nstSourceGain,
+    ParameterSlot::satEvenBypass,
+    ParameterSlot::satOddBypass,
+    ParameterSlot::satMakeSideLrBypass,
+    ParameterSlot::satMakeSideMsBypass,
+    ParameterSlot::satDynamicsBypass,
+    ParameterSlot::satOversampleBypass,
+    ParameterSlot::satH1Bypass,
+    ParameterSlot::satH2Bypass,
+    ParameterSlot::satH3Bypass,
+    ParameterSlot::satH4Bypass,
+    ParameterSlot::satH5Bypass,
+    ParameterSlot::satH6Bypass,
+    ParameterSlot::satH7Bypass,
+    ParameterSlot::satH8Bypass,
 }};
 
 static_assert(parameterOrder.size() == numParameterSlots);

@@ -73,7 +73,7 @@ std::vector<ControlSearchEntry> AvaAudioProcessorEditor::findControls(const juce
                 append("SND", path.joinIntoString(" / ") + " / SND", component);
             }
             if (title == "WIN-S")
-                for (auto alias : {"WINDOW", "WIDTH", "HEIGHT"}) append(alias, path.joinIntoString(" / "), component);
+                for (auto alias : {"WINDOW", "HEIGHT"}) append(alias, path.joinIntoString(" / "), component);
             if (title == "NOTE-S" && control->getBottomValue() != nullptr)
                 append("BPM", path.joinIntoString(" / ") + " / BPM", component);
             if (title == "BYPASS" && control->getBottomValue() != nullptr)
@@ -229,8 +229,6 @@ void AvaAudioProcessorEditor::navigateToSearchResult(ControlSearchEntry result)
                 changed = true;
                 break;
             }
-    if (eqlScrollRows[0] != nullptr && eqlScrollRows[0]->containsTarget(target)) eqlShowParams = false;
-    else if (eqlScrollRows[1] != nullptr && eqlScrollRows[1]->containsTarget(target)) eqlShowParams = true;
     for (auto& [uid, editor] : eqlCopyEditors)
         if (editor != nullptr) editor->revealTarget(target);
     if (moduleCatalog != nullptr && moduleCatalog->containsTarget(target)) mainHeaderPage = MainHeaderPage::modules;

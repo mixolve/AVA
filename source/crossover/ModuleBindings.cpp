@@ -93,6 +93,14 @@ CrossoverControlSpec timeControl(const char* suffix,
     return spec;
 }
 
+// One tile, two settings: the shared name, then a value per row.
+CrossoverControlSpec paired(CrossoverControlSpec spec, const char* suffix, const char* label)
+{
+    spec.secondSuffix = suffix;
+    spec.secondLabel = label;
+    return spec;
+}
+
 // Preserve a group boundary even when the preceding row has free cells.
 CrossoverControlSpec startControlRow(CrossoverControlSpec spec)
 {
@@ -202,7 +210,7 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
     });
     addBlock(Id::comb, {
         [] {
-            auto spec=parameterControl("comb.count", "COUNT", 0);
+            auto spec=paired(parameterControl("comb.count", "BANDS", 0), "comb.mix", "MIX");
             spec.hasTopGap = true;
             return spec;
         }(),
@@ -211,7 +219,6 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
             auto spec=parameterControl("comb.shift", "SHIFT", 0);
             return spec;
         }(),
-        parameterControl("comb.mix", "MIX", 2),
     });
     addBlock(Id::shift, {
         parameterControl("shift.pitch", "PITCH", 2, -1, true),
@@ -262,14 +269,13 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
         parameterControl("sat.odd", "ODD", 2),
         parameterControl("sat.make-side-lr", "SIDE-LR", 2),
         parameterControl("sat.make-side-ms", "SIDE-MS", 2),
+        // Level dynamics of the saturation.
+        parameterControl("sat.dynamics", "DYN-AMT", 2),
+        paired(parameterControl("sat.dynamics-sensitivity", "DYN-CRV", 2), "sat.dynamics-knee", "KNEE"),
+        paired(parameterControl("sat.dynamics-attack", "TIMING", 2), "sat.dynamics-release", "RELEASE"),
         choiceControl("sat.oversample", "OVERSMP"),
         parameterControl("sat.mix", "MIX", 2),
         parameterControl("sat.output", "OUTPUT", 2),
-        startControlRow(parameterControl("sat.dynamics", "IMPACT", 2)),
-        parameterControl("sat.dynamics-sensitivity", "THRESH", 2),
-        parameterControl("sat.dynamics-knee", "KNEE", 2),
-        parameterControl("sat.dynamics-attack", "ATTACK", 2),
-        parameterControl("sat.dynamics-release", "RELEASE", 2),
         startControlRow(parameterControl("sat.h1", "H1", 2)),
         parameterControl("sat.h2", "H2", 2),
         parameterControl("sat.h3", "H3", 2),
@@ -379,17 +385,14 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeDynRangeControls
     const auto correlationMode = processor.isCorrelationRange(rangeIndex);
     std::vector<CrossoverControlSpec> controls {
         parameterControl("input", "INPUT", 2, -1, false),
-        choiceControl("domain", "DOMAIN", -1, true),
-        choiceControl("mode", "MODE"),
-        parameterControl("ratio", "RATIO", 2, 0, true),
-        parameterControl(correlationMode ? "corr-knee" : "comp-knee", "CP-KNEE", 2, 0, true),
+        paired(choiceControl("domain", "PROCESS", -1, true), "mode", "MODE"),
+        paired(parameterControl("ratio", "CURVE", 2, 0, true),
+               correlationMode ? "corr-knee" : "comp-knee", "CP-KNEE"),
         choiceControl("sc-channel", "SC-CH", -1, false),
 
-        startControlRow(parameterControl("morph", "MORPH", 2, 0, true)),
-        parameterControl("feedback", "FWD/FB", 2, 0, true),
+        startControlRow(paired(parameterControl("morph", "STYLE", 2, 0, true), "feedback", "FWD/FB")),
         parameterControl("clip-knee", "CL-KNEE", 2, 0, true),
-        startControlRow(choiceControl("fft-size", "SIZE-W")),
-        choiceControl("fft-overlap", "OVERLAP"),
+        startControlRow(paired(choiceControl("fft-size", "FFT"), "fft-overlap", "OVERLAP")),
         parameterControl(correlationMode ? "corr-slope" : "spectral-slope", "SLOPE", 2),
         startControlRow(parameterControl("trans-gain", "TRANS-G", 2)),
         parameterControl("sust-gain", "SUST-G", 2),
@@ -397,8 +400,8 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeDynRangeControls
         parameterControl("corr-smoothing", "SMOOTH", 0),
         parameterControl("corr-impact", "IMPACT", 2),
 
-        startControlRow(parameterControl("peak-rms", "PK/RMS", 2, -1, true)),
-        parameterControl(correlationMode ? "corr-peak-crest" : "peak-crest", "P-CREST", 2, -1, true),
+        startControlRow(paired(parameterControl("peak-rms", "PK/RMS", 2, -1, true),
+                               correlationMode ? "corr-peak-crest" : "peak-crest", "P-CREST")),
         parameterControl("rms-time", "RMS-TM", 2, -1, true),
         parameterControl("tension", "TENSION", 2, -1, true),
         parameterControl(correlationMode ? "corr-tension-floor" : "tension-floor", "TEN-FL", 2, 0),
@@ -408,8 +411,8 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeDynRangeControls
         parameterControl(correlationMode ? "corr-thresh-hyst" : "thresh-hyst", "TH-HYST", 2),
         parameterControl("range", "RANGE", 2),
         parameterControl("adaptive", "ADAP-TH", 2),
-        parameterControl("adap-time", "ADAP-TM", 1, 0, true),
-        parameterControl(correlationMode ? "corr-offset" : "offset", "ADAP-OS", 2, -1, true),
+        paired(parameterControl("adap-time", "ADAPT", 1, 0, true),
+               correlationMode ? "corr-offset" : "offset", "ADAP-OS"),
 
         startControlRow(parameterControl("lookahead", "LA", 2, 0, true)),
         parameterControl("lookahead-curve", "LA-CRV", 2, 0, true),
@@ -432,7 +435,7 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeDynRangeControls
     });
     {
         const auto rowEnd = processor.isSpectralRange(rangeIndex) ? (correlationMode ? "corr-slope" : "spectral-slope")
-            : processor.isTransientSustainRange(rangeIndex) ? "corr-impact" : "clip-knee";
+            : processor.isTransientSustainRange(rangeIndex) ? "retrigger" : "clip-knee";
         const auto position = std::find_if(controls.begin(), controls.end(), [rowEnd](const auto& control)
         {
             return juce::String(control.suffix) == rowEnd;
@@ -482,7 +485,7 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeDynRangeControls
         previousRow = currentRow;
     }
     const auto modeControl = std::find_if(controls.begin(), controls.end(),
-        [] (const auto& control) { return juce::String(control.suffix) == "mode"; });
+        [] (const auto& control) { return juce::String(control.suffix) == "domain"; });
     if (modeControl != controls.end() && std::next(modeControl) != controls.end())
         std::next(modeControl)->hasTopGap = true;
     return controls;

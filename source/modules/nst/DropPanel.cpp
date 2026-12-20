@@ -1386,7 +1386,7 @@ public:
         configureActionTile(tile, row, kind == Kind::weights ? "WEIGHTS" : kind == Kind::drags ? "DRAGS" : "SAVES");
         if (kind == Kind::weights)
         {
-            addPush(row, "LOAD", "LOAD. CHOOSES THE MODEL WEIGHTS FOLDER.",
+            addPush(row, "LOAD", "Load the model weights folder",
                     [this] { chooseFile(std::nullopt); });
             tile.getProperties().set("readoutFooterAction", true);
             tile.setBottomIndicator(0, { [this]
@@ -1413,7 +1413,7 @@ public:
             constexpr const char* hints[] {
                 "Drag generated voice 1 as mono WAV",
                 "Drag generated voice 2 as mono WAV",
-                "BOTH. DRAG THE TWO VOICES AS A STEREO WAV."};
+                "Drag both voices as a stereo WAV"};
             for (size_t index = 0; index < 3; ++index)
             {
                 const auto result = static_cast<Result>(index);

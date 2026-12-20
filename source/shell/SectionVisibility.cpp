@@ -100,16 +100,11 @@ void AvaAudioProcessorEditor::updateEqlSectionStates(const int activeFilterCount
     }
 
     const bool hasEql = getActiveEqlProcessor() != nullptr;
-    if (eqlScrollRows[2] != nullptr)
-    {
-        eqlScrollRows[2]->setScrollActionEnabled("AD", hasEql && activeFilterCount < EqlModuleProcessor::maxFilterCount);
-        eqlScrollRows[2]->setScrollActionEnabled("DL", hasEql && activeFilterCount > 1);
-        eqlScrollRows[2]->setScrollActionEnabled("SR", hasEql && activeFilterCount > 1);
-    }
     if (eqlScrollRows[1] != nullptr)
     {
-        eqlScrollRows[1]->setScrollActionEnabled("CP", hasEql && activeFilterCount > 0);
-        eqlScrollRows[1]->setScrollActionEnabled("PT", hasEql && activeFilterCount > 0);
+        eqlScrollRows[1]->setScrollActionEnabled("AD", hasEql && activeFilterCount < EqlModuleProcessor::maxFilterCount);
+        eqlScrollRows[1]->setScrollActionEnabled("DL", hasEql && activeFilterCount > 1);
+        eqlScrollRows[1]->setScrollActionEnabled("SR", hasEql && activeFilterCount > 1);
     }
     if (filterDragSourceIndex >= activeFilterCount) cancelFilterDrag();
 }

@@ -609,13 +609,10 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     for (size_t index = 0; index < eqlScrollRows.size(); ++index)
     {
         eqlScrollRows[index] = std::make_unique<HeaderControlRow>(eqlContent);
-        eqlScrollRows[index]->attach("eql-row-" + juce::String(int(index) + 1));
+        eqlScrollRows[index]->attach("eql-row-" + juce::String(index == 0 ? 1 : 3));
         eqlScrollRows[index]->setScrollLabel(eqlScrollLabels[index]);
     }
-    for (size_t index = 0; index < 2; ++index)
-        eqlScrollRows[index]->setNameAction([this] { eqlShowParams = !eqlShowParams; resized(); });
-    // PRESET and PARAMS share the top row, but retain independent scroll offsets.
-    eqlScrollRows[2]->setScrollActions(
+    eqlScrollRows[1]->setScrollActions(
         {"AD", "eql-filter-add", [this] { if (addFilterButton && addFilterButton->onTrigger) addFilterButton->onTrigger(); }},
         {"SR", "eql-sort-filters", [this] { sortFilterSections(); clearKeyboardFocus(*this); }},
         {"DL", "eql-filter-delete", [this] { if (deleteFilterButton && deleteFilterButton->onTrigger) deleteFilterButton->onTrigger(); }});

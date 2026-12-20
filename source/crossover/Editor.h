@@ -52,6 +52,8 @@ public:
         int controlsInRow = 1;
         bool startNewControlRow = false;
         int blockIndex = -1;
+        const char* secondSuffix = nullptr; // a second setting in the same tile
+        const char* secondLabel = nullptr;
     };
 
     struct Config

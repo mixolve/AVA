@@ -10,21 +10,29 @@ AvaAudioProcessorEditor::FilterSection::FilterSection(juce::AudioProcessorValueT
                                                   "TYPE")),
       orderControl(std::make_unique<ChoiceControl>(state,
                                                    EqlModuleProcessor::getFilterOrderParamId(filterIndexIn),
-                                                   "ORDER")),
-      frequencyControl(std::make_unique<ParameterControl>(state,
-                                                          EqlModuleProcessor::getFilterFrequencyParamId(filterIndexIn),
-                                                          "FREQ",
-                                                          0)),
+                                                   "TUNE")),
       bandwidthControl(std::make_unique<ParameterControl>(state,
                                                           EqlModuleProcessor::getFilterBandwidthParamId(filterIndexIn),
-                                                          "BW",
+                                                          "SHAPE",
                                                           2)),
-      gainControl(std::make_unique<ParameterControl>(state,
-                                                     EqlModuleProcessor::getFilterGainParamId(filterIndexIn),
-                                                     "GAIN",
-                                                     2)),
       filterIndex(filterIndexIn)
 {
+    // Each pair shares one tile: a common name, then a value per row.
+    auto frequency = std::make_unique<ParameterControl>(state,
+        EqlModuleProcessor::getFilterFrequencyParamId(filterIndexIn), "FREQ", 0);
+    auto gain = std::make_unique<ParameterControl>(state,
+        EqlModuleProcessor::getFilterGainParamId(filterIndexIn), "GAIN", 2);
+    frequencyControl = frequency.get();
+    gainControl = gain.get();
+    const auto pair = [](ParameterField& primary, std::unique_ptr<ParameterField> secondary)
+    {
+        primary.getProperties().set("sharedValueTitle", true);
+        primary.getProperties().set("footerValue", true);
+        primary.setBottomIndicatorsVisible(false, false);
+        primary.setBottomValue(std::move(secondary));
+    };
+    pair(*orderControl, std::move(frequency));
+    pair(*bandwidthControl, std::move(gain));
     // An EQL filter belongs to its selected band and can change identity when
     // filters are added, removed or reordered. Never allow any of its UI
     // controls (including its header and phase accessory) into the dock.
@@ -48,12 +56,9 @@ AvaAudioProcessorEditor::FilterSection::FilterSection(juce::AudioProcessorValueT
     body.getProperties().set("disableDockSelection", true);
     for (auto* control : std::array<juce::Component*, 6> {
             header.get(), typeControl.get(), orderControl.get(),
-            frequencyControl.get(), bandwidthControl.get(), gainControl.get() })
+            frequencyControl, bandwidthControl.get(), gainControl })
         control->getProperties().set("disableDockSelection", true);
-    for (auto* control : std::array<ParameterField*, 5> {
-            typeControl.get(), orderControl.get(), frequencyControl.get(),
-            bandwidthControl.get(), gainControl.get() })
-        control->setBottomIndicatorsVisible(true, false);
+    typeControl->setBottomIndicatorsVisible(true, false);
     phaseIndicator = std::make_unique<AccessoryButton>("PH");
     phaseIndicator->getProperties().set("disableDockSelection", true);
     phaseIndicator->bindParameter(state, EqlModuleProcessor::getFilterPhaseParamId(filterIndex));
@@ -170,7 +175,7 @@ void AvaAudioProcessorEditor::FilterSection::setGainDisplaysDegrees(const bool s
 
     if (gainDisplaysDegrees)
     {
-        gainControl->setTitleText("DEG");
+        bandwidthControl->setTitleText("PHASE");
         gainControl->setValuePresentation(gainPresentation(true));
 
         if (gainControl->getValue() > 24.0)
@@ -180,7 +185,7 @@ void AvaAudioProcessorEditor::FilterSection::setGainDisplaysDegrees(const bool s
     }
     else
     {
-        gainControl->setTitleText("GAIN");
+        bandwidthControl->setTitleText("SHAPE");
         gainControl->setValuePresentation(gainPresentation(false));
     }
 }

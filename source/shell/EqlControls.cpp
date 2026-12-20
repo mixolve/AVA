@@ -276,17 +276,14 @@ void AvaAudioProcessorEditor::setupEqlControls(juce::AudioProcessorValueTreeStat
         {
             handleFilterDrag(filterIndex, event.getScreenPosition().toFloat(), released);
         }, [this] { cancelFilterDrag(); });
-        for (auto* control : std::array<juce::Component*, 5> { section->typeControl.get(),
-                section->orderControl.get(), section->frequencyControl.get(),
-                section->bandwidthControl.get(), section->gainControl.get() })
+        for (auto* control : std::array<juce::Component*, 3> { section->typeControl.get(),
+                section->orderControl.get(), section->bandwidthControl.get() })
             control->getProperties().set("foregroundOccluder", true);
         eqlContent.addChildComponent(section->body);
         filterContent.addAndMakeVisible(*section->header);
         section->body.addAndMakeVisible(*section->typeControl);
-        section->body.addAndMakeVisible(*section->frequencyControl);
         section->body.addAndMakeVisible(*section->bandwidthControl);
         section->body.addAndMakeVisible(*section->orderControl);
-        section->body.addAndMakeVisible(*section->gainControl);
         filterSections[static_cast<size_t>(filterIndex)] = std::move(section);
 
         normalizeOrderForType(filterIndex);

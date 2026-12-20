@@ -236,19 +236,11 @@ Processor::ShapedSample Processor::residual(double input, double inGain, double 
             zeroCurrent = zeroNext;
         }
     }
-    double even = 0.0, odd = 0.0;
-    // The LR bias is an independent input to the nonlinear transfer curve.
-    // IN GAIN=0 dB must not bypass that curve while MAKE SIDE LR is enabled:
-    // opposite biases must still produce different L/R distortion residuals.
-    // When MAKE SIDE LR is off, retain the previous 0..+48 dB response.
-    const auto biasAmount = std::clamp(std::abs(harmonicBias * inGain), 0.0, 1.0);
-    if (inGain > 1.0 || biasAmount > 0.0)
+    // Keep the rational shape fixed; `driven` is the sample it is applied to.
+    const auto shape = [](double driven)
     {
-        // Keep the rational shape fixed and drive it with actual input gain.
-        // The inverse gain returns the residual to the original signal scale.
         constexpr double a = 0.8;
         constexpr double shapeSquared = a * a;
-        const auto driven = input * inGain;
         const auto limited = std::clamp(driven, -1.0, 1.0);
         const auto squared = limited * limited;
         const auto denominator = 1.0 - shapeSquared * squared;
@@ -264,26 +256,39 @@ Processor::ShapedSample Processor::residual(double input, double inGain, double 
             evenPart += 0.5 * (positive - negative);
             oddPart += limited * (0.5 * (positive + negative) - excess);
         }
-        // Keep the former 0..+48 dB drive response exactly. Below 0 dB,
-        // no negative distortion blend is generated: the reduced input level
-        // instead attenuates the saturator's response. The bias component
-        // remains independent of input gain and does not grow as 1/gain^2.
+        return std::array<double, 2> { evenPart, oddPart };
+    };
+
+    // IN GAIN: its own saturation, both orders, independent of EVEN and ODD.
+    // The LR bias is an independent input to the nonlinear transfer curve.
+    // IN GAIN=0 dB must not bypass that curve while MAKE SIDE LR is enabled:
+    // opposite biases must still produce different L/R distortion residuals.
+    double driveResidual = 0.0;
+    const auto biasAmount = std::clamp(std::abs(harmonicBias * inGain), 0.0, 1.0);
+    if (inGain > 1.0 || biasAmount > 0.0)
+    {
+        // Drive the shape with actual input gain. The inverse gain returns
+        // the residual to the original signal scale; no negative blend below
+        // 0 dB, and the bias part does not grow as 1/gain^2.
+        const auto parts = shape(input * inGain);
         const auto inversePositiveGain = 1.0 / std::max(1.0, inGain);
         const auto driveBlend = amount * (1.0 - inversePositiveGain) * inversePositiveGain;
         const auto biasBlend = amount * biasAmount * inversePositiveGain * inversePositiveGain;
         const auto blend = driveBlend + biasBlend;
-        even += blend * evenPart;
-        odd += blend * oddPart;
+        driveResidual = blend * (evenOnly ? parts[0] : parts[0] + parts[1]);
     }
-    // MAKE SIDE LR creates side information only through the different
-    // transfer curves of the oppositely biased L/R saturators. The H2-H8
-    // generators use the unbiased input and retain their own INV polarity;
-    // do not flip their right-channel polarity as MAKE SIDE LR increases.
-    // IMPACT still scales the saturator and both harmonic branches equally.
-    return {amount * (evenOnly ? 0.0 : current.odd * harmonicOdd)
-                + current.even * even
-                + (evenOnly ? 0.0 : current.odd * odd),
-            amount * current.even * harmonicEven};
+
+    // EVEN and ODD: the same curve on the sample itself, so IN GAIN (and the
+    // LR bias scaled by it) has no influence on them.
+    double added = 0.0;
+    if (current.even > 0.0 || current.odd > 0.0)
+    {
+        const auto parts = shape(unbiasedInput);
+        added = amount * (current.even * parts[0] + (evenOnly ? 0.0 : current.odd * parts[1]));
+    }
+    // IMPACT scales the saturation and both harmonic branches equally.
+    return {amount * (evenOnly ? 0.0 : harmonicOdd) + driveResidual + added,
+            amount * harmonicEven};
 }
 
 Processor::ShapedSample Processor::oversampled(Channel& channel, double input, size_t level,

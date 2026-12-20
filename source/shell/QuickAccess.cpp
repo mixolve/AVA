@@ -1170,7 +1170,7 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
                         if (state->state.hasType("dyn_state") && auxiliaryId.endsWith("_one-shot"))
                             auxiliaryTitle = "1";
                         if (state->state.hasType("dyn_state") && auxiliaryId.endsWith("_clip-qual"))
-                            auxiliaryTitle = "QL";
+                            auxiliaryTitle = "EQUAL";
                         if (state->state.hasType("chain_state") && auxiliaryId.endsWith("_varispeed.units"))
                             auxiliaryTitle = "RP";
                         accessoryCopy = std::make_unique<AccessoryButton>(auxiliaryTitle);

@@ -73,10 +73,11 @@ void InternalControlButton::paintButton(juce::Graphics& graphics, bool hovered, 
         && juce::ModifierKeys::getCurrentModifiers().isLeftButtonDown());
     const auto active = readActive ? readActive() : getToggleState();
     const auto hover = isHoverInversionReady(*this, !passive && hovered && isEnabled() && !pressed, "indicator");
+    juce::Rectangle<int> face;
     const auto textColour = paintInternalControl(graphics, getLocalBounds(), isEnabled() && !passive, !passive && active,
-                                                 !passive && pressed, hover, passive, !passive);
+                                                 !passive && pressed, hover, passive, !passive, &face);
     const auto& label = getButtonText();
-    if (label.isNotEmpty()) drawEmbeddedButtonText(graphics, label, getLocalBounds(), textColour);
+    if (label.isNotEmpty()) drawEmbeddedButtonText(graphics, label, face, textColour);
 }
 
 void ControlBlockComponent::mouseDown(const juce::MouseEvent& event)

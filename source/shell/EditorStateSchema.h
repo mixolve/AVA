@@ -30,24 +30,35 @@ inline bool validControlTextureSeed(const juce::var& value)
 
 inline constexpr int maxEditorColumns = 12;
 // Six independent cells per catalog tile; preserve vacant positions.
-inline constexpr int catalogCells = (maxEditorColumns - 1) * 6;
+inline constexpr int catalogCells = module_order::catalogColumns * 6;
+// Projects saved before the catalog was fixed at four tiles stored more cells.
+inline constexpr int legacyCatalogCells = (maxEditorColumns - 1) * 6;
 using CatalogLayout = std::array<int, catalogCells>;
 
 inline bool parseCatalogLayout(juce::String text, CatalogLayout& layout)
 {
     const juce::String symbols("0123456789ABCDEFGHI");
-    if (text.isEmpty() || text.length() > catalogCells) return false;
+    if (text.isEmpty() || text.length() > legacyCatalogCells) return false;
     CatalogLayout decoded;
     decoded.fill(-1);
     std::array<bool, module_order::descriptions.size()> seen {};
     size_t cell = 0;
+    bool beyondCatalog = false;
     for (const auto symbol : text)
     {
         if (symbol == '.') { ++cell; continue; }
         const auto type = symbols.indexOfChar(symbol);
         if (!juce::isPositiveAndBelow(type, int(seen.size())) || seen[size_t(type)]) return false;
-        decoded[cell++] = type;
+        if (cell < decoded.size()) decoded[cell] = type;
+        else beyondCatalog = true;
+        ++cell;
         seen[size_t(type)] = true;
+    }
+    // A layout that used the removed tiles falls back to the default placement.
+    if (beyondCatalog)
+    {
+        layout = module_order::defaultCatalogCells;
+        return true;
     }
     for (const int type : module_order::defaultCatalogOrder)
         if (!seen[size_t(type)])
@@ -73,8 +84,7 @@ inline CatalogLayout inactiveModulesOrder(const juce::ValueTree& state)
     CatalogLayout layout;
     if (!parseCatalogLayout(state.getProperty(inactiveModulesOrderKey).toString(), layout))
     {
-        layout.fill(-1);
-        std::copy(module_order::defaultCatalogCells.begin(), module_order::defaultCatalogCells.end(), layout.begin());
+        layout = module_order::defaultCatalogCells;
     }
     return layout;
 }
@@ -108,8 +118,9 @@ inline juce::StringArray zoomChoices()
 inline constexpr int minEditorColumns = 6;
 inline int editorColumns(const juce::ValueTree& state)
 {
-    return juce::jlimit(minEditorColumns, maxEditorColumns,
-        int(state.getProperty(key("editor_columns"), viewportControlColumns)));
+    // The width is fixed; projects may still carry a wider saved value.
+    juce::ignoreUnused(state);
+    return viewportControlColumns;
 }
 
 // Height is persisted as a row count, independently of width and zoom.

@@ -135,6 +135,7 @@ private:
         size_t rangeIndex = 0;
         juce::String suffix;
         std::unique_ptr<ChoiceControl> control;
+        const char* secondSuffix = nullptr;
         bool isValueField() const noexcept override { return true; }
         int getCellSpan() const noexcept override { return control != nullptr ? control->getLayoutCellSpan() : 1; }
     };

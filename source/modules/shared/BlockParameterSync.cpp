@@ -173,27 +173,36 @@ ava::modules::chain::dsp::DspCore::Parameters BlockChainProcessor::readCrossover
     auto& sat = parameters.sat;
     sat.hidden = loadBool(ParameterSlot::satHidden);
     sat.bypassed = loadBool(ParameterSlot::satBypass);
+    // A bypassed setting plays at its neutral value; the stored one is kept.
+    const auto bypassable = [&](ParameterSlot slot, ParameterSlot bypass, float neutral)
+    {
+        return loadBool(bypass) ? neutral : loadFloat(slot);
+    };
     sat.inGainDb = loadFloat(ParameterSlot::satInGain);
-    sat.even = loadFloat(ParameterSlot::satEven);
-    sat.odd = loadFloat(ParameterSlot::satOdd);
-    sat.harmonicsDb = { loadFloat(ParameterSlot::satH1), loadFloat(ParameterSlot::satH2),
-                        loadFloat(ParameterSlot::satH3), loadFloat(ParameterSlot::satH4),
-                        loadFloat(ParameterSlot::satH5), loadFloat(ParameterSlot::satH6),
-                        loadFloat(ParameterSlot::satH7), loadFloat(ParameterSlot::satH8) };
+    sat.even = bypassable(ParameterSlot::satEven, ParameterSlot::satEvenBypass, 0.0f);
+    sat.odd = bypassable(ParameterSlot::satOdd, ParameterSlot::satOddBypass, 0.0f);
+    sat.harmonicsDb = { bypassable(ParameterSlot::satH1, ParameterSlot::satH1Bypass, 0.0f),
+                        bypassable(ParameterSlot::satH2, ParameterSlot::satH2Bypass, ava::modules::sat::harmonicOffDb),
+                        bypassable(ParameterSlot::satH3, ParameterSlot::satH3Bypass, ava::modules::sat::harmonicOffDb),
+                        bypassable(ParameterSlot::satH4, ParameterSlot::satH4Bypass, ava::modules::sat::harmonicOffDb),
+                        bypassable(ParameterSlot::satH5, ParameterSlot::satH5Bypass, ava::modules::sat::harmonicOffDb),
+                        bypassable(ParameterSlot::satH6, ParameterSlot::satH6Bypass, ava::modules::sat::harmonicOffDb),
+                        bypassable(ParameterSlot::satH7, ParameterSlot::satH7Bypass, ava::modules::sat::harmonicOffDb),
+                        bypassable(ParameterSlot::satH8, ParameterSlot::satH8Bypass, ava::modules::sat::harmonicOffDb) };
     sat.harmonicPhaseInverted = { loadBool(ParameterSlot::satH1Phase), loadBool(ParameterSlot::satH2Phase),
                                   loadBool(ParameterSlot::satH3Phase), loadBool(ParameterSlot::satH4Phase),
                                   loadBool(ParameterSlot::satH5Phase), loadBool(ParameterSlot::satH6Phase),
                                   loadBool(ParameterSlot::satH7Phase), loadBool(ParameterSlot::satH8Phase) };
-    sat.makeSideLr = loadFloat(ParameterSlot::satMakeSideLr);
-    sat.makeSideMs = loadFloat(ParameterSlot::satMakeSideMs);
-    sat.dynamics = loadFloat(ParameterSlot::satDynamics);
+    sat.makeSideLr = bypassable(ParameterSlot::satMakeSideLr, ParameterSlot::satMakeSideLrBypass, 0.0f);
+    sat.makeSideMs = bypassable(ParameterSlot::satMakeSideMs, ParameterSlot::satMakeSideMsBypass, 0.0f);
+    sat.dynamics = bypassable(ParameterSlot::satDynamics, ParameterSlot::satDynamicsBypass, 0.0f);
     sat.dynamicsAttackMs = loadFloat(ParameterSlot::satDynamicsAttack);
     sat.dynamicsReleaseMs = loadFloat(ParameterSlot::satDynamicsRelease);
     sat.dynamicsSensitivityDb = loadFloat(ParameterSlot::satDynamicsSensitivity);
     sat.dynamicsKneeDb = loadFloat(ParameterSlot::satDynamicsKnee);
     sat.mix = loadFloat(ParameterSlot::satMix);
     sat.outputDb = loadFloat(ParameterSlot::satOutput);
-    sat.oversample = juce::roundToInt(loadFloat(ParameterSlot::satOversample));
+    sat.oversample = juce::roundToInt(bypassable(ParameterSlot::satOversample, ParameterSlot::satOversampleBypass, 0.0f));
     sat.delta = loadBool(ParameterSlot::satDelta);
     sat.dc = loadBool(ParameterSlot::satDc);
     sat.autoGain = loadBool(ParameterSlot::satAutoGain);

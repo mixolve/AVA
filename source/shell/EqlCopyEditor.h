@@ -52,6 +52,5 @@ private:
     std::vector<int> displayOrder;
     std::array<std::unique_ptr<FilterSection>, EqlModuleProcessor::maxFilterCount> filters;
     std::unique_ptr<PresetsSection> presets;
-    bool showParams = true;
     EqlScrollRows scrollRows;
 };

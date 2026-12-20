@@ -92,9 +92,6 @@ void AvaAudioProcessorEditor::timerCallback()
         if (unitSampleRateLabel->getText() != value)
             unitSampleRateLabel->setText(value, juce::dontSendNotification);
     }
-    if (unitWidthControl != nullptr)
-        unitWidthControl->setSelectedChoiceIndex(
-            shell_editor_ui::editorColumns(getWindowGeometryState()) - shell_editor_ui::minEditorColumns, false);
     if (unitHeightControl != nullptr)
         unitHeightControl->setSelectedChoiceIndex(
             shell_editor_ui::editorRows(getWindowGeometryState()) - minEditorRows, false);

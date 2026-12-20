@@ -93,20 +93,15 @@ private:
         const auto gap = getUiGap(*this);
         const auto step = square + gap;
         const std::array<juce::Component*, 1> grid { &catalogGrid };
-        const int fitting = juce::jlimit(0, int(catalogOrder.size() / 6), (getWidth() - square) / step);
-        // Never move tiles to fit the window: the row scrolls instead.
-        const auto last = std::find_if(catalogOrder.rbegin(), catalogOrder.rend(), [](int type) { return type >= 0; });
-        const int used = int((std::distance(last, catalogOrder.rend()) + 5) / 6);
-        const int columns = juce::jmax(used, fitting);
-        const size_t visibleCells = size_t(columns * 6);
-        catalogVisibleCells = visibleCells;
+        // Always the same four tiles: a wider window adds none, a narrower one scrolls.
+        constexpr int columns = module_order::catalogColumns;
         const std::array<int, 1> spans { columns };
         block.setBounds(0, 0, getWidth(), square);
         row.layoutInline(block.getLocalBounds(), grid, true, spans);
         const int catalogRowHeight = controlContentRowHeight(square);
         const int width = (square - 2 * controlEdgeInset - controlInnerGap) / 2;
         std::vector<juce::Rectangle<int>> frames;
-        for (size_t index = 0; index < catalogVisibleCells; ++index)
+        for (size_t index = 0; index < catalogOrder.size(); ++index)
         {
             const juce::Rectangle<int> cell(int(index / 6) * step + controlEdgeInset
                 + int(index % 6 / 3) * (width + controlInnerGap),
@@ -126,7 +121,7 @@ private:
         const int x = juce::jmax(0, point.x);
         const int column = (x % step >= getSquareControlSize(*this) / 2) ? 1 : 0;
         const int target = 6 * (x / step) + 3 * column + row;
-        if (!juce::isPositiveAndBelow(target, int(catalogVisibleCells))) return;
+        if (!juce::isPositiveAndBelow(target, int(catalogOrder.size()))) return;
 
         // Preview against the original dense order, preserving all modules.
         auto next = catalogBeforeDrag;
@@ -166,6 +161,5 @@ private:
     HeaderControlRow row {block};
     DockSlotContent catalogGrid;
     std::array<std::unique_ptr<BoxTextButton>, module_order::descriptions.size()> catalogTiles;
-    size_t catalogVisibleCells = 0;
     bool dragging = false;
 };

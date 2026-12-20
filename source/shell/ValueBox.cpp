@@ -691,6 +691,9 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
         && bool(getParentComponent()->getProperties().getWithDefault("arrangementHover", false));
     const bool captionActive = isEnabled() && (interactionEnabled
         || bool(getProperties().getWithDefault("keepScrollCaptionActive", false)));
+    // Scroll tiles with nothing to scroll look like an idle VSCR, even when
+    // their name still accepts clicks and drags.
+    const bool captionFilled = captionActive && !bool(getProperties().getWithDefault("scrollHandleDisabled", false));
     // An idle scroll tile keeps readable text, but has no hover/press
     // feedback unless its viewport can actually be scrolled.
     const auto bodyHeld = pointerDown && canAdjustValue();
@@ -760,7 +763,7 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
                 && (!actionRow ? (compactOn || latchedToggleOn) : pushRow && selectionHighlighted)),
             (!splitValue && captionPressed) || sortNamePressed || arrangementDragging,
             informationalReadout && splitValue ? uiGreyLight
-                : (captionActive || customActionLabel.isNotEmpty()) && !informationalReadout
+                : (captionFilled || customActionLabel.isNotEmpty()) && !informationalReadout
                     ? (plainActionRows ? uiGreyLight : juce::Colour(juce::uint32(juce::int64(base)))) : uiIndicatorDisabled,
             (pickRow && selectionHighlighted) || (!actionRow && latchedToggleOn), informationalReadout && !splitValue, &captionColour,
             (dockMarked || (!plainActionRows && (splitValue || (idleTextProvider != nullptr && showIdleContent)))) ? nameAccent : juce::Colours::transparentBlack,
@@ -777,7 +780,7 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
             const auto valueTextBounds = paintControlTextButton(target, valueBounds,
                 captionHovered, windowOpen || (toggleRow && captionActive && latchedToggleOn),
                 actionRow ? (captionActive && (pushRow ? (momentaryPressed && pressPreviewPosition >= 0.0) || momentaryDragging : bodyHeld)) : captionPressed,
-                captionActive && !informationalReadout ? (actionRow ? uiGreyLight : juce::Colour(juce::uint32(juce::int64(base)))) : uiIndicatorDisabled,
+                captionFilled && !informationalReadout ? (actionRow ? uiGreyLight : juce::Colour(juce::uint32(juce::int64(base)))) : uiIndicatorDisabled,
                 windowOpen || (toggleRow && latchedToggleOn), !actionRow, &valueColour);
             if (editingNumeric) return captionScrolling;
             if (fittedText)
@@ -841,7 +844,7 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
             size.key(), scale, captionBounds.getX(), captionBounds.getY(),
             captionBounds.getWidth(), captionBounds.getHeight(), juce::int64(base), nameAccent.getARGB(),
             isManualControlSelected(*this), captionHovered, interactionEnabled && isEnabled() && (compactOn || latchedToggleOn),
-            captionPressed, sortNameHover, sortNamePressed, arrangementDragging, arrangementHover, captionActive, latchedToggleOn, informationalReadout,
+            captionPressed, sortNameHover, sortNamePressed, arrangementDragging, arrangementHover, captionActive, captionFilled, latchedToggleOn, informationalReadout,
             pushRow, toggleRow, pickRow, selectionHighlighted, selectedName, windowOpen, momentaryPressed, momentaryDragging,
             pressPreviewPosition >= 0.0, bodyHeld,
             fittedText, compact, squareCaption, getUiGap(*this), idleTextProvider != nullptr && showIdleContent,
@@ -1057,6 +1060,9 @@ void ValueBoxComponent::paintRangeIndicators(juce::Graphics& g, juce::Component&
                 if (!indicatorShown(index)) continue;
                 const auto marker = value->getBottomIndicatorBounds(indicatorBounds, index);
                 auto textColour = juce::Colour(0xff222222);
+                const auto state = bottomStates[static_cast<size_t>(index)];
+                bool depressed = passive[static_cast<size_t>(index)]
+                    || ((index == 0 ? value->isEnabled() : enabled) && state == 1);
                 if (paintHover(*value, index == 0 ? "value.bottom0" : "value.bottom1", marker,
                     value->canUseBottomIndicator(index)
                         && (value == hoveredControl || value->pressedBottomIndicator == index),
@@ -1069,9 +1075,10 @@ void ValueBoxComponent::paintRangeIndicators(juce::Graphics& g, juce::Component&
                         && value->bottomIndicators[static_cast<size_t>(index)].state() == 1;
                     const auto source = ava::ui_svg::controlFaceSource(active, held, true);
                     textColour = ava::ui_svg::textColourFor(source);
+                    depressed = depressed || ava::ui_svg::isWhiteControlFace(source);
                 }
                 const auto label = juce::String(index == 0 ? "SL" : "BP");
-                drawEmbeddedButtonText(g, label, marker, textColour);
+                drawEmbeddedButtonText(g, label, controlFaceTextBounds(marker.toNearestInt(), depressed), textColour);
             }
             value->paintValueFrame(g, bounds, true);
             return;

@@ -372,7 +372,12 @@ void AccessoryButton::bindParameter(juce::RangedAudioParameter& target, bool cyc
             const auto& range = parameter->getNormalisableRange();
             const auto current = parameter->convertFrom0to1(parameter->getValue());
             next = juce::jlimit(range.start, range.end, current + (reverseCycleOnClick ? -1.0f : 1.0f));
-            if (juce::exactlyEqual(next, current)) return;
+            if (juce::exactlyEqual(next, current))
+            {
+                // An on/off pair (MD) has to come back; longer lists stop at the end.
+                if (range.end - range.start > 1.0f) return;
+                next = current > range.start ? range.start : range.end;
+            }
         }
         else next = parameter->getValue() >= 0.5f ? 0.0f : 1.0f;
         attachment->setValueAsCompleteGesture(next);
@@ -415,14 +420,15 @@ void AccessoryButton::paintButton(juce::Graphics& graphics, bool hovered, bool p
     const auto textBounds = getLocalBounds();
     const auto hover = isEnabled() && !pressed && isHoverInversionReady(*this, hovered, "indicator");
     juce::Colour textColour;
+    auto face = textBounds;
     if (isManualControlSelected(*this))
-        paintControlTextButton(graphics, textBounds, hover, isActive(), pressed, uiGreyLight,
+        face = paintControlTextButton(graphics, textBounds, hover, isActive(), pressed, uiGreyLight,
             persistentToggle, false, &textColour, controlNameAccent(*this), true);
     else
         textColour = paintInternalControl(graphics, textBounds, isEnabled(), isActive(),
-                                          pressed, hover, false, persistentToggle);
+                                          pressed, hover, false, persistentToggle, &face);
     const auto text = getButtonText();
-    drawEmbeddedButtonText(graphics, text, textBounds, textColour);
+    drawEmbeddedButtonText(graphics, text, face, textColour);
     // The existing indicator hover outline is drawn by ParameterField after
     // children, so its expanded frame is never clipped at this button's edge.
 }

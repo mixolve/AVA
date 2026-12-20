@@ -79,25 +79,8 @@ void AvaAudioProcessorEditor::setupShellControls()
             shell_editor_ui::zoomStepForChoice(unitZoomControl->getSelectedChoiceIndex()), nullptr);
     };
     unitMainRow.content.addAndMakeVisible(*unitZoomControl);
-    juce::StringArray widths;
-    for (int columns = shell_editor_ui::minEditorColumns; columns <= shell_editor_ui::maxEditorColumns; ++columns)
-        widths.add(juce::String(columns));
-    unitWidthControl = std::make_unique<LocalChoiceControl>("WIN-S", widths,
-        shell_editor_ui::editorColumns(getWindowGeometryState()) - shell_editor_ui::minEditorColumns);
-    unitWidthControl->getProperties().set("unitWideDockControl", true);
-    unitWidthControl->setName("WINDOW\nWIDTH"); // Preserve existing dock pins.
-    unitWidthControl->setBottomIndicatorsVisible(false, false);
-    unitWidthControl->onValueChanged = [this]
-    {
-        getWindowGeometryState().setProperty(shell_editor_ui::key("editor_columns"),
-            unitWidthControl->getSelectedChoiceIndex() + shell_editor_ui::minEditorColumns, nullptr);
-    };
-
-    unitWidthControl->getProperties().set("sharedValueTitle", true);
-    unitWidthControl->getProperties().set("footerValue", true);
-    auto height = std::make_unique<LocalChoiceControl>("HEIGHT",
+    unitHeightControl = std::make_unique<LocalChoiceControl>("WIN-S",
         shell_editor_ui::windowHeightChoices(), defaultEditorRows - minEditorRows);
-    unitHeightControl = height.get();
     unitHeightControl->setSelectedChoiceIndex(
         shell_editor_ui::editorRows(getWindowGeometryState()) - minEditorRows, false);
     unitHeightControl->getProperties().set("unitWideDockControl", true);
@@ -107,9 +90,7 @@ void AvaAudioProcessorEditor::setupShellControls()
     {
         setExpandedWindowRows(unitHeightControl->getSelectedChoiceIndex() + minEditorRows);
     };
-    unitHeightControl->setRangeIndicatorsVisible(false);
-    unitWidthControl->setBottomValue(std::move(height));
-    unitMainRow.content.addAndMakeVisible(*unitWidthControl);
+    unitMainRow.content.addAndMakeVisible(*unitHeightControl);
 
     juce::StringArray dockSizes;
     for (int size = 1; size <= 12; ++size) dockSizes.add(juce::String(size));

@@ -152,6 +152,9 @@ enum class ParameterSlot : size_t
     dclSensitivity, dclMaxWidth,
     dclDelta, dclBypass, dclHidden,
     nstSourceGain,
+    // SAT per-setting bypasses, appended to keep host slot numbering.
+    satEvenBypass, satOddBypass, satMakeSideLrBypass, satMakeSideMsBypass, satDynamicsBypass, satOversampleBypass,
+    satH1Bypass, satH2Bypass, satH3Bypass, satH4Bypass, satH5Bypass, satH6Bypass, satH7Bypass, satH8Bypass,
     count
 };
 

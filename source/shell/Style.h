@@ -34,10 +34,17 @@ inline juce::Colour uiDisabledColour()
     return ava::ui_svg::paletteColour(ava::ui_svg::Palette::disabled);
 }
 
+// A recessed bevel takes 2px off the top of a face; captions centre in the rest.
+inline juce::Rectangle<int> controlFaceTextBounds(juce::Rectangle<int> face, bool depressed) noexcept
+{
+    return depressed ? face.withTrimmedTop(2) : face;
+}
+
 inline juce::Colour paintInternalControl(juce::Graphics& g, juce::Rectangle<int> bounds,
                                          bool enabled, bool active = false, bool pressed = false,
                                          bool hovered = false, bool indicator = false,
-                                         bool persistentToggle = false)
+                                         bool persistentToggle = false,
+                                         juce::Rectangle<int>* textBounds = nullptr)
 {
     using ava::ui_svg::ColourSource;
     const auto visual = enabled
@@ -47,6 +54,9 @@ inline juce::Colour paintInternalControl(juce::Graphics& g, juce::Rectangle<int>
     // Both PRESS and ACTIVE pass the same source to the same bevel painter.
     paintInternalControlShape(g, bounds.toFloat(), colour, indicator, visual.source,
                               enabled && active && persistentToggle && !indicator);
+    if (textBounds != nullptr)
+        *textBounds = controlFaceTextBounds(bounds, indicator || (enabled && active && persistentToggle)
+                                                       || ava::ui_svg::isWhiteControlFace(visual.source));
     return ava::ui_svg::textColourFor(visual.source);
 }
 
@@ -170,5 +180,5 @@ inline juce::Rectangle<int> paintControlTextButton(juce::Graphics& g, juce::Rect
     const auto textColour = ava::ui_svg::textColourFor(source);
     if (captionColour != nullptr) *captionColour = textColour;
     g.setColour(textColour);
-    return depressed ? bounds.withTrimmedTop(2) : bounds;
+    return controlFaceTextBounds(bounds, depressed);
 }

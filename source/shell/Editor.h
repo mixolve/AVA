@@ -455,8 +455,7 @@ private:
     std::unique_ptr<PushControl> historyControl;
     std::unique_ptr<LocalChoiceControl> abControl;
     std::unique_ptr<LocalChoiceControl> unitZoomControl;
-    std::unique_ptr<LocalChoiceControl> unitWidthControl;
-    LocalChoiceControl* unitHeightControl = nullptr; // owned by WIN-S
+    std::unique_ptr<LocalChoiceControl> unitHeightControl;
     std::unique_ptr<LocalChoiceControl> unitDockSizeControl;
     std::unique_ptr<SquareTextLabel> unitSampleRateLabel, clipCountControl, instanceClipCountControl, linkStatusControl;
     std::array<std::unique_ptr<BoxTextButton>, AvaAudioProcessor::hostAutomationSlotCount> hostSlotButtons;
@@ -549,13 +548,12 @@ private:
     int moduleCatalogBand = -1;
     BackgroundClickComponent instanceContent;
     BackgroundClickComponent eqlContent;
-    inline static constexpr std::array eqlScrollLabels {"EQL", "EQL", "FILTERS"};
+    inline static constexpr std::array eqlScrollLabels {"EQL", "FILTERS"};
     using EqlScrollRows = std::array<std::unique_ptr<HeaderControlRow>, eqlScrollLabels.size()>;
     static int layoutEqlControlRows(const EqlScrollRows& scrollRows,
                                     std::array<std::vector<juce::Component*>, eqlScrollLabels.size()>& rows,
-                                    juce::Rectangle<int> grid, bool showParams);
+                                    juce::Rectangle<int> grid);
     EqlScrollRows eqlScrollRows;
-    bool eqlShowParams = true;
     BackgroundClickComponent filterContent;
     std::unique_ptr<juce::MouseListener> hostStateActionTracker;
     std::unique_ptr<juce::MouseListener> windowMoveGesture;

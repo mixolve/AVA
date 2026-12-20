@@ -27,6 +27,25 @@ void CrossoverRangePage::RowBase::mouseDown(const juce::MouseEvent& event)
     else clearKeyboardFocus(*this);
 }
 
+namespace
+{
+// One tile, two settings: the shared name, then a value per row.
+void addSecondValue(ParameterField& primary, std::unique_ptr<ParameterField> secondary)
+{
+    primary.setBottomIndicatorsVisible(false, false);
+    primary.getProperties().set("sharedValueTitle", true);
+    primary.getProperties().set("footerValue", true);
+    primary.setBottomValue(std::move(secondary));
+}
+
+// These have no BP button; DYN ignores their stored bypass as well.
+bool hasNoBypassButton(const juce::String& suffix)
+{
+    return suffix == "morph" || suffix == "clip-knee" || suffix == "threshold" || suffix == "corr-threshold"
+        || suffix == "lookahead-curve" || suffix == "auto-rel";
+}
+}
+
 CrossoverRangePage::ParameterRow::ParameterRow(CrossoverRangePage& pageIn,
                                                 CrossoverModuleComponent& ownerIn,
                                                 juce::String parameterId,
@@ -47,8 +66,19 @@ CrossoverRangePage::ParameterRow::ParameterRow(CrossoverRangePage& pageIn,
 
     refreshInteractionState();
 
-    bindAuxiliary(*control, owner.valueTreeState, auxiliaryToggleParameterId, policy, control.get());
+    // COMB is bypassed from the module menu only.
+    if (juce::String(spec.suffix) != "comb.count")
+        bindAuxiliary(*control, owner.valueTreeState, auxiliaryToggleParameterId, policy, control.get());
     const juce::String suffix(spec.suffix);
+    if (hasNoBypassButton(suffix)) control->setBottomIndicatorsVisible(policy.metadata.hostSlot, false);
+    if (spec.secondSuffix != nullptr)
+    {
+        auto secondary = std::make_unique<ParameterControl>(owner.valueTreeState,
+            owner.config.makeRangeParameterId(page.rangeIndex, spec.secondSuffix), spec.secondLabel, 2);
+        secondary->setRangeIndicatorsVisible(false);
+        addSecondValue(*control, std::move(secondary));
+        page.listenToParameter(parameterId);
+    }
     if (suffix == "nst.cfg" || suffix == "nst.strength")
     {
         const bool guidance = suffix == "nst.cfg";
@@ -113,6 +143,13 @@ void CrossoverRangePage::ParameterRow::refreshInteractionState()
         control->setValuePresentation(policy.presentation);
         control->setTitleText(policy.title != nullptr ? policy.title : controlSpec.label);
         if (juce::String(controlSpec.suffix) == "impact") control->repaint();
+        if (controlSpec.secondSuffix != nullptr)
+            if (auto* second = dynamic_cast<ParameterControl*>(control->getBottomValue()))
+            {
+                const auto other = owner.config.getControlPolicy(page.rangeIndex, controlSpec.secondSuffix);
+                second->setInteractionEnabled(other.enabled);
+                second->setValuePresentation(other.presentation);
+            }
         if (juce::String(controlSpec.suffix) == "nst.cfg")
             if (auto* apg = dynamic_cast<ParameterControl*>(control->getBottomValue()))
                 apg->setInteractionEnabled(owner.config.getControlPolicy(page.rangeIndex, "nst.apg").enabled);
@@ -128,6 +165,7 @@ CrossoverRangePage::ChoiceRow::ChoiceRow(CrossoverModuleComponent& ownerIn, cons
                                          const CrossoverControlSpec& spec)
     : owner(ownerIn), rangeIndex(rangeIndexIn), suffix(spec.suffix)
 {
+    secondSuffix = spec.secondSuffix;
     control = std::make_unique<ChoiceControl>(ownerIn.valueTreeState, parameterId, spec.label);
     const auto policy = owner.config.getControlPolicy(rangeIndexIn, spec.suffix);
     control->setBottomIndicatorsVisible(policy.metadata.hostSlot, true);
@@ -135,6 +173,18 @@ CrossoverRangePage::ChoiceRow::ChoiceRow(CrossoverModuleComponent& ownerIn, cons
     if (!policy.choices.isEmpty()) control->setChoices(policy.choices);
     addAndMakeVisible(*control);
     bindAuxiliary(*control, owner.valueTreeState, auxiliaryToggleId, policy);
+    if (spec.secondSuffix != nullptr)
+    {
+        const auto id = owner.config.makeRangeParameterId(rangeIndexIn, spec.secondSuffix);
+        if (dynamic_cast<juce::AudioParameterChoice*>(owner.valueTreeState.getParameter(id)) != nullptr)
+            addSecondValue(*control, std::make_unique<ChoiceControl>(owner.valueTreeState, id, spec.secondLabel));
+        else
+        {
+            auto secondary = std::make_unique<ParameterControl>(owner.valueTreeState, id, spec.secondLabel, 2);
+            secondary->setRangeIndicatorsVisible(false);
+            addSecondValue(*control, std::move(secondary));
+        }
+    }
     if (suffix == "sc-channel" && owner.config.configureSidechainControl)
         owner.config.configureSidechainControl(*control);
     refreshExternalState();
@@ -148,6 +198,17 @@ void CrossoverRangePage::ChoiceRow::refreshExternalState()
     // value choices in sync when DOMAIN changes, without rebuilding it.
     if (!policy.choices.isEmpty()) control->setChoices(policy.choices);
     control->setInteractionEnabled(policy.enabled);
+    if (secondSuffix != nullptr)
+    {
+        const auto other = owner.config.getControlPolicy(rangeIndex, secondSuffix);
+        if (auto* choice = dynamic_cast<ChoiceControl*>(control->getBottomValue()))
+        {
+            if (!other.choices.isEmpty()) choice->setChoices(other.choices);
+            choice->setInteractionEnabled(other.enabled);
+        }
+        else if (auto* value = dynamic_cast<ParameterControl*>(control->getBottomValue()))
+            value->setInteractionEnabled(other.enabled);
+    }
     if (auxiliaryIndicator != nullptr) auxiliaryIndicator->setEnabled(policy.enabled);
     if (!owner.config.isRangeChoiceAvailable) return;
     if (auto* parameter = dynamic_cast<juce::AudioParameterChoice*>(
@@ -294,21 +355,13 @@ CrossoverRangePage::TimeRow::TimeRow(CrossoverModuleComponent& ownerIn, const si
     addAndMakeVisible(*control);
 
     noteControl = std::make_unique<ChoiceControl>(owner.valueTreeState, noteParameterIdToEdit, spec.label);
-    noteControl->displayFormatter = [this](int index, const juce::String& note)
-    {
-        const auto bpm = owner.config.getTempoBpm != nullptr ? owner.config.getTempoBpm() : 120.0;
-        const auto type = getTimeModeIndex();
-        auto milliseconds = ava::modules::parameters::noteDurationMilliseconds(index, type, bpm);
-        if (auto* parameter = owner.valueTreeState.getParameter(valueParameterIdToEdit)) {
-            const auto& range = parameter->getNormalisableRange();
-            milliseconds = juce::jlimit(double(range.start), double(range.end), milliseconds);
-        }
-        return note + "\n" + juce::String(milliseconds, 2);
-    };
     addChildComponent(*noteControl);
     modeIndicator = std::make_unique<AccessoryButton>("MD");
     modeIndicator->bindParameter(owner.valueTreeState, modeParameterIdToEdit, true);
     modeIndicator->onValueChanged = [this] { updateModeControl(); };
+    // Time values have no BP button; MD is the only button here.
+    control->setBottomIndicatorsVisible(true, false);
+    noteControl->setBottomIndicatorsVisible(true, false);
     control->setBottomAccessory(modeIndicator.get());
     updateModeControl();
 }

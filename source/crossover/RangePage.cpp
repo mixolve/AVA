@@ -117,14 +117,19 @@ void CrossoverRangePage::ParameterGroup::enableHorizontalLayout()
     horizontalRow->setScrollLabel(label);
     const auto isSat = blockIndex == int(ava::modules::chain::blocks::Id::sat);
     const auto isNst = blockIndex == int(ava::modules::chain::blocks::Id::nst);
-    if (isSat || isNst)
+    if (isNst)
     {
         secondaryRow = std::make_unique<HeaderControlRow>(*this);
-        secondaryRow->attach(isNst ? "nst-actions" : "sat-dynamics");
-        secondaryRow->setScrollLabel(isNst ? "ACTIONS" : "DMCS");
+        secondaryRow->attach("nst-actions");
+        secondaryRow->setScrollLabel("ACTIONS");
         tertiaryRow = std::make_unique<HeaderControlRow>(*this);
-        tertiaryRow->attach(isNst ? "nst-prompts" : "sat-harmonics", !isNst);
-        if (!isNst) tertiaryRow->setScrollLabel("HARMNCS");
+        tertiaryRow->attach("nst-prompts", false);
+    }
+    else if (isSat)
+    {
+        secondaryRow = std::make_unique<HeaderControlRow>(*this);
+        secondaryRow->attach("sat-harmonics", true);
+        secondaryRow->setScrollLabel("HARMNCS");
     }
 }
 

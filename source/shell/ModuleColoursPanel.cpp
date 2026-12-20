@@ -22,9 +22,9 @@ public:
         back.setComponentID("colors-back");
         back.getProperties().set("unitPageBack", true);
         back.onTrigger = std::move(onClose);
-        addControl(*this, back, "BACK. RETURNS TO THE UNIT CONTROLS.");
+        addControl(*this, back, "Back to the main page");
         verticalScroll.setComponentID("colors-vertical-scroll");
-        verticalScroll.getProperties().set("controlHelp", "VSCR. DRAG TO SCROLL THE COLOR PALETTE.");
+        verticalScroll.getProperties().set("controlHelp", "Vertical scroll");
         addAndMakeVisible(verticalScroll);
         verticalScroll.onValueChanged = [this]
         {

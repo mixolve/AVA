@@ -220,9 +220,10 @@ void BoxTextButton::paintBottomIndicators(juce::Graphics& graphics)
         const auto q = getQuickActionBounds();
         const bool enabled = isEnabled() && hasQuickActions();
         const auto hover = enabled && isMouseHovering(*this, q);
+        juce::Rectangle<int> face;
         const auto ink = paintInternalControl(graphics, q, enabled, enabled && quickActionsOpen,
-            enabled && quickPointerDown, hover && !quickPointerDown, false, true);
-        drawEmbeddedButtonText(graphics, "MENU", q, ink);
+            enabled && quickPointerDown, hover && !quickPointerDown, false, true, &face);
+        drawEmbeddedButtonText(graphics, "MENU", face, ink);
     }
     for (int index = 0; index < int(bottomIndicators.size()); ++index)
             if (bottomIndicatorVisible[static_cast<size_t>(index)])
@@ -244,7 +245,8 @@ void BoxTextButton::paintBottomIndicators(juce::Graphics& graphics)
                     inverted, ava::ui_svg::ColourSource::state);
                 const auto colour = ava::ui_svg::textColourFor(source);
                 const auto& text = bottomIndicatorLabels[size_t(index)];
-                drawEmbeddedButtonText(graphics, text, bounds, colour);
+                const bool depressed = indicator.write == nullptr || ava::ui_svg::isWhiteControlFace(source);
+                drawEmbeddedButtonText(graphics, text, controlFaceTextBounds(bounds, depressed), colour);
             }
 }
 
@@ -438,9 +440,10 @@ void BoxTextButton::paintButton(juce::Graphics& graphics, const bool shouldDrawB
             || confirmationFlashActive);
         const bool hovered = isHoverInversionReady(*this,
             isEnabled() && isMouseHovering(*this) && !pressed, "routing.compensation");
+        juce::Rectangle<int> face;
         const auto textColour = paintInternalControl(graphics, getLocalBounds(),
-            isEnabled(), active, pressed, hovered, false, true);
-        drawEmbeddedButtonText(graphics, text, getLocalBounds(), textColour);
+            isEnabled(), active, pressed, hovered, false, true, &face);
+        drawEmbeddedButtonText(graphics, text, face, textColour);
         return;
     }
     ControlAppearance style;

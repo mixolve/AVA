@@ -203,7 +203,7 @@ void AvaAudioProcessorEditor::handleFilterDrag(const int filterIndex, juce::Poin
     // EQL filter headers are now children of their own horizontal viewport.
     // Hit-test in screen coordinates (not the former filterContent parent),
     // and auto-scroll that row while dragging a header near either edge.
-    auto* headerRow = eqlScrollRows[2].get();
+    auto* headerRow = eqlScrollRows[1].get();
     bool inRow = false;
     if (headerRow != nullptr)
     {

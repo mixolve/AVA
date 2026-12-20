@@ -53,9 +53,6 @@ void AvaAudioProcessorEditor::layoutEqlModuleSections(juce::Rectangle<int>& view
             section->body.setVisible(section->expanded && getFilterOrderPositionForIndex(section->filterIndex) >= 0);
 
     std::array<std::vector<juce::Component*>, eqlScrollLabels.size()> rows;
-    if (presetsSection != nullptr)
-        rows[0] = {&presetsSection->presetChoice};
-
     FilterSection* selectedFilter = nullptr;
     for (auto& section : filterSections)
         if (section != nullptr && section->expanded
@@ -65,9 +62,10 @@ void AvaAudioProcessorEditor::layoutEqlModuleSections(juce::Rectangle<int>& view
             break;
         }
     if (selectedFilter != nullptr)
-        rows[1] = {selectedFilter->typeControl.get(), selectedFilter->orderControl.get(),
-            selectedFilter->frequencyControl.get(), selectedFilter->bandwidthControl.get(),
-            selectedFilter->gainControl.get()};
+        rows[0] = {selectedFilter->typeControl.get(), selectedFilter->orderControl.get(),
+            selectedFilter->bandwidthControl.get()};
+    if (presetsSection != nullptr)
+        rows[0].insert(rows[0].begin(), &presetsSection->presetChoice);
 
     for (int position = 0; position < getActiveFilterCount(); ++position)
     {
@@ -76,12 +74,12 @@ void AvaAudioProcessorEditor::layoutEqlModuleSections(juce::Rectangle<int>& view
         {
             auto* header = filterSections[size_t(index)]->header.get();
             header->setVisible(true);
-            rows[2].push_back(header);
+            rows[1].push_back(header);
         }
     }
 
     const juce::Rectangle<int> gridBounds {0, 0, width, getSquareControlSize(*this)};
-    const auto moduleHeight = layoutEqlControlRows(eqlScrollRows, rows, gridBounds, eqlShowParams);
+    const auto moduleHeight = layoutEqlControlRows(eqlScrollRows, rows, gridBounds);
 
     filterContent.setInterceptsMouseClicks(false, true);
     filterContent.setBounds(0, 0, width, moduleHeight);
@@ -99,7 +97,7 @@ void AvaAudioProcessorEditor::layoutEqlModuleSections(juce::Rectangle<int>& view
 int AvaAudioProcessorEditor::layoutEqlControlRows(
     const EqlScrollRows& scrollRows,
     std::array<std::vector<juce::Component*>, eqlScrollLabels.size()>& rows,
-    juce::Rectangle<int> grid, bool showParams)
+    juce::Rectangle<int> grid)
 {
     if (scrollRows.back() == nullptr) return 0;
 
@@ -120,9 +118,8 @@ int AvaAudioProcessorEditor::layoutEqlControlRows(
             if (const auto* field = dynamic_cast<const ParameterField*>(control))
                 spans.push_back(field->getLayoutCellSpan());
             else spans.push_back(1);
-        const bool visible = index == 2 || (index == 1 ? showParams : !showParams);
-        scrollRows[index]->layoutInline(grid, rows[index], visible, spans);
-        if (index != 0) grid.translate(0, grid.getHeight() + gap);
+        scrollRows[index]->layoutInline(grid, rows[index], true, spans);
+        grid.translate(0, grid.getHeight() + gap);
     }
     return grid.getY() - gap;
 }
@@ -156,7 +153,7 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
     std::vector<juce::Component*> unitControls {
         opens1Control.get(), historyControl.get(),
         abControl.get(), globalBypassButton.get(),
-        unitZoomControl.get(), unitWidthControl.get(), unitDockSizeControl.get(),
+        unitZoomControl.get(), unitHeightControl.get(), unitDockSizeControl.get(),
         unitSampleRateLabel.get(), clipCountControl.get()
     };
     // The header row stays put while modules scroll; its last cell belongs to VSCR.
@@ -428,14 +425,20 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
             else
             {
                 eqlScrollRows.front()->setScrollLabel(caption);
-                eqlScrollRows[1]->setScrollLabel(caption);
-                moduleActions.copy = [safe] { if (safe != nullptr) safe->copyAllEqlFilters(); };
-                moduleActions.paste = [safe] { if (safe != nullptr) safe->pasteAllEqlFilters(); };
+                // CP/PT take the whole EQ; with Ctrl they take the selected filter.
+                moduleActions.copy = [safe]
+                {
+                    if (safe == nullptr) return;
+                    if (!juce::ModifierKeys::getCurrentModifiers().isCtrlDown()) safe->copyAllEqlFilters();
+                    else if (safe->copyFilterButton && safe->copyFilterButton->onTrigger) safe->copyFilterButton->onTrigger();
+                };
+                moduleActions.paste = [safe]
+                {
+                    if (safe == nullptr) return;
+                    if (!juce::ModifierKeys::getCurrentModifiers().isCtrlDown()) safe->pasteAllEqlFilters();
+                    else if (safe->pasteFilterButton && safe->pasteFilterButton->onTrigger) safe->pasteFilterButton->onTrigger();
+                };
                 eqlScrollRows.front()->setModuleActions(moduleActions, "ALL\nCOPY", "ALL\nPASTE");
-                // The PARAMS page offers the same menu; its CP/PT act on one filter.
-                moduleActions.copy = [safe] { if (safe != nullptr && safe->copyFilterButton && safe->copyFilterButton->onTrigger) safe->copyFilterButton->onTrigger(); };
-                moduleActions.paste = [safe] { if (safe != nullptr && safe->pasteFilterButton && safe->pasteFilterButton->onTrigger) safe->pasteFilterButton->onTrigger(); };
-                eqlScrollRows[1]->setModuleActions(moduleActions, "eql-filter-copy", "eql-filter-paste");
             }
         }
         else
