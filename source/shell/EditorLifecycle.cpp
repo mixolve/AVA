@@ -348,9 +348,12 @@ void AvaAudioProcessorEditor::updateControlHelp()
             if (hint.isNotEmpty()) break;
         }
     }
-    // Keep the last hint while the pointer crosses gaps and backgrounds.
-    if (hint.isEmpty() && controlHelpText.isEmpty()) hint = "HOVER A CONTROL TO SEE WHAT IT DOES";
-    if (hint.isNotEmpty() && hint != controlHelpText)
+    // With no hinted element under the pointer, show the modifier gestures.
+    if (hint.isEmpty())
+        hint = "ctrl+click: name = dock/undock, value = reset\n"
+               "ctrl+shift+click = slot/unslot, shift+click = step back\n"
+               "shift+drag/scroll on value = fine tune";
+    if (hint != controlHelpText)
     {
         controlHelpText = std::move(hint);
         repaint();

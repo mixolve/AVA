@@ -8,7 +8,6 @@ void BoxTextButton::enablementChanged()
     {
         pointerDown = false;
         quickPointerDown = false;
-        renameClickPending = false;
         dragActive = false;
         pressedBottomIndicator = -1;
     }
@@ -32,11 +31,15 @@ void BoxTextButton::mouseDown(const juce::MouseEvent& event)
                 assignment = indicator.slotAssignment();
             }
         }
+        else if (tileSlotAssignment)
+        {
+            region = getLocalBounds();
+            assignment = tileSlotAssignment();
+        }
         slotGesture.begin(*this, event, region, std::move(assignment));
         return;
     }
     if(bool(getProperties().getWithDefault("passiveIndicator",false)))return;
-    renameClickPending = false;
     captionPointerDown = false;
     quickPointerDown = false;
     if (isQuickActionButtonAt(event.getPosition()))
@@ -77,16 +80,6 @@ void BoxTextButton::mouseDown(const juce::MouseEvent& event)
     }
     else if (bool(getProperties().getWithDefault("informationalReadout", false))) return;
 
-    // The routing rename gesture belongs to the caption, never to OPEN.
-    if (onShiftClick != nullptr && event.mods.isLeftButtonDown()
-        && !event.mods.isPopupMenu() && event.mods.isShiftDown()
-        && !event.mods.isCtrlDown() && !event.mods.isAltDown() && !event.mods.isCommandDown())
-    {
-        renameClickPending = getDockNameBounds().contains(event.getPosition());
-        pointerDown = false;
-        return;
-    }
-
     if (selectsByName() && !getDockNameBounds().contains(event.getPosition())) return;
     if (hasActionRow() && !getActionBounds().contains(event.getPosition()))
     {
@@ -96,9 +89,7 @@ void BoxTextButton::mouseDown(const juce::MouseEvent& event)
         if (!captionDrag && !selectsByName()) return;
     }
 
-    const auto modifiedClick = (onModifiedClick != nullptr
-        && (event.mods.isAltDown() || event.mods.isCtrlDown()))
-        || (onControlDrag != nullptr && event.mods.isCtrlDown() && ! event.mods.isAltDown());
+    const auto modifiedClick = (onControlDrag != nullptr && event.mods.isCtrlDown() && ! event.mods.isAltDown());
     if (! event.mods.isLeftButtonDown() || (event.mods.isPopupMenu() && ! modifiedClick))
         return;
 
@@ -115,7 +106,7 @@ void BoxTextButton::mouseDrag(const juce::MouseEvent& event)
 {
     if (slotGesture.isActive()) return;
     if(bool(getProperties().getWithDefault("passiveIndicator",false)))return;
-    if (quickPointerDown || quickActionsOpen || renameClickPending || selectionGesture.isActive()) return;
+    if (quickPointerDown || quickActionsOpen || selectionGesture.isActive()) return;
     if (! isEnabled())
         return;
 
@@ -163,17 +154,6 @@ void BoxTextButton::mouseUp(const juce::MouseEvent& event)
         return;
     }
     if (selectionGesture.finish(event)) return;
-    if (std::exchange(renameClickPending, false))
-    {
-        if (isEnabled() && !event.mouseWasDraggedSinceMouseDown()
-            && getDockNameBounds().contains(event.getPosition())
-            && getDockNameBounds().contains(event.getMouseDownPosition()))
-        {
-            const auto action = onShiftClick;
-            if (action != nullptr) action();
-        }
-        return;
-    }
     if (pressedBottomIndicator >= 0)
     {
         const auto index = std::exchange(pressedBottomIndicator, -1);
@@ -217,13 +197,6 @@ void BoxTextButton::mouseUp(const juce::MouseEvent& event)
 
     if (! shouldClick)
         return;
-
-    if (onModifiedClick != nullptr && (clickModifiers.isAltDown() || clickModifiers.isCtrlDown()))
-    {
-        const auto action = onModifiedClick;
-        action(clickModifiers);
-        return;
-    }
 
     if (clickOnRelease == ClickOnRelease::withoutFlash) internalClickCallback(clickModifiers);
     else if (clickOnRelease == ClickOnRelease::withFlash) triggerClick();

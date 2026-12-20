@@ -464,11 +464,13 @@ public:
     void mirrorReadoutIndicators(BoxTextButton& source);
     // Optional independent push buttons in the second row of a readout tile.
     void setReadoutActionRow(juce::Component& row);
+    // A second button in the action row: the main one keeps two thirds.
+    void setActionAccessory(const juce::String& label, std::function<void()> action, const juce::String& help);
     void resized() override;
     juce::MouseCursor getMouseCursor() override;
 
-    std::function<void()> onShiftClick;
-    std::function<void(juce::ModifierKeys)> onModifiedClick;
+    // Ctrl+Shift-click on the tile itself, outside its indicators.
+    std::function<HostSlotGesture::Assignment()> tileSlotAssignment;
     std::function<void()> onControlDragStarted;
     std::function<void(const juce::MouseEvent&, bool released)> onControlDrag;
 
@@ -500,7 +502,7 @@ private:
     juce::Component::SafePointer<juce::Component> readoutActionRow;
     bool isQuickIndicator(int index) const;
     juce::Rectangle<int> getQuickActionBounds() const;
-    bool renameClickPending = false;
+    std::unique_ptr<InternalControlButton> actionAccessory;
     ClickOnRelease clickOnRelease = ClickOnRelease::withFlash;
     std::array<ValueBoxComponent::BottomIndicator, 3> bottomIndicators;
     std::array<int, 3> lastBottomIndicatorStates { -2, -2, -2 };

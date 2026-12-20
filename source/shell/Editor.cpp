@@ -253,7 +253,11 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     linkingRow.setScrollLabel("LINKING");
     slotsRow.attach("host-slots");
     slotsRow.setScrollLabel("SLOTS");
-    slotsRow.setScrollAction({"CP-OSC", "copy-slot-osc", [this]
+    slotsRow.setScrollActions({"DEL", "delete-slot", [this]
+    {
+        if (juce::isPositiveAndBelow(selectedHostSlot, AvaAudioProcessor::assignableHostSlotCount))
+            clearHostSlot(selectedHostSlot);
+    }}, {"ADR", "copy-slot-osc", [this]
     {
         if (!juce::isPositiveAndBelow(selectedHostSlot, AvaAudioProcessor::hostAutomationSlotCount)) return;
         const auto address = audioProcessor.getHostSlotOscAddress(selectedHostSlot);
@@ -262,8 +266,9 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
             juce::SystemClipboard::copyTextToClipboard(address);
             refreshHostSlotClipboardState();
         }
-    }, [this] { return hostSlotClipboardMatches; }});
-    slotsRow.setScrollActionEnabled("CP-OSC", false);
+    }, [this] { return hostSlotClipboardMatches; }}, true);
+    slotsRow.setScrollActionEnabled("DEL", false);
+    slotsRow.setScrollActionEnabled("ADR", false);
     linkingContent.setName("linking-content");
     linkingContent.getProperties().set("searchVisibleChildrenOnly", true);
     linkingViewport.setName("unit-linking");
@@ -612,10 +617,12 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
         eqlScrollRows[index]->attach("eql-row-" + juce::String(index == 0 ? 1 : 3));
         eqlScrollRows[index]->setScrollLabel(eqlScrollLabels[index]);
     }
-    eqlScrollRows[1]->setScrollActions(
+    eqlScrollRows[1]->setScrollMenu(
         {"AD", "eql-filter-add", [this] { if (addFilterButton && addFilterButton->onTrigger) addFilterButton->onTrigger(); }},
-        {"SR", "eql-sort-filters", [this] { sortFilterSections(); clearKeyboardFocus(*this); }},
-        {"DL", "eql-filter-delete", [this] { if (deleteFilterButton && deleteFilterButton->onTrigger) deleteFilterButton->onTrigger(); }});
+        {{{"SR", "eql-sort-filters", [this] { sortFilterSections(); clearKeyboardFocus(*this); }},
+          {"DL", "eql-filter-delete", [this] { if (deleteFilterButton && deleteFilterButton->onTrigger) deleteFilterButton->onTrigger(); }},
+          {"CP", "eql-filter-copy", [this] { if (copyFilterButton && copyFilterButton->onTrigger) copyFilterButton->onTrigger(); }},
+          {"PT", "eql-filter-paste", [this] { if (pasteFilterButton && pasteFilterButton->onTrigger) pasteFilterButton->onTrigger(); }}}});
 
     restoreEditorStateFromValueTree();
 

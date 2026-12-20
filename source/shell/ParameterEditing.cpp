@@ -218,7 +218,8 @@ int ParameterField::getQuickActionCount() const noexcept
     const bool middleAccessory = bool(getProperties().getWithDefault("middleBandSolo", false));
     int count = int(isQuickIndicator(0)) + int(isQuickIndicator(1)) + int(bottomAccessory != nullptr && !middleAccessory);
     for (const auto& action : bottomActions)
-        if (!bool(action->getProperties().getWithDefault("passiveBottomAction", false))) ++count;
+        if (!bool(action->getProperties().getWithDefault("passiveBottomAction", false))
+            && !bool(action->getProperties().getWithDefault("pinnedBottomAction", false))) ++count;
     if (bottomComponent != nullptr && dynamic_cast<juce::Button*>(bottomComponent.getComponent()) != nullptr) ++count;
     // Fixed footer groups manage their own layout (DOCK: three buttons,
     // INSTS/UNITS: two buttons and a drag pad). They have no Q page.
@@ -254,7 +255,8 @@ bool ParameterField::quickSharesFooter() const
     if (bool(getProperties().getWithDefault("footerValue", false))) return true;
     if (bottomComponent != nullptr && dynamic_cast<juce::Button*>(bottomComponent.getComponent()) == nullptr) return true;
     return std::any_of(bottomActions.begin(), bottomActions.end(), [](const auto& button)
-        { return bool(button->getProperties().getWithDefault("passiveBottomAction", false)); });
+        { return bool(button->getProperties().getWithDefault("passiveBottomAction", false))
+              || bool(button->getProperties().getWithDefault("pinnedBottomAction", false)); });
 }
 
 void ParameterField::setQuickEditing(bool editing)
@@ -570,7 +572,9 @@ void ParameterField::layoutBottomAccessory(juce::Rectangle<int> bounds)
         // MENU takes the whole footer unless a value or readout stays beside it.
         const auto strip = getInternalControlStrip(*this, bounds);
         quickButton->setBounds(!quickSharesFooter() ? strip
-            : keepsIndicatorsInFooter() ? controlStripCell(strip, 0, 3).getUnion(controlStripCell(strip, 1, 3))
+            : keepsIndicatorsInFooter() || std::any_of(bottomActions.begin(), bottomActions.end(), [](const auto& button)
+                  { return bool(button->getProperties().getWithDefault("pinnedBottomAction", false)); })
+              ? controlStripCell(strip, 0, 3).getUnion(controlStripCell(strip, 1, 3))
             : controlStripCell(strip, 0, 2));
     }
     const auto& actions = temporaryBottomActions.empty() ? bottomActions : temporaryBottomActions;
@@ -639,9 +643,11 @@ void ParameterField::layoutBottomAccessory(juce::Rectangle<int> bounds)
     for (auto& button : bottomActions)
     {
         const bool passive = bool(button->getProperties().getWithDefault("passiveBottomAction", false));
-        button->setBounds(passive ? controlStripCell(footer, footerSlot++, passiveCount)
-                                  : quickActionCell(bounds, slot++, total));
-        button->setVisible(temporaryBottomActions.empty() && (passive ? !open : open));
+        const bool pinned = bool(button->getProperties().getWithDefault("pinnedBottomAction", false));
+        button->setBounds(pinned ? controlStripCell(strip, 2, 3) // MENU needs two thirds
+                          : passive ? controlStripCell(footer, footerSlot++, passiveCount)
+                                    : quickActionCell(bounds, slot++, total));
+        button->setVisible(temporaryBottomActions.empty() && (pinned || (passive ? !open : open)));
         if (button->isVisible()) button->toFront(false);
     }
     if (bottomComponent != nullptr)
@@ -702,7 +708,8 @@ void ParameterField::setBottomActions(std::initializer_list<BottomAction> action
     if (bottomActions.size() == actions.size()
         && std::equal(actions.begin(), actions.end(), bottomActions.begin(),
             [](const auto& action, const auto& button) { return action.label == button->getButtonText()
-                && action.passive == bool(button->getProperties().getWithDefault("passiveBottomAction", false)); }))
+                && action.passive == bool(button->getProperties().getWithDefault("passiveBottomAction", false))
+                && action.pinned == bool(button->getProperties().getWithDefault("pinnedBottomAction", false)); }))
     {
         size_t index = 0;
         for (const auto& action : actions)
@@ -728,6 +735,7 @@ void ParameterField::setBottomActions(std::initializer_list<BottomAction> action
             action.passive ? InternalControlButton::Mode::indicator : InternalControlButton::Mode::action);
         button->setButtonText(action.label);
         button->getProperties().set("passiveBottomAction", action.passive);
+        button->getProperties().set("pinnedBottomAction", action.pinned);
         button->setComponentID("sort-" + action.label);
         if (action.passive) button->getProperties().set("embeddedControlButton", true);
         button->getProperties().set("actionSlot", action.slot >= 0 ? action.slot : int(bottomActions.size()));

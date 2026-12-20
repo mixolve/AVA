@@ -409,9 +409,8 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
         };
         moduleActions.remove = [safe, ownerBand, ownerUid]
         {
-            const bool permanently = juce::ModifierKeys::getCurrentModifiers().isCtrlDown();
-            juce::MessageManager::callAsync([safe, ownerBand, ownerUid, permanently]
-                { if (safe != nullptr) safe->removeModule(ownerBand, ownerUid, permanently); });
+            juce::MessageManager::callAsync([safe, ownerBand, ownerUid]
+                { if (safe != nullptr) safe->removeModule(ownerBand, ownerUid); });
         };
         moduleActions.drag = [safe, ownerBand, ownerUid](const juce::MouseEvent& event, bool released)
         {
@@ -425,19 +424,8 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
             else
             {
                 eqlScrollRows.front()->setScrollLabel(caption);
-                // CP/PT take the whole EQ; with Ctrl they take the selected filter.
-                moduleActions.copy = [safe]
-                {
-                    if (safe == nullptr) return;
-                    if (!juce::ModifierKeys::getCurrentModifiers().isCtrlDown()) safe->copyAllEqlFilters();
-                    else if (safe->copyFilterButton && safe->copyFilterButton->onTrigger) safe->copyFilterButton->onTrigger();
-                };
-                moduleActions.paste = [safe]
-                {
-                    if (safe == nullptr) return;
-                    if (!juce::ModifierKeys::getCurrentModifiers().isCtrlDown()) safe->pasteAllEqlFilters();
-                    else if (safe->pasteFilterButton && safe->pasteFilterButton->onTrigger) safe->pasteFilterButton->onTrigger();
-                };
+                moduleActions.copy = [safe] { if (safe != nullptr) safe->copyAllEqlFilters(); };
+                moduleActions.paste = [safe] { if (safe != nullptr) safe->pasteAllEqlFilters(); };
                 eqlScrollRows.front()->setModuleActions(moduleActions, "ALL\nCOPY", "ALL\nPASTE");
             }
         }

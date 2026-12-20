@@ -702,18 +702,21 @@ bool HeaderControlRow::containsTarget(const juce::Component* target) const
         || (scrollControl != nullptr && (target == scrollControl.get() || scrollControl->isParentOf(target)));
 }
 
-void HeaderControlRow::setScrollActions(ScrollAction first, ScrollAction second, ScrollAction third)
+void HeaderControlRow::setScrollMenu(ScrollAction pinned, std::array<ScrollAction, 4> menu)
 {
     if (scrollControl == nullptr) return;
     scrollControl->setPermanentFooterActions(true);
-    scrollControl->setBottomActions({{first.label, first.trigger, first.isActive},
-        {second.label, second.trigger, second.isActive}, {third.label, third.trigger, third.isActive}});
+    const auto item = [](const ScrollAction& action)
+    { return ParameterField::BottomAction {action.label, action.trigger, action.isActive}; };
+    auto beside = item(pinned);
+    beside.pinned = true;
+    scrollControl->setBottomActions({beside, item(menu[0]), item(menu[1]), item(menu[2]), item(menu[3])});
     for (auto* child : scrollControl->getChildren())
         if (auto* button = dynamic_cast<juce::Button*>(child))
         {
-            if (button->getButtonText() == first.label) button->setComponentID(first.componentId);
-            else if (button->getButtonText() == second.label) button->setComponentID(second.componentId);
-            else if (button->getButtonText() == third.label) button->setComponentID(third.componentId);
+            if (button->getButtonText() == pinned.label) button->setComponentID(pinned.componentId);
+            for (const auto& action : menu)
+                if (button->getButtonText() == action.label) button->setComponentID(action.componentId);
         }
 }
 

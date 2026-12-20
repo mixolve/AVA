@@ -40,10 +40,12 @@ AvaAudioProcessorEditor::EqlCopyEditor::EqlCopyEditor(
             + "-row-" + juce::String(index == 0 ? 1 : 3));
         scrollRows[index]->setScrollLabel(eqlScrollLabels[index]);
     }
-    scrollRows[1]->setScrollActions(
+    scrollRows[1]->setScrollMenu(
         {"AD", "eql-filter-add", [this] { addFilter(); }},
-        {"SR", "eql-sort-all-filters", [this] { sortFilters(); }},
-        {"DL", "eql-filter-delete", [this] { deleteFilter(); }});
+        {{{"SR", "eql-sort-all-filters", [this] { sortFilters(); }},
+          {"DL", "eql-filter-delete", [this] { deleteFilter(); }},
+          {"CP", "eql-filter-copy", [this] { copyFilter(); }},
+          {"PT", "eql-filter-paste", [this] { pasteFilter(); }}}});
     refreshPresets();
 }
 
@@ -266,9 +268,8 @@ void AvaAudioProcessorEditor::EqlCopyEditor::configureScrollTile(const juce::Str
     ModuleActions actions)
 {
     scrollRows.front()->setScrollLabel(caption);
-    // CP/PT take the whole EQ; with Ctrl they take the selected filter.
-    actions.copy = [this] { if (juce::ModifierKeys::getCurrentModifiers().isCtrlDown()) copyFilter(); else copyAllFilters(); };
-    actions.paste = [this] { if (juce::ModifierKeys::getCurrentModifiers().isCtrlDown()) pasteFilter(); else pasteAllFilters(); };
+    actions.copy = [this] { copyAllFilters(); };
+    actions.paste = [this] { pasteAllFilters(); };
     scrollRows.front()->setModuleActions(actions, "ALL\nCOPY", "ALL\nPASTE");
 }
 

@@ -34,7 +34,7 @@ public:
     // With a menu value, MENU shares the footer with BP instead of hiding it.
     bool keepsIndicatorsInFooter() const noexcept { return menuValue != nullptr; }
     void mirrorBottomActions(const ParameterField& source);
-    struct BottomAction { juce::String label; std::function<void()> action; std::function<bool()> isActive = {}; int slot = -1; bool passive = false; juce::String slotTarget {}; };
+    struct BottomAction { juce::String label; std::function<void()> action; std::function<bool()> isActive = {}; int slot = -1; bool passive = false; juce::String slotTarget {}; bool pinned = false; };
     void setBottomActions(std::initializer_list<BottomAction> actions);
     void setPermanentFooterActions(bool enabled);
     void setMiddleAction(BottomAction action);

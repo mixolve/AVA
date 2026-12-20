@@ -441,8 +441,6 @@ public:
             instance.name->setComponentID("routing.instance." + juce::String(id));
             instance.name->getProperties().set("pageCornerArrow", true);
             instance.name->getProperties().set("editControlCaption", true);
-            // Ctrl+click must reach the routing deletion action, not manual selection.
-            instance.name->getProperties().set("preserveCtrlClick", true);
             instance.name->setDragRequiresControl(false);
             instance.name->setDragFromNameOnly(true);
             const auto bindSwitch = [this, id, tile = instance.name.get()]
@@ -464,8 +462,8 @@ public:
                     [tile, targetId] { return parameter_control_support::makeSlotAssignment(*tile, targetId); }
                 }, caption);
             };
-            bindSwitch(1, AvaAudioProcessor::paramInstanceMuteId, "MT");
-            bindSwitch(2, AvaAudioProcessor::paramGlobalBypassId, "BP");
+            bindSwitch(0, AvaAudioProcessor::paramInstanceMuteId, "MT");
+            bindSwitch(1, AvaAudioProcessor::paramGlobalBypassId, "BP");
             const auto removeAction = [this, id]
             {
                 if (editRouting(ava::routing::removeInstance, id))
@@ -475,17 +473,15 @@ public:
                     notifyTopologyChanged();
                 }
             };
-            instance.name->onShiftClick = [this, id, button = instance.name.get()]
+            // The last instance cannot be deleted.
+            instance.name->setBottomIndicator(2, {
+                [this] { return ava::routing::getInstanceCount(displayedState) > 1 ? 0 : -1; },
+                [removeAction](bool) { removeAction(); }
+            }, "DL");
+            instance.name->setActionAccessory("RN", [this, id, button = instance.name.get()]
             {
                 if (renameAction) renameAction(id, getDisplayNameFor(id), *button);
-            };
-            instance.name->onModifiedClick = [this, id, removeAction] (const juce::ModifierKeys modifiers)
-            {
-                if (modifiers.isCtrlDown() && !modifiers.isShiftDown() && !modifiers.isAltDown())
-                    removeAction();
-                else if (modifiers.isCtrlDown() && modifiers.isAltDown() && !modifiers.isShiftDown())
-                    toggleBypass(id);
-            };
+            }, "Renames this instance");
             if (ava::routing::getInstanceCount(displayedState) > 1)
             {
                 instance.name->onControlDragStarted = [this, id]
@@ -614,10 +610,8 @@ public:
                 }
                 notifyTopologyChanged();
             };
-            group.compensation->onModifiedClick = [this, id = node.id](juce::ModifierKeys modifiers) {
-                if (modifiers.isCtrlDown())
-                    if (auto* editor = findParentComponentOfClass<AvaAudioProcessorEditor>())
-                        editor->handleHostSlotAssignRequest(ava::routing::compensationTargetId(id));
+            group.compensation->tileSlotAssignment = [id = node.id, button = group.compensation.get()] {
+                return parameter_control_support::makeSlotAssignment(*button, ava::routing::compensationTargetId(id));
             };
             group.revealBody->addAndMakeVisible(*group.compensation);
             for (auto& petal : group.petals) group.revealBody->addAndMakeVisible(*petal);
@@ -814,18 +808,6 @@ private:
     float getBypassValue(const int id) const
     {
         return processor.getRoutingInstanceBypassValue(id);
-    }
-
-    void toggleBypass(const int id)
-    {
-        if (auto* parameter = processor.findHostSlotTarget(ava::routing::bypassTargetId(id)))
-        {
-            const auto value = getBypassValue(id) < 0.5f ? 1.0f : 0.0f;
-            parameter->beginChangeGesture();
-            parameter->setValueNotifyingHost(value);
-            parameter->endChangeGesture();
-        }
-        updateBypassPrompts();
     }
 
     void updateBypassPrompts()

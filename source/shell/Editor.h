@@ -183,7 +183,8 @@ public:
     };
     void setScrollAction(ScrollAction action);
     void setScrollActions(ScrollAction first, ScrollAction second, bool permanentFooter = false);
-    void setScrollActions(ScrollAction first, ScrollAction second, ScrollAction third);
+    // `pinned` stays beside MENU; the others are on the MENU page.
+    void setScrollMenu(ScrollAction pinned, std::array<ScrollAction, 4> menu);
     void setNameAction(std::function<void()> action);
     bool containsTarget(const juce::Component* target) const;
     void setScrollActionEnabled(const juce::String& label, bool enabled);
@@ -296,7 +297,7 @@ private:
     void ensureModuleCatalog();
     void moveModule(size_t range, int uid, int direction);
     bool canMoveModule(size_t range, int uid, int direction) const;
-    void removeModule(size_t range, int uid, bool permanently);
+    void removeModule(size_t range, int uid);
     void dragModule(size_t range, int uid, const juce::MouseEvent& event, bool released);
     void moveModuleTo(size_t range, int uid, int targetUid);
     // Shown module tiles in chain order, rebuilt by every layout.

@@ -459,9 +459,7 @@ private:
         }
         if (key.isKeyCode(juce::KeyPress::returnKey))
         {
-            if (textEditor.isMultiLine() && key.getModifiers().isShiftDown())
-                textEditor.insertTextAtCaret("\n");
-            else commit();
+            commit();
             return true;
         }
         return false;

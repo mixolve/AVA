@@ -261,8 +261,26 @@ void BoxTextButton::setReadoutActionRow(juce::Component& row)
     repaint();
 }
 
+void BoxTextButton::setActionAccessory(const juce::String& label, std::function<void()> action,
+                                       const juce::String& help)
+{
+    actionAccessory = std::make_unique<InternalControlButton>(label);
+    actionAccessory->setButtonText(label);
+    actionAccessory->getProperties().set("controlHelp", help);
+    actionAccessory->onClick = std::move(action);
+    addAndMakeVisible(*actionAccessory);
+    resized();
+    repaint();
+}
+
 void BoxTextButton::resized()
 {
+    if (actionAccessory != nullptr)
+    {
+        auto row = getControlTextBounds(*this, getLocalBounds());
+        row = row.removeFromBottom(getActionBounds().getHeight());
+        actionAccessory->setBounds(controlStripCell(row, 2, 3));
+    }
     if (auto* row = readoutActionRow.getComponent())
     {
         row->setBounds(getActionBounds());
@@ -305,8 +323,10 @@ juce::Rectangle<int> BoxTextButton::getDockNameBounds() const
 juce::Rectangle<int> BoxTextButton::getActionBounds() const
 {
     auto area = getControlTextBounds(*this, getLocalBounds());
-    return area.removeFromBottom(juce::jmin(juce::jmax(0, area.getHeight() - controlInnerGap),
-                                            controlContentRowHeight(getHeight())));
+    const auto row = area.removeFromBottom(juce::jmin(juce::jmax(0, area.getHeight() - controlInnerGap),
+                                                      controlContentRowHeight(getHeight())));
+    return actionAccessory == nullptr ? row
+        : controlStripCell(row, 0, 3).getUnion(controlStripCell(row, 1, 3));
 }
 
 void BoxTextButton::paintButton(juce::Graphics& graphics, const bool shouldDrawButtonAsHighlighted, const bool shouldDrawButtonAsDown)

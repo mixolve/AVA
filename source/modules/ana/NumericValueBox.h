@@ -27,7 +27,7 @@ public:
     }
     std::function<void()> onInteractionBegin;
     void setIntegerParameter(bool isInteger) noexcept { integerParameter = isInteger; }
-    void cancelGesture() { direct.end(); pressed=false; }
+    void cancelGesture() { pressed=false; }
     void setNumericControlEnabled(bool enabled) { numeric=enabled; resized(); repaint(); }
     void setInteractionEnabled(bool enabled)
     {
@@ -84,20 +84,12 @@ public:
             return;
         }
         if (onInteractionBegin) onInteractionBegin();
-        if (canAdjust() && event.mods.isCtrlDown()
-            && direct.begin(event.getEventRelativeTo(this), getLocalBounds(), target)) return;
         if (event.originalComponent != this || event.mods.isCtrlDown()) return;
         pressed = interactive && event.mods.isLeftButtonDown();
-    }
-    void mouseDrag(const juce::MouseEvent& event) override
-    {
-        if (slotGesture.isActive() || !direct.isActive()) return;
-        if (event.mods.isCtrlDown()) direct.drag(event); else direct.end();
     }
     void mouseUp(const juce::MouseEvent& event) override
     {
         if (slotGesture.finish(*this, event)) return;
-        if (direct.isActive()) { direct.end(); return; }
         if (event.originalComponent != this) return;
         const auto clicked = pressed && contains(event.getPosition()) && !event.mouseWasDraggedSinceMouseDown();
         pressed = false;
@@ -111,7 +103,7 @@ public:
         const bool inside = getLocalBounds().contains(local.getPosition());
         const bool canWheelAdjust = interactive && isEnabled() && isShowing()
             && !isCurrentlyBlockedByAnotherModalComponent() && editor == nullptr
-            && !direct.isActive() && !pressed
+            && !pressed
             && numeric && choiceCount == 0 && !integerParameter && !isTwoPositionDiscrete()
             && target.getMaximum() > target.getMinimum()
             && !event.mods.isCtrlDown() && !event.mods.isAltDown() && !event.mods.isCommandDown()
@@ -246,11 +238,6 @@ private:
             }
         return true;
     }
-    bool canAdjust() const
-    {
-        return interactive && numeric && !editor && markerVisible()
-            && juce::Component::getCurrentlyModalComponent()==nullptr;
-    }
     void sliderValueChanged(juce::Slider*) override
     {
         auto* root=getTopLevelComponent();
@@ -263,9 +250,6 @@ private:
         bool accepts(const juce::MouseEvent& e) const
         { return !ava::manual_text::isPresentationTarget(e.originalComponent) && owner.isShowing() && e.originalComponent && e.originalComponent!=&owner && !owner.isParentOf(e.originalComponent)
             && e.originalComponent->getTopLevelComponent()==owner.getTopLevelComponent(); }
-        void mouseDown(const juce::MouseEvent& e) override { if(e.mods.isCtrlDown() && !e.mods.isShiftDown() && accepts(e)) owner.mouseDown(e); }
-        void mouseDrag(const juce::MouseEvent& e) override { if(owner.direct.isActive() && accepts(e)) owner.mouseDrag(e); }
-        void mouseUp(const juce::MouseEvent& e) override { if(owner.direct.isActive() && accepts(e)) owner.mouseUp(e); }
         void mouseWheelMove(const juce::MouseEvent& e,const juce::MouseWheelDetails& w) override
         { if(accepts(e)) owner.mouseWheelMove(e,w); }
     private: AnaNumericValueBox& owner;
@@ -274,7 +258,6 @@ private:
     int choiceCount=0;
     AnaNumericTextRaster textRaster;
     juce::Slider& target;
-    AnaValueRange direct;
     std::unique_ptr<AnaValueEditor> editor;
     AnaHoverAnimation hover { *this };
     bool integerParameter = false;

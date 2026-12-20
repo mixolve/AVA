@@ -173,11 +173,6 @@ void AvaAudioProcessorEditor::setupShellControls()
             else if (audioProcessor.getHostSlotTargetId(slotIndex).isNotEmpty())
                 { selectedHostSlot = slotIndex; updateHostSlotMoveTargets(); }
         };
-        slotButton->onModifiedClick = [this, slotIndex](juce::ModifierKeys modifiers)
-        {
-            if (modifiers.isCtrlDown() && modifiers.isShiftDown() && !modifiers.isAltDown())
-                clearHostSlot(slotIndex);
-        };
         for (auto* button : { slotButton.get() })
         {
             button->getProperties().set("preserveCtrlClick", true);

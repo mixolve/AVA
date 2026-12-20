@@ -300,13 +300,14 @@ constexpr Hint identities[] {
     {"eql-filter-delete", "Delete the selected filter"},
     {"eql-filter-copy", "Copy the selected filter"},
     {"eql-filter-paste", "Paste onto the selected filter"},
-    {"ALL\nCOPY", "Copy all filters. Ctrl-click: selected only"},
-    {"ALL\nPASTE", "Paste all filters. Ctrl-click: onto selected"},
+    {"ALL\nCOPY", "Copy all filters"},
+    {"ALL\nPASTE", "Paste all filters"},
     {"module-copy-settings", "Copies the settings of this module"},
     {"module-paste-settings", "Pastes settings copied from a module of the same type"},
     {"routing.containers", "Shows or hides the outlines of parallel groups"},
     {"unit-clippn", "How many times the unit output went over 0 dB"},
     {"instance-clippn", "How many times this instance output went over 0 dB"},
+    {"delete-slot", "Clears the selected slot"},
     {"copy-slot-osc", "Copies the OSC address of this slot to the clipboard"},
     {"clip-clear", "Sets the clip counter back to zero"},
     {"unit-link-status", "Lights up when linked changes are sent or received"},
@@ -419,7 +420,7 @@ juce::String embeddedActionHint(juce::Button& button)
     if (label == "BP") return "Bypass the module";
     if (button.getComponentID() == "module-up") return "Up: earlier in the signal chain";
     if (button.getComponentID() == "module-down") return "Down: later in the signal chain";
-    if (button.getComponentID() == "module-delete") return "Delete the module. Ctrl-click also resets it";
+    if (button.getComponentID() == "module-delete") return "Delete the module";
     if (label == "CP" || label == "PT")
     {
         const bool copy = label == "CP";
@@ -546,7 +547,7 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
     }
 
     if (id.startsWith("host-slot-"))
-        return "Drag the slot to move it. Ctrl+Shift-click clears it";
+        return "Drag the slot to move it";
     if (id.startsWith("routing.compensation."))
         return "Lowers the input of each parallel branch so that together they are not louder";
     if (id.startsWith("routing.petal."))
@@ -567,11 +568,12 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
         {
             switch (tile->bottomIndicatorAt(point))
             {
-                case 1: return "Silences this instance; its sidechain still receives the signal";
-                case 2: return "Lets the signal pass through this instance unprocessed";
+                case 0: return "Silences this instance; its sidechain still receives the signal";
+                case 1: return "Lets the signal pass through this instance unprocessed";
+                case 2: return "Deletes this instance";
                 default: break;
             }
-            return "OPEN shows this instance. Shift-click the name to rename it";
+            return "OPEN shows this instance";
         }
         if (id.startsWith("module-type-"))
         {

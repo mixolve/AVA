@@ -67,7 +67,9 @@ void AvaAudioProcessorEditor::updateHostSlotMoveTargets()
             cell->setState(highlighted?juce::Button::buttonOver:juce::Button::buttonNormal);
         }
     }
-    slotsRow.setScrollActionEnabled("CP-OSC", juce::isPositiveAndBelow(selectedHostSlot, AvaAudioProcessor::hostAutomationSlotCount)
+    slotsRow.setScrollActionEnabled("DEL", juce::isPositiveAndBelow(selectedHostSlot, AvaAudioProcessor::assignableHostSlotCount)
+        && audioProcessor.getHostSlotTargetId(selectedHostSlot).isNotEmpty());
+    slotsRow.setScrollActionEnabled("ADR", juce::isPositiveAndBelow(selectedHostSlot, AvaAudioProcessor::hostAutomationSlotCount)
         && audioProcessor.getHostSlotTargetId(selectedHostSlot).isNotEmpty());
     refreshHostSlotClipboardState();
 }
@@ -87,7 +89,7 @@ void AvaAudioProcessorEditor::refreshHostSlotClipboardState()
     if (hostSlotClipboardMatches != matches)
     {
         hostSlotClipboardMatches = matches;
-        slotsRow.repaintScrollAction("CP-OSC");
+        slotsRow.repaintScrollAction("ADR");
     }
 }
 

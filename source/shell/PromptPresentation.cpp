@@ -243,21 +243,13 @@ void AvaAudioProcessorEditor::moveModuleTo(size_t range, int uid, int targetUid)
     scheduleHistorySnapshot();
 }
 
-void AvaAudioProcessorEditor::removeModule(size_t range, int uid, bool permanently)
+void AvaAudioProcessorEditor::removeModule(size_t range, int uid)
 {
     const auto stack = audioProcessor.getModuleStackForRange(range);
     const auto* slot = ava::module_stack::find(stack, uid);
     if (slot == nullptr || !slot->shown) return;
-    const auto copies = std::count_if(stack.begin(), stack.end(), [type = slot->type](const auto& entry)
-    {
-        return entry.type == type;
-    });
-    if (permanently || (uid >= ava::module_stack::originalCount && copies > 1))
-    {
-        if (!audioProcessor.deleteModuleSlot(range, uid)) return;
-        rebindActiveModuleEditors();
-    }
-    else if (!audioProcessor.setModuleSlotShown(range, uid, false)) return;
+    if (!audioProcessor.deleteModuleSlot(range, uid)) return;
+    rebindActiveModuleEditors();
     resized();
     refreshSharedSearchMatches();
     scheduleHistorySnapshot();
