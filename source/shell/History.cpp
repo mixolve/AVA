@@ -60,103 +60,6 @@ void AvaAudioProcessorEditor::commitPendingHistorySnapshot(const bool force)
     updateUndoRedoButtons();
 }
 
-void AvaAudioProcessorEditor::recordPresetHistoryChange(const juce::MemoryBlock& before,
-                                                        const juce::MemoryBlock& after,
-                                                        const int instanceId,
-                                                        const juce::MemoryBlock& eqlBefore,
-                                                        const juce::MemoryBlock& eqlAfter)
-{
-    if (audioProcessor.isRoutingInstance())
-    {
-        if (auto* ownerEditor = getUnitView())
-            ownerEditor->recordPresetHistoryChange(before, after, instanceId, eqlBefore, eqlAfter);
-        return;
-    }
-
-    if (before.isEmpty() || after.isEmpty() || eqlBefore.isEmpty() || eqlAfter.isEmpty()
-        || instanceId <= 0 || eqlBefore == eqlAfter)
-        return;
-
-    pendingHistorySnapshot.store(false, std::memory_order_relaxed);
-
-    // A preceding unrelated edit may still need its own history step.
-    if (! committedHistorySnapshot.isEmpty()
-        && ! historySnapshotsMatchIgnoringViews(committedHistorySnapshot, before))
-        undoHistory.emplace_back(committedHistorySnapshot);
-
-    // Preset switching is an EQL-bank operation. Save its exact state rather
-    // than restoring every routing processor just to undo one selection.
-    undoHistory.emplace_back(before, instanceId, eqlBefore);
-
-    constexpr size_t maximumHistoryDepth = 128;
-    constexpr size_t maximumHistoryBytes = 64 * 1024 * 1024;
-    size_t bytes = 0;
-    for (const auto& item : undoHistory) bytes += item.getSize();
-    while (undoHistory.size() > maximumHistoryDepth
-           || (bytes > maximumHistoryBytes && undoHistory.size() > 1))
-    {
-        bytes -= undoHistory.front().getSize();
-        undoHistory.erase(undoHistory.begin());
-    }
-
-    committedHistorySnapshot = after;
-    audioProcessor.getHistoryState().committedRevision = audioProcessor.getStateRevision();
-    redoHistory.clear();
-    observedStateRevision = audioProcessor.getStateRevision();
-    updateUndoRedoButtons();
-}
-
-bool AvaAudioProcessorEditor::applyEqlPresetHistoryState(const int instanceId,
-                                                          const juce::MemoryBlock& bankState,
-                                                          juce::MemoryBlock& previousBank)
-{
-    if (instanceId <= 0 || bankState.isEmpty())
-        return false;
-
-    auto& owner = audioProcessor.getRoutingOwner();
-    std::shared_ptr<AvaAudioProcessor> instanceHandle;
-    AvaAudioProcessor* target = &owner;
-    if (instanceId != owner.getRoutingInstanceId())
-    {
-        instanceHandle = owner.getRoutingInstanceHandle(instanceId);
-        target = instanceHandle.get();
-    }
-    if (target == nullptr)
-        return false;
-
-    auto* eqlBank = target->getEqlProcessorBank();
-    if (eqlBank == nullptr)
-        return false;
-
-    eqlBank->getStateInformation(previousBank);
-    if (previousBank.isEmpty())
-        return false;
-
-    const ScopedAtomicFlag suppressHistory(suppressHistorySnapshots, true);
-    if (! eqlBank->setStateInformation(bankState.getData(), static_cast<int>(bankState.getSize())))
-        return false;
-
-    // The processor and its attachments stay alive; only the EQL bank changes.
-    // Refresh the open editor's filter layout and preset name immediately.
-    auto* targetEditor = instanceId == owner.getRoutingInstanceId() ? this
-        : (activeInstanceId == instanceId ? activeInstanceEditor.get() : nullptr);
-    if (targetEditor != nullptr)
-    {
-        targetEditor->refreshModuleStateListeners();
-        targetEditor->reloadFilterPresetFromProcessor();
-        targetEditor->refreshFilterPresetList();
-        targetEditor->updateSectionStates();
-        targetEditor->resized();
-    }
-
-    target->notifyHostOfStateChange();
-    owner.getStateInformationForABCompareSnapshot(committedHistorySnapshot);
-    audioProcessor.getHistoryState().committedRevision = owner.getStateRevision();
-    observedStateRevision = owner.getStateRevision();
-    pendingHistorySnapshot.store(false, std::memory_order_relaxed);
-    return true;
-}
-
 bool AvaAudioProcessorEditor::applyHistorySnapshot(const juce::MemoryBlock& snapshot)
 {
     if (snapshot.isEmpty())
@@ -218,7 +121,6 @@ bool AvaAudioProcessorEditor::applyHistorySnapshot(const juce::MemoryBlock& snap
         bypassParameter->setValueNotifyingHost(preservedBypassValue);
 
     restoreEditorStateFromValueTree();
-    refreshFilterPresetList();
     refreshEqlFilterSectionsFromProcessor();
 
     storeEditorUiState();

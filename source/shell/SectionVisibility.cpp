@@ -20,20 +20,11 @@ void setComponentVisible(ComponentType* component, const bool shouldShow)
 }
 }
 
-void AvaAudioProcessorEditor::setPresetsVisible(const bool shouldShow)
-{
-    if (presetsSection == nullptr)
-        return;
-
-    setComponentVisible(&presetsSection->presetChoice, shouldShow);
-}
-
 void AvaAudioProcessorEditor::updateEqlSectionStates(const int activeFilterCount)
 {
     enforceSingleExpandedFilterSection();
     updateUndoRedoButtons();
     filterViewport.setVisible((getActiveEqlProcessor() != nullptr));
-    setPresetsVisible((getActiveEqlProcessor() != nullptr));
 
     for (int filterIndex = 0; filterIndex < EqlModuleProcessor::maxFilterCount; ++filterIndex)
     {

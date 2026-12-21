@@ -63,9 +63,8 @@ void AvaAudioProcessorEditor::layoutEqlModuleSections(juce::Rectangle<int>& view
         }
     if (selectedFilter != nullptr)
         rows[0] = {selectedFilter->typeControl.get(), selectedFilter->orderControl.get(),
-            selectedFilter->bandwidthControl.get()};
-    if (presetsSection != nullptr)
-        rows[0].insert(rows[0].begin(), &presetsSection->presetChoice);
+            selectedFilter->frequencyControl.get(), selectedFilter->bandwidthControl.get(),
+            selectedFilter->gainControl.get()};
 
     for (int position = 0; position < getActiveFilterCount(); ++position)
     {
@@ -661,7 +660,9 @@ void AvaAudioProcessorEditor::updatePinnedSearchPosition()
         if (presetNavigation) pinnedRoutingViewport.setVisible(false);
         if (unitPresets != nullptr)
         {
-            unitPresets->presetChoice.setBounds(scrollX + scrollStep, routingTop, 2 * tileHeight + gap, tileHeight);
+            // Five cells wide, or all the room there is.
+            unitPresets->presetChoice.setBounds(scrollX + scrollStep, routingTop,
+                juce::jmin(5 * tileHeight + 4 * gap, juce::jmax(0, unitWidth - scrollStep)), tileHeight);
             unitPresets->presetChoice.setVisible(presetNavigation && !search->hasShownResults());
         }
         // SEARCH is the third row of the INSTS/UNITS tile.

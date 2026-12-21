@@ -786,13 +786,15 @@ void View::buildControls()
         return offlineReady() && !processor->isParameterEnabled(P::offlineMonitorParameterId);
     };
     const auto toggleChoices = juce::StringArray { "OFF", "ON" };
-    windowButton = addAction(mainRow, "WINDOW", [this] {
-        const bool open = !isAnalyzerRequestedOpen();
+    // A standard toggle like ONTOP: pressed in and filled while the window is open.
+    // Its face names the action, OPEN when the window is closed and CLOSE when it is open.
+    windowButton = addLocalChoice(mainRow, "WINDOW", { "OPEN", "CLOSE" }, [this](int index) {
+        const bool open = index != 0;
         setAnalyzerRequestedOpen(open);
         syncAnalyzerWindow(open);
         refreshWindowControls();
     });
-    windowButton->getProperties().set("pushOpensWindow", true);
+    windowButton->setToggleAppearance(true);
     windowButton->getProperties().set("controlHelp", "Opens or closes the separate analyzer window");
     snapshotsButton = addAction(mainRow, "SNAPS", [this] { showSnapshots(); });
     snapshotsButton->getProperties().set("pageCornerArrow", true);
@@ -1489,12 +1491,9 @@ void View::syncAnalyzerWindow(bool raise)
 
 void View::refreshWindowControls()
 {
-    const auto update = [](PushControl* button, bool visible) {
-        if (button != nullptr && button->getRestingState() != visible)
-            button->setRestingState(visible);
-    };
-    update(windowButton, window && window->isVisible());
-    if (windowButton) windowButton->setDisplayText(window && window->isVisible() ? "CLOSE" : "OPEN");
+    const int shown = window && window->isVisible() ? 1 : 0;
+    if (windowButton != nullptr && windowButton->getSelectedChoiceIndex() != shown)
+        windowButton->setSelectedChoiceIndex(shown, false);
 }
 
 void View::refreshAnalyzer()

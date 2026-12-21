@@ -130,9 +130,6 @@ void AvaAudioProcessorEditor::valueTreePropertyChanged(juce::ValueTree& treeWhos
         && property == shell_editor_ui::controlTextureSeedKey)
         scheduleProcessorStateResync();
 
-    if (property == juce::Identifier(EqlModuleProcessor::filterPresetSelectedStateKey))
-        scheduleModuleControlsRefresh(true);
-
     if (treeWhosePropertyHasChanged == valueTreeState.state
         && property.toString().startsWith("ava.block_hidden.band-"))
         scheduleModuleControlsRefresh(false);

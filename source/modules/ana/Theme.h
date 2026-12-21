@@ -51,30 +51,20 @@ inline bool drawScrollableText(juce::Graphics& graphics,
     if (text.isEmpty() || bounds.isEmpty())
         return false;
 
-    // Every text run goes through Graphics::drawText so readouts share the same
-    // glyph rasterisation (and therefore the same weight) as the rest of the UI.
+    // ANA does not use the overflow marker of the other controls: its fields are
+    // sized for their text, and a text that is still too wide is squeezed to fit.
     const juce::Graphics::ScopedSaveState textState(graphics);
     graphics.setFont(font);
-    const auto drawText = [&](const juce::String& value, juce::Rectangle<float> area,
-                              juce::Justification alignment)
+    if (!graphics.reduceClipRegion(bounds)) return false;
+    const auto width = getTextPixelWidth(font, text);
+    if (width > bounds.getWidth() && width > 0)
     {
-        graphics.drawText(value, area, alignment, false);
-    };
-    return ava::manual_text::draw(text, bounds, justification,
-        [&](const juce::String& value) { return getTextPixelWidth(font, value); },
-        [&](const juce::String& value, juce::Rectangle<float> area, juce::Justification alignment, juce::Rectangle<int> clipBounds)
-        {
-            const juce::Graphics::ScopedSaveState clip(graphics);
-            if (!graphics.reduceClipRegion(clipBounds)) return;
-            const auto width = getTextPixelWidth(font, value);
-            if (float(width) > area.getWidth() && (value.length() == 1 || value.endsWithChar('*') || ava::manual_text::limitCellLines))
-            {
-                const auto scale = float(area.getWidth()) / float(width);
-                graphics.addTransform(juce::AffineTransform::scale(scale, 1.0f).translated(float(area.getX()) * (1.0f - scale), 0.0f));
-                drawText(value, area.withWidth(float(width)), alignment);
-            }
-            else drawText(value, area, alignment);
-        });
+        const auto scale = float(bounds.getWidth()) / float(width);
+        graphics.addTransform(juce::AffineTransform::scale(scale, 1.0f).translated(float(bounds.getX()) * (1.0f - scale), 0.0f));
+        graphics.drawText(text, bounds.withWidth(width).toFloat(), justification, false);
+    }
+    else graphics.drawText(text, bounds.toFloat(), justification, false);
+    return false;
 }
 
 inline int readoutVerticalOffset()

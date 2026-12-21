@@ -78,8 +78,6 @@ void AvaAudioProcessorEditor::rebindActiveModuleEditors()
 
                 boundEqlState = &eqlState;
             }
-
-            refreshFilterPresetList();
         }
     };
 

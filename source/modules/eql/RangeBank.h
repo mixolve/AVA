@@ -5,13 +5,13 @@
 
 #include <cstddef>
 
-class EqlProcessorBank final : private juce::Timer
+class EqlProcessorBank final
 {
 public:
     static constexpr size_t numRanges = ava::modules::ProcessorRangeBank<EqlModuleProcessor>::numRanges;
 
     EqlProcessorBank();
-    ~EqlProcessorBank() override;
+    ~EqlProcessorBank();
 
     void prepareToPlay(double sampleRate, int samplesPerBlock);
     void releaseResources();
@@ -19,7 +19,6 @@ public:
     void syncParameters(const std::array<int, numRanges>& limits, bool acceptModel = true) noexcept;
     void processRange(size_t rangeIndex, juce::AudioBuffer<float>& buffer);
     int getRangeLatency(size_t band) const noexcept;
-    void loadInitialFilterPreset();
     size_t ensureRangeCount(size_t rangeCount);
     size_t getCreatedRangeCount() const noexcept;
     void getStateInformation(juce::MemoryBlock& destData);
@@ -32,8 +31,5 @@ public:
     const EqlModuleProcessor* getSelectedProcessor() const noexcept;
 
 private:
-    void timerCallback() override;
     ava::modules::ProcessorRangeBank<EqlModuleProcessor> ranges;
-    bool initialFilterPresetLoaded = false;
-    juce::String presetCatalogStamp;
 };

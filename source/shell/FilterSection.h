@@ -29,9 +29,9 @@ struct AvaAudioProcessorEditor::FilterSection
     std::unique_ptr<ChoiceControl> typeControl;
     std::unique_ptr<AccessoryButton> phaseIndicator;
     std::unique_ptr<ChoiceControl> orderControl;
-    ParameterControl* frequencyControl = nullptr; // second value of TUNE
+    std::unique_ptr<ParameterControl> frequencyControl;
     std::unique_ptr<ParameterControl> bandwidthControl;
-    ParameterControl* gainControl = nullptr; // second value of SHAPE
+    std::unique_ptr<ParameterControl> gainControl;
     juce::AudioParameterChoice* typeParameter = nullptr;
     juce::AudioParameterBool* phaseParameter = nullptr;
     juce::AudioParameterFloat* frequencyParameter = nullptr;

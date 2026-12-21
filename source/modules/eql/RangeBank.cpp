@@ -1,6 +1,4 @@
 #include "RangeBank.h"
-#include "Presets.h"
-#include "PresetStorage.h"
 #include "StateValidation.h"
 #include "../../crossover/UiStateSchema.h"
 
@@ -13,29 +11,21 @@ constexpr auto bankStateType = "eql_bank_state";
 constexpr auto rangeStateType = "band";
 constexpr auto rangeCountKey = "band_count";
 constexpr auto rangeIndexKey = "index";
+
+juce::ValueTree copySerializableState(EqlModuleProcessor& processor)
+{
+    auto state = processor.getValueTreeState().copyState();
+    state.setProperty(EqlModuleProcessor::activeFilterCountStateKey, processor.getActiveFilterCount(), nullptr);
+    return state;
+}
 }
 
 EqlProcessorBank::EqlProcessorBank()
     : ranges([] { return std::make_unique<EqlModuleProcessor>(); })
 {
-    startTimer(1000);
 }
 
-EqlProcessorBank::~EqlProcessorBank() { stopTimer(); }
-
-void EqlProcessorBank::timerCallback()
-{
-    if (!initialFilterPresetLoaded) return;
-    const auto stamp = getFilterPresetCatalogStamp();
-    if (stamp.isEmpty() || stamp == presetCatalogStamp) return;
-    eql_presets::ensureDefaultPresetExists();
-    auto catalog = loadFilterPresetsXml();
-    ranges.forEachProcessor([&] (EqlModuleProcessor& processor)
-    {
-        processor.resolveFilterPresetSelection(catalog.get());
-    });
-    presetCatalogStamp = stamp;
-}
+EqlProcessorBank::~EqlProcessorBank() = default;
 
 void EqlProcessorBank::prepareToPlay(const double sampleRate, const int samplesPerBlock)
 {
@@ -72,31 +62,9 @@ int EqlProcessorBank::getRangeLatency(size_t band) const noexcept
     return 0;
 }
 
-void EqlProcessorBank::loadInitialFilterPreset()
-{
-    eql_presets::ensureDefaultPresetExists();
-
-    ranges.forEachProcessor([] (EqlModuleProcessor& processor)
-    {
-        processor.loadInitialFilterPreset();
-    });
-
-    initialFilterPresetLoaded = true;
-}
-
 size_t EqlProcessorBank::ensureRangeCount(const size_t rangeCount)
 {
-    const auto previousRangeCount = ranges.getCreatedRangeCount();
-    const auto createdRangeCount = ranges.ensureRangeCount(rangeCount);
-
-    if (initialFilterPresetLoaded)
-    {
-        for (auto rangeIndex = previousRangeCount; rangeIndex < createdRangeCount; ++rangeIndex)
-            if (auto* processor = ranges.getProcessor(rangeIndex))
-                processor->loadInitialFilterPreset();
-    }
-
-    return createdRangeCount;
+    return ranges.ensureRangeCount(rangeCount);
 }
 
 size_t EqlProcessorBank::getCreatedRangeCount() const noexcept
@@ -165,7 +133,6 @@ bool EqlProcessorBank::setStateInformation(const void* data, const int sizeInByt
     for (size_t range = 0; range < states->size(); ++range)
         if (!ranges.getProcessor(range)->restoreState((*states)[range].createCopy())) return false;
 
-    initialFilterPresetLoaded = true;
     return true;
 }
 

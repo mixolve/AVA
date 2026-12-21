@@ -613,7 +613,6 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
 
     setupShellControls();
 
-    setupPresetControls();
 
     filterDisplayOrder.reserve(EqlModuleProcessor::maxFilterCount);
     for (int filterIndex = 0; filterIndex < EqlModuleProcessor::maxFilterCount; ++filterIndex)

@@ -3,7 +3,6 @@
 #include "ModuleActions.h"
 #include "Editor.h"
 #include "FilterSection.h"
-#include "PresetSection.h"
 
 // Complete, parameter-bound EQL editor belonging to ONE copied module.
 // No filter controls or fold state are shared with the original or other copies.
@@ -19,12 +18,10 @@ public:
     void configureScrollTile(const juce::String& caption, ModuleActions actions);
     EqlModuleProcessor* getProcessorIdentity() const noexcept { return &processor; }
     int getBand() const noexcept { return band; }
-    void refreshPresetsIfCatalogChanged(const juce::String& stamp);
 
 private:
     void initializeControls();
     void refreshFilterControls();
-    void refreshPresets();
     void selectFilter(int filterIndex);
     void addFilter();
     void deleteFilter();
@@ -36,11 +33,6 @@ private:
     void rememberOrder();
     void restoreOrder();
     void notifyChange();
-    void saveFilterPreset();
-    void addFilterPreset();
-    void renameFilterPreset();
-    void loadFilterPreset();
-    void deleteFilterPreset();
 
     AvaAudioProcessorEditor& owner;
     EqlModuleProcessor& processor;
@@ -51,6 +43,5 @@ private:
     bool updating = false;
     std::vector<int> displayOrder;
     std::array<std::unique_ptr<FilterSection>, EqlModuleProcessor::maxFilterCount> filters;
-    std::unique_ptr<PresetsSection> presets;
     EqlScrollRows scrollRows;
 };

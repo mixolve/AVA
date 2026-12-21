@@ -245,14 +245,7 @@ private:
     void openRoutingInstance(int instanceId);
     void closeRoutingInstance();
     void selectFilterSection(int filterIndex);
-    void refreshFilterPresetList();
-    void reloadFilterPresetFromProcessor();
     void commitFilterDisplayOrderToProcessor();
-    void addFilterPreset();
-    void saveFilterPreset();
-    bool renameFilterPreset(const juce::String& sourcePresetName, const juce::String& newPresetName);
-    void setDefaultFilterPreset();
-    void deleteSelectedFilterPreset();
     void copyAllEqlFilters();
     void pasteAllEqlFilters();
 
@@ -324,7 +317,6 @@ private:
     void resetFilterSectionUiState(int filterIndex);
     void updateSectionStates();
     void updateInstanceScrollLabel();
-    void setPresetsVisible(bool shouldShow);
     void updateEqlSectionStates(int activeFilterCount);
     bool updateEditorResizeLimits();
     void parameterChanged(const juce::String& parameterID, float newValue) override;
@@ -342,20 +334,11 @@ private:
     void detachModuleEditorBindings();
     void rebindActiveModuleEditors();
     void setupShellControls();
-    void setupPresetControls();
     void setupEqlControls(juce::AudioProcessorValueTreeState& initialEqlState);
     EqlModuleProcessor* getActiveEqlProcessor() noexcept;
     const EqlModuleProcessor* getActiveEqlProcessor() const noexcept;
     void scheduleHistorySnapshot(bool notifyHost = true);
     void commitPendingHistorySnapshot(bool force = false);
-    void recordPresetHistoryChange(const juce::MemoryBlock& before,
-                                   const juce::MemoryBlock& after,
-                                   int instanceId,
-                                   const juce::MemoryBlock& eqlBefore,
-                                   const juce::MemoryBlock& eqlAfter);
-    bool applyEqlPresetHistoryState(int instanceId,
-                                    const juce::MemoryBlock& bankState,
-                                    juce::MemoryBlock& previousBank);
     bool applyHistorySnapshot(const juce::MemoryBlock& snapshot);
     void updateUndoRedoButtons();
     int getActiveFilterContentHeight() const;
@@ -386,6 +369,7 @@ private:
     // I / U / P tabs of the pinned strip.
     void showPinnedTab(bool presets, bool units);
     void ensureUnitPresets();
+    juce::File presetFolder();
     void refreshUnitPresetList();
     void setUnitPresetName(const juce::String& name);
     void storeUnitPreset(const juce::String& name);
@@ -444,7 +428,6 @@ private:
     std::unique_ptr<PushControl> deleteFilterButton;
     std::unique_ptr<PushControl> copyFilterButton;
     std::unique_ptr<PushControl> pasteFilterButton;
-    std::unique_ptr<PresetsSection> presetsSection;
     bool restoringEditorUiState = true;
     bool layingOutEditor = false;
     std::unique_ptr<ParameterControl> globalBypassButton;
@@ -581,6 +564,7 @@ private:
     bool linkNavigation = false;
     std::shared_ptr<ParameterLinks> parameterLinks;
     std::unique_ptr<PresetsSection> unitPresets;
+    std::shared_ptr<juce::FileChooser> presetFolderChooser;
     int unitNavigationScroll = 0, instanceNavigationScroll = 0;
     std::function<void()> returnToRoutingAction;
     int activeInstanceId = 0;

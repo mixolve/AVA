@@ -296,6 +296,7 @@ constexpr Hint identities[] {
     {"unit-preset-rename", "Rename the selected preset"},
     {"unit-preset-default", "Preset that new plugin instances start with"},
     {"unit-preset-delete", "Delete the selected preset"},
+    {"unit-preset-folder", "Set folder: where this unit reads and saves presets"},
     {"eql-preset-add", "Add: saves the filters as a new preset"},
     {"eql-preset-save", "Save: overwrites the selected preset"},
     {"eql-preset-rename", "Rename the selected preset"},

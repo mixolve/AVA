@@ -104,10 +104,6 @@ bool AvaAudioProcessor::loadModule(const ActiveModule module)
         return false;
     }
 
-    if (module == ActiveModule::eql)
-        if (auto* eql = getEqlProcessorBank())
-            eql->loadInitialFilterPreset();
-
     setActiveModule(module);
     publishRenderGraph();
     registerLoadedModuleStateListeners();

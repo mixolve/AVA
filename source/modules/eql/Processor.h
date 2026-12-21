@@ -26,7 +26,6 @@ public:
 
     inline static constexpr auto activeFilterCountStateKey = "active_filter_count";
     inline static constexpr float fixedSlopeDbPerOct = 12.0f;
-    inline static constexpr auto filterPresetSelectedStateKey = "filter_preset_selected";
     static constexpr int maxFilterCount = 64;
 
     static juce::String getFilterTypeParamId(int filterIndex);
@@ -68,24 +67,11 @@ public:
     std::function<void()> onLayoutChanged;
     std::optional<FilterIndexMap> removeFilter(int filterIndex) noexcept;
     bool applyFilterOrder(const std::vector<int>& orderedFilterIndices) noexcept;
-    juce::String getDefaultFilterPresetName() const;
-    juce::String getSelectedFilterPresetName() const;
-    juce::StringArray getFilterPresetNames();
-    bool resolveFilterPresetSelection(const juce::XmlElement* catalog);
-    bool saveFilterPreset(const juce::String& presetName);
-    bool renameFilterPreset(const juce::String& sourcePresetName, const juce::String& newPresetName);
-    bool setDefaultFilterPreset(const juce::String& presetName);
-    bool loadInitialFilterPreset() noexcept;
-    bool loadFilterPreset(const juce::String& presetName) noexcept;
-    bool deleteFilterPreset(const juce::String& presetName);
     void markEqlFiltersDirty() noexcept;
 
 private:
-    juce::CriticalSection presetSelectionLock;
-    juce::String lastCatalogName;
-    juce::String lastCatalogOriginalName;
     friend class EqlProcessorBank;
-    bool restoreState(juce::ValueTree restoredState, bool resolvePreset = true) noexcept;
+    bool restoreState(juce::ValueTree restoredState) noexcept;
 
     static constexpr size_t maxSupportedChannels = 2;
     static constexpr size_t maxBellOrder = 128;

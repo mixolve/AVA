@@ -51,15 +51,7 @@ void AvaAudioProcessorEditor::performHistoryStep(const HistoryAction action)
     sourceHistory.pop_back();
 
     const auto currentSnapshot = committedHistorySnapshot;
-    if (entry.isEqlPreset())
-    {
-        juce::MemoryBlock currentBank;
-        if (applyEqlPresetHistoryState(entry.eqlPresetInstanceId, entry.eqlPresetBank, currentBank))
-            destinationHistory.emplace_back(currentSnapshot, entry.eqlPresetInstanceId, currentBank);
-        else
-            sourceHistory.push_back(entry);
-    }
-    else if (applyHistorySnapshot(entry.snapshot))
+    if (applyHistorySnapshot(entry.snapshot))
         destinationHistory.emplace_back(currentSnapshot);
     else
         sourceHistory.push_back(entry);

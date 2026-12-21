@@ -206,27 +206,12 @@ public:
     void notifyHostOfViewChange();
     struct HistoryState {
         struct Entry {
-            // Ordinary actions restore the complete plugin snapshot. An EQL
-            // preset action instead restores the captured EQL bank directly,
-            // without tearing down the routing processors and their editors.
             juce::MemoryBlock snapshot;
-            int eqlPresetInstanceId = 0;
-            juce::MemoryBlock eqlPresetBank;
 
             Entry() = default;
             Entry(const juce::MemoryBlock& fullSnapshot) : snapshot(fullSnapshot) {}
-            Entry(const juce::MemoryBlock& fullSnapshot, int instanceId,
-                  const juce::MemoryBlock& filterBank)
-                : snapshot(fullSnapshot), eqlPresetInstanceId(instanceId), eqlPresetBank(filterBank) {}
 
-            bool isEqlPreset() const noexcept
-            {
-                return eqlPresetInstanceId > 0 && !eqlPresetBank.isEmpty();
-            }
-            size_t getSize() const noexcept
-            {
-                return snapshot.getSize() + eqlPresetBank.getSize();
-            }
+            size_t getSize() const noexcept { return snapshot.getSize(); }
         };
         juce::MemoryBlock committed;
         // A clean baseline survives closing/reopening the editor. Re-capture

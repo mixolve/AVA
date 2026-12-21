@@ -9,7 +9,6 @@
 #include "../crossover/Editor.h"
 #include "../routing/Panel.h"
 #include "OscPanel.h"
-#include "../modules/eql/PresetStorage.h"
 #include "../modules/shared/BlockChainProcessor.h"
 #include "../modules/nst/DropPanel.h"
 
@@ -189,24 +188,6 @@ void AvaAudioProcessorEditor::timerCallback()
         juce::ignoreUnused(uid);
         if (auto* editor = dynamic_cast<CrossoverModuleComponent*>(component.get()))
             editor->refreshExternalState();
-    }
-
-    if (filterViewport.isVisible() && presetsSection != nullptr)
-    {
-        const auto stamp = getFilterPresetCatalogStamp();
-        if (stamp.isNotEmpty())
-        {
-            if (stamp != presetsSection->catalogStamp && !presetsSection->presetChoice.isMouseButtonDown(true))
-            {
-                presetsSection->catalogStamp = stamp;
-                refreshFilterPresetList();
-            }
-            for (auto& [uid, copy] : eqlCopyEditors)
-            {
-                juce::ignoreUnused(uid);
-                if (copy->isVisible()) copy->refreshPresetsIfCatalogChanged(stamp);
-            }
-        }
     }
 
     if (oscPanel != nullptr)

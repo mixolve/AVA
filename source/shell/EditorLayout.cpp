@@ -382,8 +382,7 @@ void AvaAudioProcessorEditor::finalizeLayout() noexcept
 void AvaAudioProcessorEditor::resized()
 {
     if (controlHelpClickShield != nullptr) controlHelpClickShield->setBounds(getLocalBounds());
-    if (presetsSection == nullptr
-        || globalBypassButton == nullptr
+    if (globalBypassButton == nullptr
         || oscPanel == nullptr
         || historyControl == nullptr
         || abControl == nullptr

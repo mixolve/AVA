@@ -4,14 +4,13 @@
 AvaAudioProcessorEditor::PresetsSection::PresetsSection(const juce::String& identityPrefix)
 {
     presetChoice.setBottomIndicatorsVisible(false, false);
-    presetChoice.getProperties().set("layoutCellSpan", 2);
     presetChoice.setPermanentFooterActions(true);
     presetChoice.setName("preset-list");
     presetChoice.getProperties().set("captionWeightedMenu", true);
     presetChoice.setIdleLabelVisible(true);
-    presetChoice.setBottomActions({{"ADD", {}}, {"SAVE", {}}, {"RENAME", {}}, {"DEFAULT", {}}, {"DELETE", {}}});
+    presetChoice.setBottomActions({{"ADD", {}}, {"SAVE", {}}, {"RENAME", {}}, {"DEFAULT", {}}, {"DELETE", {}}, {"FOLDER", {}}});
 
-    // ParameterField owns and lays out these five standard internal buttons.
+    // ParameterField owns and lays out these six standard internal buttons.
     // Keep non-owning references so both EQL editors can bind their existing actions.
     const auto bind = [this](const juce::String& label, const juce::String& identity)
     {
@@ -30,6 +29,7 @@ AvaAudioProcessorEditor::PresetsSection::PresetsSection(const juce::String& iden
     renameButton = bind("RENAME", identityPrefix + "rename");
     defaultButton = bind("DEFAULT", identityPrefix + "default");
     deleteButton = bind("DELETE", identityPrefix + "delete");
+    folderButton = bind("FOLDER", identityPrefix + "folder");
 
     presetChoice.onValueChanged = [this]
     {

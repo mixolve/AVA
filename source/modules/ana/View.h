@@ -104,7 +104,7 @@ private:
     juce::Component* soloTile = nullptr;
     std::array<std::unique_ptr<HeaderControlRow>, rowCount> rows;
     std::unique_ptr<snapshot_ui::SnapshotsPanel> snapshotsPanel;
-    PushControl* windowButton = nullptr;
+    LocalChoiceControl* windowButton = nullptr;
     PushControl* snapshotsButton = nullptr;
     LocalChoiceControl* takeControl = nullptr;
     LocalChoiceControl* freezeControl = nullptr;

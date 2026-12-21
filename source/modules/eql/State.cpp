@@ -1,9 +1,8 @@
 #include "Processor.h"
-#include "PresetStorage.h"
 #include "StateValidation.h"
 #include "../shared/StateValidation.h"
 
-bool EqlModuleProcessor::restoreState(juce::ValueTree restoredState, const bool resolvePreset) noexcept
+bool EqlModuleProcessor::restoreState(juce::ValueTree restoredState) noexcept
 {
     if (!ava::modules::state::prepareParameterState(restoredState, parameters)) return false;
 
@@ -14,11 +13,5 @@ bool EqlModuleProcessor::restoreState(juce::ValueTree restoredState, const bool 
     restoreGainsRequested.store(true, std::memory_order_release);
     resetRequested.store(true, std::memory_order_release);
     markEqlFiltersDirty();
-
-    if (resolvePreset)
-    {
-        const auto catalog = loadFilterPresetsXml();
-        resolveFilterPresetSelection(catalog.get());
-    }
     return true;
 }

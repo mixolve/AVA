@@ -2,7 +2,6 @@
 #include "FilterOrderState.h"
 #include "Metrics.h"
 #include "../modules/eql/FilterSupport.h"
-#include "../modules/eql/Presets.h"
 #include <algorithm>
 #include <cmath>
 
@@ -46,7 +45,6 @@ AvaAudioProcessorEditor::EqlCopyEditor::EqlCopyEditor(
           {"DL", "eql-filter-delete", [this] { deleteFilter(); }},
           {"CP", "eql-filter-copy", [this] { copyFilter(); }},
           {"PT", "eql-filter-paste", [this] { pasteFilter(); }}}});
-    refreshPresets();
 }
 
 AvaAudioProcessorEditor::EqlCopyEditor::~EqlCopyEditor() = default;
@@ -54,19 +52,6 @@ AvaAudioProcessorEditor::EqlCopyEditor::~EqlCopyEditor() = default;
 void AvaAudioProcessorEditor::EqlCopyEditor::initializeControls()
 {
     auto& state = processor.getValueTreeState();
-    presets = std::make_unique<PresetsSection>();
-    addAndMakeVisible(presets->presetChoice);
-
-    presets->onPresetSelected = [this] { loadFilterPreset(); };
-    presets->addButton->onClick = [this] { addFilterPreset(); };
-    presets->saveButton->onClick = [this] { saveFilterPreset(); };
-    presets->renameButton->onClick = [this] { renameFilterPreset(); };
-    presets->defaultButton->onClick = [this] {
-        if (processor.setDefaultFilterPreset(presets->getSelectedPresetName()))
-        { refreshPresets(); notifyChange(); }
-    };
-    presets->deleteButton->onClick = [this] { deleteFilterPreset(); };
-
     for (int i = 0; i < EqlModuleProcessor::maxFilterCount; ++i)
     {
         auto section = std::make_unique<FilterSection>(state, i);
@@ -142,7 +127,7 @@ void AvaAudioProcessorEditor::EqlCopyEditor::initializeControls()
             notifyChange();
         };
         for (auto* control : std::array<ParameterControl*, 3> {
-                section->frequencyControl, section->bandwidthControl.get(), section->gainControl})
+                section->frequencyControl.get(), section->bandwidthControl.get(), section->gainControl.get()})
             control->onValueChanged = [this] { if (!updating) owner.scheduleHistorySnapshot(); };
         section->frequencyControl->onResetRequested = [this, i] {
             filters[size_t(i)]->frequencyControl->setValue(defaultFilterFrequencyHz, true);
@@ -158,8 +143,9 @@ void AvaAudioProcessorEditor::EqlCopyEditor::initializeControls()
                 EqlModuleProcessor::getOrderChoiceForSlopeDbPerOct(defaultFilterSlopeDbPerOct), true);
         };
         addAndMakeVisible(*section->header);
-        for (auto* control : std::array<juce::Component*, 3> {
-                 section->typeControl.get(), section->orderControl.get(), section->bandwidthControl.get()})
+        for (auto* control : std::array<juce::Component*, 5> {
+                 section->typeControl.get(), section->orderControl.get(), section->frequencyControl.get(),
+                 section->bandwidthControl.get(), section->gainControl.get()})
         {
             control->getProperties().set("foregroundOccluder", true);
             addAndMakeVisible(*control);
@@ -224,10 +210,9 @@ void AvaAudioProcessorEditor::EqlCopyEditor::updateLayout(int width)
 {
     refreshFilterControls();
     std::array<std::vector<juce::Component*>, eqlScrollLabels.size()> rows;
-    rows[0] = {&presets->presetChoice};
     if (auto* selected = filters[size_t(currentFilter)].get())
-        rows[0].insert(rows[0].end(), {selected->typeControl.get(), selected->orderControl.get(),
-            selected->bandwidthControl.get()});
+        rows[0] = {selected->typeControl.get(), selected->orderControl.get(), selected->frequencyControl.get(),
+            selected->bandwidthControl.get(), selected->gainControl.get()};
 
     const int count = processor.getActiveFilterCount();
     for (int position = 0; position < count; ++position)
@@ -241,8 +226,8 @@ void AvaAudioProcessorEditor::EqlCopyEditor::updateLayout(int width)
         f->header->setBottomActionEnabled("TOL", position > 0);
         f->header->setBottomActionEnabled("TOR", position + 1 < count);
         for (auto* control : std::array<juce::Component*, 5> {
-                f->typeControl.get(), f->orderControl.get(), f->frequencyControl,
-                f->bandwidthControl.get(), f->gainControl})
+                f->typeControl.get(), f->orderControl.get(), f->frequencyControl.get(),
+                f->bandwidthControl.get(), f->gainControl.get()})
             control->setVisible(selected);
         rows[1].push_back(f->header.get());
     }
@@ -252,8 +237,8 @@ void AvaAudioProcessorEditor::EqlCopyEditor::updateLayout(int width)
         if (!f) continue;
         f->header->setVisible(false);
         for (auto* control : std::array<juce::Component*, 5> {
-                f->typeControl.get(), f->orderControl.get(), f->frequencyControl,
-                f->bandwidthControl.get(), f->gainControl})
+                f->typeControl.get(), f->orderControl.get(), f->frequencyControl.get(),
+                f->bandwidthControl.get(), f->gainControl.get()})
             control->setVisible(false);
     }
     const juce::Rectangle<int> grid {0, 0, width, getSquareControlSize(*this)};
@@ -460,83 +445,3 @@ void AvaAudioProcessorEditor::EqlCopyEditor::pasteAllFilters()
     notifyChange();
 }
 
-void AvaAudioProcessorEditor::EqlCopyEditor::refreshPresetsIfCatalogChanged(const juce::String& stamp)
-{
-    if (stamp == presets->catalogStamp || presets->presetChoice.isMouseButtonDown(true)) return;
-    presets->catalogStamp = stamp;
-    refreshPresets();
-}
-
-void AvaAudioProcessorEditor::EqlCopyEditor::refreshPresets()
-{
-    const auto names = processor.getFilterPresetNames();
-    const auto selected = processor.getSelectedFilterPresetName();
-    presets->setPresetNames(names, selected);
-    const auto hasSelected = presets->getSelectedPresetName().isNotEmpty();
-    const auto isNone = presets->getSelectedPresetName().equalsIgnoreCase(eql_presets::nonePresetName);
-    presets->renameButton->setEnabled(hasSelected && !isNone);
-    presets->deleteButton->setEnabled(names.size() > 1 && hasSelected && !isNone);
-    presets->defaultButton->setEnabled(hasSelected);
-    presets->defaultButton->setActive(hasSelected
-        && selected.equalsIgnoreCase(processor.getDefaultFilterPresetName()));
-}
-
-void AvaAudioProcessorEditor::EqlCopyEditor::loadFilterPreset()
-{
-    if (processor.loadFilterPreset(presets->getSelectedPresetName()))
-    {
-        displayOrder = shell_filter_order_state::makeIdentity(EqlModuleProcessor::maxFilterCount);
-        currentFilter = 0;
-        for (auto& f : filters) if (f) f->refreshTypeDependentControls(false);
-        rememberOrder();
-        refreshPresets();
-        notifyChange();
-    }
-}
-
-void AvaAudioProcessorEditor::EqlCopyEditor::saveFilterPreset()
-{
-    const auto name = presets->getSelectedPresetName();
-    if (name.isEmpty()) return;
-    const auto count = processor.getActiveFilterCount();
-    std::vector<int> order(displayOrder.begin(), displayOrder.begin() + count);
-    processor.applyFilterOrder(order);
-    displayOrder = shell_filter_order_state::makeIdentity(EqlModuleProcessor::maxFilterCount);
-    if (processor.saveFilterPreset(name)) { refreshPresets(); rememberOrder(); notifyChange(); }
-}
-
-void AvaAudioProcessorEditor::EqlCopyEditor::addFilterPreset()
-{
-    auto name = presets->getSelectedPresetName();
-    if (name.isEmpty() || name.equalsIgnoreCase(eql_presets::nonePresetName)) name = "PRESET";
-    const auto names = processor.getFilterPresetNames();
-    auto candidate = name;
-    for (int number = 2; names.contains(candidate, true); ++number)
-        candidate = name + " " + juce::String(number);
-    const int count = processor.getActiveFilterCount();
-    std::vector<int> order(displayOrder.begin(), displayOrder.begin() + count);
-    processor.applyFilterOrder(order);
-    displayOrder = shell_filter_order_state::makeIdentity(EqlModuleProcessor::maxFilterCount);
-    if (processor.saveFilterPreset(candidate)) { refreshPresets(); rememberOrder(); notifyChange(); }
-}
-
-void AvaAudioProcessorEditor::EqlCopyEditor::renameFilterPreset()
-{
-    const auto oldName = presets->getSelectedPresetName();
-    if (oldName.isEmpty()) return;
-    owner.showTextPrompt(oldName, [safe = juce::Component::SafePointer<EqlCopyEditor>(this), oldName]
-        (const juce::String& newName) -> bool
-        {
-            if (safe == nullptr || !safe->processor.renameFilterPreset(oldName, newName)) return false;
-            safe->refreshPresets();
-            safe->notifyChange();
-            return true;
-        }, owner.getLocalArea(&presets->presetChoice, presets->presetChoice.getLocalBounds()),
-        {}, {}, true, nullptr, {}, {}, {}, &presets->presetChoice);
-}
-
-void AvaAudioProcessorEditor::EqlCopyEditor::deleteFilterPreset()
-{
-    if (processor.deleteFilterPreset(presets->getSelectedPresetName()))
-    { refreshPresets(); notifyChange(); }
-}

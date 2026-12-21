@@ -6,7 +6,7 @@
 
 struct AvaAudioProcessorEditor::PresetsSection
 {
-    explicit PresetsSection(const juce::String& identityPrefix = "eql-preset-");
+    explicit PresetsSection(const juce::String& identityPrefix);
 
     void beginRename();
     juce::String getSelectedPresetName() const;
@@ -18,6 +18,7 @@ struct AvaAudioProcessorEditor::PresetsSection
     InternalControlButton* renameButton = nullptr;
     InternalControlButton* defaultButton = nullptr;
     InternalControlButton* deleteButton = nullptr;
+    InternalControlButton* folderButton = nullptr;
     bool ignorePresetCallbacks = false;
     juce::StringArray presetNames;
     juce::String selectedPresetName;
