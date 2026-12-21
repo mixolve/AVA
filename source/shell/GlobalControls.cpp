@@ -70,15 +70,15 @@ void AvaAudioProcessorEditor::setupShellControls()
 
     refreshABCompareCopyAction(*abControl);
 
-    unitZoomControl = std::make_unique<LocalChoiceControl>("ZOOM", shell_editor_ui::zoomChoices(),
+    auto zoomControl = std::make_unique<LocalChoiceControl>("ZOOM", shell_editor_ui::zoomChoices(),
         shell_editor_ui::zoomChoiceIndex(shell_editor_ui::zoomStep(getWindowGeometryState())));
+    unitZoomControl = zoomControl.get();
     unitZoomControl->setBottomIndicatorsVisible(false, false);
     unitZoomControl->onValueChanged = [this]
     {
         getWindowGeometryState().setProperty(shell_editor_ui::key("zoom_step"),
             shell_editor_ui::zoomStepForChoice(unitZoomControl->getSelectedChoiceIndex()), nullptr);
     };
-    unitMainRow.content.addAndMakeVisible(*unitZoomControl);
     unitHeightControl = std::make_unique<LocalChoiceControl>("WIN-S",
         shell_editor_ui::windowHeightChoices(), defaultEditorRows - minEditorRows);
     unitHeightControl->setSelectedChoiceIndex(
@@ -90,11 +90,15 @@ void AvaAudioProcessorEditor::setupShellControls()
     {
         setExpandedWindowRows(unitHeightControl->getSelectedChoiceIndex() + minEditorRows);
     };
+    // WIN-S owns ZOOM as its footer value: window rows above, interface scale below.
+    unitHeightControl->getProperties().set("sharedValueTitle", true);
+    unitHeightControl->getProperties().set("footerValue", true);
+    unitHeightControl->setBottomValue(std::move(zoomControl));
     unitMainRow.content.addAndMakeVisible(*unitHeightControl);
 
     juce::StringArray dockSizes;
     for (int size = 1; size <= 12; ++size) dockSizes.add(juce::String(size));
-    unitDockSizeControl = std::make_unique<LocalChoiceControl>("BM-DOCK", dockSizes,
+    unitDockSizeControl = std::make_unique<LocalChoiceControl>("DOCK", dockSizes,
         shell_editor_ui::dockControlCount(getRootWindowState()) - 1);
     unitDockSizeControl->setName("DOCK\nSIZE"); // Preserve existing dock pins.
     unitDockSizeControl->setBottomIndicatorsVisible(false, false);
@@ -106,7 +110,7 @@ void AvaAudioProcessorEditor::setupShellControls()
     unitDockSizeControl->setBottomActions({{"HIDE",
         [safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this)]
         {
-            // A pinned BM-DOCK can also be clicked in compact mode. Expand first
+            // A pinned DOCK can also be clicked in compact mode. Expand first
             // so hiding never strands the user in an empty compact window.
             juce::MessageManager::callAsync([safe]
             {

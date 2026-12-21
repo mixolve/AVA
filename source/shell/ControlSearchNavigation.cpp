@@ -73,7 +73,10 @@ std::vector<ControlSearchEntry> AvaAudioProcessorEditor::findControls(const juce
                 append("SND", path.joinIntoString(" / ") + " / SND", component);
             }
             if (title == "WIN-S")
+            {
                 for (auto alias : {"WINDOW", "HEIGHT"}) append(alias, path.joinIntoString(" / "), component);
+                append("ZOOM", path.joinIntoString(" / ") + " / ZOOM", component);
+            }
             if (title == "NOTE-S" && control->getBottomValue() != nullptr)
                 append("BPM", path.joinIntoString(" / ") + " / BPM", component);
             if (title == "BYPASS" && control->getBottomValue() != nullptr)

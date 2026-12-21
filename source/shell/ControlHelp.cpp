@@ -202,7 +202,7 @@ constexpr Hint controls[] {
     {"WINDOW", "Window height"},
     {"WIN-S", "Window height in rows"},
     {"HEIGHT", "Plugin window height in rows"},
-    {"BM-DOCK", "Bottom dock slot count"},
+    {"DOCK", "Dock slot count when the dock is collapsed"},
     {"OSC", "Open Sound Control remote on or off"},
     {"HOST&PORTS", "OSC network address and ports"},
     {"INPORT", "Input port for OSC"},
@@ -445,7 +445,7 @@ juce::String embeddedActionHint(juce::Button& button)
         return copy ? lookup("module-copy-settings", identities) : lookup("module-paste-settings", identities);
     }
     if (label == "?") return "Turns these hover hints on or off";
-    if (label == "HIDE" && owner == "BM-DOCK") return "Hides or shows the dock. Pinned controls stay pinned";
+    if (label == "HIDE" && owner == "DOCK") return "Hides or shows the dock. Pinned controls stay pinned";
     if (label == "RANDOM" && (owner == "SEED-1" || owner == "SEED-2"))
         return "Picks a new random seed for this voice";
     if (label == "ADD" || label == "AD") return "Adds a new filter and selects it";

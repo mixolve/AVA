@@ -849,9 +849,9 @@ AvaAudioProcessorEditor::DockControls::DockControls()
 {
     setInterceptsMouseClicks(false, true);
     collapse.setTitle("Collapse or expand dock");
-    collapse.setButtonText("C");
+    collapse.setButtonText("CMP");
     vertical.setTitle("Vertical dock");
-    vertical.setButtonText("V");
+    vertical.setButtonText("VRT");
     addAndMakeVisible(collapse);
     addAndMakeVisible(vertical);
     add.setTitle("Add link group");
@@ -938,8 +938,11 @@ void AvaAudioProcessorEditor::layoutQuickAccessStrip()
     dockControls.vertical.setEnabled(isDockOnly());
     dockControls.setLinkMode(linkNavigation && !isDockOnly());
     const auto occupied = int(quickAccessItems.size());
+    // The configured count is the collapsed size; expanded, cells follow the pinned controls
+    // and empty ones only fill the width.
     quickAccessContent.layoutTrailingSlots(occupied,
-        vertical ? viewportBounds.getHeight() : viewportBounds.getWidth(), configuredCount, vertical);
+        vertical ? viewportBounds.getHeight() : viewportBounds.getWidth(),
+        isDockOnly() ? configuredCount : 0, vertical);
     const auto step = side + gap;
     if (vertical)
     {
@@ -1552,7 +1555,7 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
             }
         }
         if (auto* field = dynamic_cast<LocalChoiceControl*>(copy.get()); field != nullptr
-            && (field->getTitleText() == "MODE-S" || field->getTitleText() == "BM-DOCK"))
+            && (field->getTitleText() == "MODE-S" || field->getTitleText() == "DOCK"))
             if (auto* original = dynamic_cast<ParameterField*>(source)) field->mirrorBottomActions(*original);
         std::unique_ptr<AccessoryButton> accessoryCopy;
         if (auto* mirror = dynamic_cast<ParameterField*>(copy.get()))
@@ -1885,7 +1888,7 @@ void AvaAudioProcessorEditor::syncQuickAccessControls()
             if (auto* mirror = dynamic_cast<LocalChoiceControl*>(copy))
             {
                 if (original == abControl.get()) refreshABCompareCopyAction(*mirror);
-                if (original->getTitleText() == "MODE-S" || original->getTitleText() == "BM-DOCK")
+                if (original->getTitleText() == "MODE-S" || original->getTitleText() == "DOCK")
                     mirror->mirrorBottomActions(*original);
                 if (original->getTitleText() == "OSC" && oscPanel != nullptr) oscPanel->refreshStatusRow(*mirror);
                 if (original == unitNumberControl.get())

@@ -35,7 +35,7 @@ public:
 
         addControl(content, cycleEnabled, "Colours modules by their position in the chain");
         cycleEnabled.setToggleAppearance(true);
-        cycleLength = std::make_unique<LocalChoiceControl>("SIZE", cycleLengths(), int(module_colours::cycleSize) - 1);
+        cycleLength = std::make_unique<LocalChoiceControl>("SIZE", cycleLengths(), int(module_colours::cycleSize) - module_colours::cycleMinLength);
         addControl(content, *cycleLength, "After how many modules the colours start over");
         cycleEnabled.onValueChanged = [this]
         {
@@ -46,7 +46,7 @@ public:
         cycleLength->onValueChanged = [this]
         {
             auto settings = module_colours::read(windowState());
-            settings.cycleLength = cycleLength->getSelectedChoiceIndex() + 1;
+            settings.cycleLength = cycleLength->getSelectedChoiceIndex() + module_colours::cycleMinLength;
             save(settings);
         };
 
@@ -179,8 +179,8 @@ private:
     static juce::StringArray cycleLengths()
     {
         juce::StringArray choices;
-        for (size_t i = 0; i < module_colours::cycleSize; ++i)
-            choices.add(juce::String(int(i + 1)));
+        for (int length = module_colours::cycleMinLength; length <= int(module_colours::cycleSize); ++length)
+            choices.add(juce::String(length));
         return choices;
     }
 
@@ -195,7 +195,7 @@ private:
     {
         const auto settings = module_colours::read(windowState());
         cycleEnabled.setSelectedChoiceIndex(settings.cycleEnabled ? 1 : 0, false);
-        cycleLength->setSelectedChoiceIndex(settings.cycleLength - 1, false);
+        cycleLength->setSelectedChoiceIndex(settings.cycleLength - module_colours::cycleMinLength, false);
         for (size_t i = 0; i < groupTiles.size(); ++i)
             updateTile(*groupTiles[i], i == module_colours::dockColourIndex ? settings.dockColour : settings.groups[i]);
         for (size_t i = 0; i < cycleTiles.size(); ++i)

@@ -208,7 +208,7 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
     std::vector<juce::Component*> unitControls {
         opens1Control.get(), historyControl.get(),
         abControl.get(), globalBypassButton.get(),
-        unitZoomControl.get(), unitHeightControl.get(), unitDockSizeControl.get(),
+        unitHeightControl.get(), unitDockSizeControl.get(),
         unitSampleRateLabel.get(), clipCountControl.get()
     };
     // The header row stays put while modules scroll; its last cell belongs to VSCR.
@@ -236,7 +236,7 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
 
     // MODULES, UNIT, INSTANCE and XOVER share the header row; modules start below it.
     ensureModuleCatalog();
-    moduleCatalog->setNameAccent(palette.groupAccent(Group::modules));
+    moduleCatalog->setNameAccent(ava::ui_svg::paletteColour(ava::ui_svg::Palette::modules));
     if (moduleCatalog->getBounds() == headerBounds) moduleCatalog->resized();
     else moduleCatalog->setBounds(headerBounds);
     updateMainHeaderVisibility();

@@ -8,10 +8,11 @@ namespace module_colours
 {
 inline const juce::Identifier stateKey { "ava.editor.ui.module_colours" };
 inline constexpr size_t cycleSize = 6;
+inline constexpr int cycleMinLength = 2;
 
-enum class Group { unit, instance, modules, count };
+enum class Group { unit, instance, count };
 inline constexpr std::array<const char*, size_t(Group::count) + 1> groupLabels {
-    "UNIT", "INST&X", "MODULES", "TO-DOCK"
+    "UNIT", "INST&X", "TO-DOCK"
 };
 inline constexpr juce::uint32 defaultDockColour = 0xffffffffu;
 inline constexpr size_t dockColourIndex = size_t(Group::count);
@@ -19,7 +20,7 @@ inline constexpr size_t dockColourIndex = size_t(Group::count);
 inline juce::uint32 defaultGroupColour(size_t index)
 {
     using ava::ui_svg::Palette;
-    constexpr std::array roles {Palette::unit, Palette::instance, Palette::modules};
+    constexpr std::array roles {Palette::unit, Palette::instance};
     return ava::ui_svg::paletteColour(roles[index]).getARGB();
 }
 
@@ -100,7 +101,7 @@ inline std::optional<Settings> decode(const juce::var& value)
     const auto enabled = next();
     if (enabled == "0" || enabled == "1") settings.cycleEnabled = enabled == "1";
     const auto length = next().getIntValue();
-    if (juce::isPositiveAndBelow(length - 1, int(settings.cycle.size()))) settings.cycleLength = length;
+    if (length >= cycleMinLength && length <= int(settings.cycle.size())) settings.cycleLength = length;
     const auto readColour = [&](juce::uint32& colour)
     {
         if (const auto parsed = parseHex(next())) colour = *parsed;

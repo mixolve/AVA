@@ -433,7 +433,7 @@ private:
     std::unique_ptr<ParameterControl> globalBypassButton;
     std::unique_ptr<PushControl> historyControl;
     std::unique_ptr<LocalChoiceControl> abControl;
-    std::unique_ptr<LocalChoiceControl> unitZoomControl;
+    LocalChoiceControl* unitZoomControl = nullptr; // Owned by unitHeightControl as its footer value.
     std::unique_ptr<LocalChoiceControl> unitHeightControl;
     std::unique_ptr<LocalChoiceControl> unitDockSizeControl;
     std::unique_ptr<SquareTextLabel> unitSampleRateLabel, clipCountControl, instanceClipCountControl, linkStatusControl;
