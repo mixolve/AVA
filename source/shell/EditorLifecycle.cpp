@@ -117,15 +117,13 @@ void AvaAudioProcessorEditor::timerCallback()
     commitPendingHistorySnapshot();
     updateUndoRedoButtons();
 
-    const auto activeModule = audioProcessor.getActiveModule();
-    const auto moduleStateChanged = displayedModule != activeModule;
     const bool bandChanged = observedSelectedBand != audioProcessor.getSelectedCrossoverRange();
     const bool modelChanged = observedEditorModelRevision != audioProcessor.getEditorModelRevision();
 
     if (!processorStateResyncPending.load() && !audioProcessor.isRestoringState()
         && !isMouseButtonDown(true))
     {
-        if (moduleStateChanged || bandChanged)
+        if (bandChanged)
             resyncEditorFromProcessorState();
         else if (modelChanged)
             scheduleModuleControlsRefresh(true);
@@ -138,12 +136,6 @@ void AvaAudioProcessorEditor::timerCallback()
     const auto now = juce::Time::getMillisecondCounter();
     if (linkingViewport.isShowing() && now - lastHostSlotClipboardCheckMs >= 500)
         refreshHostSlotClipboardState();
-    if (controlSearchPanel != nullptr && controlSearchPanel->isShowing()
-        && now - lastHostTrackNameRefreshMs >= 250)
-    {
-        lastHostTrackNameRefreshMs = now;
-    }
-
     {
         if (clipEventCount != lastClipEventCount)
         {

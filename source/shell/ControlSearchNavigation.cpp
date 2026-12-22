@@ -39,11 +39,6 @@ std::vector<ControlSearchEntry> AvaAudioProcessorEditor::findControls(const juce
         // An inactive BAND's stale block rows can still be children of ALL with
         // zero/invisible bounds. They must not pollute the current band's search.
         if (component.getParentComponent() == &instanceContent && !component.isVisible()) return;
-        // A disabled module has no target in the ALL viewport. Collapsed blocks,
-        // by contrast, are indexed with their children so a result can reopen them.
-        if (&component == &eqlContent
-            && audioProcessor.isOriginalModuleBypassed(audioProcessor.getSelectedCrossoverRange(),
-                                                      module_order::eql)) return;
         if (&component == dynModuleEditor.get() && !component.isVisible()) return;
         // Filter objects are allocated at maximum capacity but only the active
         // ones have a position in the EQL page.

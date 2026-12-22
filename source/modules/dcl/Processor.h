@@ -21,7 +21,7 @@ public:
     void prepare(double sampleRate) noexcept;
     void reset() noexcept;
     void setParameters(const Parameters& p) noexcept;
-    bool isActive() const noexcept { return !parameters.hidden && !parameters.bypassed; }
+    bool isActive() const noexcept { return parameters.active; }
     int getLatencySamples() const noexcept { return isActive() ? latencySamples : 0; }
     void process(double& left, double& right, bool stereo) noexcept;
     std::uint64_t getRepairedClickCount() const noexcept { return repairedClickCount.load(std::memory_order_relaxed); }

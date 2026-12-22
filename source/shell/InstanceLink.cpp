@@ -87,7 +87,7 @@ namespace
 constexpr const char* unitSyncProperties[] {
     AvaAudioProcessor::linkUuidStateKey, AvaAudioProcessor::linkCountStateKey,
     AvaAudioProcessor::linkTargetsStateKey, AvaAudioProcessor::linkSendStateKey,
-    AvaAudioProcessor::linkReceiveStateKey, AvaAudioProcessor::linkPausedStateKey,
+    AvaAudioProcessor::linkReceiveStateKey,
     AvaAudioProcessor::linkUnitNumberStateKey, AvaAudioProcessor::hostBypassStateKey,
     shell_editor_ui::controlTextureSeedProperty
 };

@@ -665,16 +665,6 @@ void HeaderControlRow::setModuleActions(const ModuleActions& actions, const juce
     scrollControl->setBottomActionEnabled("DN", actions.canMove(1));
 }
 
-void HeaderControlRow::setScrollAction(ScrollAction action)
-{
-    if (scrollControl == nullptr) return;
-    scrollControl->setPermanentFooterActions(true);
-    scrollControl->setBottomActions({{action.label, action.trigger, action.isActive}});
-    for (auto* child : scrollControl->getChildren())
-        if (auto* button = dynamic_cast<juce::Button*>(child); button != nullptr && button->getButtonText() == action.label)
-            button->setComponentID(action.componentId);
-}
-
 void HeaderControlRow::setScrollActions(ScrollAction first, ScrollAction second, bool permanentFooter)
 {
     if (scrollControl == nullptr) return;

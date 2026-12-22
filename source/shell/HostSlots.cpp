@@ -351,9 +351,6 @@ juce::RangedAudioParameter* AvaAudioProcessor::findLocalHostSlotTarget(const juc
         return ava::module_stack::find(stack, slotUid) != nullptr ? found->second.get() : nullptr;
     }
 
-    for (const auto& module : module_bypass::descriptions)
-        if (parameterId == module.bypassStateKey) return moduleBypassTargets[size_t(module.id)].get();
-
     const auto findInModule = [&parameterId] (auto* processor) -> juce::RangedAudioParameter*
     {
         return processor != nullptr ? processor->getValueTreeState().getParameter(parameterId) : nullptr;
@@ -453,13 +450,6 @@ void AvaAudioProcessor::refreshHostSlotTargets()
     // but never automatically refill a slot after the user removes it.
     if (!suppressHostStateNotifications.load(std::memory_order_relaxed))
     {
-        const auto isInstanceSwitch = [] (const juce::String& id)
-        {
-            int instanceId = 0;
-            juce::String local;
-            return ava::routing::parseParameterTarget(id, instanceId, local)
-                && (local == paramInstanceMuteId || local == paramGlobalBypassId);
-        };
         for (int slot = 0; slot < assignableHostSlotCount; ++slot)
         {
             const auto key = getHostSlotTargetStateKey(slot);
@@ -469,8 +459,8 @@ void AvaAudioProcessor::refreshHostSlotTargets()
             // temporarily unavailable during an offline freeze/restore.
             int instanceId = 0;
             juce::String local;
-            if (isInstanceSwitch(assigned)
-                && ava::routing::parseParameterTarget(assigned, instanceId, local)
+            if (ava::routing::parseParameterTarget(assigned, instanceId, local)
+                && (local == paramInstanceMuteId || local == paramGlobalBypassId)
                 && ava::routing::findStateNode(topology.nodes, instanceId) == nullptr)
                 parameters.state.removeProperty(key, nullptr);
         }

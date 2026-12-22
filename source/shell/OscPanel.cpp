@@ -10,7 +10,7 @@ OscPanel::OscPanel(Actions actionsIn) : actions(std::move(actionsIn))
     enableControl = std::make_unique<LocalChoiceControl>("OSC", juce::StringArray { "OFF", "ON" }, 0);
     enableControl->setToggleAppearance(true);
     enableControl->getProperties().set("unitWideDockControl", true);
-    enableControl->setBottomIndicatorsVisible(false, false);
+    enableControl->setBypassIndicatorVisible(false);
     enableControl->onValueChanged = [this]
     {
         auto settings = actions.getSettings();
@@ -23,7 +23,7 @@ OscPanel::OscPanel(Actions actionsIn) : actions(std::move(actionsIn))
     const auto makePortControl = [this](const juce::String& name, bool input, int defaultPort)
     {
         auto control = std::make_unique<TextControl>(name, juce::String(defaultPort));
-        control->setBottomIndicatorsVisible(false, false);
+        control->setBypassIndicatorVisible(false);
         control->onValueChanged = [this, input](const juce::String& text)
         {
             const auto digits = text.trim();
@@ -53,7 +53,7 @@ OscPanel::OscPanel(Actions actionsIn) : actions(std::move(actionsIn))
     outputHostControl->setBottomValue(std::move(input));
     outputHostControl->setSecondBottomValue(std::move(output));
     outputHostControl->setFittedText();
-    outputHostControl->setBottomIndicatorsVisible(false, false);
+    outputHostControl->setBypassIndicatorVisible(false);
     outputHostControl->onValueChanged = [this](const juce::String& text)
     {
         const auto host = text.trim();

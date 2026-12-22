@@ -31,21 +31,6 @@ void storeBinaryModuleState(juce::ValueTree& state,
 
 }
 
-void AvaAudioProcessor::removeModuleStateProperties(juce::ValueTree& state) const
-{
-    state.removeProperty(activeModuleStateKey, nullptr);
-    state.removeProperty(eqlModuleStateKey, nullptr);
-    state.removeProperty(blockChainModuleStateKey, nullptr);
-    state.removeProperty(dynModuleStateKey, nullptr);
-    state.removeProperty(moduleStackStateKey, nullptr);
-    for (size_t range = 0; range < ava::crossover::BufferRouter::numRanges; ++range)
-        state.removeProperty(getEditorFilterDisplayOrderStateKey(range), nullptr);
-    // The slot-to-parameter assignment is independent persistent state. A
-    // render-side snapshot may temporarily omit a module object; that must
-    // not erase its mapping from a project or A/B snapshot. Real removals are
-    // handled explicitly by deleteModuleSlot / clearHostSlotAssignment.
-}
-
 void AvaAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
     // A host may request the chunk when the editor opens. Do not repeat the
@@ -122,25 +107,10 @@ void AvaAudioProcessor::writeStateInformation(juce::MemoryBlock& destData, const
     // because a temporary offline render model cannot resolve the target.
     // The host parameter IDs remain fixed and the model is re-bound on load.
 
-    // Keep all loaded module states even during a transient `none` selection.
-    // Losing the CHAIN state here would also lose LISTEN and the other blocks.
-    auto active = getActiveModule();
-    if (active == ActiveModule::none)
-    {
-        if (getBlockChainProcessor() != nullptr) active = ActiveModule::chain;
-        else if (getDynModuleProcessor() != nullptr) active = ActiveModule::dyn;
-        else if (getEqlProcessorBank() != nullptr) active = ActiveModule::eql;
-    }
-    if (active != ActiveModule::none)
-    {
-        state.setProperty(activeModuleStateKey, stateIdForModule(active), nullptr);
-        storeBinaryModuleState(state, eqlModuleStateKey, getEqlProcessorBank());
-        storeBinaryModuleState(state, blockChainModuleStateKey, getBlockChainProcessor());
-        storeBinaryModuleState(state, dynModuleStateKey, getDynModuleProcessor());
-        saveModuleCopies(state);
-    }
-    else
-        removeModuleStateProperties(state);
+    storeBinaryModuleState(state, eqlModuleStateKey, getEqlProcessorBank());
+    storeBinaryModuleState(state, blockChainModuleStateKey, getBlockChainProcessor());
+    storeBinaryModuleState(state, dynModuleStateKey, getDynModuleProcessor());
+    saveModuleCopies(state);
 
     if (includeABCompareState)
         shell_state_serialization::storeABCompareState(state, *this);

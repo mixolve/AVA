@@ -16,12 +16,12 @@ public:
         {
             processingInputControl = std::make_unique<ChoiceControl>(owner.valueTreeState,
                 owner.config.processingInputParameterId, "CH-IN");
-            processingInputControl->setBottomIndicatorsVisible(false, false);
+            processingInputControl->setBypassIndicatorVisible(false);
         }
         const auto makeParameter = [this](const juce::String& id, const char* label)
         {
             auto control = std::make_unique<ParameterControl>(owner.valueTreeState, id, label, 0);
-            control->setBottomIndicatorsVisible(false, false);
+            control->setBypassIndicatorVisible(false);
             return control;
         };
         splitCountControl = makeParameter(owner.config.makeCrossoverSplitCountParameterId(), "XOVERS");
@@ -39,7 +39,7 @@ public:
         soloModeControl = std::make_unique<LocalChoiceControl>("MODE-S",
             juce::StringArray { "EXCL", "INCL" }, 0);
         soloModeControl->setComponentID("SOLO-MODE");
-        soloModeControl->setBottomIndicatorsVisible(false, false);
+        soloModeControl->setBypassIndicatorVisible(false);
         soloModeControl->onValueChanged = [this]
         {
             owner.setManualSoloInclusive(soloModeControl->getSelectedChoiceIndex() == 1);
@@ -49,7 +49,7 @@ public:
             auto control = std::make_unique<ParameterControl>(owner.valueTreeState,
                 owner.config.makeCrossoverParameterId(splitParameterSuffixes[index]),
                 splitLabels[index], owner.config.crossoverDecimals);
-            control->setBottomIndicatorsVisible(false, false);
+            control->setBypassIndicatorVisible(false);
             control->setNameAction([this, index] { showSplit((index + 1) % splitControls.size()); });
             splitCycle->addChildComponent(*control);
             splitControls[index] = std::move(control);
@@ -66,7 +66,7 @@ public:
         showSplit(0);
         syncTypeControl = std::make_unique<ChoiceControl>(owner.valueTreeState,
             owner.config.makeCrossoverParameterId("sync-type"), "NOTE-S");
-        syncTypeControl->setBottomIndicatorsVisible(false, false);
+        syncTypeControl->setBypassIndicatorVisible(false);
         auto bpm = std::make_unique<ParameterControl>(owner.valueTreeState,
             owner.config.makeCrossoverParameterId("bpm"), "BPM", 2);
         bpmControl = bpm.get();

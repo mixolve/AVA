@@ -40,13 +40,18 @@ int Processor::getCorrModeIndex() const noexcept {
 bool Processor::isOfflineMode() const noexcept {
     const auto* v = parameters.getRawParameterValue(analysisModeParameterId); return v && v->load() >= 0.5f;
 }
-bool Processor::isSpecMapView() const noexcept {
-    const auto* v = parameters.getRawParameterValue(specViewParameterId);
-    return v && v->load() >= 0.5f;
+int Processor::readDisplayChoiceIndex(const juce::AudioProcessorValueTreeState& state) noexcept
+{
+    const auto* value = state.getRawParameterValue(displayChoiceParameterId);
+    return value != nullptr ? juce::jlimit(0, 4, juce::roundToInt(value->load())) : 0;
 }
-ana::AnalyzerPage Processor::getAnalyzerPageState() const noexcept {
-    const auto* v = parameters.getRawParameterValue(moduleParameterId);
-    return ana::analyzerPageFromIndex(v ? juce::roundToInt(v->load()) : 0);
+bool Processor::isSpecMapView() const noexcept
+{
+    return readDisplayChoiceIndex(parameters) == 2;
+}
+ana::AnalyzerPage Processor::getAnalyzerPageState() const noexcept
+{
+    return ana::analyzerPageForDisplay(readDisplayChoiceIndex(parameters));
 }
 bool Processor::isParameterEnabled(const char* id) const noexcept {
     const auto* v = getRawParameterValue(id); return v == nullptr || v->load() >= 0.5f;
@@ -73,9 +78,7 @@ bool Processor::setStateInformation(const void* data, int size) {
         restoringParameters.store(true, std::memory_order_release);
         pendingSemanticParameters.store(0, std::memory_order_release);
         cancelPendingUpdate();
-        const auto savedDisplay = ava::modules::state::readParameterPlainValue(state, displayChoiceParameterId);
         parameters.replaceState(state);
-        setDisplayChoice(savedDisplay ? juce::roundToInt(*savedDisplay) : getDisplayChoiceIndex());
         restoringParameters.store(false, std::memory_order_release);
         return true;
     }

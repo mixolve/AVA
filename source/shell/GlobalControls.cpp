@@ -19,13 +19,13 @@ void AvaAudioProcessorEditor::setupShellControls()
         audioProcessor.getRoutingOwner().getValueTreeState(),
         AvaAudioProcessor::paramGlobalBypassId, "BYPASS", 0);
     globalBypassButton->getProperties().set(juce::Identifier("oscParameterId"), AvaAudioProcessor::paramGlobalBypassId);
-    globalBypassButton->setBottomIndicatorsVisible(false, false);
+    globalBypassButton->setBypassIndicatorVisible(false);
     auto globalCompensationControl = std::make_unique<ParameterControl>(
         audioProcessor.getRoutingOwner().getValueTreeState(),
         AvaAudioProcessor::paramBypassCompensationId, "COMPENS", 2);
     globalCompensationControl->getProperties().set(juce::Identifier("oscParameterId"),
         AvaAudioProcessor::paramBypassCompensationId);
-    globalCompensationControl->setBottomIndicatorsVisible(false, false);
+    globalCompensationControl->setBypassIndicatorVisible(false);
     globalBypassButton->getProperties().set("sharedValueTitle", true);
     globalBypassButton->getProperties().set("footerValue", true);
     globalCompensationControl->setRangeIndicatorsVisible(false);
@@ -40,9 +40,9 @@ void AvaAudioProcessorEditor::setupShellControls()
 
     historyControl = std::make_unique<PushControl>("HISTORY", false);
     historyControl->getProperties().set("unitWideDockControl", true);
-    historyControl->setName("UNDO"); // Preserve the former undo dock identity.
+    historyControl->setName("HISTORY");
     historyControl->getProperties().set("pushActionLabel", "UNDO");
-    historyControl->setBottomIndicatorsVisible(false, false);
+    historyControl->setBypassIndicatorVisible(false);
     historyControl->onTrigger = [this]
     {
         performHistoryStep(HistoryAction::undo);
@@ -58,9 +58,9 @@ void AvaAudioProcessorEditor::setupShellControls()
     // COMPARE is an ordinary two-position discrete choice.
     abControl = std::make_unique<LocalChoiceControl>("COMPARE", juce::StringArray { "A", "B" },
         audioProcessor.getABCompareActiveSlot());
-    abControl->setName("ab"); // Preserve existing dock identity.
+    abControl->setName("COMPARE");
     abControl->setToggleAppearance(false);
-    abControl->setBottomIndicatorsVisible(false, false);
+    abControl->setBypassIndicatorVisible(false);
     abControl->onValueChanged = [this]
     {
         if (abControl->getSelectedChoiceIndex() != audioProcessor.getABCompareActiveSlot())
@@ -73,7 +73,7 @@ void AvaAudioProcessorEditor::setupShellControls()
     auto zoomControl = std::make_unique<LocalChoiceControl>("ZOOM", shell_editor_ui::zoomChoices(),
         shell_editor_ui::zoomChoiceIndex(shell_editor_ui::zoomStep(getWindowGeometryState())));
     unitZoomControl = zoomControl.get();
-    unitZoomControl->setBottomIndicatorsVisible(false, false);
+    unitZoomControl->setBypassIndicatorVisible(false);
     unitZoomControl->onValueChanged = [this]
     {
         getWindowGeometryState().setProperty(shell_editor_ui::key("zoom_step"),
@@ -85,7 +85,7 @@ void AvaAudioProcessorEditor::setupShellControls()
         shell_editor_ui::editorRows(getWindowGeometryState()) - minEditorRows, false);
     unitHeightControl->getProperties().set("unitWideDockControl", true);
     unitHeightControl->setName("WINDOW\nHEIGHT"); // Preserve existing dock pins.
-    unitHeightControl->setBottomIndicatorsVisible(false, false);
+    unitHeightControl->setBypassIndicatorVisible(false);
     unitHeightControl->onValueChanged = [this]
     {
         setExpandedWindowRows(unitHeightControl->getSelectedChoiceIndex() + minEditorRows);
@@ -101,7 +101,7 @@ void AvaAudioProcessorEditor::setupShellControls()
     unitDockSizeControl = std::make_unique<LocalChoiceControl>("DOCK", dockSizes,
         shell_editor_ui::dockControlCount(getRootWindowState()) - 1);
     unitDockSizeControl->setName("DOCK\nSIZE"); // Preserve existing dock pins.
-    unitDockSizeControl->setBottomIndicatorsVisible(false, false);
+    unitDockSizeControl->setBypassIndicatorVisible(false);
     unitDockSizeControl->onValueChanged = [this]
     {
         const auto size = unitDockSizeControl->getSelectedChoiceIndex() + 1;

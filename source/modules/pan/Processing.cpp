@@ -18,7 +18,7 @@ void PanoramaProcessor::setParameters(const ava::modules::panorama::Parameters& 
     gLL=std::cos(leftTheta)*gl;gLR=std::sin(leftTheta)*gl;
     gRL=std::cos(rightTheta)*gr;gRR=std::sin(rightTheta)*gr;
     constexpr double eps=1.e-9;
-    enabled=p.available() && (std::abs(gLL-1.)>eps || std::abs(gLR)>eps || std::abs(gRL)>eps || std::abs(gRR-1.)>eps);
+    enabled=p.active && (std::abs(gLL-1.)>eps || std::abs(gLR)>eps || std::abs(gRL)>eps || std::abs(gRR-1.)>eps);
 }
 void PanoramaProcessor::process(double& left,double& right) noexcept {
     if (!enabled) return;

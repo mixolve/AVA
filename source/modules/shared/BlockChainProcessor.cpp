@@ -81,7 +81,6 @@ bool BlockChainProcessor::setStateInformation(const void* data, const int sizeIn
             restoredState.getProperty("ava.nst.session." + juce::String(int(band))).toString());
     setParameterListenersEnabled(true);
     markParametersDirty();
-    syncParameters(true);
     return true;
 }
 
@@ -95,16 +94,11 @@ const juce::AudioProcessorValueTreeState& BlockChainProcessor::getValueTreeState
     return valueTreeState;
 }
 
-int BlockChainProcessor::getShiftLatencySamples() const noexcept
+int BlockChainProcessor::getMaximumBlockLatencySamples(ava::modules::chain::blocks::Id block,
+                                                       double sampleRate) const noexcept
 {
     const auto* core = processorBank.getProcessor(0);
-    return core != nullptr ? core->getShiftLatencySamples() : 0;
-}
-
-int BlockChainProcessor::getMaximumVarispeedLatencySamples() const noexcept
-{
-    const auto* core = processorBank.getProcessor(0);
-    return core != nullptr ? core->getMaximumVarispeedLatencySamples() : 0;
+    return core != nullptr ? core->getMaximumBlockLatencySamples(block, sampleRate) : 0;
 }
 
 size_t BlockChainProcessor::ensureRangeCount(const size_t rangeCount)

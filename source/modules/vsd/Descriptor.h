@@ -4,5 +4,5 @@
 namespace ava::modules::varispeed
 {
 inline constexpr ava::modules::chain::blocks::Description description {
-    ava::modules::chain::blocks::Id::varispeed, "VSD", "varispeed.bypass", "varispeed.hidden" };
+    ava::modules::chain::blocks::Id::varispeed, "VSD" };
 }

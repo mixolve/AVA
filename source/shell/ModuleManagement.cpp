@@ -19,33 +19,6 @@
 
 thread_local AvaAudioProcessor* AvaAudioProcessor::updatingSoloOwner = nullptr;
 
-const char* AvaAudioProcessor::stateIdForModule(const ActiveModule module) noexcept
-{
-    switch (module)
-    {
-        case ActiveModule::chain: return blockChainModuleId;
-        case ActiveModule::eql: return eqlModuleId;
-        case ActiveModule::dyn: return dynModuleId;
-        case ActiveModule::none: break;
-    }
-
-    return "";
-}
-
-AvaAudioProcessor::ActiveModule AvaAudioProcessor::moduleFromStateId(const juce::String& moduleId)
-{
-    if (moduleId == eqlModuleId)
-        return ActiveModule::eql;
-
-    if (moduleId == blockChainModuleId)
-        return ActiveModule::chain;
-
-    if (moduleId == dynModuleId)
-        return ActiveModule::dyn;
-
-    return ActiveModule::none;
-}
-
 juce::AudioProcessorValueTreeState& AvaAudioProcessor::getValueTreeState() noexcept
 {
     return parameters;
@@ -54,64 +27,6 @@ juce::AudioProcessorValueTreeState& AvaAudioProcessor::getValueTreeState() noexc
 const juce::AudioProcessorValueTreeState& AvaAudioProcessor::getValueTreeState() const noexcept
 {
     return parameters;
-}
-
-AvaAudioProcessor::ActiveModule AvaAudioProcessor::getActiveModule() const noexcept
-{
-    return activeModule.load(std::memory_order_acquire);
-}
-
-void AvaAudioProcessor::setActiveModule(const ActiveModule module)
-{
-    activeModule.store(module, std::memory_order_release);
-
-    const auto activeId = juce::String(stateIdForModule(module));
-
-    if (activeId.isNotEmpty())
-        parameters.state.setProperty(activeModuleStateKey, activeId, nullptr);
-    else
-        parameters.state.removeProperty(activeModuleStateKey, nullptr);
-}
-
-bool AvaAudioProcessor::loadModule(const ActiveModule module)
-{
-    const juce::ScopedLock ownerLock(getRoutingOwner().processingLock);
-    const juce::ScopedLock lock(processingLock);
-
-    if (module == ActiveModule::none)
-        return false;
-
-    const auto alreadyLoaded = module == ActiveModule::chain ? blockChainModuleProcessor != nullptr
-        : module == ActiveModule::dyn ? dynModuleProcessor != nullptr : eqlProcessorBank != nullptr;
-    if (alreadyLoaded)
-    {
-        setActiveModule(module);
-        notifyHostOfStateChange();
-        return true;
-    }
-
-    clearLoadedModuleStateListeners();
-    const auto wasProcessingPrepared = processingPrepared.load(std::memory_order_acquire);
-    const auto restoreProcessingPrepared = [this, wasProcessingPrepared]
-    {
-        if (wasProcessingPrepared && currentSampleRate > 0.0)
-            processingPrepared.store(true, std::memory_order_release);
-    };
-
-    if (! createModuleInstance(module))
-    {
-        restoreProcessingPrepared();
-        return false;
-    }
-
-    setActiveModule(module);
-    publishRenderGraph();
-    registerLoadedModuleStateListeners();
-    refreshHostSlotTargets();
-    updateShellLatency();
-    notifyHostOfStateChange();
-    restoreProcessingPrepared();
-    return true;
 }
 
 void AvaAudioProcessor::registerLoadedModuleStateListeners()
@@ -489,9 +404,6 @@ void AvaAudioProcessor::ensureActiveCrossoverRangeCount(const size_t rangeCount)
 
 void AvaAudioProcessor::valueTreePropertyChanged(juce::ValueTree& tree, const juce::Identifier& property)
 {
-    if (tree == parameters.state)
-        for (const auto& module : module_bypass::descriptions)
-            if (property == juce::Identifier(module.bypassStateKey)) { refreshModuleBypasses(); break; }
     // UI metadata is serialized alongside audio parameters. Inform the host
     // about those changes too, or reopening the plugin can restore an older
     // snapshot even though the APVTS currently contains the newer UI state.
@@ -519,9 +431,8 @@ void AvaAudioProcessor::valueTreePropertyChanged(juce::ValueTree& tree, const ju
     }
 }
 
-void AvaAudioProcessor::valueTreeRedirected(juce::ValueTree& tree)
+void AvaAudioProcessor::valueTreeRedirected(juce::ValueTree&)
 {
-    if (&tree == &parameters.state) refreshModuleBypasses();
     notifyHostOfStateChange();
 }
 
@@ -543,46 +454,6 @@ DynModuleProcessor* AvaAudioProcessor::getDynModuleProcessor() noexcept
 const DynModuleProcessor* AvaAudioProcessor::getDynModuleProcessor() const noexcept
 {
     return renderingOwner == this && renderingGraph != nullptr ? renderingGraph->dyn.get() : dynModuleProcessor.get();
-}
-
-bool AvaAudioProcessor::createModuleInstance(const ActiveModule module)
-{
-    const auto requiredRangeCount = getCrossoverSettings().activeSplitCount + 1;
-    const auto selectedRange = juce::jmin(selectedCrossoverRange.load(std::memory_order_relaxed),
-                                          requiredRangeCount - 1);
-    selectedCrossoverRange.store(selectedRange, std::memory_order_relaxed);
-
-    auto prepareModule = [this] (auto& processor)
-    {
-        if (currentSampleRate > 0.0 && preparedBlockSize > 0)
-            processor->prepareToPlay(currentSampleRate, preparedBlockSize);
-
-        return true;
-    };
-
-    switch (module)
-    {
-        case ActiveModule::eql:
-            eqlProcessorBank = std::make_shared<EqlProcessorBank>();
-            eqlProcessorBank->ensureRangeCount(requiredRangeCount);
-            eqlProcessorBank->setSelectedRange(selectedRange);
-            return prepareModule(eqlProcessorBank);
-
-        case ActiveModule::chain:
-            blockChainModuleProcessor = std::make_shared<BlockChainProcessor>(*this);
-            blockChainModuleProcessor->ensureRangeCount(requiredRangeCount);
-            return prepareModule(blockChainModuleProcessor);
-
-        case ActiveModule::dyn:
-            dynModuleProcessor = std::make_shared<DynModuleProcessor>(*this);
-            dynModuleProcessor->ensureRangeCount(requiredRangeCount);
-            return prepareModule(dynModuleProcessor);
-
-        case ActiveModule::none:
-            break;
-    }
-
-    return false;
 }
 
 EqlModuleProcessor* AvaAudioProcessor::getEqlModuleProcessor() noexcept
@@ -613,9 +484,6 @@ void AvaAudioProcessor::setSelectedCrossoverRange(const size_t rangeIndex)
     const auto activeRangeCount = static_cast<size_t>(getCrossoverSettings().activeSplitCount + 1);
     const auto selectedRange = juce::jmin(rangeIndex, activeRangeCount - 1);
     selectedCrossoverRange.store(selectedRange, std::memory_order_relaxed);
-    if (const auto it=moduleCopies.find(selectedModuleCopy.load());
-        it!=moduleCopies.end() && size_t(it->second->range)!=selectedRange)
-        selectedModuleCopy.store(-1);
     parameters.state.setProperty(crossover_ui::makeStatePropertyId("crossover", "visible_band_index"),
                                  static_cast<int>(selectedRange), nullptr);
     ensureActiveCrossoverRangeCount(activeRangeCount);
@@ -630,51 +498,6 @@ void AvaAudioProcessor::setSelectedCrossoverRange(const size_t rangeIndex)
 size_t AvaAudioProcessor::getSelectedCrossoverRange() const noexcept
 {
     return selectedCrossoverRange.load(std::memory_order_relaxed);
-}
-
-bool AvaAudioProcessor::isOriginalModuleBypassed(size_t rangeIndex, int moduleId) const noexcept
-{
-    if (rangeIndex >= originalModuleBypassMasks.size()) return false;
-    if (moduleId != module_order::eql && moduleId != module_order::dyn) return false;
-    return (originalModuleBypassMasks[rangeIndex].load(std::memory_order_acquire)
-            & (moduleId == module_order::eql ? 1u : 2u)) != 0;
-}
-
-void AvaAudioProcessor::setOriginalModuleBypassed(size_t rangeIndex, int moduleId, bool bypassed)
-{
-    if (rangeIndex >= originalModuleBypassMasks.size()) return;
-    if (moduleId != module_order::eql && moduleId != module_order::dyn) return;
-    const auto bit = moduleId == module_order::eql ? 1u : 2u;
-    const auto oldMask = originalModuleBypassMasks[rangeIndex].load(std::memory_order_acquire);
-    const auto newMask = bypassed ? oldMask | bit : oldMask & ~bit;
-    if (newMask == oldMask) return;
-    originalModuleBypassMasks[rangeIndex].store(newMask, std::memory_order_release);
-    parameters.state.setProperty(module_order::bandBypassKey(rangeIndex, moduleId), bypassed, nullptr);
-    updateShellLatency();
-    notifyHostOfStateChange();
-}
-
-unsigned AvaAudioProcessor::getModuleBypassMask() const noexcept
-{
-    if (renderingOwner == this && renderingGraph != nullptr && renderingGraph->buffers != nullptr) return audioBuffers().bypassMask;
-    // Per-band EQL/DYN availability is independent of module bypass.
-    return moduleBypasses.load(std::memory_order_acquire);
-}
-void AvaAudioProcessor::refreshModuleBypasses()
-{
-    unsigned mask = 0;
-    for (const auto& module : module_bypass::descriptions)
-        if (bool(parameters.state.getProperty(module.bypassStateKey, false))) mask |= 1u << module.id;
-    const auto changed = moduleBypasses.exchange(mask, std::memory_order_acq_rel) ^ mask;
-    for (const auto& module : module_bypass::descriptions)
-        if ((changed & (1u << module.id)) != 0)
-            if (auto* target = moduleBypassTargets[size_t(module.id)].get())
-                target->sendValueChangedMessageToListeners(target->getValue());
-}
-void AvaAudioProcessor::setModuleBypassed(int id, bool bypassed)
-{
-    if (!juce::isPositiveAndBelow(id, int(module_bypass::descriptions.size()))) return;
-    parameters.state.setProperty(module_bypass::descriptions[size_t(id)].bypassStateKey, bypassed, nullptr);
 }
 
 void AvaAudioProcessor::remapEqlFilterTargets(size_t band, const std::array<int, 64>& mapping, int copyUid)

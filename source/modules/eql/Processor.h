@@ -66,7 +66,6 @@ public:
     std::function<void(const FilterIndexMap&)> onFilterRemapped;
     std::function<void()> onLayoutChanged;
     std::optional<FilterIndexMap> removeFilter(int filterIndex) noexcept;
-    bool applyFilterOrder(const std::vector<int>& orderedFilterIndices) noexcept;
     void markEqlFiltersDirty() noexcept;
 
 private:

@@ -46,7 +46,6 @@ public:
     juce::VST3ClientExtensions* getVST3ClientExtensions() override { return &hostTrackContext; }
 
     const ava::host::TrackContext& getHostTrackContext() const { return getRoutingOwner().hostTrackContext; }
-    juce::String getHostTrackName() const { return getHostTrackContext().getDisplayName(); }
 
     inline static constexpr auto paramSyncTypeId = "sync-type";
     inline static constexpr auto paramBpmId = "bpm";
@@ -66,9 +65,7 @@ public:
     inline static constexpr auto linkCountStateKey = "ava.link.count";
     inline static constexpr auto linkSendStateKey = "ava.link.send";
     inline static constexpr auto linkReceiveStateKey = "ava.link.receive";
-    inline static constexpr auto linkPausedStateKey = "ava.link.paused";
     inline static constexpr auto linkUnitNumberStateKey = "ava.link.unit_number";
-    inline static constexpr auto activeModuleStateKey = "ava.active_module";
     inline static constexpr auto moduleStackStateKey = "ava.module_stacks_v1";
     inline static constexpr auto eqlModuleStateKey = "ava.eql_state";
     inline static constexpr auto blockChainModuleStateKey = "ava.chain_state";
@@ -76,16 +73,12 @@ public:
     inline static constexpr auto abCompareSnapshotAStateKey = "ava.ab_compare.a";
     inline static constexpr auto abCompareSnapshotBStateKey = "ava.ab_compare.b";
     inline static constexpr auto abCompareActiveSlotStateKey = "ava.ab_compare.active";
-    inline static constexpr auto eqlModuleId = "eql";
-    inline static constexpr auto blockChainModuleId = "chain";
-    inline static constexpr auto dynModuleId = "dyn";
     inline static constexpr auto oscEnabledStateKey = "ava.osc.enabled";
     inline static constexpr auto oscInputPortStateKey = "ava.osc.input_port";
     inline static constexpr auto oscOutputHostStateKey = "ava.osc.output_host";
     inline static constexpr auto oscOutputPortStateKey = "ava.osc.output_port";
     static constexpr int assignableHostSlotCount = 64;
     static constexpr int hostAutomationSlotCount = assignableHostSlotCount;
-    inline static constexpr auto hostSlotDefaultsKey="ava.host_slot.defaults_initialized";
     static constexpr int routingChannelCount = ava::channels::count;
     inline static constexpr auto paramProcessingInputId = "process-input";
     inline static constexpr auto paramOutputMuteId = "out-mute";
@@ -94,17 +87,6 @@ public:
     bool isProcessingInputAvailable(int choiceIndex) const;
     std::array<int, 2> getProcessingInputChannels() const noexcept;
 
-    enum class ActiveModule {
-        none,
-        chain,
-        eql,
-        dyn,
-    };
-    inline static constexpr std::array availableModules {
-        ActiveModule::chain,
-        ActiveModule::eql,
-        ActiveModule::dyn
-    };
     explicit AvaAudioProcessor(bool routingInstance = false);
     bool isRestoringState() const noexcept { return restoringModel.load(std::memory_order_acquire); }
     uint64_t getLinkSessionId() const noexcept { return linkSessionId; }
@@ -142,7 +124,6 @@ public:
     bool applyClipboardStateInformation(const void* data, int sizeInBytes);
     bool applyHistoryStateInformation(const void* data, int sizeInBytes);
     bool applyStateInformationForABCompare(const void* data, int sizeInBytes);
-    void removeModuleStateProperties(juce::ValueTree& state) const;
     int getABCompareActiveSlot() const noexcept;
     void setABCompareActiveSlot(int slot, bool notifyHost = true) noexcept;
     bool isABCompareSnapshotValid(int slot) const noexcept;
@@ -158,8 +139,6 @@ public:
     static juce::String getCrossoverParameterId(const char* suffix);
     static juce::String getCrossoverSoloParameterId(size_t rangeIndex);
     ava::crossover::Settings getCrossoverSettings() const noexcept;
-    static const char* stateIdForModule(ActiveModule module) noexcept;
-    ActiveModule getActiveModule() const noexcept;
     std::vector<ava::module_stack::Slot> getModuleStackForRange(size_t rangeIndex) const;
     int addModuleCopy(size_t rangeIndex, int type, std::optional<size_t> shownIndex = std::nullopt);
     int insertModuleAt(size_t rangeIndex, int type, size_t shownIndex);
@@ -167,21 +146,13 @@ public:
     bool setModuleSlotEnabled(size_t rangeIndex, int uid, bool enabled);
     bool isModuleSlotBypassed(size_t rangeIndex, int uid) const;
     bool moveModuleSlots(size_t rangeIndex, const std::vector<int>& order);
-    bool selectModuleCopy(int uid);
-    int getSelectedModuleCopy() const noexcept { return selectedModuleCopy.load(); }
     BlockChainProcessor* getCopiedBlockChainProcessor(int uid) noexcept;
     DynModuleProcessor* getCopiedDynProcessor(int uid) noexcept;
     std::shared_ptr<ava::modules::ana_module::Processor> getAnaProcessor(size_t band, int uid) const;
     std::shared_ptr<ava::modules::ana_module::WindowSession> getAnaWindowSession(
         size_t band, int uid, std::shared_ptr<ava::modules::ana_module::Processor>);
     EqlModuleProcessor* getCopiedEqlProcessor(int uid, size_t band) noexcept;
-    bool isOriginalModuleBypassed(size_t rangeIndex, int moduleId) const noexcept;
-    void setOriginalModuleBypassed(size_t rangeIndex, int moduleId, bool bypassed);
     bool setModuleSlotShown(size_t rangeIndex, int uid, bool shown);
-    unsigned getModuleBypassMask() const noexcept;
-    void setModuleBypassed(int id, bool bypassed);
-    void setActiveModule(ActiveModule module);
-    bool loadModule(ActiveModule module);
     EqlModuleProcessor* getEqlModuleProcessor() noexcept;
     const EqlModuleProcessor* getEqlModuleProcessor() const noexcept;
     EqlProcessorBank* getEqlProcessorBank() noexcept;
@@ -324,12 +295,7 @@ private:
     void queueCurrentHostSlotValues();
     void invalidateHostSlotTargets();
     juce::RangedAudioParameter* findLocalHostSlotTarget(const juce::String& parameterId) const noexcept;
-    bool createModuleInstance(ActiveModule module);
-    static ActiveModule moduleFromStateId(const juce::String& moduleId);
-    bool shouldProcessModuleSlot(size_t band, const ava::module_stack::Slot& slot,
-                                 unsigned bypassMask) const noexcept;
-    ava::crossover::BufferRouter::RangeLatencies getModuleChainRangeLatencies(unsigned bypassMask = ~0u) const noexcept;
-    void refreshModuleBypasses();
+    ava::crossover::BufferRouter::RangeLatencies getModuleChainRangeLatencies() const noexcept;
     void registerModuleSlotBypassTarget(size_t band, int uid, int type);
     FilterParameterDomain getFilterParameterDomain(const juce::String& id) const;
     void remapEqlFilterTargets(size_t band, const std::array<int, 64>& mapping, int copyUid = -1);
@@ -357,7 +323,7 @@ private:
     void recordClippedBlock(const juce::AudioBuffer<float>& buffer, int offset, int samples) noexcept;
     void recordInstanceClippedBlock(const juce::AudioBuffer<float>& buffer, unsigned mask) noexcept;
     void processOwnBlock(juce::AudioBuffer<float>&, const juce::AudioBuffer<float>* routingInputs);
-    unsigned processChannelBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&,
+    unsigned processChannelBlock(juce::AudioBuffer<float>&,
                                  juce::AudioBuffer<float>* routingAndOutput = nullptr);
     unsigned processOwnChannels(juce::AudioBuffer<float>&);
     static void writeOutputChannels(juce::AudioBuffer<float>&, unsigned channelMask, bool muted);
@@ -370,12 +336,11 @@ private:
         int unselectedDelayPosition = 0, unselectedLatency = 0, blockSize = 0, maximumLatency = 0;
         juce::AudioBuffer<float> hostBypassDelay;
         int hostBypassDelayPosition = 0;
-        unsigned lastProcessingMask = 0, lastModuleBypassMask = 0;
+        unsigned lastProcessingMask = 0;
         ava::crossover::Settings settings;
         int inputChoice = 0;
         bool globalBypass = false, instanceBypass = false, instanceMuted = false, outputMuted = false;
         float instanceMuteGain = -1.0f;
-        unsigned bypassMask = 0;
     };
     struct ModuleCopy {
         int type = 0, range = 0;
@@ -530,19 +495,13 @@ private:
     std::array<ava::module_stack::Order, ava::crossover::BufferRouter::numRanges> moduleStacks;
     std::array<std::array<int, ava::module_stack::typeCount>, ava::crossover::BufferRouter::numRanges> lastCreatedModuleNumbers {};
     int nextModuleCopyUid = ava::module_stack::originalCount;
-    std::atomic<int> selectedModuleCopy { -1 };
-    void resetModuleCopies();
+    void initializeModuleStacks();
     void saveModuleCopies(juce::ValueTree& state) const;
     bool restoreModuleCopies(const juce::ValueTree& state);
     std::shared_ptr<ModuleCopy> makeModuleCopy(int type, int range);
-    std::array<std::unique_ptr<juce::RangedAudioParameter>, 3> moduleBypassTargets;
     // One stable, automatable BP proxy per MODULES tile, including module copies.
     std::unique_ptr<juce::RangedAudioParameter> unitClipClearTarget, instanceClipClearTarget;
     std::map<std::pair<size_t, int>, std::unique_ptr<juce::RangedAudioParameter>> moduleSlotBypassTargets;
-    std::atomic<unsigned> moduleBypasses { 0 };
-    // Local EQL/DYN visibility is independent for each crossover range.
-    std::array<std::atomic<unsigned>, ava::crossover::BufferRouter::numRanges> originalModuleBypassMasks {};
-    std::atomic<ActiveModule> activeModule { ActiveModule::none };
     std::atomic<bool> processingPrepared { false };
     std::atomic<bool> suppressHostStateNotifications { false };
     HistoryState history;

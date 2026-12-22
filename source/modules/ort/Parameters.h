@@ -3,9 +3,7 @@
 
 namespace ava::modules::ortho {
 struct Parameters {
-    bool hidden = false;
-    bool bypassed = false;
-    bool available() const noexcept { return !hidden && !bypassed; }
+    bool active = true;
     float degree=0.f;
     bool flipRight=false;
 };

@@ -80,7 +80,7 @@ private:
                               const juce::AudioBuffer<float>* sidechain, int sidechainOffset);
     std::array<std::array<std::atomic<float>*, numParameterSlots>, numRanges> rawRangeParameters {};
     std::array<std::array<std::atomic<float>*, numParameterSlots>, numRanges> rawRangeBypasses {};
-    std::array<std::array<juce::RangedAudioParameter*, 2 * dyn::parameters::linkedParameterSlots.size()>, numRanges> linkedParameters {};
+    std::array<std::array<juce::RangedAudioParameter*, dyn::parameters::linkedParameterSlots.size() + dyn::parameters::linkedBypassCount>, numRanges> linkedParameters {};
     std::array<dyn::dsp::DspCore::Parameters, numRanges> currentRangeParameters {};
     std::atomic<bool> parametersDirty { true };
     double cachedTempoBpm = 120.0;

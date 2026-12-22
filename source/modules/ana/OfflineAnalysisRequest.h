@@ -1,6 +1,5 @@
 #pragma once
 
-#include "OfflineSourceChoice.h"
 #include "ScopCrossover.h"
 #include "ScopSettings.h"
 #include "LvlsSettings.h"
@@ -31,13 +30,7 @@ struct AnalysisRequest
     int corrFftSize = fft::StereoFftStream::defaultFftSize;
     float corrFftOverlap = fft::StereoFftStream::defaultOverlap;
     int corrMode = ana::corr::defaultModeIndex;
-    int takeNumber = 0;
-    std::vector<SourceChoice> sourceChoices;
-    bool useHostTakeChoices = false;
     AnalyzerPage analyzerPage = AnalyzerPage::spec;
-    bool includeLvlsPeakRms = true;
-    bool includeLvlsLoudness = true;
-    bool includeLvlsMetrics = true;
     float lvlsRmsWindowMs = lvls::defaultRmsWindowMilliseconds;
     float lvlsPeakHoldMs = lvls::defaultPeakHoldMilliseconds;
     float compensationDb = 0.0f;
@@ -45,10 +38,7 @@ struct AnalysisRequest
 
     bool hasSameSettings(const AnalysisRequest& other) const
     {
-        if (! juce::exactlyEqual(compensationDb, other.compensationDb) || analyzerPage != other.analyzerPage
-            || takeNumber != other.takeNumber
-            || sourceChoices != other.sourceChoices
-            || useHostTakeChoices != other.useHostTakeChoices)
+        if (!juce::exactlyEqual(compensationDb, other.compensationDb) || analyzerPage != other.analyzerPage)
             return false;
 
         switch (analyzerPage)
@@ -77,10 +67,7 @@ struct AnalysisRequest
                     && corrMode == other.corrMode;
 
             case AnalyzerPage::lvls:
-                return includeLvlsPeakRms == other.includeLvlsPeakRms
-                    && includeLvlsLoudness == other.includeLvlsLoudness
-                    && includeLvlsMetrics == other.includeLvlsMetrics
-                    && juce::approximatelyEqual(lvlsRmsWindowMs, other.lvlsRmsWindowMs)
+                return juce::approximatelyEqual(lvlsRmsWindowMs, other.lvlsRmsWindowMs)
                     && juce::approximatelyEqual(lvlsPeakHoldMs, other.lvlsPeakHoldMs);
         }
 

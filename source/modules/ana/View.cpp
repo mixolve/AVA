@@ -757,7 +757,7 @@ PushControl* View::addAction(Row row, const juce::String& title, std::function<v
     auto field = std::make_unique<PushControl>(title, false);
     field->setName(title.toLowerCase());
     field->setComponentID("ana-" + title.toLowerCase().replaceCharacter(' ', '-'));
-    field->setBottomIndicatorsVisible(false, false);
+    field->setBypassIndicatorVisible(false);
     field->onTrigger = std::move(action);
     auto* result = field.get();
     fields[row].push_back({std::move(field), {}, std::move(enabled)});
@@ -770,7 +770,7 @@ LocalChoiceControl* View::addLocalChoice(Row row, const juce::String& title, con
     auto field = std::make_unique<LocalChoiceControl>(title, choices, 0);
     field->setName(title.toLowerCase());
     field->setComponentID("ana-" + title.toLowerCase().replaceCharacter(' ', '-'));
-    field->setBottomIndicatorsVisible(false, false);
+    field->setBypassIndicatorVisible(false);
     auto* result = field.get();
     field->onValueChanged = [result, onAction = std::move(action)] { onAction(result->getSelectedChoiceIndex()); };
     fields[row].push_back({std::move(field), {}, std::move(enabled)});
@@ -913,7 +913,7 @@ void View::buildControls()
     const auto embedValue = [this](juce::Component& group, ParameterField& field, bool showName = false)
     {
         field.getProperties().set("embeddedValueRow", true);
-        field.setBottomIndicatorsVisible(false, false);
+        field.setBypassIndicatorVisible(false);
         field.setRangeIndicatorsVisible(true);
         for (auto* child : field.getChildren())
             if (auto* box = dynamic_cast<ValueBoxComponent*>(child))
@@ -932,7 +932,7 @@ void View::buildControls()
     for (auto* field : {timeBase, timeMs, timeNote})
     {
         field->getProperties().set("embeddedValueRow", true);
-        field->setBottomIndicatorsVisible(false, false);
+        field->setBypassIndicatorVisible(false);
         field->setRangeIndicatorsVisible(true);
         for (auto* child : field->getChildren())
             if (auto* box = dynamic_cast<ValueBoxComponent*>(child))
@@ -1216,7 +1216,7 @@ void View::buildControls()
     auto* opacity = addParameter(scopRow, P::scopOpacityParameterId, "OPACITY");
     opacity->getProperties().set("embeddedValueRow", true);
     opacity->getProperties().set("controlHelp", "How solid or see-through the waveform is");
-    opacity->setBottomIndicatorsVisible(false, false);
+    opacity->setBypassIndicatorVisible(false);
     opacity->setRangeIndicatorsVisible(true);
     for (auto* child : opacity->getChildren())
         if (auto* box = dynamic_cast<ValueBoxComponent*>(child))

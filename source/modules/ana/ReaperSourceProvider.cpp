@@ -15,7 +15,7 @@ using Read = int (*)(Handle, int, int, double, int, double*);
 using Destroy = void (*)(Handle);
 using Changed = bool (*)(Handle);
 struct Entry {
-    ana::offline::SourceChoice choice;
+    ana::offline::TakeSegment segment;
     Handle accessor = nullptr;
     double start = 0.0;
     int rate = 48000;
@@ -29,7 +29,7 @@ public:
     AccessorReader(const Entry& e, Read read, float gainIn)
         : juce::AudioFormatReader(nullptr, "REAPER Audio Accessor"), entry(e), readApi(read), gain(gainIn) {
         sampleRate = e.rate; numChannels = 2; bitsPerSample = 32; usesFloatingPointData = true;
-        lengthInSamples = juce::int64(std::ceil(e.choice.playbackDurationSeconds * sampleRate));
+        lengthInSamples = juce::int64(std::ceil(e.segment.playbackDurationSeconds * sampleRate));
     }
     bool readSamples(int* const* dest, int channels, int destOffset, juce::int64 position, int count) override {
         if (count <= 0) return true;
@@ -47,8 +47,8 @@ public:
             if (dest[c]) {
                 auto* out = reinterpret_cast<float*>(dest[c]) + destOffset + int(first - position);
                 for (int i = 0; i < frames; ++i) {
-                    const auto value = interleaved[size_t(i) * 2 + size_t(c)] * gain;
-                    out[i] = std::isfinite(value) ? float(value) : 0.0f;
+                    const auto value = float(interleaved[size_t(i) * 2 + size_t(c)] * gain);
+                    out[i] = std::isfinite(value) ? value : 0.0f;
                 }
             }
         return true;
@@ -59,7 +59,7 @@ private:
     float gain;
     std::vector<double> interleaved;
 };
-struct CatalogItem { Handle item, take; int takeNumber; double position, length; };
+struct CatalogItem { Handle item, take; double position, length; };
 }
 struct ReaperSourceProvider::Batch {
     std::vector<Entry> entries;
@@ -89,7 +89,7 @@ std::shared_ptr<const ana::offline::AnalysisResult> ReaperSourceProvider::getRes
     return retainedResult;
 }
 int ReaperSourceProvider::getProgress() const { return !sourceUnavailable && worker ? worker->getProgress() : -1; }
-void ReaperSourceProvider::temporarilyUnavailable(const char* message)
+void ReaperSourceProvider::temporarilyUnavailable()
 {
     // Never keep reading an accessor after the host context has disappeared.
     // Retain the completed result for recovery, but signal ER while unavailable.
@@ -102,7 +102,6 @@ void ReaperSourceProvider::temporarilyUnavailable(const char* message)
         signature = std::move(previousSignature);
     }
     sourceUnavailable = true;
-    status = message;
 }
 void ReaperSourceProvider::request(Processor& p, size_t columns, bool force, bool map, size_t rows) {
     const auto page = p.getAnalyzerPageState();
@@ -117,11 +116,11 @@ void ReaperSourceProvider::request(Processor& p, size_t columns, bool force, boo
     if (force) update(p, true);
 }
 void ReaperSourceProvider::update(Processor& p, bool force) {
-    if (!p.isOfflineMode()) { if (worker || batch || retainedResult) stop(); status.clear(); return; }
+    if (!p.isOfflineMode()) { if (worker || batch || retainedResult) stop(); return; }
     const auto now = juce::Time::getMillisecondCounter();
     if (!force && now - lastPoll < 350) return;
     lastPoll = now;
-    if (!isAvailable()) { temporarilyUnavailable("OFFLINE REQUIRES REAPER"); return; }
+    if (!isAvailable()) { temporarilyUnavailable(); return; }
     const auto location = context.getFxLocation();
     auto project = reinterpret_cast<Handle>(location.project);
     auto track = reinterpret_cast<Handle>(location.track);
@@ -143,7 +142,7 @@ void ReaperSourceProvider::update(Processor& p, bool force) {
     const auto destroy = api<Destroy>(context, "DestroyAudioAccessor");
     const auto read = api<Read>(context, "GetAudioAccessorSamples");
     if (!project || !countItems || !trackItem || !getTake || !itemValue || !create || !start || !end || !destroy || !read) {
-        temporarilyUnavailable("REAPER SOURCE API UNAVAILABLE"); return;
+        temporarilyUnavailable(); return;
     }
     const auto value = [&p](const char* id, float fallback = 0.0f) {
         const auto* v = p.getRawParameterValue(id); return v ? v->load(std::memory_order_relaxed) : fallback;
@@ -153,20 +152,25 @@ void ReaperSourceProvider::update(Processor& p, bool force) {
     std::vector<CatalogItem> items;
     const auto add = [&](Handle item) {
         if (!item || (validPointer && !validPointer(project, item, "MediaItem*"))) return;
-        int actual = takeNumber;
-        auto take = getTake(item, actual - 1);
-        if (!take && actual == 2) { actual = 1; take = getTake(item, 0); }
+        const auto audioTake = [&](int index) -> Handle
+        {
+            const auto take = getTake(item, index);
+            return take && (!validPointer || validPointer(project, take, "MediaItem_Take*"))
+                && (!isMidi || !isMidi(take)) ? take : nullptr;
+        };
+        auto take = audioTake(takeNumber - 1);
+        if (!take && takeNumber == 2) take = audioTake(0);
         const double pos = itemValue(item, "D_POSITION"), length = itemValue(item, "D_LENGTH");
-        if (take && (!validPointer || validPointer(project, take, "MediaItem_Take*")) && (!isMidi || !isMidi(take)) && std::isfinite(pos) && std::isfinite(length) && length > 0.0)
-            items.push_back({item, take, actual, pos, length});
+        if (take && std::isfinite(pos) && std::isfinite(length) && length > 0.0)
+            items.push_back({item, take, pos, length});
     };
     if (monitor && selectedCount && selectedItem && selectedCount(project) > 0) {
         for (int i = 0, n = selectedCount(project); i < n; ++i) add(selectedItem(project, i));
     } else {
         if (monitor && selectedTrack) track = selectedTrack(project, 0);
-        if (!track && !monitor) { temporarilyUnavailable("REAPER TRACK UNAVAILABLE"); return; }
+        if (!track && !monitor) { temporarilyUnavailable(); return; }
         if (track && validPointer && !validPointer(project, track, "MediaTrack*")) {
-            temporarilyUnavailable("REAPER TRACK UNAVAILABLE"); return;
+            temporarilyUnavailable(); return;
         }
         if (track) for (int i = 0, n = countItems(track); i < n; ++i) add(trackItem(track, i));
     }
@@ -200,32 +204,31 @@ void ReaperSourceProvider::update(Processor& p, bool force) {
         candidate->read = read; candidate->destroy = destroy; candidate->changed = changed;
         for (const auto& i : items) {
             auto accessor = create(i.take);
-            if (!accessor) { sourceUnavailable = true; status = "CANNOT OPEN TAKE ACCESSOR"; return; }
+            if (!accessor) { sourceUnavailable = true; return; }
             if (validate) validate(accessor);
             Entry e; e.accessor = accessor; e.rate = rate; e.start = start(accessor);
             const auto duration = end(accessor) - e.start;
             if (!std::isfinite(e.start) || !std::isfinite(duration) || duration <= 0.0) {
-                destroy(accessor); sourceUnavailable = true; status = "TAKE ACCESSOR NOT READY"; return;
+                destroy(accessor); sourceUnavailable = true; return;
             }
-            e.choice.sourceId = key(i.item); e.choice.takeId = key(i.take); e.choice.takeNumber = i.takeNumber;
-            e.choice.playbackStartSeconds = i.position; e.choice.playbackDurationSeconds = std::min(i.length, duration);
-            e.choice.sourceStartSeconds = 0.0; e.choice.playRate = 1.0; e.choice.gain = 1.0; e.choice.hostEnumerated = true;
+            e.segment = {i.position, std::min(i.length, duration)};
             candidate->entries.push_back(std::move(e));
         }
         batch = std::move(candidate);
         const auto* immutableBatch = batch.get();
-        worker = std::make_unique<ana::offline::Worker>("AVA ANA offline", [immutableBatch](const auto& request, const auto& cancel, const auto& progress) {
-            const auto factory = [immutableBatch, gain = juce::Decibels::decibelsToGain(request.compensationDb)](const ana::offline::SourceChoice& choice) -> std::unique_ptr<juce::AudioFormatReader> {
-                for (const auto& e : immutableBatch->entries) if (e.choice.takeId == choice.takeId)
-                    return std::make_unique<AccessorReader>(e, immutableBatch->read, gain);
-                return {};
+        worker = std::make_unique<ana::offline::Worker>("AVA ANA offline", [immutableBatch, rate](const auto& request, const auto& cancel, const auto& progress) {
+            const auto factory = [immutableBatch, gain = juce::Decibels::decibelsToGain(request.compensationDb)](size_t index) -> std::unique_ptr<juce::AudioFormatReader> {
+                return std::make_unique<AccessorReader>(immutableBatch->entries[index], immutableBatch->read, gain);
             };
-            return ana::offline::analyseReaperSources(factory, request, request.revision, cancel, progress);
+            std::vector<ana::offline::TakeSegment> segments;
+            segments.reserve(immutableBatch->entries.size());
+            for (const auto& entry : immutableBatch->entries) segments.push_back(entry.segment);
+            return ana::offline::analyseReaperSources(factory, segments, rate, request, cancel, progress);
         });
     }
     if (!worker || !batch) return;
     ana::offline::AnalysisRequest req;
-    req.analyzerPage = p.getAnalyzerPageState(); req.takeNumber = takeNumber; req.useHostTakeChoices = true;
+    req.analyzerPage = p.getAnalyzerPageState();
     req.compensationDb = value(Processor::compensationParameterId);
     req.frequencies = p.getCrossoverFrequencies(); req.crossoverCount = p.getCrossoverCount();
     req.scopSlopeDbPerOctave = value(Processor::scopSlopeParameterId);
@@ -242,9 +245,7 @@ void ReaperSourceProvider::update(Processor& p, bool force) {
     req.corrMode = p.getCorrModeIndex();
     req.lvlsRmsWindowMs = value(Processor::lvlsRmsWindowMsParameterId, ana::lvls::defaultRmsWindowMilliseconds);
     req.lvlsPeakHoldMs = value(Processor::lvlsPeakHoldMsParameterId, ana::lvls::defaultPeakHoldMilliseconds);
-    for (const auto& e : batch->entries) req.sourceChoices.push_back(e.choice);
-    status = batch->entries.empty() ? "NO AUDIO TAKES" : juce::String(int(batch->entries.size())) + " TAKE(S)";
-    worker->request(std::move(req), force);
+    worker->request(std::move(req));
     if (worker->getAnalysisResult()) retainedResult.reset();
 }
 }

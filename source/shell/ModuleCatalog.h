@@ -16,7 +16,7 @@ public:
 
     ModuleCatalog(Actions actionsIn, juce::AudioProcessorValueTreeState& state)
         : actions(std::move(actionsIn)), viewState(state.state),
-          catalogOrder(shell_editor_ui::inactiveModulesOrder(viewState))
+          catalogOrder(shell_editor_ui::moduleCatalogOrder(viewState))
     {
         getProperties().set("disableDockSelection", true);
         addAndMakeVisible(block);
@@ -42,7 +42,7 @@ public:
     void refreshIfChanged()
     {
         if (dragging) return;
-        const auto saved = shell_editor_ui::inactiveModulesOrder(viewState);
+        const auto saved = shell_editor_ui::moduleCatalogOrder(viewState);
         if (saved == catalogOrder) return;
         catalogOrder = saved;
         layoutCatalog();
@@ -94,7 +94,7 @@ private:
         const auto gap = getUiGap(*this);
         const auto step = square + gap;
         const std::array<juce::Component*, 1> grid { &catalogGrid };
-        // Always the same four tiles: a wider window adds none, a narrower one scrolls.
+        // Four catalog tiles share a horizontal row.
         constexpr int columns = module_order::catalogColumns;
         const std::array<int, 1> spans { columns };
         block.setBounds(0, 0, getWidth(), square);
@@ -127,7 +127,7 @@ private:
         const int target = 6 * (x / step) + 3 * column + gridRow;
         if (!juce::isPositiveAndBelow(target, int(catalogOrder.size()))) return;
 
-        // Preview against the original dense order, preserving all modules.
+        // Preview against the original cell placement.
         auto next = catalogBeforeDrag;
         const auto source = std::find(next.begin(), next.end(), id);
         if (source == next.end()) return;
@@ -154,7 +154,7 @@ private:
         if (!inside) catalogOrder = catalogBeforeDrag;
         layoutCatalog();
         if (catalogOrder != catalogBeforeDrag)
-            viewState.setProperty(shell_editor_ui::inactiveModulesOrderKey,
+            viewState.setProperty(shell_editor_ui::moduleCatalogOrderKey,
                                   shell_editor_ui::serialiseCatalogLayout(catalogOrder), nullptr);
     }
 

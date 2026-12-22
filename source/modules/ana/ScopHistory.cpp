@@ -15,7 +15,6 @@ void ScopHistory::reset(const size_t columnCount,
 {
     timeMilliseconds = newTimeMilliseconds;
     bandCount = activeBandCount;
-    containsRecordedData = false;
     channelModes = modes;
     readCursor = writeCursor;
     columnSampleProgress = 0.0;
@@ -125,7 +124,6 @@ void ScopHistory::clearRecordedData()
     for (auto& band : bands)
         clearEnvelopes(band);
     clearEnvelopes(wideband);
-    containsRecordedData = false;
 }
 
 void ScopHistory::resetColumnAccumulator()
@@ -197,7 +195,6 @@ void ScopHistory::appendColumn(const size_t activeBandCount)
         envelope.maximums.back() = widebandColumnMaximums[modeIndex];
     }
 
-    containsRecordedData = true;
 }
 
 void ScopHistory::writeColumn(const size_t activeBandCount, const size_t columnIndex)
@@ -223,6 +220,5 @@ void ScopHistory::writeColumn(const size_t activeBandCount, const size_t columnI
         wideband[modeIndex].maximums[columnIndex] = widebandColumnMaximums[modeIndex];
     }
 
-    containsRecordedData = true;
 }
 }

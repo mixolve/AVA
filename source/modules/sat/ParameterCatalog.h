@@ -35,8 +35,6 @@ inline constexpr auto parameterCatalog = std::to_array<SlotDefinition>({
     {ParameterSlot::satDelta, {"sat.delta", ParameterType::boolean, 0, 1, 1, 0, ""}, {"SAT", "DELTA"}},
     {ParameterSlot::satDc, {"sat.dc", ParameterType::boolean, 0, 1, 1, 0, ""}, {"SAT", "DC BLOCK"}},
     {ParameterSlot::satAutoGain, {"sat.ag", ParameterType::boolean, 0, 1, 1, 0, ""}, {"SAT", "AUTO GAIN"}},
-    {ParameterSlot::satBypass, {"sat.bypass", ParameterType::boolean, 0, 1, 1, 0, ""}, {"SAT", "BYPASS"}},
-    {ParameterSlot::satHidden, {"sat.hidden", ParameterType::boolean, 0, 1, 1, 0, ""}, {"SAT", "HIDDEN"}},
     {ParameterSlot::satH1Phase, {"sat.h1.phase", ParameterType::boolean, 0, 1, 1, 0, ""}, {"SAT / H1", "INV"}},
     {ParameterSlot::satH2Phase, {"sat.h2.phase", ParameterType::boolean, 0, 1, 1, 0, ""}, {"SAT / H2", "INV"}},
     {ParameterSlot::satH3Phase, {"sat.h3.phase", ParameterType::boolean, 0, 1, 1, 0, ""}, {"SAT / H3", "INV"}},

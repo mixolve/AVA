@@ -32,7 +32,7 @@ private:
     struct Voice {
         uint64_t dataStart = 0;
         int64_t start = 0;
-        int inputFrames = 0, stored = 0, playbackFrames = 0, fade = 0;
+        int stored = 0, playbackFrames = 0, fade = 0;
         double rate = 1.0;
         int quality = 0;
         bool preservePitch = false, ready = false;

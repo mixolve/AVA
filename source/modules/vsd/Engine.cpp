@@ -209,7 +209,7 @@ void VarispeedEngine::startCapture() noexcept
     if (recording < 0) return;
     auto& voice = voices[size_t(recording)];
     voice.dataStart = arenaWrite;
-    voice.ready = false; voice.inputFrames = voice.stored = voice.playbackFrames = 0;
+    voice.ready = false; voice.stored = voice.playbackFrames = 0;
     voice.preservePitch = parameters.preservePitch;
     voice.quality = parameters.quality;
     voice.rate = voice.preservePitch ? parameters.rate : resamplers->begin(parameters.rate, offlineRendering);
@@ -244,7 +244,6 @@ void VarispeedEngine::feedInput() noexcept
 void VarispeedEngine::finishCapture() noexcept
 {
     auto& voice = voices[size_t(recording)];
-    voice.inputFrames = captured;
     voice.playbackFrames = std::max(1, int(std::ceil(captured / voice.rate)));
     feedInput();
     if (voice.preservePitch) {

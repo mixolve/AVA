@@ -3,9 +3,7 @@
 
 namespace ava::modules::comb {
 struct Parameters {
-    bool hidden = false;
-    bool bypassed = false;
-    bool available() const noexcept { return !hidden && !bypassed; }
+    bool active = true;
     bool combCountBypass=false,combShiftBypass=false;int combCount=0;float combShift=0.f,combMix=100.f;
 };
 }

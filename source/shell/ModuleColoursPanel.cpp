@@ -163,7 +163,7 @@ private:
 
     void addControl(juce::Component& parent, ParameterField& control, const juce::String& help)
     {
-        control.setBottomIndicatorsVisible(false, false);
+        control.setBypassIndicatorVisible(false);
         control.getProperties().set("controlHelp", help);
         parent.addAndMakeVisible(control);
     }

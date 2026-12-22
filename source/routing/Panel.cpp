@@ -1528,7 +1528,7 @@ RoutingPanel::RoutingPanel(AvaAudioProcessor& processor)
     addAndMakeVisible(viewport);
     back.setComponentID("routing-back");
     back.getProperties().set("unitPageBack", true);
-    back.setBottomIndicatorsVisible(false, false);
+    back.setBypassIndicatorVisible(false);
     back.getProperties().set("disableDockSelection", true);
     back.getProperties().set("foregroundOccluder", true);
     back.getProperties().set("controlHelp", "Goes back to the main page");

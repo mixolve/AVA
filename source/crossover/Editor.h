@@ -140,8 +140,7 @@ private:
         // Module parameters are not all layout dependencies. A knob gesture
         // must not schedule a full module refresh on every value notification.
         if ((config.moduleKey == "chain" || config.moduleKey == "dyn")
-            && !uiDependentParameterIds.contains(parameterId)
-            && !parameterId.endsWith(".hidden"))
+            && !uiDependentParameterIds.contains(parameterId))
             return;
         externalStateDirty.store(true, std::memory_order_release);
     }

@@ -7,7 +7,7 @@ void VarispeedProcessor::setParameters(const ava::modules::varispeed::Parameters
     const auto wasEnabled=enabled;
     initial=p.varispeed;
     engine.setParameters(initial);
-    enabled=std::abs(initial.rate-1.f)>1.e-6f&&p.available();
+    enabled=std::abs(initial.rate-1.f)>1.e-6f&&p.active;
     if(wasEnabled!=enabled)engine.reset();
 }
 void VarispeedProcessor::process(double& left,double& right) noexcept {

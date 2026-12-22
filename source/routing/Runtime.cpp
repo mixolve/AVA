@@ -158,7 +158,7 @@ void Runtime::reset()
     {
         juce::ignoreUnused(id);
         delay.samples.clear();
-        delay.writePosition = 0;
+        delay.writePosition = delay.filled = 0;
     }
     for (auto& [id, instance] : instances)
     {
@@ -174,8 +174,9 @@ std::shared_ptr<AvaAudioProcessor> Runtime::getInstanceHandle(const int id) noex
     return found == instances.end() ? nullptr : found->second.processor;
 }
 
-unsigned Runtime::process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+unsigned Runtime::process(juce::AudioBuffer<float>& buffer)
 {
+    if (preparedChannels <= 0 || preparedBlockSize <= 0) return 0;
     owner.syncAudioModuleParameters();
     for (auto& [id, instance] : instances) {
         juce::ignoreUnused(id);
@@ -194,7 +195,6 @@ unsigned Runtime::process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& mi
         latencySnapshotReady = true;
     }
     planGroupDelays(topology.entryInstanceId);
-    if (preparedChannels <= 0 || preparedBlockSize <= 0) return 0;
     const auto channels = 2 * preparedChannels;
     jassert(channels == buffer.getNumChannels());
     unsigned processedMask = 0;
@@ -205,7 +205,7 @@ unsigned Runtime::process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& mi
         for (int channel = 0; channel < channels; ++channel)
             channelData[static_cast<size_t>(channel)] = buffer.getWritePointer(channel, offset);
         juce::AudioBuffer<float> chunk(channelData.data(), channels, samples);
-        processedMask |= processGroup(topology.entryInstanceId, chunk, chunk, midi);
+        processedMask |= processGroup(topology.entryInstanceId, chunk, chunk);
     }
     return processedMask;
 }
@@ -240,8 +240,7 @@ unsigned Runtime::groupChannels(int firstId) const noexcept
 unsigned Runtime::processBranch(const State::Node& node,
                                 juce::AudioBuffer<float>& groupInput,
                                 const int channels, const int samples,
-                                const float inputGain, const int maximumLatency,
-                                juce::MidiBuffer& midi)
+                                const float inputGain, const int maximumLatency)
 {
     // A local worker has no parent JUCE RenderingScope in its TLS. Pin
     // the already-retained root graph for ALL branch operations, including
@@ -278,13 +277,13 @@ unsigned Runtime::processBranch(const State::Node& node,
         AvaAudioProcessor::RenderingScope scope(processor, found->second.render.get());
         if (scope)
         {
-            branchMask = processor.processChannelBlock(routing, midi);
+            branchMask = processor.processChannelBlock(routing);
             owner.writeOutputChannels(work, branchMask, processor.audioBuffers().outputMuted);
         }
     }
     if (node.serialNext != 0)
     {
-        branchMask |= processGroup(node.serialNext, work, work, midi);
+        branchMask |= processGroup(node.serialNext, work, work);
     }
     const auto branchLatency = blockBranchLatency(node);
     if (maximumLatency > branchLatency)
@@ -309,7 +308,7 @@ void Runtime::processParallelJob(const uint32_t workerIndex) noexcept
         auto& job = parallelJobs[jobOrder[rank]];
         const auto begin = schedulerNowNs();
         job.result = processBranch(*job.node, *job.input, job.channels, job.samples,
-                                   job.inputGain, job.maximumLatency, *job.midi);
+                                   job.inputGain, job.maximumLatency);
         job.elapsedNs = schedulerNowNs() - begin;
     }
     AvaAudioProcessor::renderingControlsFrozen = previousFrozen;
@@ -319,8 +318,7 @@ void Runtime::processParallelJob(const uint32_t workerIndex) noexcept
 
 unsigned Runtime::processGroup(const int firstId,
                                juce::AudioBuffer<float>& input,
-                               juce::AudioBuffer<float>& output,
-                               juce::MidiBuffer& midi)
+                               juce::AudioBuffer<float>& output)
 {
     const auto* first = findNode(firstId);
     if (first == nullptr) return 0;
@@ -368,7 +366,7 @@ unsigned Runtime::processGroup(const int firstId,
         parallelControlsFrozen = AvaAudioProcessor::renderingControlsFrozen;
         auto index = 0u;
         for (auto* node = first; node != nullptr; node = findNode(node->parallelNext))
-            parallelJobs[index++] = { node, &input, &midi, channels, samples, maximumLatency, inputGain, 0u, 0u };
+            parallelJobs[index++] = { node, &input, channels, samples, maximumLatency, inputGain, 0u, 0u };
 
         const auto batchStarted = schedulerNowNs();
         parallel = workerPool->dispatch(selectedWorkers, this,
@@ -405,7 +403,7 @@ unsigned Runtime::processGroup(const int firstId,
         {
             const auto started = schedulerNowNs();
             branchMask = processBranch(*node, input, channels, samples, inputGain,
-                                       maximumLatency, midi);
+                                       maximumLatency);
             branchHistory[static_cast<std::size_t>(node - topology.nodes.data())].observe(schedulerNowNs() - started, samples);
         }
         branchMasks[index] = branchMask;
@@ -431,7 +429,7 @@ unsigned Runtime::processGroup(const int firstId,
     }
     if (first->groupNext != 0)
     {
-        processedMask |= processGroup(first->groupNext, output, output, midi);
+        processedMask |= processGroup(first->groupNext, output, output);
     }
     return processedMask;
 }
@@ -508,23 +506,31 @@ int Runtime::blockBranchLatency(const State::Node& node) const noexcept
 
 void Runtime::planGroupDelays(const int firstId)
 {
-    const auto maximumLatency = blockParallelLatency(firstId);
-    for (auto* node = findNode(firstId); node != nullptr; node = findNode(node->parallelNext))
+    const auto* first = findNode(firstId);
+    if (first == nullptr) return;
+    const bool parallel = first->parallelNext != 0;
+    const auto maximumLatency = parallel ? blockParallelLatency(firstId) : 0;
+    for (auto* node = first; node != nullptr; node = findNode(node->parallelNext))
     {
-        const auto branchLatency = blockBranchLatency(*node);
-        const auto needed = juce::jmax(0, maximumLatency - branchLatency);
-        auto& delay = delays[node->id];
-        jassert(needed < delay.samples.getNumSamples());
-        if (delay.delaySamples != needed) {
-            delay.delaySamples = needed;
-            delay.writePosition = 0;
-            delay.filled = 0;
+        if (parallel)
+        {
+            const auto needed = juce::jmax(0, maximumLatency - blockBranchLatency(*node));
+            const auto found = delays.find(node->id);
+            jassert(found != delays.end() && needed < found->second.samples.getNumSamples());
+            if (found != delays.end())
+            {
+                auto& delay = found->second;
+                if (delay.delaySamples != needed)
+                {
+                    delay.delaySamples = needed;
+                    delay.writePosition = 0;
+                    delay.filled = 0;
+                }
+            }
         }
-        if (node->serialNext != 0)
-            planGroupDelays(node->serialNext);
+        planGroupDelays(node->serialNext);
     }
-    if (const auto* first = findNode(firstId); first != nullptr && first->groupNext != 0)
-        planGroupDelays(first->groupNext);
+    planGroupDelays(first->groupNext);
 }
 
 void Runtime::refreshDelayCapacity()
@@ -553,17 +559,27 @@ int Runtime::maximumGroupLatency(int firstId) const noexcept
 }
 void Runtime::prepareGroupDelays(int firstId)
 {
-    const auto capacity = maximumParallelLatency(firstId);
-    for (auto* node = findNode(firstId); node != nullptr; node = findNode(node->parallelNext)) {
-        auto& delay = delays[node->id];
-        if (delay.samples.getNumSamples() < capacity + 1 || delay.samples.getNumChannels() != 2 * preparedChannels) {
-            delay.samples.setSize(2 * preparedChannels, capacity + 1);
-            delay.writePosition = delay.delaySamples = delay.filled = 0;
+    const auto* first = findNode(firstId);
+    if (first == nullptr) return;
+    const bool parallel = first->parallelNext != 0;
+    const auto capacity = parallel ? maximumParallelLatency(firstId) : 0;
+    for (auto* node = first; node != nullptr; node = findNode(node->parallelNext))
+    {
+        if (parallel)
+        {
+            auto& delay = delays[node->id];
+            if (delay.samples.getNumSamples() < capacity + 1 || delay.samples.getNumChannels() != 2 * preparedChannels)
+            {
+                delay.samples.setSize(2 * preparedChannels, capacity + 1);
+                delay.writePosition = delay.delaySamples = delay.filled = 0;
+            }
         }
-        if (node->serialNext != 0) prepareGroupDelays(node->serialNext);
+        else delays.erase(node->id);
+        prepareGroupDelays(node->serialNext);
     }
-    if (const auto* first = findNode(firstId); first != nullptr && first->groupNext != 0) prepareGroupDelays(first->groupNext);
+    prepareGroupDelays(first->groupNext);
 }
+
 bool Runtime::needsDelayCapacity() const noexcept
 {
     if (preparedChannels <= 0) return false;
@@ -572,14 +588,20 @@ bool Runtime::needsDelayCapacity() const noexcept
         if (instance.processor != nullptr && instance.processor->publishedRenderGraph != instance.render) return true;
     }
     const auto check = [&](const auto& self, int firstId) -> bool {
-        const auto capacity = maximumParallelLatency(firstId);
-        for (auto* node = findNode(firstId); node != nullptr; node = findNode(node->parallelNext)) {
-            const auto found = delays.find(node->id);
-            if (found == delays.end() || found->second.samples.getNumSamples() < capacity + 1) return true;
-            if (node->serialNext != 0 && self(self, node->serialNext)) return true;
-        }
         const auto* first = findNode(firstId);
-        return first != nullptr && first->groupNext != 0 && self(self, first->groupNext);
+        if (first == nullptr) return false;
+        const bool parallel = first->parallelNext != 0;
+        const auto capacity = parallel ? maximumParallelLatency(firstId) : 0;
+        for (auto* node = first; node != nullptr; node = findNode(node->parallelNext))
+        {
+            if (parallel)
+            {
+                const auto found = delays.find(node->id);
+                if (found == delays.end() || found->second.samples.getNumSamples() < capacity + 1) return true;
+            }
+            if (self(self, node->serialNext)) return true;
+        }
+        return self(self, first->groupNext);
     };
     return check(check, topology.entryInstanceId);
 }

@@ -3,9 +3,7 @@
 
 namespace ava::modules::shear {
 struct Parameters {
-    bool hidden = false;
-    bool bypassed = false;
-    bool available() const noexcept { return !hidden && !bypassed; }
+    bool active = true;
     float impact=0.f;bool impactToRight=false;
 };
 }

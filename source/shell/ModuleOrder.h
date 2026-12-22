@@ -5,11 +5,6 @@
 #include <juce_core/juce_core.h>
 #include <array>
 
-namespace module_bypass
-{
-struct Description { int id; const char* name; const char* bypassStateKey; };
-inline constexpr std::array<Description, 3> descriptions {{{0,"CHAIN","ava.module_bypass.chain"},{1,"EQL","ava.module_bypass.eql"},{2,"DYN","ava.module_bypass.dyn"}}};
-}
 namespace module_order
 {
 inline constexpr int eql = 12, dyn = 13, sibil = 14, sat = 15, nst = 16, declick = 17, ana = 18;
@@ -17,16 +12,8 @@ inline constexpr int shear = 5, ortho = 7;
 inline constexpr bool isChain(int type) { return (type >= 0 && type < eql) || type == sibil || type == sat || type == nst || type == declick; }
 inline constexpr int chainIndex(int type) { return type >= sibil ? type - 2 : type; }
 inline constexpr int fromChain(int index) { return index >= eql ? index + 2 : index; }
-// Per-band EQL/DYN hidden bits represent DSP bypass, not MODULES visibility.
-// New projects start unbypassed; saved project flags are still restored.
-inline constexpr unsigned defaultBypassMask = 0u;
 using Order = std::array<int, 14>;
 inline constexpr Order defaultOrder {eql,0,1,2,3,4,5,6,7,8,9,10,11,dyn};
-inline juce::String bandBypassKey(size_t rangeIndex, int moduleId)
-{
-    return "ava.block_hidden.band-" + juce::String(int(rangeIndex + 1))
-        + (moduleId == eql ? ".eql" : ".dyn");
-}
 struct Description { int id; const char* name; };
 inline constexpr std::array<Description, 19> descriptions {{
     {0, ava::modules::chain::blocks::descriptions[0].name},

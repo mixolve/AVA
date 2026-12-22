@@ -26,6 +26,5 @@ bool DynModuleProcessor::setStateInformation(const void* data, const int sizeInB
     valueTreeState.replaceState(restoredState);
     setParameterListenersEnabled(true);
     markParametersDirty();
-    syncParameters(true);
     return true;
 }

@@ -133,7 +133,7 @@ bool AnaOfflineSpecView::captureSnapshot(const size_t snapshotIndex)
     if (analysisResult == nullptr || analysisResult->spec == nullptr)
         return false;
     const auto* displayedSpec = analysisResult->spec.get();
-    captured.sampleRate = analysisResult->specSampleRate;
+    captured.sampleRate = analysisResult->sampleRate;
 
     const auto firstType = readOfflineFirstSpecDisplayType(processor);
     displayedSpec->copySpectrum(firstChannel, firstType, captured.primary, captured.fftSize);
@@ -229,7 +229,7 @@ void AnaOfflineSpecView::paint(juce::Graphics& graphics)
     if (const auto analysisResult = processor.getAnalysisResult();
         analysisResult != nullptr && analysisResult->spec != nullptr)
     {
-        sampleRate = analysisResult->specSampleRate;
+        sampleRate = analysisResult->sampleRate;
         copySpectra(*analysisResult->spec);
     }
 
@@ -688,7 +688,6 @@ void AnaOfflineSpecView::setViewMode(const ViewMode nextViewMode)
         return;
 
     viewMode = nextViewMode;
-    processor.setSpecMapView(viewMode == ViewMode::map);
     cursorInside = false;
     // The pointer is still on MAP/FREQ, so no plot mouseMove arrives yet.
     // Discard readouts from the previous coordinate system immediately.

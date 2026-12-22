@@ -8,7 +8,7 @@ void OrthoProcessor::setParameters(const ava::modules::ortho::Parameters& p, boo
     const auto c=std::cos(theta),s=std::sin(theta);
     m11=c;m12=p.flipRight ? s : -s;m21=s;m22=p.flipRight ? -c : c;
     constexpr double eps=1.e-9;
-    enabled=p.available() && (std::abs(m11-1.)>eps || std::abs(m12)>eps || std::abs(m21)>eps || std::abs(m22-1.)>eps);
+    enabled=p.active && (std::abs(m11-1.)>eps || std::abs(m12)>eps || std::abs(m21)>eps || std::abs(m22-1.)>eps);
 }
 void OrthoProcessor::process(double& left,double& right) noexcept {
     if (!enabled) return;

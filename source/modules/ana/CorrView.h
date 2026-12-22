@@ -22,7 +22,6 @@ public:
     void mouseDown(const juce::MouseEvent& event) override;
     void mouseMove(const juce::MouseEvent& event) override;
     void mouseExit(const juce::MouseEvent& event) override;
-    juce::String getSettingsViewModeName() const;
 
 private:
     void updateFrame();

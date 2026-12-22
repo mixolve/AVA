@@ -5,7 +5,7 @@
 namespace ava::modules::chain::dsp {
 void RectProcessor::setParameters(const ava::modules::rect::Parameters& p, bool) {
     mode=0;
-    if (!p.available()) return;
+    if (!p.active) return;
     if (p.halfPositive) mode=1;
     else if (p.halfNegative) mode=2;
     else if (p.fullPositive) mode=3;

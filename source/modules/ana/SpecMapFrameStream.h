@@ -13,7 +13,7 @@ template <typename ProcessBlock, typename FrameHandler, typename Cancel, typenam
 bool readSpectrogramFrames(juce::AudioFormatReader& reader,
                            const juce::int64 start, const juce::int64 end,
                            const int fftSize, const int requestedHop,
-                           const float gain, ProcessBlock&& processBlock,
+                           ProcessBlock&& processBlock,
                            FrameHandler&& onFrame, Cancel&& shouldCancel,
                            Progress&& onProgress)
 {
@@ -37,7 +37,6 @@ bool readSpectrogramFrames(juce::AudioFormatReader& reader,
         {
             if (! reader.read(&buffer, 0, readSamples, position, true, true))
                 return false;
-            buffer.applyGain(0, readSamples, gain);
             for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
             {
                 auto* data = buffer.getWritePointer(channel);

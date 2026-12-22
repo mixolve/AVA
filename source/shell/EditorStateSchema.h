@@ -10,7 +10,7 @@ namespace shell_editor_ui
 {
 inline juce::Identifier key(const juce::String& name) { return juce::Identifier("ava.editor.ui." + name); }
 
-inline const juce::Identifier inactiveModulesOrderKey = key("modules_inactive_order");
+inline const juce::Identifier moduleCatalogOrderKey = key("module_catalog_order");
 inline const juce::Identifier pinnedUnitOrderKey = key("pinned_unit_order");
 inline bool validPinnedUnitIdentity(const juce::String& id)
 {
@@ -28,47 +28,31 @@ inline bool validControlTextureSeed(const juce::var& value)
     return crossover_ui::hasExactIntegerValue(value, 1, std::numeric_limits<int>::max());
 }
 
-inline constexpr int maxEditorColumns = 12;
 // Six independent cells per catalog tile; preserve vacant positions.
 inline constexpr int catalogCells = module_order::catalogColumns * 6;
-// Projects saved before the catalog was fixed at four tiles stored more cells.
-inline constexpr int legacyCatalogCells = (maxEditorColumns - 1) * 6;
 using CatalogLayout = std::array<int, catalogCells>;
 
-inline bool parseCatalogLayout(juce::String text, CatalogLayout& layout)
+inline CatalogLayout moduleCatalogOrder(const juce::ValueTree& state)
 {
+    const auto text = state.getProperty(moduleCatalogOrderKey).toString();
+    if (text.length() != catalogCells) return module_order::defaultCatalogCells;
+
     const juce::String symbols("0123456789ABCDEFGHI");
-    if (text.isEmpty() || text.length() > legacyCatalogCells) return false;
-    CatalogLayout decoded;
-    decoded.fill(-1);
+    CatalogLayout layout;
+    layout.fill(-1);
     std::array<bool, module_order::descriptions.size()> seen {};
-    size_t cell = 0;
-    bool beyondCatalog = false;
-    for (const auto symbol : text)
+    for (int cell = 0; cell < catalogCells; ++cell)
     {
-        if (symbol == '.') { ++cell; continue; }
-        const auto type = symbols.indexOfChar(symbol);
-        if (!juce::isPositiveAndBelow(type, int(seen.size())) || seen[size_t(type)]) return false;
-        if (cell < decoded.size()) decoded[cell] = type;
-        else beyondCatalog = true;
-        ++cell;
+        if (text[cell] == '.') continue;
+        const auto type = symbols.indexOfChar(text[cell]);
+        if (!juce::isPositiveAndBelow(type, int(seen.size())) || seen[size_t(type)])
+            return module_order::defaultCatalogCells;
+        layout[size_t(cell)] = type;
         seen[size_t(type)] = true;
     }
-    // A layout that used the removed tiles falls back to the default placement.
-    if (beyondCatalog)
-    {
-        layout = module_order::defaultCatalogCells;
-        return true;
-    }
-    for (const int type : module_order::defaultCatalogOrder)
-        if (!seen[size_t(type)])
-        {
-            const auto empty = std::find(decoded.begin(), decoded.end(), -1);
-            if (empty == decoded.end()) return false;
-            *empty = type;
-        }
-    layout = decoded;
-    return true;
+    if (std::find(seen.begin(), seen.end(), false) != seen.end())
+        return module_order::defaultCatalogCells;
+    return layout;
 }
 
 inline juce::String serialiseCatalogLayout(const CatalogLayout& layout)
@@ -77,16 +61,6 @@ inline juce::String serialiseCatalogLayout(const CatalogLayout& layout)
     const juce::String symbols("0123456789ABCDEFGHI");
     for (const int type : layout) result += type < 0 ? juce::juce_wchar('.') : symbols[type];
     return result;
-}
-
-inline CatalogLayout inactiveModulesOrder(const juce::ValueTree& state)
-{
-    CatalogLayout layout;
-    if (!parseCatalogLayout(state.getProperty(inactiveModulesOrderKey).toString(), layout))
-    {
-        layout = module_order::defaultCatalogCells;
-    }
-    return layout;
 }
 
 // Persist eighths of the base size: controls and gaps stay whole pixels.
@@ -113,14 +87,6 @@ inline juce::StringArray zoomChoices()
     for (int step : zoomSteps)
         choices.add(juce::String(step * 12.5, step % 2 != 0 ? 1 : 0));
     return choices;
-}
-
-inline constexpr int minEditorColumns = 6;
-inline int editorColumns(const juce::ValueTree& state)
-{
-    // The width is fixed; projects may still carry a wider saved value.
-    juce::ignoreUnused(state);
-    return viewportControlColumns;
 }
 
 // Height is persisted as a row count, independently of width and zoom.
@@ -185,11 +151,6 @@ inline std::optional<bool> validate(const juce::Identifier& property, const juce
     }
     if (property == controlTextureSeedKey) return validControlTextureSeed(value);
     if (property == module_colours::stateKey) return module_colours::decode(value).has_value();
-    if (property == inactiveModulesOrderKey)
-    {
-        CatalogLayout layout {};
-        return value.isString() && parseCatalogLayout(value.toString(), layout);
-    }
     if (property == pinnedUnitOrderKey)
     {
         if (!value.isString() || value.toString().length() > 32768) return false;
@@ -228,8 +189,6 @@ inline std::optional<bool> validate(const juce::Identifier& property, const juce
         return value.isString() && value.toString().length() <= 32768;
     if (property == key("control_help_enabled"))
         return crossover_ui::hasExactBooleanValue(value);
-    if (property == key("editor_columns"))
-        return crossover_ui::hasExactIntegerValue(value, minEditorColumns, maxEditorColumns);
     if (property == key("editor_rows"))
         return crossover_ui::hasExactIntegerValue(value, minEditorRows, maxEditorRows);
     if (property == key("dock_count")) return crossover_ui::hasExactIntegerValue(value, 1, 12);

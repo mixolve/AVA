@@ -32,18 +32,12 @@ namespace
 // One tile, two settings: the shared name, then a value per row.
 void addSecondValue(ParameterField& primary, std::unique_ptr<ParameterField> secondary)
 {
-    primary.setBottomIndicatorsVisible(false, false);
+    primary.setBypassIndicatorVisible(false);
     primary.getProperties().set("sharedValueTitle", true);
     primary.getProperties().set("footerValue", true);
     primary.setBottomValue(std::move(secondary));
 }
 
-// These have no BP button; DYN ignores their stored bypass as well.
-bool hasNoBypassButton(const juce::String& suffix)
-{
-    return suffix == "morph" || suffix == "clip-knee" || suffix == "threshold" || suffix == "corr-threshold"
-        || suffix == "lookahead-curve" || suffix == "auto-rel";
-}
 }
 
 CrossoverRangePage::ParameterRow::ParameterRow(CrossoverRangePage& pageIn,
@@ -70,7 +64,6 @@ CrossoverRangePage::ParameterRow::ParameterRow(CrossoverRangePage& pageIn,
     if (juce::String(spec.suffix) != "comb.count")
         bindAuxiliary(*control, owner.valueTreeState, auxiliaryToggleParameterId, policy, control.get());
     const juce::String suffix(spec.suffix);
-    if (hasNoBypassButton(suffix)) control->setBottomIndicatorsVisible(policy.metadata.hostSlot, false);
     if (spec.secondSuffix != nullptr)
     {
         auto secondary = std::make_unique<ParameterControl>(owner.valueTreeState,
@@ -93,7 +86,7 @@ CrossoverRangePage::ParameterRow::ParameterRow(CrossoverRangePage& pageIn,
             owner.config.makeRangeParameterId(page.rangeIndex, guidance ? "nst.apg" : "nst.steps"),
             guidance ? "APG" : "STEPS", guidance ? 2 : 0);
         secondary->setRangeIndicatorsVisible(false);
-        control->setBottomIndicatorsVisible(false, false);
+        control->setBypassIndicatorVisible(false);
         control->getProperties().set("sharedValueTitle", true);
         control->getProperties().set("footerValue", true);
         control->setBottomValue(std::move(secondary));
@@ -112,7 +105,7 @@ CrossoverRangePage::ParameterRow::ParameterRow(CrossoverRangePage& pageIn,
             };
             const auto active = [direction](int index)
                 { return juce::roundToInt(direction->convertFrom0to1(direction->getValue())) == index; };
-            control->setBottomIndicatorsVisible(false, true);
+            control->setBypassIndicatorVisible(true);
             control->setPermanentFooterActions(true);
             control->setBottomActions({
                 {"L", [select] { select(0); }, [active] { return active(0); }, -1, false, directionId},
@@ -175,7 +168,7 @@ CrossoverRangePage::ChoiceRow::ChoiceRow(CrossoverModuleComponent& ownerIn, cons
     secondSuffix = spec.secondSuffix;
     control = std::make_unique<ChoiceControl>(ownerIn.valueTreeState, parameterId, spec.label);
     const auto policy = owner.config.getControlPolicy(rangeIndexIn, spec.suffix);
-    control->setBottomIndicatorsVisible(policy.metadata.hostSlot, true);
+    control->setBypassIndicatorVisible(true);
     control->getProperties().set("layoutCellSpan", policy.cellSpan);
     if (!policy.choices.isEmpty()) control->setChoices(policy.choices);
     addAndMakeVisible(*control);
@@ -249,7 +242,7 @@ CrossoverRangePage::ToggleRow::ToggleRow(CrossoverRangePage& pageIn,
     bindAuxiliary(*control, owner.valueTreeState, auxiliaryId, policy);
     if (suffix == "true-peak")
     {
-        control->setBottomIndicatorsVisible(false, false);
+        control->setBypassIndicatorVisible(false);
         const auto rateId = owner.config.makeRangeParameterId(page.rangeIndex, "true-peak-rate");
         if (auto* rate = owner.valueTreeState.getParameter(rateId))
         {
@@ -367,8 +360,8 @@ CrossoverRangePage::TimeRow::TimeRow(CrossoverModuleComponent& ownerIn, const si
     modeIndicator->bindParameter(owner.valueTreeState, modeParameterIdToEdit, true);
     modeIndicator->onValueChanged = [this] { updateModeControl(); };
     // Time values have no BP button; MD is the only button here.
-    control->setBottomIndicatorsVisible(true, false);
-    noteControl->setBottomIndicatorsVisible(true, false);
+    control->setBypassIndicatorVisible(false);
+    noteControl->setBypassIndicatorVisible(false);
     control->setBottomAccessory(modeIndicator.get());
     updateModeControl();
 }

@@ -4,5 +4,5 @@
 namespace ava::modules::listen
 {
 inline constexpr ava::modules::chain::blocks::Description description {
-    ava::modules::chain::blocks::Id::listen, "LSN", "listen.bypass", "listen.hidden" };
+    ava::modules::chain::blocks::Id::listen, "LSN" };
 }

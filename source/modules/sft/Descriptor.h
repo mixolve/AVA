@@ -4,5 +4,5 @@
 namespace ava::modules::shift
 {
 inline constexpr ava::modules::chain::blocks::Description description {
-    ava::modules::chain::blocks::Id::shift, "SFT", "shift.bypass", "shift.hidden" };
+    ava::modules::chain::blocks::Id::shift, "SFT" };
 }

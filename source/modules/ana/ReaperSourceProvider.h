@@ -18,14 +18,13 @@ public:
     void stop();
     std::shared_ptr<const ana::offline::AnalysisResult> getResult() const;
     int getProgress() const;
-    const juce::String& getStatus() const noexcept { return status; }
 private:
     struct Batch;
-    void temporarilyUnavailable(const char* message);
+    void temporarilyUnavailable();
     const ava::host::TrackContext& context;
     std::unique_ptr<Batch> batch;
     std::unique_ptr<ana::offline::Worker> worker;
-    juce::String signature, status;
+    juce::String signature;
     std::shared_ptr<const ana::offline::AnalysisResult> retainedResult;
     bool sourceUnavailable = false;
     bool retryPending = false;

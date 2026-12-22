@@ -106,25 +106,6 @@ private:
     uint64_t gestureId = 0;
     uint64_t deferredEndId = 0;
 };
-
-juce::MemoryBlock makeNoModuleSnapshotFrom(const juce::MemoryBlock& sourceSnapshot, const AvaAudioProcessor& processor)
-{
-    juce::MemoryBlock noModuleSnapshot;
-    auto stateXml = AvaAudioProcessor::getXmlFromBinary(sourceSnapshot.getData(),
-                                                       static_cast<int>(sourceSnapshot.getSize()));
-
-    if (stateXml == nullptr)
-        return noModuleSnapshot;
-
-    auto state = juce::ValueTree::fromXml(*stateXml);
-    processor.removeModuleStateProperties(state);
-
-    if (auto noModuleXml = state.createXml())
-        AvaAudioProcessor::copyXmlToBinary(*noModuleXml, noModuleSnapshot);
-
-    return noModuleSnapshot;
-}
-
 }
 
 AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToEdit,
@@ -281,7 +262,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     linkingBackControl->getProperties().set("unitPageBack", true);
     linkingBackControl->getProperties().set("disableDockSelection", true);
     linkingBackControl->getProperties().set("controlHelp", "Goes back to the main page");
-    linkingBackControl->setBottomIndicatorsVisible(false, false);
+    linkingBackControl->setBypassIndicatorVisible(false);
     linkingBackControl->onTrigger = [this] { showUnitPage(UnitPage::main); };
     addChildComponent(*linkingBackControl);
     linkingVerticalScrollControl = std::make_unique<LocalContinuousControl>("VSCR");
@@ -571,7 +552,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     // Retain the previous dock identity when changing the visible caption.
     unitNumberControl->setName("UNIT\nNUMBER");
     unitNumberControl->getProperties().set("unitWideDockControl", true);
-    unitNumberControl->setBottomIndicatorsVisible(false, false);
+    unitNumberControl->setBypassIndicatorVisible(false);
     unitNumberControl->onValueChanged = [this]
     {
         const auto unit = audioProcessor.getRoutingOwner().getLinkSessionId();
@@ -603,13 +584,11 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     linkInstanceControl = std::make_unique<LocalChoiceControl>(
         "INSLINK", juce::StringArray { "NONE" }, 0);
     linkInstanceControl->setComponentID("INSTANCE\nLINK");
-    linkInstanceControl->setBottomIndicatorsVisible(false, false);
+    linkInstanceControl->setBypassIndicatorVisible(false);
     linkInstanceControl->setAlwaysUseChoiceList(true);
     linkInstanceControl->onValueChanged = [this] { changeRoutingLinkDestination(); };
     instanceMainRow.content.addAndMakeVisible(*linkInstanceControl);
     refreshInstanceLinkControls();
-
-    displayedModule = audioProcessor.getActiveModule();
 
     setupShellControls();
 
@@ -663,7 +642,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     opens1Control->getProperties().set("plainActionRows", true);
     opens1Control->getProperties().set("controlHelp", "Opens the ROUTING, CONNECT or COLORS page");
     opens1Control->getProperties().set("pushActionLabel", "CONNECT");
-    opens1Control->setBottomIndicatorsVisible(false, false);
+    opens1Control->setBypassIndicatorVisible(false);
     opens1Control->setNameAction(makeOpen(UnitPage::routing));
     opens1Control->onTrigger = makeOpen(UnitPage::linking);
     opens1Control->setBottomActions({{"COLORS", makeOpen(UnitPage::colours)}});
@@ -719,8 +698,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
         if (needsA)
             audioProcessor.setABCompareSnapshot(0, initialHistory, false);
         if (needsB)
-            audioProcessor.setABCompareSnapshot(1,
-                makeNoModuleSnapshotFrom(initialHistory, audioProcessor), false);
+            audioProcessor.setABCompareSnapshot(1, initialHistory, false);
     }
 
     if (!audioProcessor.isABCompareSnapshotValid(audioProcessor.getABCompareActiveSlot()))

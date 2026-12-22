@@ -44,16 +44,13 @@ std::vector<Slot> AvaAudioProcessor::getModuleStackForRange(const size_t band) c
     return band<moduleStacks.size() ? moduleStacks[band] : ava::module_stack::Order{};
 }
 
-void AvaAudioProcessor::resetModuleCopies()
+void AvaAudioProcessor::initializeModuleStacks()
 {
-    moduleCopies.clear();
-    anaOriginals.fill(nullptr);
     for(size_t band=0;band<moduleStacks.size();++band) {
         moduleStacks[band]=ava::module_stack::initial();
         lastCreatedModuleNumbers[band].fill(1);
     }
     nextModuleCopyUid=ava::module_stack::originalCount;
-    selectedModuleCopy.store(-1);
 }
 
 std::shared_ptr<ava::modules::ana_module::Processor> AvaAudioProcessor::createAnaProcessor()
@@ -86,12 +83,6 @@ std::shared_ptr<AvaAudioProcessor::ModuleCopy> AvaAudioProcessor::makeModuleCopy
     if(module_order::isChain(type)) {
         result->blocks=std::make_shared<BlockChainProcessor>(*this);
         result->blocks->ensureRangeCount(requiredCount);
-        // A newly added block must be audible even if its original is hidden.
-        if(auto* parameter=result->blocks->getValueTreeState().getParameter(
-            ava::crossover::parameters::makeRangeParameterId(size_t(band),
-                ava::modules::chain::blocks::descriptions[size_t(module_order::chainIndex(type))].hiddenSuffix)))
-            parameter->setValueNotifyingHost(0.0f);
-        result->blocks->markParametersDirty();
         result->blocks->syncParameters(true);
     } else if(type==module_order::dyn) {
         result->dyn=std::make_shared<DynModuleProcessor>(*this);
@@ -113,22 +104,10 @@ std::shared_ptr<AvaAudioProcessor::ModuleCopy> AvaAudioProcessor::makeModuleCopy
 
 bool AvaAudioProcessor::isModuleSlotBypassed(const size_t band, const int uid) const
 {
-    const auto slots = getModuleStackForRange(band);
-    const auto* slot = ava::module_stack::find(slots, uid);
-    if (slot == nullptr || !slot->enabled) return true;
-    if (uid < ava::module_stack::originalCount)
-    {
-        if (module_order::isChain(slot->type) && blockChainModuleProcessor != nullptr)
-        {
-            const auto hiddenId = ava::crossover::parameters::makeRangeParameterId(band,
-                ava::modules::chain::blocks::descriptions[size_t(module_order::chainIndex(slot->type))].hiddenSuffix);
-            if (const auto* hidden = blockChainModuleProcessor->getValueTreeState().getParameter(hiddenId))
-                return hidden->getValue() >= 0.5f;
-        }
-        else if (slot->type == module_order::eql || slot->type == module_order::dyn)
-            return isOriginalModuleBypassed(band, slot->type);
-    }
-    return false;
+    const juce::ScopedLock lock(processingLock);
+    if (band >= moduleStacks.size()) return true;
+    const auto* slot = ava::module_stack::find(moduleStacks[band], uid);
+    return slot == nullptr || !slot->enabled;
 }
 
 int AvaAudioProcessor::insertModuleAt(size_t band, int type, size_t shownIndex)
@@ -198,18 +177,10 @@ bool AvaAudioProcessor::deleteModuleSlot(size_t band,int uid)
         // Slots and module-state observers may point to the copied APVTS.
         // Both listener sets must be detached before destroying the copy.
         clearLoadedModuleStateListeners();
-        if(selectedModuleCopy.load()==uid)selectedModuleCopy.store(-1);
         moduleCopies.erase(uid);
     } else if (type == module_order::ana) {
         clearLoadedModuleStateListeners();
         anaOriginals[band].reset();
-    } else if (module_order::isChain(type) && blockChainModuleProcessor) {
-        const auto& description=ava::modules::chain::blocks::descriptions[size_t(module_order::chainIndex(type))];
-        auto& state=blockChainModuleProcessor->getValueTreeState();
-        const auto paramId=ava::crossover::parameters::makeRangeParameterId(band,description.hiddenSuffix);
-        if(auto* parameter=state.getParameter(paramId))parameter->setValueNotifyingHost(1.0f);
-    } else if(uid==module_order::eql || uid==module_order::dyn) {
-        setOriginalModuleBypassed(band,uid,true);
     }
     // A deleted tile also loses its host-slot BP binding.  Do this for both
     // originals and copies, without touching any other module or instance.
@@ -277,32 +248,7 @@ bool AvaAudioProcessor::setModuleSlotEnabled(size_t band,int uid,bool enabled)
     if(band>=moduleStacks.size())return false;
     auto* slot=ava::module_stack::find(moduleStacks[band],uid);
     if(slot==nullptr)return false;
-    // Original blocks also have a hidden flag. Keep it in sync with
-    // the per-slot bypass so a single click always has an audible result.
-    bool changed=slot->enabled!=enabled;
-    if (uid < ava::module_stack::originalCount)
-    {
-        if (module_order::isChain(slot->type) && blockChainModuleProcessor != nullptr)
-        {
-            const auto parameterId=ava::crossover::parameters::makeRangeParameterId(band,
-                ava::modules::chain::blocks::descriptions[size_t(module_order::chainIndex(slot->type))].hiddenSuffix);
-            if(auto* hidden=blockChainModuleProcessor->getValueTreeState().getParameter(parameterId))
-                if ((hidden->getValue() >= 0.5f) == enabled)
-                {
-                    changed=true;
-                    hidden->setValueNotifyingHost(enabled ? 0.0f : 1.0f);
-                }
-        }
-        else if (slot->type == module_order::eql || slot->type == module_order::dyn)
-        {
-            if (isOriginalModuleBypassed(band,slot->type) == enabled)
-            {
-                changed=true;
-                setOriginalModuleBypassed(band,slot->type,!enabled);
-            }
-        }
-    }
-    if(!changed)return false;
+    if (slot->enabled == enabled) return false;
     slot->enabled=enabled;
     publishRenderGraph();
     updateShellLatency();
@@ -324,12 +270,6 @@ bool AvaAudioProcessor::moveModuleSlots(size_t band,const std::vector<int>& orde
     return true;
 }
 
-bool AvaAudioProcessor::selectModuleCopy(int uid)
-{
-    if(uid>=ava::module_stack::originalCount&&!moduleCopies.contains(uid))return false;
-    selectedModuleCopy.store(uid>=ava::module_stack::originalCount?uid:-1);
-    return true;
-}
 BlockChainProcessor* AvaAudioProcessor::getCopiedBlockChainProcessor(int uid) noexcept
 {
     const auto it=moduleCopies.find(uid);
@@ -411,19 +351,6 @@ void AvaAudioProcessor::saveModuleCopies(juce::ValueTree& state) const
 // processors and editor attachments.
 bool AvaAudioProcessor::restoreModuleCopies(const juce::ValueTree& state)
 {
-    if (!state.hasProperty(moduleStackStateKey))
-    {
-        for (auto* editor : getContentEditors()) editor->prepareForProcessorStateRestore();
-        invalidateHostSlotTargets();
-        clearLoadedModuleStateListeners();
-        moduleSlotBypassTargets.clear();
-        resetModuleCopies();
-        for (size_t band = 0; band < moduleStacks.size(); ++band)
-            for (const auto& slot : moduleStacks[band])
-                registerModuleSlotBypassTarget(band, slot.uid, slot.type);
-        return true;
-    }
-
     const auto decoded = ava::module_stack::state::decode(
         state.getProperty(moduleStackStateKey).toString(), moduleStacks.size());
     if (!decoded.has_value()) return false;
@@ -514,8 +441,5 @@ bool AvaAudioProcessor::restoreModuleCopies(const juce::ValueTree& state)
     }
     moduleCopies = std::move(nextCopies);
     nextModuleCopyUid = nextId;
-    if (selectedModuleCopy.load() >= ava::module_stack::originalCount
-        && !moduleCopies.contains(selectedModuleCopy.load()))
-        selectedModuleCopy.store(-1);
     return true;
 }

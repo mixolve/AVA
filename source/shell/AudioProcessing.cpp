@@ -153,29 +153,15 @@ void AvaAudioProcessor::reset()
 
 }
 
-bool AvaAudioProcessor::shouldProcessModuleSlot(size_t band, const ava::module_stack::Slot& slot,
-                                                unsigned bypassMask) const noexcept
-{
-    if (!ava::module_stack::processingActive(slot))
-        return false;
-    if (slot.type == module_order::ana) return true; // ANA has independent per-slot BP and no DSP bypass mask.
-    if (module_order::isChain(slot.type)) return (bypassMask & 1u) == 0;
-
-    const auto moduleMask = slot.type == module_order::eql ? 2u : 4u;
-    return (bypassMask & moduleMask) == 0
-        && (slot.uid >= ava::module_stack::originalCount || !isOriginalModuleBypassed(band, slot.type));
-}
-
-ava::crossover::BufferRouter::RangeLatencies AvaAudioProcessor::getModuleChainRangeLatencies(unsigned bypassMask) const noexcept
+ava::crossover::BufferRouter::RangeLatencies AvaAudioProcessor::getModuleChainRangeLatencies() const noexcept
 {
     ava::crossover::BufferRouter::RangeLatencies result {};
-    if (bypassMask == ~0u) bypassMask = getModuleBypassMask();
     const auto& stacks = renderingOwner == this && renderingGraph != nullptr ? renderingGraph->moduleStacks : moduleStacks;
     const auto& copies = renderingOwner == this && renderingGraph != nullptr ? renderingGraph->moduleCopies : moduleCopies;
     for (size_t band = 0; band < stacks.size(); ++band)
         for (const auto& slot : stacks[band])
         {
-            if (!shouldProcessModuleSlot(band, slot, bypassMask)) continue;
+            if (!ava::module_stack::processingActive(slot)) continue;
             const auto id = slot.type;
             const bool original = slot.uid < ava::module_stack::originalCount;
             const auto found = original ? copies.end() : copies.find(slot.uid);
@@ -285,7 +271,7 @@ std::array<int, 2> AvaAudioProcessor::getProcessingInputChannels() const noexcep
     return ava::channels::decode(choice);
 }
 
-void AvaAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+void AvaAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     if (!processingPrepared.load(std::memory_order_acquire)) return;
     // Read the actual host parameters even if REAPER's offline-render worker
@@ -344,7 +330,7 @@ void AvaAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
                 channels.copyFrom(bus * 2 + channel, 0, input, channel, offset, samples);
         }
         juce::AudioBuffer<float> routing(channels.getArrayOfWritePointers(), routingChannelCount, samples);
-        auto outputMask = processChannelBlock(routing, midi, &channels);
+        auto outputMask = processChannelBlock(routing, &channels);
         applyRenderTransition(channels);
         auto sourceOffset = routingChannelCount;
         auto* runtime = getRenderRouting();
@@ -392,7 +378,7 @@ void AvaAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
 
 }
 
-unsigned AvaAudioProcessor::processChannelBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi,
+unsigned AvaAudioProcessor::processChannelBlock(juce::AudioBuffer<float>& buffer,
                                                 juce::AudioBuffer<float>* routingAndOutput)
 {
     juce::ScopedNoDenormals noDenormals;
@@ -428,7 +414,7 @@ unsigned AvaAudioProcessor::processChannelBlock(juce::AudioBuffer<float>& buffer
 
     if (routingAndOutput != nullptr && getRenderRouting() != nullptr && getRenderRouting()->hasMultipleInstances())
     {
-        const auto mask = getRenderRouting()->process(*routingAndOutput, midi);
+        const auto mask = getRenderRouting()->process(*routingAndOutput);
 
         updateShellLatency();
         return mask;
@@ -546,15 +532,6 @@ void AvaAudioProcessor::processOwnBlock(juce::AudioBuffer<float>& buffer,
         requestLatencySamples(0);
         return;
     }
-    const auto bypassMask = getModuleBypassMask();
-    const auto changed = bypassMask ^ audioBuffers().lastModuleBypassMask;
-    if ((changed & 1u) != 0)
-        if (auto* processor = getBlockChainProcessor()) processor->resetProcessingState();
-    if ((changed & 2u) != 0)
-        if (auto* processor = getEqlProcessorBank()) processor->resetProcessingState();
-    if ((changed & 4u) != 0)
-        if (auto* processor = getDynModuleProcessor()) processor->resetProcessingState();
-    audioBuffers().lastModuleBypassMask = bypassMask;
     syncAudioModuleParameters();
 
     auto availableRangeCount = ava::crossover::BufferRouter::numRanges;
@@ -574,14 +551,14 @@ void AvaAudioProcessor::processOwnBlock(juce::AudioBuffer<float>& buffer,
         ? std::min(crossoverSettings.activeSplitCount, availableRangeCount - 1)
         : 0;
     audioBuffers().crossoverRouter.setSettings(crossoverSettings);
-    audioBuffers().crossoverRouter.setRangeLatencies(getModuleChainRangeLatencies(bypassMask));
+    audioBuffers().crossoverRouter.setRangeLatencies(getModuleChainRangeLatencies());
     updateShellLatency();
 
     bool crossoverParallelSafe = true;
     if (crossoverSettings.activeSplitCount > 0)
         for (size_t range = 0; range <= crossoverSettings.activeSplitCount; ++range)
             for (const auto& slot : renderingGraph->moduleStacks[range])
-                if (shouldProcessModuleSlot(range, slot, bypassMask)
+                if (ava::module_stack::processingActive(slot)
                     && (slot.type == module_order::sibil || slot.type == 11)) // 11 = VARISPEED
                     crossoverParallelSafe = false;
 
@@ -598,7 +575,7 @@ void AvaAudioProcessor::processOwnBlock(juce::AudioBuffer<float>& buffer,
             anaTransport = pos->getIsPlaying() ? 1 : 0;
             if (const auto bpm = pos->getBpm()) anaTempo = *bpm;
         }
-    audioBuffers().crossoverRouter.process(buffer, [this, routingInputs, bypassMask, anaTransport, anaTempo] (const size_t rangeIndex,
+    audioBuffers().crossoverRouter.process(buffer, [this, routingInputs, anaTransport, anaTempo] (const size_t rangeIndex,
                                                    juce::AudioBuffer<float>& rangeBuffer, const int blockStart)
     {
         // Each crossover BAND has its own chain: the selected editor band does
@@ -606,7 +583,7 @@ void AvaAudioProcessor::processOwnBlock(juce::AudioBuffer<float>& buffer,
         const auto& stacks = renderingGraph->moduleStacks;
         for (const auto& slot : stacks[rangeIndex])
         {
-            if (!shouldProcessModuleSlot(rangeIndex, slot, bypassMask)) continue;
+            if (!ava::module_stack::processingActive(slot)) continue;
             const auto id = slot.type;
             const bool original = slot.uid < ava::module_stack::originalCount;
             const auto& copies = renderingGraph->moduleCopies;

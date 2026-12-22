@@ -10,7 +10,7 @@ void PhaseProcessor::setParameters(const ava::modules::phase::Parameters& p,bool
     const auto stereo=juce::jlimit(-180.,180.,roundToParameterStep(p.stereoPhase));
     const auto phaseL=std::remainder(stereo+juce::jlimit(-180.,180.,roundToParameterStep(p.leftPhase)),360.)*(juce::MathConstants<double>::pi/180.);
     const auto phaseR=std::remainder(stereo+juce::jlimit(-180.,180.,roundToParameterStep(p.rightPhase)),360.)*(juce::MathConstants<double>::pi/180.);
-    enabled=p.available()&&(std::abs(phaseL)>1.e-9||std::abs(phaseR)>1.e-9);
+    enabled=p.active&&(std::abs(phaseL)>1.e-9||std::abs(phaseR)>1.e-9);
     leftCos=std::cos(phaseL);leftSin=std::sin(phaseL);rightCos=std::cos(phaseR);rightSin=std::sin(phaseR);
 }
 void PhaseProcessor::process(double& left,double& right) noexcept {

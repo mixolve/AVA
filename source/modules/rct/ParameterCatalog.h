@@ -13,7 +13,5 @@ inline constexpr auto parameterCatalog = std::to_array<SlotDefinition>({
     { ParameterSlot::halfNegative, { "hneg", ParameterType::boolean, 0.0f, 1.0f, 1.0f, 0.0f, "" } , {"RCT", "HALFNEG"} },
     { ParameterSlot::fullPositive, { "fpos", ParameterType::boolean, 0.0f, 1.0f, 1.0f, 0.0f, "" } , {"RCT", "FULLPOS"} },
     { ParameterSlot::fullNegative, { "fneg", ParameterType::boolean, 0.0f, 1.0f, 1.0f, 0.0f, "" } , {"RCT", "FULLNEG"} },
-    { ParameterSlot::rectBypass, { "rect.bypass", ParameterType::boolean, 0.0f, 1.0f, 1.0f, 0.0f, "" } , {"RCT", "BYPASS"} },
-    { ParameterSlot::rectHidden, { "rect.hidden", ParameterType::boolean, 0.0f, 1.0f, 1.0f, 0.0f, "" } , {"RCT", "HIDDEN"} },
 });
 }

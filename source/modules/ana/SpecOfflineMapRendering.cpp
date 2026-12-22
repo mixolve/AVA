@@ -83,14 +83,14 @@ void AnaOfflineSpecView::rebuildOfflineSpectrogramImage()
 
     const auto mapAt = [&map] (const size_t channel, const size_t row, const size_t column)
     {
-        return map.levels[channel][row * map.columnCount + column];
+        return map.mappedLevel(channel, row, column);
     };
 
     // Use the native raster only for an exact geometry/range match.
     const auto paneHeight = useSplitView ? std::max(1, height / 2) : height;
     const auto allColumnsPopulated = std::all_of(
-        map.columnFrameCounts.begin(), map.columnFrameCounts.end(),
-        [] (const uint32_t count) { return count != 0; });
+        map.populatedColumns.begin(), map.populatedColumns.end(),
+        [] (bool populated) { return populated; });
     const auto nativeRaster = allColumnsPopulated
         && map.timeSpans.size() == 1
         && map.timeSpans.front().start <= 0.0 && map.timeSpans.front().end >= 1.0
@@ -272,7 +272,7 @@ void AnaOfflineSpecView::rebuildOfflineSpectrogramImage()
     }
 
     std::vector<TimeLookup> timeForX(static_cast<size_t>(width));
-    const ana::offline::SpectrogramTimeline timeline(map.columnFrameCounts, map.timeSpans);
+    const ana::offline::SpectrogramTimeline timeline(map.populatedColumns, map.timeSpans);
 
     const auto framePositionForTime = [&map] (const float normalisedTime)
     {
@@ -331,7 +331,7 @@ void AnaOfflineSpecView::rebuildOfflineSpectrogramImage()
 
     const auto atRow = [&map] (const size_t channel, const size_t row, const size_t column)
     {
-        return map.levels[channel][row * map.columnCount + column];
+        return map.mappedLevel(channel, row, column);
     };
     const auto atStereoBin = [&map] (const size_t bin, const size_t column)
     {
@@ -342,8 +342,7 @@ void AnaOfflineSpecView::rebuildOfflineSpectrogramImage()
                                          const TimeLookup& time)
     {
         // Interpolate in dB space and retain the local maximum when downsampling.
-        if (channel == 0 && map.binCount >= 2
-            && map.stereoDecibels.size() == map.columnCount * map.binCount)
+        if (channel == 0)
         {
             const auto first0 = atStereoBin(frequency.fftBin0, time.column0);
             const auto first1 = atStereoBin(frequency.fftBin1, time.column0);
@@ -366,7 +365,7 @@ void AnaOfflineSpecView::rebuildOfflineSpectrogramImage()
                 auto peak = ana::spec::SpecProcessor::minimumDecibels;
                 for (size_t bin = firstBin; bin <= lastBin; ++bin)
                     for (size_t column = firstColumn; column <= lastColumn; ++column)
-                        if (map.columnFrameCounts[column] != 0)
+                        if (map.populatedColumns[column])
                             peak = std::max(peak, atStereoBin(bin, column));
                 value = std::max(value, peak);
             }
@@ -392,7 +391,7 @@ void AnaOfflineSpecView::rebuildOfflineSpectrogramImage()
             auto peak = ana::spec::SpecProcessor::minimumDecibels;
             for (size_t row = firstRow; row <= lastRow; ++row)
                 for (size_t column = firstColumn; column <= lastColumn; ++column)
-                    if (map.columnFrameCounts[column] != 0)
+                    if (map.populatedColumns[column])
                         peak = std::max(peak, atRow(channel, row, column));
             value = std::max(value, peak);
         }

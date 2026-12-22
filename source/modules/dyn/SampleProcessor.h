@@ -54,7 +54,7 @@ public:
         float peakCrestDb = 0.0f, rmsTime = 50.0f;
         float feedback = 0.0f;
         float compKnee = 0.0f, clipKnee = 0.0f;
-        bool clipEql = false;
+        bool clipEqualPeaks = false;
         float lookaheadMs = 0.0f;
         float lookaheadCurve = 0.0f;
         float tensionFloor = -96.0f;
@@ -95,7 +95,7 @@ public:
                 && juce::approximatelyEqual(feedback, other.feedback)
                 && juce::approximatelyEqual(compKnee, other.compKnee)
                 && juce::approximatelyEqual(clipKnee, other.clipKnee)
-                && clipEql == other.clipEql
+                && clipEqualPeaks == other.clipEqualPeaks
                 && juce::approximatelyEqual(lookaheadMs, other.lookaheadMs)
                 && juce::approximatelyEqual(lookaheadCurve, other.lookaheadCurve)
                 && juce::approximatelyEqual(tensionFloor, other.tensionFloor)
@@ -149,7 +149,7 @@ private:
         double releaseGainExponent = 1.0;
         double compKneeDb = 0.0;
         double clipKneeDb = 0.0, clipLower = 1.0, clipUpper = 1.0;
-        bool clipEql = false;
+        bool clipEqualPeaks = false;
         double tensionFloor = 0.0;
         double tensionHysteresis = 0.0;
         double releaseCurve = 0.0;

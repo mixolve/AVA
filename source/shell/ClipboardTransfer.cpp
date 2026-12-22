@@ -26,7 +26,6 @@ struct ModuleSettingsTarget
     BlockChainProcessor* chain = nullptr;
     int type = -1;
     const char* blockName = nullptr;
-    const char* hiddenSuffix = nullptr;
 };
 
 ModuleSettingsTarget getModuleSettingsTarget(AvaAudioProcessor& processor, size_t band, int uid)
@@ -41,15 +40,15 @@ ModuleSettingsTarget getModuleSettingsTarget(AvaAudioProcessor& processor, size_
         if (chain == nullptr) return {};
         const auto& block = ava::modules::chain::blocks::descriptions[size_t(module_order::chainIndex(slot->type))];
         return {&chain->getValueTreeState(), chain, slot->type,
-            block.name, block.hiddenSuffix};
+            block.name};
     }
     if (slot->type == module_order::ana)
         if (auto ana = processor.getAnaProcessor(band, uid))
-            return {&ana->getValueTreeState(), nullptr, slot->type, {}, {}};
+            return {&ana->getValueTreeState(), nullptr, slot->type, {}};
     if (slot->type == module_order::dyn)
     {
         auto* dyn = isCopy ? processor.getCopiedDynProcessor(uid) : processor.getDynModuleProcessor();
-        if (dyn != nullptr) return {&dyn->getValueTreeState(), nullptr, slot->type, {}, {}};
+        if (dyn != nullptr) return {&dyn->getValueTreeState(), nullptr, slot->type, {}};
     }
     return {};
 }
@@ -74,9 +73,9 @@ std::map<juce::String, juce::RangedAudioParameter*> getModuleParameters(
     {
         using namespace ava::modules::chain::parameters;
         const auto blockName = juce::String(target.blockName);
-        const auto hidden = juce::String(target.hiddenSuffix);
         for (size_t index = 0; index < parameterSpecs.size(); ++index)
-            if (blockName == hostLabels[index].block && hidden != parameterSpecs[index].suffix)
+            if (blockName == hostLabels[index].block
+                || juce::String(hostLabels[index].block).startsWith(blockName + " / "))
                 addParameter(parameterSpecs[index].suffix);
     }
     else
@@ -121,12 +120,9 @@ bool isInstanceProperty(const juce::String& name)
     // Only transfer this instance's audio/UI settings. In particular never
     // replace the destination's routing graph, IDs, names, OSC, host slots,
     // editor window size, zoom, or A/B snapshots through INSTANCE/ALL.
-    return name == AvaAudioProcessor::activeModuleStateKey
-        || name == AvaAudioProcessor::eqlModuleStateKey
+    return name == AvaAudioProcessor::eqlModuleStateKey
         || name == AvaAudioProcessor::dynModuleStateKey
         || name == AvaAudioProcessor::blockChainModuleStateKey
-        || name.startsWith("ava.block_hidden.")
-        || name.startsWith("ava.module_bypass.")
         || name.startsWith("ava.crossover.")
         || name.startsWith("ava.editor.eql.band_")
         || name.startsWith("ava.editor.ui.eql.expanded.");
@@ -326,7 +322,7 @@ bool pasteModule(AvaAudioProcessor& processor, size_t band, int uid)
         || settings.getProperty("type").toString() != juce::String(target.type)) return false;
 
     auto parameters = getModuleParameters(target, band);
-    if (parameters.empty() || size_t(settings.getNumChildren()) != parameters.size()) return false;
+    if (parameters.empty()) return false;
     std::vector<std::pair<juce::RangedAudioParameter*, float>> values;
     values.reserve(parameters.size());
     for (const auto entry : settings)
@@ -335,14 +331,14 @@ bool pasteModule(AvaAudioProcessor& processor, size_t band, int uid)
         const auto value = ava::modules::state::parseExactFiniteNumber(entry.getProperty("normalized"));
         if (!entry.hasType("parameter") || found == parameters.end()
             || !value.has_value() || *value < 0.0 || *value > 1.0)
-            return false;
+            continue;
         values.emplace_back(found->second, float(*value));
         parameters.erase(found);
     }
     ava::modules::chain::gain::Order gainOrder {};
-    const bool isGain = target.type == int(ava::modules::chain::blocks::Id::gain);
-    if (isGain && !ava::modules::chain::gain::parse(settings.getProperty("gain_order").toString(), gainOrder))
-        return false;
+    const bool hasGainOrder = target.type == int(ava::modules::chain::blocks::Id::gain)
+        && ava::modules::chain::gain::parse(settings.getProperty("gain_order").toString(), gainOrder);
+    bool hasSettings = !values.empty() || hasGainOrder;
 
     for (const auto& [parameter, value] : values)
     {
@@ -351,13 +347,17 @@ bool pasteModule(AvaAudioProcessor& processor, size_t band, int uid)
         parameter->setValueNotifyingHost(value);
         parameter->endChangeGesture();
     }
-    if (isGain) target.chain->setGainOrder(band, gainOrder);
+    if (hasGainOrder) target.chain->setGainOrder(band, gainOrder);
     if (target.type == module_order::nst)
         for (const auto* suffix : nstPromptSuffixes)
         {
             const auto key = ava::crossover::parameters::makeRangeParameterId(band, suffix);
-            target.state->state.setProperty(key, settings.getProperty(suffix).toString(), nullptr);
+            if (settings.hasProperty(suffix))
+            {
+                target.state->state.setProperty(key, settings.getProperty(suffix).toString(), nullptr);
+                hasSettings = true;
+            }
         }
-    return true;
+    return hasSettings;
 }
 }

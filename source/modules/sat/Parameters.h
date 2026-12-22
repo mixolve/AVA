@@ -30,6 +30,6 @@ struct Parameters
     float dynamicsKneeDb = dynamicsKneeDefaultDb;
     int oversample = 0;
     bool delta = false, dc = false, autoGain = false;
-    bool bypassed = false, hidden = true;
+    bool active = true;
 };
 }

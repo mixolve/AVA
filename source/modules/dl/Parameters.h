@@ -3,9 +3,7 @@
 
 namespace ava::modules::delay {
 struct Parameters {
-    bool hidden = false;
-    bool bypassed = false;
-    bool available() const noexcept { return !hidden && !bypassed; }
+    bool active = true;
     float stereoDelayMs=0.f,leftDelayMs=0.f,rightDelayMs=0.f;
 };
 }

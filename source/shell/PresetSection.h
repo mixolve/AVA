@@ -8,7 +8,6 @@ struct AvaAudioProcessorEditor::PresetsSection
 {
     explicit PresetsSection(const juce::String& identityPrefix);
 
-    void beginRename();
     juce::String getSelectedPresetName() const;
     void setPresetNames(const juce::StringArray& names, const juce::String& preferredSelection);
 
@@ -22,7 +21,5 @@ struct AvaAudioProcessorEditor::PresetsSection
     bool ignorePresetCallbacks = false;
     juce::StringArray presetNames;
     juce::String selectedPresetName;
-    juce::String catalogStamp;
     std::function<void()> onPresetSelected;
-    std::function<void(const juce::String&)> onRenameRequested;
 };

@@ -145,7 +145,6 @@ public:
         std::function<void()> trigger;
         std::function<bool()> isActive = {};
     };
-    void setScrollAction(ScrollAction action);
     void setScrollActions(ScrollAction first, ScrollAction second, bool permanentFooter = false);
     // `pinned` stays beside MENU; the others are on the MENU page.
     void setScrollMenu(ScrollAction pinned, std::array<ScrollAction, 4> menu);
@@ -245,7 +244,6 @@ private:
     void openRoutingInstance(int instanceId);
     void closeRoutingInstance();
     void selectFilterSection(int filterIndex);
-    void commitFilterDisplayOrderToProcessor();
     void copyAllEqlFilters();
     void pasteAllEqlFilters();
 
@@ -332,11 +330,9 @@ private:
     void refreshModuleStateListeners();
     void clearModuleStateListeners();
     void detachModuleEditorBindings();
-    void rebindActiveModuleEditors();
+    void rebindModuleEditors();
     void setupShellControls();
     void setupEqlControls(juce::AudioProcessorValueTreeState& initialEqlState);
-    EqlModuleProcessor* getActiveEqlProcessor() noexcept;
-    const EqlModuleProcessor* getActiveEqlProcessor() const noexcept;
     void scheduleHistorySnapshot(bool notifyHost = true);
     void commitPendingHistorySnapshot(bool force = false);
     bool applyHistorySnapshot(const juce::MemoryBlock& snapshot);
@@ -504,7 +500,6 @@ private:
     void paintControlHelpOverlay(juce::Graphics&);
     void updateControlHelp();
     std::unique_ptr<ControlSearchPanel> controlSearchPanel;
-    uint32_t lastHostTrackNameRefreshMs = 0;
     HorizontalControlViewport pinnedRoutingViewport;
     std::unique_ptr<LocalContinuousControl> pinnedRoutingScrollControl;
     std::unique_ptr<LocalContinuousControl> pinnedVerticalScrollControl;
@@ -576,7 +571,6 @@ private:
     std::map<int, std::unique_ptr<EqlCopyEditor>> eqlCopyEditors;
     // Newly added MODULES entries must also be shown on the underlying ALL page.
     // The popup obscures that page, so reveal the new entry when it closes.
-    AvaAudioProcessor::ActiveModule displayedModule = AvaAudioProcessor::ActiveModule::none;
     UnitPage unitPage = UnitPage::main;
     bool updatingEditorResizeLimits = false;
     // Keep the expanded window height independently of the compact dock size.

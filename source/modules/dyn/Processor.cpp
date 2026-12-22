@@ -214,15 +214,6 @@ float DynModuleProcessor::loadParameter(size_t rangeIndex, dyn::parameters::Para
 
 bool DynModuleProcessor::isParameterBypassed(size_t rangeIndex, dyn::parameters::ParameterSlot slot) const noexcept
 {
-    using Slot = dyn::parameters::ParameterSlot;
-    // These have no BP button any more, so a saved bypass must not stick.
-    if (slot == Slot::morph || slot == Slot::ratio || slot == Slot::compKnee || slot == Slot::corrKnee
-        || slot == Slot::feedback || slot == Slot::clipKnee || slot == Slot::threshold
-        || slot == Slot::corrThreshold || slot == Slot::adaptiveTime || slot == Slot::adaptiveOffset
-        || slot == Slot::corrOffset || slot == Slot::peakRms || slot == Slot::peakCrest
-        || slot == Slot::corrPeakCrest || slot == Slot::lookaheadCurve || slot == Slot::processorAttack
-        || slot == Slot::processorHold || slot == Slot::processorReleasePeak
-        || slot == Slot::processorReleaseRms || slot == Slot::autoRelease) return false;
     if (rangeIndex >= numRanges) return false;
     const auto* value = rawRangeBypasses[rangeIndex][dyn::parameters::toIndex(slot)];
     return value != nullptr && value->load(std::memory_order_relaxed) >= 0.5f;

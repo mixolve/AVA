@@ -9,10 +9,8 @@ using ava::modules::chain::parameters::ParameterType;
 using ava::modules::chain::parameters::SlotDefinition;
 
 inline constexpr auto parameterCatalog = std::to_array<SlotDefinition>({
-    { ParameterSlot::shiftPitch, { "shift.pitch", ParameterType::floating, -24.0f, 24.0f, 0.01f, 0.0f, "st", 2, "shift.bypass" } , {"SFT", "PITCH"} },
+    { ParameterSlot::shiftPitch, { "shift.pitch", ParameterType::floating, -24.0f, 24.0f, 0.01f, 0.0f, "st", 2, "" } , {"SFT", "PITCH"} },
     { ParameterSlot::shiftFrequency, { "shift.freq", ParameterType::floating, 20.0f, 20000.0f, 0.01f, 1000.0f, "Hz", 1 } , {"SFT", "FREQ"} },
-    { ParameterSlot::shiftBypass, { "shift.bypass", ParameterType::boolean, 0.0f, 1.0f, 1.0f, 0.0f, "" } , {"SFT", "BYPASS"} },
-    { ParameterSlot::shiftHidden, { "shift.hidden", ParameterType::boolean, 0.0f, 1.0f, 1.0f, 0.0f, "" } , {"SFT", "HIDDEN"} },
     { ParameterSlot::shiftWindow, { "shift.window", ParameterType::choice, 0.0f, 2.0f, 1.0f, 1.0f, "" } , {"SFT", "WINDOW"} },
     { ParameterSlot::shiftPitchMode, { "shift.pitch-mode", ParameterType::choice, 0.0f, 2.0f, 1.0f, 2.0f, "" } , {"SFT", "PITCH MODE"} },
     { ParameterSlot::shiftDetector, { "shift.detector", ParameterType::choice, 0.0f, 2.0f, 1.0f, 0.0f, "" } , {"SFT", "DETECTOR"} },

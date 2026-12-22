@@ -301,13 +301,13 @@ public:
             if (value >= 0 && action) action(value == 0);
         }
     };
-    std::array<BottomIndicator, 2> bottomIndicators;
+    BottomIndicator bypassIndicator;
     // Several controls can share one bypass parameter: each repaints on any change.
     std::unique_ptr<juce::ParameterAttachment> bypassAttachment;
     std::function<HostSlotGesture::Assignment()> slotAssignment;
-    bool isBottomIndicatorVisible(int index) const;
+    bool isBypassIndicatorVisible() const;
     bool areRangeIndicatorsVisible() const;
-    juce::Rectangle<int> getBottomIndicatorBounds(juce::Rectangle<int> bounds, int index) const;
+    juce::Rectangle<int> getBypassIndicatorBounds(juce::Rectangle<int> bounds) const;
 
     void setInteractionEnabled(bool shouldEnable);
     void setMomentaryAction(std::function<void()> action) { momentaryAction = std::move(action); }
@@ -353,7 +353,7 @@ public:
     // Only this rectangle is covered by the inline editor.
     juce::Rectangle<int> getValueEditBounds() const;
     bool hasBottomInternalControls() const noexcept;
-    int bottomIndicatorAt(juce::Point<int>) const;
+    bool isBypassIndicatorAt(juce::Point<int>) const;
     double getDisplayedValue() const;
     // User input only: show the currently edited range above the tile frame.
     void showRangeActivity(bool committedInput = false);
@@ -388,8 +388,8 @@ private:
     bool linkClickPending = false;
     bool reverseStepClickPending = false;
     void stepDiscreteChoice(int direction);
-    int pressedBottomIndicator = -1;
-    bool canUseBottomIndicator(int index) const;
+    bool bypassPressed = false;
+    bool canUseBypassIndicator() const;
     bool canAdjustValue(bool allowTextInput = false) const noexcept;
     void cancelMomentaryPress();
     void setPressPreviewPosition(double position);

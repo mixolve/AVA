@@ -16,7 +16,7 @@ int editorPropertyPolicy(const juce::Identifier& property)
             AvaAudioProcessor::oscEnabledStateKey, AvaAudioProcessor::oscInputPortStateKey,
             AvaAudioProcessor::oscOutputHostStateKey, AvaAudioProcessor::oscOutputPortStateKey })
         if (property == juce::Identifier(name)) { policy = preservedPreference; break; }
-    for (const auto* name : { "zoom_step", "editor_columns", "editor_rows", "dock_hidden", "scroll.routing.x", "scroll.routing.y", "control_help_enabled" })
+    for (const auto* name : { "zoom_step", "editor_rows", "dock_hidden", "scroll.routing.x", "scroll.routing.y", "control_help_enabled" })
         if (property == shell_editor_ui::key(name)) { policy = preservedPreference; break; }
     if (property == shell_editor_ui::controlTextureSeedKey) policy = preservedPreference;
     const auto name = property.toString();
@@ -26,8 +26,7 @@ int editorPropertyPolicy(const juce::Identifier& property)
         || property == shell_editor_ui::key("plink")
         || property == shell_editor_ui::key("pinned_routing_order")
         || property == shell_editor_ui::pinnedUnitOrderKey) policy = preservedPreference;
-    if (property == juce::Identifier(AvaAudioProcessor::activeModuleStateKey)
-        || property == juce::Identifier(ava::modules::ana_module::Processor::editorWindowOpenStateKey)
+    if (property == juce::Identifier(ava::modules::ana_module::Processor::editorWindowOpenStateKey)
         || property == juce::Identifier(ava::modules::ana_module::Processor::editorBoundsStateKey)
         // Root history already omits A/B memories. Nested instances serialize
         // them too; initialising those memories on first open is not an edit.
@@ -163,14 +162,6 @@ bool transformEditorViews(juce::XmlElement& target, const juce::XmlElement* curr
     bool changed = transformAnaStackPositions(target, current);
     if (!onlyAna)
     {
-        const auto canPreserveView = [&target](const juce::String& name, const juce::String& value)
-        {
-            if (name != AvaAudioProcessor::activeModuleStateKey) return true;
-            const auto* key = value == AvaAudioProcessor::blockChainModuleId ? AvaAudioProcessor::blockChainModuleStateKey
-                : value == AvaAudioProcessor::dynModuleId ? AvaAudioProcessor::dynModuleStateKey
-                : value == AvaAudioProcessor::eqlModuleId ? AvaAudioProcessor::eqlModuleStateKey : nullptr;
-            return key != nullptr && target.hasAttribute(key);
-        };
         for (int i = target.getNumAttributes(); --i >= 0;)
         {
             const auto name = target.getAttributeName(i);
@@ -182,7 +173,6 @@ bool transformEditorViews(juce::XmlElement& target, const juce::XmlElement* curr
             if (current != nullptr && current->hasAttribute(name))
             {
                 const auto value = current->getStringAttribute(name);
-                if (!canPreserveView(name, value)) continue;
                 if (target.getStringAttribute(name) != value) { target.setAttribute(name, value); changed = true; }
             }
             else { target.removeAttribute(name); changed = true; }
@@ -192,7 +182,6 @@ bool transformEditorViews(juce::XmlElement& target, const juce::XmlElement* curr
             {
                 const auto name = current->getAttributeName(i);
                 if (isEditorViewProperty(juce::Identifier(name))
-                    && canPreserveView(name, current->getStringAttribute(name))
                     && (!target.hasAttribute(name) || target.getStringAttribute(name) != current->getStringAttribute(name)))
                 { target.setAttribute(name, current->getStringAttribute(name)); changed = true; }
             }

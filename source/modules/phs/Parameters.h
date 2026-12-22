@@ -3,9 +3,7 @@
 
 namespace ava::modules::phase {
 struct Parameters {
-    bool hidden = false;
-    bool bypassed = false;
-    bool available() const noexcept { return !hidden && !bypassed; }
+    bool active = true;
     float stereoPhase=0.f,leftPhase=0.f,rightPhase=0.f;
 };
 }

@@ -363,7 +363,6 @@ public:
         sourceFromItem = false;
         bindItem();
         finishedElapsed = 0.0;
-        setRenderInfo({});
         setStatus("SOURCE\nREADY");
        #else
         juce::ignoreUnused(file);
@@ -375,18 +374,13 @@ public:
         if (isBusy()) return;
         source = juce::File{};
         sourceFromItem = false;
-        setRenderInfo({});
         finishedElapsed = 0.0;
         setStatus("IMPORTING FILE");
     }
 
     void reportImportStatus(const juce::String& message)
     {
-        if (!isBusy())
-        {
-            setRenderInfo({});
-            setStatus(message);
-        }
+        if (!isBusy()) setStatus(message);
     }
 
     bool hasSource() const { return source.existsAsFile(); }
@@ -465,7 +459,6 @@ public:
         if (busy.load()) return;
         if (worker.joinable()) worker.join();
         finishedElapsed = 0.0;
-        setRenderInfo({});
         settings.aceStep = usesAceStep();
         const auto weights = selectedWeights();
         if (!hasWeights(weights)) { setStatus("DROP\nWEIGHTS"); return; }
@@ -514,7 +507,7 @@ public:
                     task.work.deleteRecursively();
                 }
                 if (skipped > 0)
-                    appendRenderInfo(juce::String(int(skipped)) + " ITEMS SKIPPED");
+                    juce::Logger::writeToLog("AVA NST: " + juce::String(int(skipped)) + " items skipped");
                 setStatus(failed && !cancel.load() ? "RENDER\nERROR" : "DROP\nHERE");
                 finishedElapsed = (juce::Time::getMillisecondCounterHiRes() - renderStartedAt.load()) / 1000.0;
                 busy = false;
@@ -537,27 +530,15 @@ public:
         if (status == "SOURCE\nREADY") return "DROP\nREADY";
         if (status == "SELECT REAPER ITEM") return "DROP\nITEM";
         if (status == "SECOND TAKE MISSING") return "DROP\nNO TAKE";
-        if (status == "TAKE AUDIO ERROR" || status == "RENDER FILE MISSING") return "DROP\nERROR";
+        if (status.contains("ERROR") || status == "RENDER FILE MISSING" || status == "DROP TIMEOUT")
+            return "DROP\nERROR";
+        if (status == "IMPORTING FILE") return "DROP\nIMPORTING";
+        if (status == "UNSUPPORTED FILE" || status == "DROP ONE FILE") return "DROP\nFILE";
         if (status == "DROP\nWEIGHTS") return status;
         return "DROP\nHERE";
        #else
         return status;
        #endif
-    }
-
-    juce::String infoLine() const
-    {
-        const juce::ScopedLock lock(statusLock);
-        // The model, numeric progress, elapsed time, and weights availability
-        // are shown in their own NST controls rather than repeated here.
-        juce::String message;
-        if (isBusy())
-            message = cancel.load() ? "STOPPING RENDER" : "RENDERING";
-        else if (renderInfo.isNotEmpty())
-            message = renderInfo;
-        else if (status != "DROP\nHERE")
-            message = status;
-        return message.replace(" | ", " :: ").replaceCharacters("\r\n", "  ").toUpperCase();
     }
 
     juce::File weightsPreferences() const
@@ -592,19 +573,6 @@ private:
     {
         const juce::ScopedLock lock(statusLock);
         status = std::move(value);
-    }
-
-    void setRenderInfo(juce::String value)
-    {
-        const juce::ScopedLock lock(statusLock);
-        renderInfo = std::move(value);
-    }
-
-    void appendRenderInfo(const juce::String& value)
-    {
-        const juce::ScopedLock lock(statusLock);
-        if (renderInfo.isNotEmpty()) renderInfo += " | ";
-        renderInfo += value;
     }
 
    #if AVA_NST_RENDERER
@@ -668,7 +636,6 @@ private:
                 ItemBinding target, size_t index, size_t total) noexcept
     {
         bool ready = false;
-        juce::String exceptionDetail;
         try
         {
             auto reader = openAudio(input);
@@ -714,20 +681,15 @@ private:
         }
         catch (const std::exception& error)
         {
-            exceptionDetail = juce::String::fromUTF8(error.what());
-            juce::Logger::writeToLog("AVA NST: " + exceptionDetail);
+            juce::Logger::writeToLog("AVA NST: " + juce::String::fromUTF8(error.what()));
         }
 
-        const auto detail = work.getChildFile("render.log").loadFileAsString().trim();
         if (!ready)
         {
+            const auto detail = work.getChildFile("render.log").loadFileAsString().trim();
             if (detail.isNotEmpty()) juce::Logger::writeToLog("AVA NST: " + detail);
             for (const auto& destination : destinations)
                 if (destination != juce::File()) destination.deleteFile();
-            const auto error = exceptionDetail.isNotEmpty() ? exceptionDetail : detail;
-            auto message = cancel.load() ? juce::String("RENDER STOPPED") : juce::String("RENDER ERROR");
-            if (!cancel.load() && error.isNotEmpty()) message += " | " + error;
-            setRenderInfo(std::move(message));
         }
         return ready;
     }
@@ -1016,7 +978,7 @@ private:
     std::vector<RenderRecord> savedResults;
     std::atomic<double> renderStartedAt {0.0}, finishedElapsed {0.0};
     mutable juce::CriticalSection statusLock;
-    juce::String renderInfo, weightsStatusText;
+    juce::String weightsStatusText;
     juce::uint32 lastWeightsCheck = 0;
    #if AVA_NST_RENDERER
     juce::String status = "DROP\nHERE";
@@ -1206,7 +1168,7 @@ public:
         : session(std::move(sessionIn)), onChange(std::move(onChangeIn)), shown(session->usesAceStep()),
           choice("ENGINE", juce::StringArray{"SA3", "ACE"}, session->engine.load())
     {
-        choice.setBottomIndicatorsVisible(false, false);
+        choice.setBypassIndicatorVisible(false);
         choice.onValueChanged = [this] { session->selectEngine(choice.getSelectedChoiceIndex()); timerCallback(); };
        #if ! AVA_NST_ACE
         choice.setInteractionEnabled(false);
@@ -1247,7 +1209,7 @@ public:
         : session(std::move(sessionIn)),
           choice("SOURCE", juce::StringArray{"MC", "SC", "LC", "RC"}, session->mono.load())
     {
-        choice.setBottomIndicatorsVisible(false, false);
+        choice.setBypassIndicatorVisible(false);
         choice.getProperties().set("sharedValueTitle", true);
         choice.getProperties().set("footerValue", true);
         choice.getProperties().set("compactMiddleAction", true);
@@ -1304,7 +1266,7 @@ void configureSeed(ParameterControl& control, juce::AudioProcessorValueTreeState
     auto* mode = state.getRawParameterValue(prefix + "nst.mode");
     if (seed == nullptr || other == nullptr || mode == nullptr) return;
     control.setTitleText(second ? "SEED-2" : "SEED-1");
-    control.setBottomIndicatorsVisible(false, false);
+    control.setBypassIndicatorVisible(false);
     control.setPermanentFooterActions(true);
     control.setBottomActions({{"RANDOM", [seed, other, mode, second]
     {
@@ -1657,11 +1619,6 @@ std::unique_ptr<juce::Component> makeSavesControl(std::shared_ptr<Session> sessi
     return std::make_unique<FileAction>(std::move(session), FileAction::Kind::saves);
 }
 
-juce::String getStatusText(Session& session)
-{
-    return session.infoLine();
-}
-
 class Prompt final : public juce::Component, private juce::Timer
 {
 public:
@@ -1672,7 +1629,7 @@ public:
         addAndMakeVisible(field);
         field.setFreeformInput();
         field.setTwoRowValue();
-        field.setBottomIndicatorsVisible(false, false);
+        field.setBypassIndicatorVisible(false);
         field.getProperties().set("disableDockSelection", true);
         field.onValueChanged = [this](const juce::String& value)
         {

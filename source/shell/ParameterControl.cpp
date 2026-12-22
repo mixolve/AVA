@@ -92,7 +92,7 @@ void ParameterControl::detach() noexcept
     {
         valueBox->setNumericControlEnabled(false);
         valueBox->getProperties().set("persistentToggle", false);
-        valueBox->bottomIndicators = {};
+        valueBox->bypassIndicator = {};
         valueBox->bypassAttachment.reset();
         valueBox->slotAssignment = {};
     }

@@ -104,7 +104,7 @@ void AnaCorrView::paint(juce::Graphics& graphics)
     if (offline && (analysis == nullptr || analysis->corr == nullptr))
         return;
     const auto* displayedCorr = offline ? analysis->corr.get() : &processor.getCorrProcessor();
-    const auto sampleRate = offline ? analysis->corrSampleRate : displayedCorr->getSampleRate();
+    const auto sampleRate = offline ? analysis->sampleRate : displayedCorr->getSampleRate();
 
     const auto primaryDisplayType = displayType(AnaModuleProcessor::corrFirstGraphTypeParameterId);
     const auto primaryColour = readGraphColour(processor,
@@ -414,17 +414,6 @@ void AnaCorrView::updateFrame()
     {
         displayedRevision = revision;
         repaint();
-    }
-}
-
-juce::String AnaCorrView::getSettingsViewModeName() const
-{
-    switch (ana::corr::CorrProcessor::modeFromIndex(getCorrModeIndex()))
-    {
-        case ana::corr::CorrProcessor::Mode::frequency: return "FREQ";
-        case ana::corr::CorrProcessor::Mode::signedCorrelation: return "SIGNED";
-        case ana::corr::CorrProcessor::Mode::phase:
-        default: return "PHASE";
     }
 }
 

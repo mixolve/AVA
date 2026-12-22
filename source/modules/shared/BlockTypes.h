@@ -9,7 +9,5 @@ struct Description
 {
     Id id;
     const char* name;
-    const char* bypassSuffix;
-    const char* hiddenSuffix;
 };
 }

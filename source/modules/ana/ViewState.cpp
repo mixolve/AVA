@@ -11,9 +11,9 @@
 namespace ava::modules::ana_module {
 using ana::processor_detail::normalizeLayoutWeights;
 const char* resolveParameterId(const juce::AudioProcessorValueTreeState& state, const char* id) noexcept {
-    auto* map = state.getRawParameterValue(Processor::specViewParameterId);
     auto* corr = state.getRawParameterValue(Processor::corrModeParameterId);
-    return ana::submodules::selectedId(id, map && map->load() >= 0.5f, corr ? juce::roundToInt(corr->load()) : ana::corr::CorrProcessor::defaultModeIndex);
+    return ana::submodules::selectedId(id, Processor::readDisplayChoiceIndex(state) == 2,
+        corr ? juce::roundToInt(corr->load()) : ana::corr::CorrProcessor::defaultModeIndex);
 }
 const char* Processor::resolveParameterId(const char* id) const noexcept { return ava::modules::ana_module::resolveParameterId(parameters,id); }
 void Processor::setPlainParameter(const char* id, float value) {
@@ -69,12 +69,7 @@ void Processor::applyControlParameterChange(const juce::String& id)
 {
     if (applyingControlParameterChange) return;
     const juce::ScopedValueSetter<bool> guard(applyingControlParameterChange, true);
-    if (id == displayChoiceParameterId)
-    {
-        if (const auto* value = parameters.getRawParameterValue(displayChoiceParameterId))
-            setDisplayChoice(juce::roundToInt(value->load()));
-    }
-    else if (id == analysisModeParameterId)
+    if (id == analysisModeParameterId)
     {
         if (isOfflineMode()) forceOfflineRefresh();
         else cancelOfflineAnalysis();
@@ -117,12 +112,6 @@ void Processor::applyControlParameterChange(const juce::String& id)
     }
 }
 
-void Processor::setDisplayChoice(int i) {
-    i = juce::jlimit(0, 4, i);
-    setAnalyzerPageState(ana::analyzerPageFromIndex(i == 0 || i == 2 ? 0 : i == 1 ? 1 : i - 1));
-    if (i == 0 || i == 2) setSpecMapView(i == 2);
-    setPlainParameter(displayChoiceParameterId, float(i));
-}
 void Processor::requestOfflineAnalysis(size_t columns, bool force, bool map, size_t rows) {
     if (offlineProvider && isOfflineMode()) offlineProvider->request(*this, columns, force, map, rows);
 }
@@ -343,12 +332,6 @@ bool Processor::isScopFullSourceView() const noexcept
     return value != nullptr && value->load(std::memory_order_relaxed) >= 0.5f;
 }
 
-int Processor::getDisplayChoiceIndex() const noexcept
-{
-    const auto page = getAnalyzerPageState();
-    return page == ana::AnalyzerPage::spec ? (isSpecMapView() ? 2 : 0) : page == ana::AnalyzerPage::corr ? 1 : static_cast<int>(page) + 1;
-}
-
 juce::RangedAudioParameter* Processor::getActiveParameter(const char* id) const noexcept
 {
     return parameters.getParameter(resolveParameterId(id));
@@ -425,25 +408,6 @@ void Processor::setScopBandHeightWeights(
             continue;
         parameters.state.setProperty(scopBandHeightStateKeys[index], safeWeights[index], nullptr);
     }
-}
-
-void Processor::setAnalyzerPageState(const ana::AnalyzerPage page)
-{
-    if (getAnalyzerPageState() == page)
-        return;
-
-    if (auto* module = parameters.getParameter(moduleParameterId))
-        module->setValueNotifyingHost(module->convertTo0to1(static_cast<float>(page)));
-}
-
-void Processor::setSpecMapView(const bool shouldUseMap)
-{
-    auto* view = parameters.getParameter(specViewParameterId);
-    if (view == nullptr || isSpecMapView() == shouldUseMap)
-        return;
-    view->setValueNotifyingHost(view->convertTo0to1(shouldUseMap ? 1.0f : 0.0f));
-    if (getAnalyzerPageState() == ana::AnalyzerPage::spec)
-        setPlainParameter(displayChoiceParameterId, shouldUseMap ? 2.0f : 0.0f);
 }
 
 void Processor::setScopSingleViewBand(const int bandIndex)

@@ -12,7 +12,7 @@ void ListenProcessor::setParameters(const ava::modules::listen::Parameters& p, b
     else if (p.listenLl) mode=Mode::leftLeft;
     else if (p.listenRr) mode=Mode::rightRight;
     else if (p.listenSs) mode=Mode::sideStereo;
-    if (!p.available()) mode=Mode::neutral;
+    if (!p.active) mode=Mode::neutral;
     msGain=p.listenMsPlus3 ? ava::modules::dsp::dbToAmp(3.0) : 1.0;
 }
 void ListenProcessor::process(double& left,double& right) noexcept {

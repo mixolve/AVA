@@ -25,17 +25,12 @@ public:
     Worker(const juce::String& threadName, BuildAnalysis buildAnalysis);
     ~Worker() override;
 
-    void request(AnalysisRequest request, bool forceRefresh = false);
-    void cancel();
+    void request(AnalysisRequest request);
     void stop();
 
     std::shared_ptr<const AnalysisResult> getAnalysisResult() const;
     // -1 means the latest build failed; 0..99 is running, 100 is complete/idle.
-    int getProgress() const noexcept
-    {
-        const auto value = progress.load(std::memory_order_acquire);
-        return value == 0 && retryingAfterError.load(std::memory_order_relaxed) ? -1 : value;
-    }
+    int getProgress() const noexcept { return progress.load(std::memory_order_acquire); }
 
 private:
     void run() override;
@@ -53,10 +48,8 @@ private:
     std::shared_ptr<const AnalysisResult> analysis;
     std::vector<CacheEntry> completedCache;
     AnalysisRequest latestSettings;
-    double retryNotBeforeMilliseconds = 0.0;
     std::atomic<uint64_t> latestRevision { 0 };
     std::atomic<int> progress { 100 };
-    std::atomic<bool> retryingAfterError { false };
     std::atomic<bool> stopped { false };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Worker)

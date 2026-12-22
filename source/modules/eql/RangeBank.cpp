@@ -1,8 +1,8 @@
 #include "RangeBank.h"
-#include "StateValidation.h"
 #include "../../crossover/UiStateSchema.h"
 
 #include <algorithm>
+#include <optional>
 #include <vector>
 
 namespace
@@ -95,8 +95,8 @@ void EqlProcessorBank::getStateInformation(juce::MemoryBlock& destData)
         juce::AudioProcessor::copyXmlToBinary(*bankXml, destData);
 }
 
-std::optional<std::vector<juce::ValueTree>> eql_state::readBankState(
-    const juce::ValueTree& bankState, juce::AudioProcessorValueTreeState& parameters)
+static std::optional<std::vector<juce::ValueTree>> readBankState(
+    const juce::ValueTree& bankState, const juce::Identifier& parameterType)
 {
     if (!bankState.hasType(bankStateType)
         || !bankState.hasProperty(rangeCountKey)
@@ -115,7 +115,7 @@ std::optional<std::vector<juce::ValueTree>> eql_state::readBankState(
         if (!wrapper.hasType(rangeStateType)
             || wrapper.getProperty(rangeIndexKey).toString() != juce::String(range)
             || wrapper.getNumChildren() != 1
-            || !wrapper.getChild(0).hasType(parameters.state.getType()))
+            || !wrapper.getChild(0).hasType(parameterType))
             return std::nullopt;
         states.push_back(wrapper.getChild(0));
     }
@@ -127,8 +127,11 @@ bool EqlProcessorBank::setStateInformation(const void* data, const int sizeInByt
     const auto xml = juce::AudioProcessor::getXmlFromBinary(data, sizeInBytes);
     auto* schema = ranges.getProcessor(0);
     if (xml == nullptr || schema == nullptr) return false;
-    const auto states = eql_state::readBankState(juce::ValueTree::fromXml(*xml), schema->getValueTreeState());
-    if (!states.has_value() || ranges.setRangeCount(states->size()) != states->size()) return false;
+    const auto states = readBankState(juce::ValueTree::fromXml(*xml), schema->getValueTreeState().state.getType());
+    if (!states.has_value() || ranges.ensureRangeCount(states->size()) < states->size()) return false;
+
+    // Retained render graphs and parameter attachments keep pointers to the
+    // existing bands. A smaller snapshot does not release those processors.
 
     for (size_t range = 0; range < states->size(); ++range)
         if (!ranges.getProcessor(range)->restoreState((*states)[range].createCopy())) return false;

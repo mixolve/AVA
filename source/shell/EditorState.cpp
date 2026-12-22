@@ -20,16 +20,6 @@
 #include "TextControl.h"
 #include <map>
 
-EqlModuleProcessor* AvaAudioProcessorEditor::getActiveEqlProcessor() noexcept
-{
-    return audioProcessor.getEqlModuleProcessor();
-}
-
-const EqlModuleProcessor* AvaAudioProcessorEditor::getActiveEqlProcessor() const noexcept
-{
-    return audioProcessor.getEqlModuleProcessor();
-}
-
 void AvaAudioProcessorEditor::performHistoryStep(const HistoryAction action)
 {
     if (audioProcessor.isRoutingInstance()) {
@@ -64,7 +54,7 @@ void AvaAudioProcessorEditor::restoreFilterDisplayOrderFromValueTree()
     cancelFilterDrag();
     filterDisplayOrder = shell_filter_order_state::makeIdentity(EqlModuleProcessor::maxFilterCount);
 
-    if (getActiveEqlProcessor() == nullptr)
+    if (audioProcessor.getEqlModuleProcessor() == nullptr)
         return;
 
     const auto activeCount = getActiveFilterCount();
@@ -84,7 +74,7 @@ void AvaAudioProcessorEditor::restoreFilterDisplayOrderFromValueTree()
 
 void AvaAudioProcessorEditor::storeFilterDisplayOrderToValueTree() noexcept
 {
-    if (getActiveEqlProcessor() == nullptr)
+    if (audioProcessor.getEqlModuleProcessor() == nullptr)
         return;
 
     auto& state = valueTreeState.state;
@@ -104,16 +94,15 @@ void AvaAudioProcessorEditor::restoreEditorStateFromValueTree()
     cancelHostSlotMove();
     const juce::ScopedValueSetter<bool> restoreGuard(restoringEditorUiState, true);
 
-    displayedModule = audioProcessor.getActiveModule();
     refreshHostSlotButtons();
-    rebindActiveModuleEditors();
+    rebindModuleEditors();
     restoreFilterDisplayOrderFromValueTree();
     restoreEditorUiState();
 }
 
 int AvaAudioProcessorEditor::getActiveFilterCount() const noexcept
 {
-    if (const auto* eqlProcessor = getActiveEqlProcessor())
+    if (const auto* eqlProcessor = audioProcessor.getEqlModuleProcessor())
         return eqlProcessor->getActiveFilterCount();
 
     return 0;

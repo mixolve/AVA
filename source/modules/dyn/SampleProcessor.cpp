@@ -49,7 +49,7 @@ double DspCore::satShape(const double value, const double referenceLevel) const
 
     const auto sign = value < 0.0 ? -1.0 : 1.0;
     const auto shaped = softMagnitude(std::abs(value));
-    if (!derived.clipEql)
+    if (!derived.clipEqualPeaks)
         return sign * shaped;
 
     // EQL is peak-reference makeup, not another clipping curve. Calibrate

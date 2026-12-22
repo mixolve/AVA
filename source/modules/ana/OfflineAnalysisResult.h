@@ -46,11 +46,16 @@ struct SpectrogramMap
     size_t binCount = 0;
     double sampleRate = 0.0;
     int fftSize = 0;
-    std::vector<uint32_t> columnFrameCounts;
+    std::vector<bool> populatedColumns;
     std::vector<SpectrogramTimeSpan> timeSpans;
     // Raw STEREO bins keep LOG/range zoom render-only; other modes use mapped rows.
     std::vector<float> stereoDecibels; // column-major: column * binCount + bin
-    std::array<std::vector<float>, channelCount> levels;
+    std::array<std::vector<float>, channelCount - 1> mappedLevels;
+
+    float mappedLevel(size_t channel, size_t row, size_t column) const noexcept
+    {
+        return mappedLevels[channel - 1][row * columnCount + column];
+    }
 
     bool isValid() const noexcept
     {
@@ -60,12 +65,12 @@ struct SpectrogramMap
         if (rowCount < minimumRowCount || rowCount > maximumRowCount
             || ! fft::StereoFftStream::isSupportedFftSize(fftSize)
             || binCount != static_cast<size_t>(fftSize / 2 + 1)
-            || columnFrameCounts.size() != columnCount
+            || populatedColumns.size() != columnCount
             || stereoDecibels.size() != columnCount * binCount)
             return false;
 
         const auto expectedSize = columnCount * rowCount;
-        for (const auto& channel : levels)
+        for (const auto& channel : mappedLevels)
             if (channel.size() != expectedSize)
                 return false;
         return true;
@@ -83,18 +88,11 @@ struct AnalysisResult
     AnalyzerPage analyzerPage = AnalyzerPage::spec;
     bool specMapMode = false;
     std::shared_ptr<spec::SpecProcessor> spec;
-    double specSampleRate = 0.0;
-    int specFftSize = fft::StereoFftStream::defaultFftSize;
-    float specFftOverlap = fft::StereoFftStream::defaultOverlap;
-    float specMapTimeOverlapFraction = 0.0f;
+    double sampleRate = 0.0;
     std::shared_ptr<SpectrogramMap> specMap;
     std::shared_ptr<corr::CorrProcessor> corr;
-    double corrSampleRate = 0.0;
-    int corrFftSize = fft::StereoFftStream::defaultFftSize;
-    float corrFftOverlap = fft::StereoFftStream::defaultOverlap;
     int corrMode = ana::corr::defaultModeIndex;
     std::shared_ptr<lvls::LvlsProcessor> lvls;
-    double lvlsSampleRate = 0.0;
     bool selectionEmpty = false;
 };
 }

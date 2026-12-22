@@ -74,7 +74,7 @@ void Processor::reset() noexcept
 void Processor::setParameters(const Parameters& p) noexcept
 {
     const auto nextStages = size_t(std::clamp(p.oversample, 0, int(kernels.size())));
-    const bool active = !p.hidden && !p.bypassed;
+    const bool active = p.active;
     const bool restart = nextStages != stages || enabled != active;
     stages = nextStages;
     enabled = active;

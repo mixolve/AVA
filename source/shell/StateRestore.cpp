@@ -155,7 +155,6 @@ bool AvaAudioProcessor::restoreStateInformation(const void* data,
     // Individual bad fields never veto a valid host chunk. Keep live values
     // only for those fields; all other settings are restored normally.
     shell_state_validation::retainValidProperties(restoredState, currentState, includeABCompareState);
-    const auto restoredActiveModule = moduleFromStateId(restoredState.getProperty(activeModuleStateKey).toString());
     auto restoredABCompareState = includeABCompareState
         ? std::optional<shell_state_serialization::RestoredABCompareState> { shell_state_serialization::RestoredABCompareState(restoredState) }
         : std::nullopt;
@@ -246,7 +245,7 @@ bool AvaAudioProcessor::restoreStateInformation(const void* data,
         structuralChanged = graphChanged = true;
 
     // Preserve the ValueTree's identity and all its child PARAM handles.
-    // Remove obsolete metadata too, not just overwrite existing properties.
+    // Replace the complete set of saved properties.
     for (int i = parameters.state.getNumProperties(); --i >= 0;)
     {
         const auto key = parameters.state.getPropertyName(i);
@@ -269,25 +268,10 @@ bool AvaAudioProcessor::restoreStateInformation(const void* data,
         eqlProcessorBank->setSelectedRange(nextRange);
     graphChanged |= previousRange != nextRange;
 
-    // Restore the original EQL/DYN per-band bypass flags.
-    // MODULES activation is separately restored from each slot's `shown` state.
-    for (size_t band = 0; band < originalModuleBypassMasks.size(); ++band)
-    {
-        unsigned mask = 0;
-        for (int index = 0; index < 2; ++index)
-        {
-            const auto type = index == 0 ? module_order::eql : module_order::dyn;
-            const bool defaultBypassed = (module_order::defaultBypassMask & (1u << index)) != 0;
-            if (bool(restoredState.getProperty(module_order::bandBypassKey(band, type), defaultBypassed)))
-                mask |= 1u << index;
-        }
-        graphChanged |= originalModuleBypassMasks[band].exchange(mask, std::memory_order_acq_rel) != mask;
-    }
-
     const auto applyModule = [&] (const char* key, auto* module, const char* name)
     {
         const auto encoded = restoredState.getProperty(key).toString();
-        if (encoded.isEmpty() || encoded == currentState.getProperty(key).toString()) return;
+        if (encoded == currentState.getProperty(key).toString()) return;
         if (restoreBinaryModuleState(module, encoded))
             modulesChanged = graphChanged = true;
         else
@@ -347,8 +331,6 @@ bool AvaAudioProcessor::restoreStateInformation(const void* data,
                         structuralChanged = true;
         }
     }
-    setActiveModule(restoredActiveModule);
-    refreshModuleBypasses();
 
     if (routingRuntime != nullptr)
     {

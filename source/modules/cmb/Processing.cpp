@@ -17,7 +17,7 @@ void CombProcessor::resetComb() noexcept {
 }
 void CombProcessor::setParameters(const ava::modules::comb::Parameters& p,bool processed) {
     const auto wasEnabled=enabled;
-    enabled=p.combCount>0&&!p.combCountBypass&&p.available();
+    enabled=p.combCount>0&&!p.combCountBypass&&p.active;
     targetMix=double(juce::jlimit(0.f,100.f,p.combMix))*.01;
     if(enabled)engine.setComb(float(juce::jlimit(2,100,p.combCount)));
     engine.setShift(p.combShiftBypass?0.f:juce::jlimit(-50.f,50.f,p.combShift));

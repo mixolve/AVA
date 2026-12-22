@@ -73,7 +73,6 @@ AvaAudioProcessor::RenderingScope::RenderingScope(AvaAudioProcessor& p, RenderGr
         b.outputMuted = owner.outputMuteParam != nullptr && owner.outputMuteParam->load() >= 0.5f;
         b.globalBypass = owner.globalBypassParam != nullptr && owner.globalBypassParam->load() >= 0.5f;
         b.instanceBypass = graph->routing != nullptr && graph->routing->isRootBypassed();
-        b.bypassMask = owner.moduleBypasses.load(std::memory_order_acquire);
     }
     renderingOwner = &owner;
     renderingGraph = graph;
@@ -96,11 +95,10 @@ void AvaAudioProcessor::resetRenderTransition() noexcept
 
 uint64_t AvaAudioProcessor::getRenderControlSignature(const RenderGraph& graph) const noexcept
 {
-    uint64_t result = uint64_t(moduleBypasses.load()) << 60;
+    uint64_t result = 0;
     const auto mix = [&result](uint64_t value) { result ^= value + 0x9e3779b97f4a7c15ULL + (result << 6) + (result >> 2); };
     for (size_t band = 0; band < graph.moduleStacks.size(); ++band)
     {
-        mix(originalModuleBypassMasks[band].load(std::memory_order_acquire));
         for (const auto& slot : graph.moduleStacks[band])
             mix(uint64_t(slot.uid + 1) << 32 | uint32_t(ava::module_stack::processingActive(slot)));
     }
@@ -157,12 +155,10 @@ int AvaAudioProcessor::getMaximumChainLatencySamples() const noexcept
 {
     if (renderingOwner == this && renderingGraph != nullptr) return renderingGraph->maximumLatency;
     if (currentSampleRate <= 0.0) return 0;
-    const auto sibilMaximum = int(std::ceil(currentSampleRate * 0.001 * ava::modules::sibil::maximumLookaheadMs));
-    // The block chain can run negative delay, PHASE/COMB, SHIFT, VSPEED, SBL and SAT in series.
     int maximum = 0;
     if (const auto* chain = getBlockChainProcessor())
-        maximum = int(std::ceil(currentSampleRate * 0.25)) + 576 + chain->getShiftLatencySamples()
-            + chain->getMaximumVarispeedLatencySamples() + sibilMaximum + ava::modules::sat::latency.back() + ava::modules::declick::Processor::latencySamples;
+        for (const auto& block : ava::modules::chain::blocks::descriptions)
+            maximum += chain->getMaximumBlockLatencySamples(block.id, currentSampleRate);
     const auto dynMaximum = 16383 + int(std::ceil(currentSampleRate * 0.03))
         + dyn::dsp::TruePeakLimiter::delaySamples;
     if (getDynModuleProcessor() != nullptr) maximum += dynMaximum;
@@ -172,9 +168,7 @@ int AvaAudioProcessor::getMaximumChainLatencySamples() const noexcept
             filters = juce::jmax(filters, bank->getProcessor(band)->getActiveFilterCount());
         maximum += filters * 4096;
     }
-    // A copied chain processor runs exactly ONE block, not all twelve.
-    // Reserve an upper bound for the longest individual BAND, not the sum of
-    // every copy across all bands (which can allocate enormous audio buffers).
+    // A copied processor runs one block. Reserve for the longest individual band.
     int worstCopiedPath = 0;
     for (size_t band = 0; band < moduleStacks.size(); ++band) {
         int path = 0;
@@ -184,16 +178,8 @@ int AvaAudioProcessor::getMaximumChainLatencySamples() const noexcept
             if (it == moduleCopies.end()) continue;
             const auto& copy = *it->second;
             if (copy.blocks) {
-                switch (slot.type) {
-                    case 2: path += int(std::ceil(currentSampleRate * 0.25)); break; // DELAY
-                    case 3: case 9: path += 576; break; // PHASE / COMB
-                    case 10: path += copy.blocks->getShiftLatencySamples(); break;
-                    case 11: path += copy.blocks->getMaximumVarispeedLatencySamples(); break;
-                    case module_order::sat: path += ava::modules::sat::latency.back(); break;
-                    case module_order::sibil: path += sibilMaximum; break;
-                    case module_order::declick: path += ava::modules::declick::Processor::latencySamples; break;
-                    default: break;
-                }
+                const auto block = ava::modules::chain::blocks::Id(module_order::chainIndex(slot.type));
+                path += copy.blocks->getMaximumBlockLatencySamples(block, currentSampleRate);
             } else if (copy.dyn) {
                 path += dynMaximum;
             } else if (copy.eql && band < copy.eql->getCreatedRangeCount()) {
@@ -280,7 +266,16 @@ void AvaAudioProcessor::collectRetiredRenderGraphs()
 void AvaAudioProcessor::syncAudioModuleParameters()
 {
     if (!renderingControlsFrozen) {
-        if (auto* p = getBlockChainProcessor()) p->syncParameters();
+        if (auto* p = getBlockChainProcessor())
+        {
+            BlockChainProcessor::ActiveBlocks blocks {};
+            for (size_t band = 0; band < renderingGraph->moduleStacks.size(); ++band)
+                for (const auto& slot : renderingGraph->moduleStacks[band])
+                    if (slot.uid < ava::module_stack::originalCount && module_order::isChain(slot.type)
+                        && ava::module_stack::processingActive(slot))
+                        blocks[band] |= 1u << module_order::chainIndex(slot.type);
+            p->syncParameters(blocks);
+        }
         if (auto* p = getDynModuleProcessor()) {
             p->setProcessingInputChannel(audioBuffers().inputChoice);
             p->syncParameters(false, true);
@@ -289,8 +284,15 @@ void AvaAudioProcessor::syncAudioModuleParameters()
     if (auto* p = getEqlProcessorBank()) p->syncParameters(renderingGraph->filterLimits, !renderingControlsFrozen);
     if (renderingGraph != nullptr)
         for (const auto& [uid, copy] : renderingGraph->moduleCopies) {
-            juce::ignoreUnused(uid);
-            if (copy->blocks != nullptr && !renderingControlsFrozen) copy->blocks->syncParameters();
+            if (copy->blocks != nullptr && !renderingControlsFrozen)
+            {
+                BlockChainProcessor::ActiveBlocks blocks {};
+                const auto band = size_t(copy->range);
+                if (const auto* slot = ava::module_stack::find(renderingGraph->moduleStacks[band], uid);
+                    slot != nullptr && ava::module_stack::processingActive(*slot))
+                    blocks[band] = 1u << module_order::chainIndex(slot->type);
+                copy->blocks->syncParameters(blocks);
+            }
             if (copy->dyn != nullptr && !renderingControlsFrozen) {
                 copy->dyn->setProcessingInputChannel(audioBuffers().inputChoice);
                 copy->dyn->syncParameters(false,true);

@@ -11,6 +11,7 @@ void prepare(double); void reset() noexcept; void setParameters(const ava::modul
 void process(double& left,double& right) noexcept;
 bool isActive() const noexcept { return enabled; }
 int getLatencySamples() const noexcept { return enabled ? filterLatency : 0; }
+static constexpr int getMaximumLatencySamples() noexcept { return filterLatency; }
 private: static constexpr int filterTaps=129, filterLatency=(filterTaps-1)/2, bufferSize=256;
 void initialiseCoefficients(); int position=0; bool enabled=false;
 std::array<double,bufferSize> leftBuffer {},rightBuffer {};

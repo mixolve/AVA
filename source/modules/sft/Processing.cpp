@@ -9,7 +9,7 @@ void ShiftProcessor::setParameters(const ava::modules::shift::Parameters& p,bool
     const bool soloActive = options.soloOrig != options.soloPitched;
     enabled = (std::abs(p.shiftPitch) > 1.e-6f || soloActive || std::abs(options.q) > 1.e-6f
         || (!options.origGainBypassed && std::abs(options.origGainDb) > 1.e-6f)
-        || (!options.pitchedGainBypassed && std::abs(options.pitchedGainDb) > 1.e-6f)) && p.available();
+        || (!options.pitchedGainBypassed && std::abs(options.pitchedGainDb) > 1.e-6f)) && p.active;
     engine.setParameters(p.shiftPitch,p.shiftFrequency,p.shiftOptions);
     if(wasEnabled!=enabled)engine.reset();
 }

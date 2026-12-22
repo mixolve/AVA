@@ -32,14 +32,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::createParameterLa
         "MODE", juce::StringArray { "RTM", "OFL" }, 0));
     layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID { offlineMonitorParameterId, 1 }, "MONITOR", false));
     layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID { offlineKeepSecondTakeParameterId, 1 }, "KEEP SECOND", false));
-    layout.add(std::make_unique<juce::AudioParameterChoice>(
-        juce::ParameterID { moduleParameterId, 1 }, ana::submodules::parameterName(moduleParameterId),
-        juce::StringArray { "SPEC", "CORR", "LVLS", "SCOP" }, 0,
-        juce::AudioParameterChoiceAttributes().withAutomatable(false).withMeta(true)));
-    layout.add(std::make_unique<juce::AudioParameterChoice>(
-        juce::ParameterID { specViewParameterId, 1 }, ana::submodules::parameterName(specViewParameterId),
-        juce::StringArray { "FREQ", "MAP" }, 0,
-        juce::AudioParameterChoiceAttributes().withAutomatable(false).withMeta(true)));
     juce::StringArray fftSizeChoices;
     for (const auto size : ana::fft::StereoFftStream::supportedFftSizes)
         fftSizeChoices.add(juce::String(size));

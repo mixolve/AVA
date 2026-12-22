@@ -22,7 +22,7 @@ size_t fieldsInRow(const Rows& rows, size_t index, size_t last)
     while (index + count < last)
     {
         const auto& next = *rows[index + count];
-        if (next.layoutHidden || !next.isValueField() || next.blockIndex != rows[index]->blockIndex
+        if (!next.isValueField() || next.blockIndex != rows[index]->blockIndex
             || bool(next.getProperties().getWithDefault("startNewControlRow", false))) break;
         ++count;
     }
@@ -37,7 +37,6 @@ juce::Point<int> visitRows(const Rows& rows, size_t first, size_t last, int avai
     bool firstVisible = first == 0;
     for (auto index = first; index < last;)
     {
-        if (rows[index]->layoutHidden) { ++index; continue; }
         auto count = fieldsInRow(rows, index, last);
         if (columns > 0 && rows[index]->isValueField()) count = juce::jmin(count, size_t(columns));
         if (availableWidth > 0 && rows[index]->isValueField())
@@ -166,7 +165,6 @@ void CrossoverRangePage::ParameterGroup::resized()
     int rowIndex = 0;
     for (const auto& member : members)
     {
-        if (member->layoutHidden) continue;
         if (secondaryRow != nullptr
             && bool(member->getProperties().getWithDefault("startNewControlRow", false)))
             rowIndex = juce::jmin(rowIndex + 1, tertiaryRow != nullptr ? 2 : 1);
@@ -259,13 +257,6 @@ CrossoverRangePage::CrossoverRangePage(CrossoverModuleComponent& ownerIn,
         groupBlockControls();
         if(owner.config.getGainOrder) applyGainOrder(owner.config.getGainOrder(rangeIndex));
     }
-    if(owner.config.moduleKey=="chain") {
-        for(const auto& block:ava::modules::chain::blocks::descriptions) {
-            listenToParameter(owner.config.makeRangeParameterId(rangeIndex, block.hiddenSuffix));
-            listenToParameter(owner.config.makeRangeParameterId(rangeIndex, block.bypassSuffix));
-        }
-        refreshBlockVisibility();
-    }
     if (owner.config.moduleKey == "dyn")
     {
         dynRow = std::make_unique<HeaderControlRow>(*this);
@@ -293,10 +284,9 @@ void CrossoverRangePage::refreshExternalState()
     if(owner.config.getGainOrder)
         applyGainOrder(owner.config.getGainOrder(rangeIndex));
     const auto previousPreferredHeight = getPreferredHeight();
-    const auto visibilityChanged=refreshBlockVisibility();
     refreshRows();
 
-    if (visibilityChanged || previousPreferredHeight != getPreferredHeight()) {
+    if (previousPreferredHeight != getPreferredHeight()) {
         owner.resized();
         resized();
     }
@@ -319,7 +309,6 @@ void CrossoverRangePage::resized()
         int rowIndex = 0;
         for (const auto& row : rows)
         {
-            if (row->layoutHidden) continue;
             if (bool(row->getProperties().getWithDefault("startNewControlRow", false)))
                 rowIndex = juce::jmin(rowIndex + 1, 2);
             auto& destination = rowIndex == 0 ? controls : rowIndex == 1 ? detectorControls : timeControls;
@@ -337,7 +326,7 @@ void CrossoverRangePage::resized()
             getLocalBounds().withTrimmedTop(2 * (side + gap)).withHeight(side), timeControls, timeSpans);
         return;
     }
-    for (auto& row : rows) row->setVisible(!row->layoutHidden);
+    for (auto& row : rows) row->setVisible(true);
     auto bounds = getLocalBounds().withHeight(juce::jmax(getHeight(), getPreferredHeight()));
     bounds.removeFromTop(getEditorContentInset(*this) - 2 * getUiGap(*this));
     bounds.removeFromBottom(getEditorContentInset(*this));
@@ -519,36 +508,6 @@ void CrossoverRangePage::applyGainOrder(const ava::modules::chain::gain::Order& 
     if (gainGroup != nullptr) gainGroup->resized();
     resized();repaint();
 }
-bool CrossoverRangePage::refreshBlockVisibility()
-{
-    if(owner.config.moduleKey!="chain") return false;
-    bool changed=false;
-    int previousVisibleBlock=-1;
-    for(size_t i=0;i<rows.size();++i) {
-        auto& row=*rows[i];
-        if(row.blockIndex<0) continue;
-        const auto& block=ava::modules::chain::blocks::descriptions[size_t(row.blockIndex)];
-        // In the independent MODULES stack the header stays visible while
-        // audio processing is bypassed, so BP can be clicked again.
-        const auto hidden = !bool(getProperties().getWithDefault("flatBlocks", false))
-            && readRawParameter(owner.valueTreeState,
-                owner.config.makeRangeParameterId(rangeIndex,block.hiddenSuffix),0)>=.5f;
-        if(row.layoutHidden!=hidden) {
-            row.layoutHidden=hidden;
-            row.setVisible(!hidden);
-            if(hidden) row.setBounds({});
-            changed=true;
-        }
-        if(!hidden && row.blockIndex!=previousVisibleBlock) {
-            const auto gap = previousVisibleBlock >= 0;
-            changed=changed || row.hasTopGap!=gap;
-            row.hasTopGap=gap;
-            previousVisibleBlock=row.blockIndex;
-        }
-    }
-    return changed;
-}
-
 void CrossoverRangePage::hideIndependentBlocks()
 {
     if (!bool(getProperties().getWithDefault("flatBlocks", false))) return;
@@ -557,14 +516,12 @@ void CrossoverRangePage::hideIndependentBlocks()
 std::vector<std::pair<int, juce::Component*>> CrossoverRangePage::independentBlocks(juce::Component& parent, int width)
 {
     getProperties().set("flatBlocks", true);
-    refreshBlockVisibility();
     std::vector<std::pair<int, juce::Component*>> result;
     for (auto& row : rows)
     {
         // The stack layout reveals only rows with an active slot. A deleted
         // original module can still have an editor row in this range.
         row->setVisible(false);
-        if (row->layoutHidden) continue;
         row->getProperties().set("independentBlock", true);
         // CHAIN rows are reparented out of CrossoverModuleComponent when
         // shown in MODULES; keep their local-thumb painting policy with them.

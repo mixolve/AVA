@@ -64,7 +64,7 @@ bool AvaAudioProcessorEditor::restoreABStateSnapshot(const juce::MemoryBlock& sn
 
     restoreEditorStateFromValueTree();
 
-    if (getActiveEqlProcessor() != nullptr) refreshEqlFilterSectionsFromProcessor();
+    if (audioProcessor.getEqlModuleProcessor() != nullptr) refreshEqlFilterSectionsFromProcessor();
 
     unitPage = preservedUiState.page == UnitPage::anaSnapshots ? UnitPage::main : preservedUiState.page;
     storeEditorUiState();

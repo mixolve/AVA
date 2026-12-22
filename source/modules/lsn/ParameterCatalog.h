@@ -17,7 +17,5 @@ inline constexpr auto parameterCatalog = std::to_array<SlotDefinition>({
     { ParameterSlot::listenRr, { "rr", ParameterType::boolean, 0.0f, 1.0f, 1.0f, 0.0f, "" } , {"LSN", "R TO R"} },
     { ParameterSlot::listenMsPlus3, { "ms+3", ParameterType::boolean, 0.0f, 1.0f, 1.0f, 0.0f, "" } , {"LSN", "MS+3"} },
     { ParameterSlot::listenSs, { "ss", ParameterType::boolean, 0.0f, 1.0f, 1.0f, 0.0f, "" } , {"LSN", "S TO S"} },
-    { ParameterSlot::listenBypass, { "listen.bypass", ParameterType::boolean, 0.0f, 1.0f, 1.0f, 0.0f, "" } , {"LSN", "BYPASS"} },
-    { ParameterSlot::listenHidden, { "listen.hidden", ParameterType::boolean, 0.0f, 1.0f, 1.0f, 0.0f, "" } , {"LSN", "HIDDEN"} },
 });
 }

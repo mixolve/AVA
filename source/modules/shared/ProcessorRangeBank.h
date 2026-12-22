@@ -54,18 +54,6 @@ public:
         return createdRangeCount;
     }
 
-    size_t setRangeCount(const size_t requestedRangeCount)
-    {
-        const auto targetRangeCount = std::clamp(requestedRangeCount, size_t { 1 }, numRanges);
-
-        while (createdRangeCount > targetRangeCount)
-            processors[--createdRangeCount].reset();
-
-        const auto rangeCount = ensureRangeCount(targetRangeCount);
-        setSelectedRange(selectedRange);
-        return rangeCount;
-    }
-
     void prepareToPlay(const double sampleRate, const int samplesPerBlock)
     {
         preparedSampleRate = sampleRate;
@@ -116,19 +104,12 @@ public:
 
     ModuleProcessor* getSelectedProcessor() noexcept
     {
-        return selectedRange.load() < createdRangeCount.load() ? processors[selectedRange.load()].get() : nullptr;
+        return getProcessor(selectedRange.load(std::memory_order_relaxed));
     }
 
     const ModuleProcessor* getSelectedProcessor() const noexcept
     {
-        return selectedRange.load() < createdRangeCount.load() ? processors[selectedRange.load()].get() : nullptr;
-    }
-
-    template <typename Visitor>
-    void forEachProcessor(Visitor&& visitor)
-    {
-        const auto count = createdRangeCount.load(std::memory_order_acquire);
-        for (size_t i = 0; i < count; ++i) visitor(*processors[i]);
+        return getProcessor(selectedRange.load(std::memory_order_relaxed));
     }
 
 private:

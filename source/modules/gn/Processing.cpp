@@ -11,7 +11,7 @@ void GainProcessor::setParameters(const ava::modules::gain::Parameters& p, bool 
     };
     targets={effective(p.gainLr,p.gainLrMute),effective(p.gainL,p.gainLMute),effective(p.gainR,p.gainRMute),effective(p.gainMid,p.gainMidMute),effective(p.gainSide,p.gainSideMute)};
     for(size_t i=0;i<targets.size();++i)
-        if (!p.available() || p.gainBypass[i]) targets[i]=1.;
+        if (!p.active || p.gainBypass[i]) targets[i]=1.;
     enabled=false;
     for(auto target:targets) enabled=enabled||std::abs(target-1.)>1.e-9;
     if (!processed) { smoothed=targets; ramp=0; }

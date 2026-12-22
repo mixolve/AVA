@@ -191,7 +191,7 @@ private:
     bool hasSelection() const { return selected < spec.getSnapshotCount(); }
     static juce::String gainId(size_t i) { return "snapshot_gain_" + juce::String(int(i + 1)); }
     void attach(juce::Component& parent, ParameterField& field) {
-        field.setBottomIndicatorsVisible(false, false); parent.addAndMakeVisible(field);
+        field.setBypassIndicatorVisible(false); parent.addAndMakeVisible(field);
     }
     std::array<ParameterField*, 3> firstRow() {
         return { &slotActions, &transferAll, &capture };

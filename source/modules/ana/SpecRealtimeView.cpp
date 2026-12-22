@@ -640,7 +640,6 @@ void AnaRealtimeSpecView::setViewMode(const ViewMode nextViewMode)
         return;
 
     viewMode = nextViewMode;
-    processor.setSpecMapView(viewMode == ViewMode::map);
     processor.getSpecProcessor().setRealtimeMapMode(viewMode == ViewMode::map);
     cursorInside = false;
     // The pointer is still on MAP/FREQ, so no plot mouseMove arrives yet.

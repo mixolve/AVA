@@ -60,8 +60,6 @@ static std::vector<Endpoint> endpoints(AvaAudioProcessor& root) {
                 if(slot.uid<ava::module_stack::originalCount)chain=instance->blockChainModuleProcessor;
                 else if(auto it=instance->moduleCopies.find(slot.uid);it!=instance->moduleCopies.end())chain=it->second->blocks;
                 if(!chain)continue;
-                const auto* hidden=chain->getValueTreeState().getRawParameterValue(ava::crossover::parameters::makeRangeParameterId(band,"sibil.hidden"));
-                if(!hidden||hidden->load()>=.5f)continue;
                 const auto key=juce::String(node.id)+":"+juce::String(int(band))+":"+juce::String(slot.uid);
                 const auto name=ava::routing::getDisplayName(topology,node.id);
                 const auto label=name.isNotEmpty()?name:"INS "+juce::String(node.id);
@@ -95,7 +93,7 @@ class LinkControl final:public juce::Component,private juce::Timer {
 public:
     LinkControl(BlockChainProcessor& processor,size_t bandIn):chain(processor),band(bandIn),choice("SYNC",{"NONE"},0) {
         getProperties().set("disableDockSelection",true);
-        choice.setBottomIndicatorsVisible(false,false);
+        choice.setBypassIndicatorVisible(false);
         choice.getProperties().set("disableDockSelection",true);
         choice.onValueChanged=[this]{const int i=choice.getSelectedChoiceIndex();if(i>=0&&i<keys.size())selectLink(chain,band,keys[i]);};
         addAndMakeVisible(choice);timerCallback();startTimerHz(5);

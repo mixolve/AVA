@@ -12,14 +12,15 @@ enum class AnalyzerPage : uint8_t
     scop
 };
 
-constexpr AnalyzerPage analyzerPageFromIndex(const int index) noexcept
+constexpr AnalyzerPage analyzerPageForDisplay(const int index) noexcept
 {
     switch (index)
     {
         case 0: return AnalyzerPage::spec;
         case 1: return AnalyzerPage::corr;
-        case 2: return AnalyzerPage::lvls;
-        case 3: return AnalyzerPage::scop;
+        case 2: return AnalyzerPage::spec; // MAP
+        case 3: return AnalyzerPage::lvls;
+        case 4: return AnalyzerPage::scop;
         default: return AnalyzerPage::spec;
     }
 }

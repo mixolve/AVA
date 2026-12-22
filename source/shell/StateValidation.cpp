@@ -1,7 +1,6 @@
 #include "Processor.h"
 #include "EditorStateSchema.h"
 #include "StateValidation.h"
-#include "ModuleStackState.h"
 #include "FilterOrderState.h"
 #include "Style.h"
 #include "../modules/eql/Processor.h"
@@ -31,17 +30,8 @@ void retainValidProperties(juce::ValueTree& incoming,
         if (incoming.hasProperty(key) && !valid) keepCurrent(key);
     };
 
-    for (const auto& module : module_bypass::descriptions)
-        check(module.bypassStateKey,
-              crossover_ui::hasExactBooleanValue(incoming.getProperty(module.bypassStateKey)));
-
     for (size_t band = 0; band < ava::crossover::BufferRouter::numRanges; ++band)
     {
-        for (const auto id : {module_order::eql, module_order::dyn})
-        {
-            const auto bypassKey = module_order::bandBypassKey(band, id);
-            check(bypassKey, crossover_ui::hasExactBooleanValue(incoming.getProperty(bypassKey)));
-        }
         const auto filterOrderKey = AvaAudioProcessor::getEditorFilterDisplayOrderStateKey(band);
         check(filterOrderKey,
               shell_filter_order_state::isCurrentEncoding(incoming.getProperty(filterOrderKey).toString(),
@@ -53,12 +43,6 @@ void retainValidProperties(juce::ValueTree& incoming,
     {
         const auto property = incoming.getPropertyName(index);
         const auto value = incoming.getProperty(property);
-        if (property == juce::Identifier(AvaAudioProcessor::hostSlotDefaultsKey)
-            && !crossover_ui::hasExactBooleanValue(value))
-        {
-            keepCurrent(property);
-            continue;
-        }
         if (const auto valid = shell_editor_ui::validate(property, value); valid.has_value())
         {
             if (!*valid) keepCurrent(property);
@@ -78,39 +62,12 @@ void retainValidProperties(juce::ValueTree& incoming,
     check(AvaAudioProcessor::oscOutputHostStateKey,
           outputHost.isNotEmpty() && outputHost == outputHost.trim() && outputHost.length() <= 253);
 
-    const auto moduleId = juce::Identifier(AvaAudioProcessor::activeModuleStateKey);
-    if (incoming.hasProperty(moduleId))
-    {
-        const auto active = incoming.getProperty(moduleId).toString();
-        bool known = false;
-        for (const auto module : AvaAudioProcessor::availableModules)
-            known |= active == AvaAudioProcessor::stateIdForModule(module);
-        if (!known) keepCurrent(moduleId);
-    }
-    else if (current.hasProperty(moduleId))
-        incoming.setProperty(moduleId, current.getProperty(moduleId), nullptr);
-
-    const auto stackKey = juce::Identifier(AvaAudioProcessor::moduleStackStateKey);
-    if (!incoming.hasProperty(stackKey) && current.hasProperty(stackKey))
-        incoming.setProperty(stackKey, current.getProperty(stackKey), nullptr);
-    check(stackKey, ava::module_stack::state::decode(incoming.getProperty(stackKey).toString(),
-                                                    ava::crossover::BufferRouter::numRanges).has_value());
-
-    for (const auto key : {AvaAudioProcessor::blockChainModuleStateKey,
+    for (const auto key : {AvaAudioProcessor::moduleStackStateKey,
+                           AvaAudioProcessor::blockChainModuleStateKey,
                            AvaAudioProcessor::dynModuleStateKey,
                            AvaAudioProcessor::eqlModuleStateKey})
-    {
-        if (!incoming.hasProperty(key))
-        {
-            if (current.hasProperty(key))
-                incoming.setProperty(key, current.getProperty(key), nullptr);
-            continue;
-        }
-        juce::MemoryBlock decoded;
-        if (!decoded.fromBase64Encoding(incoming.getProperty(key).toString()) || decoded.isEmpty()
-            || juce::AudioProcessor::getXmlFromBinary(decoded.getData(), int(decoded.getSize())) == nullptr)
-            keepCurrent(key);
-    }
+        if (!incoming.hasProperty(key) && current.hasProperty(key))
+            incoming.setProperty(key, current.getProperty(key), nullptr);
 
     // Routing graph properties form one internally linked structure. If that
     // graph is malformed, leave it alone while still restoring other settings.

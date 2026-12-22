@@ -271,7 +271,7 @@ public:
                 }
             // The floating editor covers only the editable face.
             // Keep the bottom indicator strip of the original ParameterField
-            // visible, so HOST/BYPASS and embedded actions can still paint and
+            // visible, so bypass and embedded actions can still paint and
             // receive hover/click events during text editing.
             if (auto* field = anchorComponent != nullptr
                     ? anchorComponent->findParentComponentOfClass<ParameterField>() : nullptr;
@@ -327,7 +327,7 @@ public:
         auto* value = dynamic_cast<ValueBoxComponent*>(target);
         if (value == nullptr && target != nullptr) value = target->findParentComponentOfClass<ValueBoxComponent>();
         if (value != nullptr && value->isEnabled()
-            && value->bottomIndicatorAt(value->getLocalPoint(this, juce::Point<int>(x, y))) >= 0) return false;
+            && value->isBypassIndicatorAt(value->getLocalPoint(this, juce::Point<int>(x, y)))) return false;
         // Embedded actions are siblings of the value box. When editing, do not
         // let the fullscreen prompt intercept their native button hover/clicks.
         auto* button = dynamic_cast<juce::Button*>(target);
@@ -406,8 +406,7 @@ private:
             field != nullptr && field->hasBottomInternalControls())
         {
             const auto local = field->getLocalBounds();
-            auto strip = field->hasQuickButton() ? getInternalControlStrip(*field, local)
-                : field->getBottomSideZone(local, 0).getUnion(field->getBottomSideZone(local, 1));
+            auto strip = getInternalControlStrip(*field, local);
             if (field->hasQuickActions()) strip.setLeft(controlStripCell(strip, 1, 3).getX());
             return getLocalArea(field, strip).getIntersection(getVisibleControlBounds(*field, *this));
         }
@@ -422,8 +421,7 @@ private:
             value != nullptr && value->hasBottomInternalControls())
         {
             const auto area = RangeIndicator::boundsInside(*value, value->getLocalBounds());
-            const auto strip = value->getBottomIndicatorBounds(area, 0)
-                                     .getUnion(value->getBottomIndicatorBounds(area, 1));
+            const auto strip = value->getBypassIndicatorBounds(area);
             return getLocalArea(value, strip).getIntersection(getVisibleControlBounds(*value, *this));
         }
         return {};

@@ -28,21 +28,21 @@ public:
         bool valid = false;
     };
 
-    SpectrogramTimeline(const std::vector<uint32_t>& counts,
+    SpectrogramTimeline(const std::vector<bool>& populatedColumns,
                         const std::vector<SpectrogramTimeSpan>& spansIn)
-        : spans(spansIn), previous(counts.size(), -1), next(counts.size(), -1)
+        : spans(spansIn), previous(populatedColumns.size(), -1), next(populatedColumns.size(), -1)
     {
         auto populated = -1;
-        for (size_t column = 0; column < counts.size(); ++column)
+        for (size_t column = 0; column < populatedColumns.size(); ++column)
         {
-            if (counts[column] != 0)
+            if (populatedColumns[column])
                 populated = static_cast<int>(column);
             previous[column] = populated;
         }
         populated = -1;
-        for (size_t column = counts.size(); column-- > 0;)
+        for (size_t column = populatedColumns.size(); column-- > 0;)
         {
-            if (counts[column] != 0)
+            if (populatedColumns[column])
                 populated = static_cast<int>(column);
             next[column] = populated;
         }

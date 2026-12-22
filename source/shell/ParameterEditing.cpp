@@ -35,7 +35,7 @@ juce::String hostTargetForControl(juce::Component& source, juce::String local)
         {
             const int band = int(component->getProperties().getWithDefault("moduleSlotBand", -1));
             const int uid = int(component->getProperties().getWithDefault("moduleSlotUid", -1));
-            if (band >= 0 && uid >= 0) return ava::module_slot_targets::make(size_t(band), uid);
+            if (band >= 0 && uid != -1) return ava::module_slot_targets::make(size_t(band), uid);
         }
         return {};
     }
@@ -113,12 +113,13 @@ juce::RangedAudioParameter* bypassFor(juce::AudioProcessorValueTreeState& state,
                 || (spec.control.noteSuffix[0] != '\0' && suffix == spec.control.noteSuffix))
                 return spec.bypassSuffix[0] != '\0' ? state.getParameter(prefix + spec.bypassSuffix) : nullptr;
     if (state.state.hasType("dyn_state"))
-        for (const auto& spec : dyn::parameters::parameterSpecs)
-            if (dyn::parameters::hasBypass(spec)
-                && (suffix == spec.suffix
-                    || (spec.control.modeSuffix[0] != '\0' && suffix == spec.control.modeSuffix)
-                    || (spec.control.noteSuffix[0] != '\0' && suffix == spec.control.noteSuffix)))
+        for (size_t index = 0; index < dyn::parameters::parameterSpecs.size(); ++index)
+        {
+            const auto& spec = dyn::parameters::parameterSpecs[index];
+            if (dyn::parameters::hasBypass(static_cast<dyn::parameters::ParameterSlot>(index))
+                && suffix == spec.suffix)
                 return state.getParameter(prefix + dyn::parameters::bypassSuffix(spec));
+        }
     return nullptr;
 }
 }
@@ -138,7 +139,6 @@ void parameter_control_support::bindParameterIndicators(ValueBoxComponent& value
     std::function<juce::RangedAudioParameter*()> parameter, juce::AudioProcessorValueTreeState& state)
 {
     if (auto* field = dynamic_cast<ParameterField*>(&source)) field->enableQuickActions(value);
-    value.bottomIndicators[0] = {};
     value.slotAssignment = [&source, parameterId, parameter]
     {
         return parameter() != nullptr ? makeSlotAssignment(source, parameterId()) : HostSlotGesture::Assignment{};
@@ -147,7 +147,7 @@ void parameter_control_support::bindParameterIndicators(ValueBoxComponent& value
     if (auto* bypass = bypassFor(state, parameterId()))
     {
         const auto bypassId = bypass->getParameterID();
-        value.bottomIndicators[1].slotAssignment = [&source, bypassId] { return makeSlotAssignment(source, bypassId); };
+        value.bypassIndicator.slotAssignment = [&source, bypassId] { return makeSlotAssignment(source, bypassId); };
     }
     source.resized();
 }
@@ -173,7 +173,7 @@ void parameter_control_support::bindBypassIndicator(ValueBoxComponent& value,
     std::function<juce::String()> parameterId, juce::AudioProcessorValueTreeState& state)
 {
     auto* bypass = bypassFor(state, parameterId());
-    value.bottomIndicators[1] = makeParameterToggleIndicator(bypass);
+    value.bypassIndicator = makeParameterToggleIndicator(bypass);
     value.bypassAttachment = bypass != nullptr
         ? std::make_unique<juce::ParameterAttachment>(*bypass, [&value](float) { repaintValueOverlay(value); })
         : nullptr;
@@ -205,18 +205,17 @@ bool ParameterField::hasQuickButton() const noexcept
         && !bool(getProperties().getWithDefault("embeddedValueRow", false));
 }
 
-bool ParameterField::isQuickIndicator(int index) const noexcept
+bool ParameterField::hasQuickBypass() const noexcept
 {
-    return quickValue != nullptr && juce::isPositiveAndBelow(index, 2)
-        && quickValue->isBottomIndicatorVisible(index)
-        && quickValue->bottomIndicators[static_cast<size_t>(index)].write != nullptr;
+    return quickValue != nullptr && quickValue->isBypassIndicatorVisible()
+        && quickValue->bypassIndicator.write != nullptr;
 }
 
 int ParameterField::getQuickActionCount() const noexcept
 {
     if (menuValue != nullptr) return 1;
     const bool middleAccessory = bool(getProperties().getWithDefault("middleBandSolo", false));
-    int count = int(isQuickIndicator(0)) + int(isQuickIndicator(1)) + int(bottomAccessory != nullptr && !middleAccessory);
+    int count = int(hasQuickBypass()) + int(bottomAccessory != nullptr && !middleAccessory);
     for (const auto& action : bottomActions)
         if (!bool(action->getProperties().getWithDefault("passiveBottomAction", false))
             && !bool(action->getProperties().getWithDefault("pinnedBottomAction", false))) ++count;
@@ -251,7 +250,7 @@ void ParameterField::setQuickOpen(bool open)
 
 bool ParameterField::quickSharesFooter() const
 {
-    if (menuValue != nullptr && isQuickIndicator(1)) return true;
+    if (menuValue != nullptr && hasQuickBypass()) return true;
     if (bool(getProperties().getWithDefault("footerValue", false))) return true;
     if (bottomComponent != nullptr && dynamic_cast<juce::Button*>(bottomComponent.getComponent()) == nullptr) return true;
     return std::any_of(bottomActions.begin(), bottomActions.end(), [](const auto& button)
@@ -373,7 +372,7 @@ void ParameterField::setBottomValue(std::unique_ptr<ParameterField> component)
     ownedBottomValue = std::move(component);
     if (ownedBottomValue == nullptr) return;
     ownedBottomValue->getProperties().set("embeddedValueRow", true);
-    ownedBottomValue->setBottomIndicatorsVisible(false, false);
+    ownedBottomValue->setBypassIndicatorVisible(false);
     for (auto* child : ownedBottomValue->getChildren())
         if (auto* box = dynamic_cast<ValueBoxComponent*>(child))
         {
@@ -390,7 +389,7 @@ void ParameterField::setMenuValue(std::unique_ptr<ParameterField> component)
     if (menuValue != nullptr)
     {
         menuValue->getProperties().set("embeddedValueRow", true);
-        menuValue->setBottomIndicatorsVisible(false, false);
+        menuValue->setBypassIndicatorVisible(false);
         for (auto* child : menuValue->getChildren())
             if (auto* box = dynamic_cast<ValueBoxComponent*>(child))
             {
@@ -409,7 +408,7 @@ void ParameterField::setSecondBottomValue(std::unique_ptr<ParameterField> compon
     if (secondBottomValue != nullptr)
     {
         secondBottomValue->getProperties().set("embeddedValueRow", true);
-        secondBottomValue->setBottomIndicatorsVisible(false, false);
+        secondBottomValue->setBypassIndicatorVisible(false);
         for (auto* child : secondBottomValue->getChildren())
             if (auto* box = dynamic_cast<ValueBoxComponent*>(child))
             {
@@ -484,7 +483,7 @@ bool ParameterField::hasBottomInternalControls() const noexcept
     for (auto* child : getChildren())
         if (const auto* value = dynamic_cast<const ValueBoxComponent*>(child))
             return value->hasBottomInternalControls();
-    return bottomIndicatorsVisible[0] || bottomIndicatorsVisible[1];
+    return bypassIndicatorVisible;
 }
 
 int ParameterField::getBottomIndicatorSize() const noexcept
@@ -518,52 +517,44 @@ juce::Rectangle<int> bottomFieldCell(const ParameterField& field, juce::Rectangl
 juce::Rectangle<int> ParameterField::getBottomTextZone(juce::Rectangle<int> bounds, int index, int count) const
 {
     if (hasQuickActions())
-        return quickActionsOpen() ? quickActionCell(bounds, index + int(isQuickIndicator(0)),
-                                                   juce::jmax(1, getQuickActionCount())) : juce::Rectangle<int>();
-    if (hasQuickButton())
-    {
-        const auto strip = getInternalControlStrip(*this, bounds);
-        const int left = int(temporaryBottomActions.empty() && isQuickIndicator(0));
-        const int right = int(temporaryBottomActions.empty() && isQuickIndicator(1));
-        return bottomFieldCell(*this, strip, left + index, juce::jmax(1, count + left + right));
-    }
+        return quickActionsOpen() ? quickActionCell(bounds, index, juce::jmax(1, getQuickActionCount()))
+                                  : juce::Rectangle<int>();
     const auto strip = getInternalControlStrip(*this, bounds);
-    auto indicatorShown = [this] (int side)
-    {
+    bool bypass = isBypassIndicatorVisible();
+    if (hasQuickButton()) bypass = temporaryBottomActions.empty() && hasQuickBypass();
+    else
         for (auto* child : getChildren())
-            if (const auto* box = dynamic_cast<const ValueBoxComponent*>(child)) return box->isBottomIndicatorVisible(side);
-        return isBottomIndicatorVisible(side);
-    };
-    const auto leftCount = int(indicatorShown(0));
-    const auto columns = juce::jmax(1, count + leftCount + int(indicatorShown(1)));
-    return bottomFieldCell(*this, strip, juce::jlimit(0, columns - 1, index + leftCount), columns);
+            if (const auto* box = dynamic_cast<const ValueBoxComponent*>(child))
+            { bypass = box->isBypassIndicatorVisible(); break; }
+    const auto columns = juce::jmax(1, count + int(bypass));
+    return bottomFieldCell(*this, strip, juce::jlimit(0, columns - 1, index), columns);
 }
 
-juce::Rectangle<int> ParameterField::getBottomSideZone(juce::Rectangle<int> bounds, int side) const
+juce::Rectangle<int> ParameterField::getBypassIndicatorBounds(juce::Rectangle<int> bounds) const
 {
     const auto strip = getInternalControlStrip(*this, bounds);
     if (hasQuickButton())
     {
-        if (keepsIndicatorsInFooter())
-            return side == 1 && isQuickIndicator(1) ? controlStripCell(strip, 2, 3) : juce::Rectangle<int>();
+        if (!hasQuickBypass()) return {};
+        if (keepsIndicatorsInFooter()) return controlStripCell(strip, 2, 3);
         if (hasQuickActions())
         {
-            if (!quickActionsOpen() || !isQuickIndicator(side)) return {};
+            if (!quickActionsOpen()) return {};
             const auto count = juce::jmax(1, getQuickActionCount());
-            return quickActionCell(bounds, side == 0 ? 0 : count - 1, count);
+            return quickActionCell(bounds, count - 1, count);
         }
-        const bool left = temporaryBottomActions.empty() && isQuickIndicator(0);
-        const bool right = temporaryBottomActions.empty() && isQuickIndicator(1);
-        if (side == 0 ? !left : !right) return {};
-        const auto columns = juce::jmax(1, getBottomComponentCount() + int(left) + int(right));
-        return bottomFieldCell(*this, strip, side == 0 ? 0 : columns - 1, columns);
+        if (!temporaryBottomActions.empty()) return {};
     }
-    auto left = isBottomIndicatorVisible(0), right = isBottomIndicatorVisible(1);
-    for (auto* child : getChildren())
-        if (const auto* box = dynamic_cast<const ValueBoxComponent*>(child))
-        { left = box->isBottomIndicatorVisible(0); right = box->isBottomIndicatorVisible(1); break; }
-    const auto columns = juce::jmax(1, getBottomComponentCount() + int(left) + int(right));
-    return bottomFieldCell(*this, strip, side == 0 ? 0 : columns - 1, columns);
+    else
+    {
+        bool bypass = isBypassIndicatorVisible();
+        for (auto* child : getChildren())
+            if (const auto* box = dynamic_cast<const ValueBoxComponent*>(child))
+            { bypass = box->isBypassIndicatorVisible(); break; }
+        if (!bypass) return {};
+    }
+    const auto columns = juce::jmax(1, getBottomComponentCount() + 1);
+    return bottomFieldCell(*this, strip, columns - 1, columns);
 }
 
 void ParameterField::layoutBottomAccessory(juce::Rectangle<int> bounds)
@@ -667,7 +658,7 @@ void ParameterField::layoutBottomAccessory(juce::Rectangle<int> bounds)
 
     const auto strip = getInternalControlStrip(*this, bounds);
     const auto total = juce::jmax(1, getQuickActionCount());
-    int slot = int(isQuickIndicator(0));
+    int slot = 0;
     if (bottomAccessory != nullptr)
     {
         bottomAccessory->setBounds(quickActionCell(bounds, slot++, total));

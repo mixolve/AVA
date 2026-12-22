@@ -124,7 +124,7 @@ void ChoiceField::bindParameterIndicators(juce::AudioProcessorValueTreeState* st
     }
     else
     {
-        valueBox->bottomIndicators = {};
+        valueBox->bypassIndicator = {};
         valueBox->bypassAttachment.reset();
         valueBox->slotAssignment = {};
         getProperties().remove(juce::Identifier("oscParameterId"));
@@ -154,7 +154,7 @@ ChoiceControl::~ChoiceControl() { detach(); }
 void ChoiceControl::detach() noexcept
 {
     valueBox->setInteractionEnabled(false);
-    valueBox->bottomIndicators = {};
+    valueBox->bypassIndicator = {};
     valueBox->bypassAttachment.reset();
     valueBox->slotAssignment = {};
     if (gestureActive && attachment != nullptr) attachment->endGesture();
@@ -279,7 +279,7 @@ LocalContinuousControl::LocalContinuousControl(const juce::String& title)
         !title.equalsIgnoreCase("VSCR") && !title.equalsIgnoreCase("HSCR"));
     valueBox->onResetRequested = [this] { setValue(0.0, true); flushPendingScroll(); };
     slider.onValueChange = [this] { queueScroll(); };
-    setBottomIndicatorsVisible(false, false);
+    setBypassIndicatorVisible(false);
     // The fixed pinned strip is outside the scrolling content and must paint
     // its continuous indicator locally rather than behind an overlay.
     getProperties().set("paintRangeLocally", true);

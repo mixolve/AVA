@@ -3,8 +3,19 @@
 #include "OfflineAnalysisRequest.h"
 #include "OfflineAnalysisResult.h"
 #include <functional>
-namespace ana::offline {
-using ReaderFactory = std::function<std::unique_ptr<juce::AudioFormatReader>(const SourceChoice&)>;
-std::shared_ptr<AnalysisResult> analyseReaperSources(const ReaderFactory&, const AnalysisRequest&, uint64_t,
-    const std::function<bool()>&, const std::function<void(float)>&);
+#include <span>
+
+namespace ana::offline
+{
+struct TakeSegment
+{
+    double playbackStartSeconds = 0.0;
+    double playbackDurationSeconds = 0.0;
+};
+
+using ReaderFactory = std::function<std::unique_ptr<juce::AudioFormatReader>(size_t)>;
+
+std::shared_ptr<AnalysisResult> analyseReaperSources(const ReaderFactory&, std::span<const TakeSegment>,
+    double sampleRate, const AnalysisRequest&, const std::function<bool()>&,
+    const std::function<void(float)>&);
 }

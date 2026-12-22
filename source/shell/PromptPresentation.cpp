@@ -153,7 +153,7 @@ void AvaAudioProcessorEditor::ensureModuleCatalog()
         const auto stack = safe->audioProcessor.getModuleStackForRange(range);
         const auto shown = std::count_if(stack.begin(), stack.end(), [](const auto& slot) { return slot.shown; });
         if (safe->audioProcessor.insertModuleAt(range, type, size_t(shown)) == -1) return;
-        safe->rebindActiveModuleEditors();
+        safe->rebindModuleEditors();
         safe->updateSectionStates();
         safe->resized();
         safe->refreshSharedSearchMatches();
@@ -257,7 +257,7 @@ void AvaAudioProcessorEditor::removeModule(size_t range, int uid)
     const auto created = slot->created;
     if (!audioProcessor.deleteModuleSlot(range, uid)) return;
     if (isModuleCollapsed(range, uid, created)) setModuleCollapsed(range, uid, created, false);
-    rebindActiveModuleEditors();
+    rebindModuleEditors();
     resized();
     refreshSharedSearchMatches();
     scheduleHistorySnapshot();

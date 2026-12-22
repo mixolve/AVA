@@ -128,54 +128,6 @@ std::optional<EqlModuleProcessor::FilterIndexMap> EqlModuleProcessor::removeFilt
     return mapping;
 }
 
-bool EqlModuleProcessor::applyFilterOrder(const std::vector<int>& orderedFilterIndices) noexcept
-{
-    const auto currentCount = getActiveFilterCount();
-
-    if (currentCount <= 1 || static_cast<int>(orderedFilterIndices.size()) != currentCount)
-        return false;
-
-    if (!ava::modules::state::isPermutation(orderedFilterIndices, currentCount))
-        return false;
-
-    auto alreadyInOrder = true;
-
-    for (int destinationIndex = 0; destinationIndex < currentCount; ++destinationIndex)
-    {
-        if (orderedFilterIndices[static_cast<size_t>(destinationIndex)] != destinationIndex)
-        {
-            alreadyInOrder = false;
-            break;
-        }
-    }
-
-    if (alreadyInOrder)
-        return false;
-
-    const ModelEdit edit(*this);
-    std::vector<FilterParameterValues> snapshots(static_cast<size_t>(currentCount));
-
-    for (int sourceIndex = 0; sourceIndex < currentCount; ++sourceIndex)
-        snapshots[static_cast<size_t>(sourceIndex)] = readFilterParameterValues(parameters, sourceIndex);
-
-    for (int destinationIndex = 0; destinationIndex < currentCount; ++destinationIndex)
-    {
-        const auto sourceIndex = orderedFilterIndices[static_cast<size_t>(destinationIndex)];
-        setFilterParameterValues(parameters,
-                                 destinationIndex,
-                                 snapshots[static_cast<size_t>(sourceIndex)]);
-    }
-
-    resetRequested.store(true, std::memory_order_release);
-    restoreGainsRequested.store(true, std::memory_order_release);
-    FilterIndexMap mapping;
-    for (int i = 0; i < maxFilterCount; ++i) mapping[size_t(i)] = i;
-    for (int destination = 0; destination < currentCount; ++destination)
-        mapping[size_t(orderedFilterIndices[size_t(destination)])] = destination;
-    if (onFilterRemapped) onFilterRemapped(mapping);
-    return true;
-}
-
 void EqlModuleProcessor::setActiveFilterCount(const int newCount) noexcept
 {
     const auto count = clampActiveFilterCount(newCount);

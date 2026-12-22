@@ -67,30 +67,11 @@ inline juce::String getOscAddressName(const juce::String& sourceId)
         { "comb.shift", "comb-shift" },
         { "comb.shift.bypass", "comb-shift-bypass" },
         { "comb.count.bypass", "comb-count-bypass" },
-        { "listen.bypass", "listen-bypass" },
-        { "gain.bypass", "gain-bypass" },
-        { "delay.bypass", "delay-bypass" },
-        { "phase.bypass", "phase-bypass" },
-        { "panorama.bypass", "panorama-bypass" },
-        { "shear.bypass", "shear-bypass" },
-        { "balance.bypass", "ms-balance-bypass" },
-        { "ortho.bypass", "ortho-bypass" },
-        { "rect.bypass", "rect-bypass" },
         { "stereo.gain.bypass", "gain-stereo-bypass" },
         { "left.gain.bypass", "gain-left-bypass" },
         { "right.gain.bypass", "gain-right-bypass" },
         { "mid.gain.bypass", "gain-mid-bypass" },
         { "side.gain.bypass", "gain-side-bypass" },
-        { "listen.hidden", "listen-hidden" },
-        { "gain.hidden", "gain-hidden" },
-        { "delay.hidden", "delay-hidden" },
-        { "phase.hidden", "phase-hidden" },
-        { "panorama.hidden", "panorama-hidden" },
-        { "shear.hidden", "shear-hidden" },
-        { "balance.hidden", "ms-balance-hidden" },
-        { "ortho.hidden", "ortho-hidden" },
-        { "rect.hidden", "rect-hidden" },
-        { "comb.hidden", "comb-hidden" },
         { "left.pan", "panorama-left" },
         { "right.pan", "panorama-right" },
         { "law", "panorama-law" },
@@ -141,8 +122,7 @@ inline juce::String getOscAddressName(const juce::String& sourceId)
 
 inline juce::String getOscDisplayName(const juce::String& sourceId)
 {
-    const auto name = getOscAddressName(sourceId).toUpperCase();
-    return sourceId.endsWith(".hidden") ? name + " (VISIBILITY)" : name;
+    return getOscAddressName(sourceId).toUpperCase();
 }
 
 inline juce::String getOscSourceId(const juce::String& addressName,

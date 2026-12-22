@@ -6,6 +6,7 @@
 #include "../shared/DspUtilities.h"
 #include "../shared/ChannelRouting.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 
@@ -85,7 +86,7 @@ enum class ParameterSlot : size_t
     corrTensionFloor,
     corrPeakCrest,
     lookaheadCurve,
-    clipEql,
+    clipEqualPeaks,
     truePeak,
     truePeakRate,
     count
@@ -145,12 +146,12 @@ inline constexpr auto parameterSpecs = std::to_array<ParameterSpec>({
     { "auto-rel", ParameterType::floating, 0.0f, 400.0f, 0.01f, 0.0f, "" },
     { "rel-memory", ParameterType::floating, 10.0f, 2000.0f, 0.01f, 200.0f, "ms" },
     { "rel-depth", ParameterType::floating, 0.0f, 100.0f, 0.01f, 0.0f, "" },
-    { "processor-release-peak", ParameterType::floating, 0.0f, 1000.0f, 0.01f, 10.0f, "ms", { "", "", false, true, "processor-release-peak-mode", "processor-release-peak-note" } },
-    { "processor-release-rms", ParameterType::floating, 0.0f, 1000.0f, 0.01f, 150.0f, "ms", { "", "", false, true, "processor-release-rms-mode", "processor-release-rms-note" } },
+    { "processor-release-peak", ParameterType::floating, 0.0f, 1000.0f, 0.01f, 10.0f, "ms", { "", "", false, "processor-release-peak-mode", "processor-release-peak-note" } },
+    { "processor-release-rms", ParameterType::floating, 0.0f, 1000.0f, 0.01f, 150.0f, "ms", { "", "", false, "processor-release-rms-mode", "processor-release-rms-note" } },
     { "make-up", ParameterType::floating, -96.0f, 96.0f, 0.01f, 0.0f, "dB" },
     { "delta", ParameterType::boolean, 0.0f, 1.0f, 1.0f, 0.0f, "" },
-    { "processor-hold", ParameterType::floating, 0.0f, 1000.0f, 0.01f, 0.0f, "ms", { "", "", false, true, "processor-hold-mode", "processor-hold-note" } },
-    { "processor-attack", ParameterType::floating, 0.0f, 1000.0f, 0.01f, 0.0f, "ms", { "", "", false, true, "processor-attack-mode", "processor-attack-note" } },
+    { "processor-hold", ParameterType::floating, 0.0f, 1000.0f, 0.01f, 0.0f, "ms", { "", "", false, "processor-hold-mode", "processor-hold-note" } },
+    { "processor-attack", ParameterType::floating, 0.0f, 1000.0f, 0.01f, 0.0f, "ms", { "", "", false, "processor-attack-mode", "processor-attack-note" } },
     { "attack-curve", ParameterType::floating, -1000.0f, 1000.0f, 0.01f, 0.0f, "" },
     { "input", ParameterType::floating, -96.0f, 96.0f, 0.01f, 0.0f, "dB" },
     { "adap-time", ParameterType::floating, 50.0f, 10000.0f, 1.0f, 50.0f, "ms" },
@@ -172,12 +173,12 @@ inline constexpr auto parameterSpecs = std::to_array<ParameterSpec>({
     { "processor-release-rms-mode", ParameterType::choice, 0.0f, 1.0f, 1.0f, 0.0f, "" },
     { "processor-release-rms-note", ParameterType::choice, 0.0f, 11.0f, 1.0f, 7.0f, "" },
     { "feedback", ParameterType::floating, 0.0f, 100.0f, 0.01f, 0.0f, "" },
-    { "clip-knee", ParameterType::floating, 0.0f, 96.0f, 0.01f, 0.0f, "dB", { "clip-qual", "EQUAL" } },
-    { "domain", ParameterType::choice, 0.0f, 1.0f, 1.0f, 0.0f, "", { "", "", false, false } },
+    { "clip-knee", ParameterType::floating, 0.0f, 96.0f, 0.01f, 0.0f, "dB", { "clip-equal-peaks", "EQUAL" } },
+    { "domain", ParameterType::choice, 0.0f, 1.0f, 1.0f, 0.0f, "" },
     { "fft-size", ParameterType::choice, 0.0f, 4.0f, 1.0f, 2.0f, "" },
     { "fft-overlap", ParameterType::choice, 0.0f, 2.0f, 1.0f, 2.0f, "" },
     { "spectral-slope", ParameterType::floating, -9.0f, 9.0f, 0.01f, 4.5f, "dB/oct" },
-    { "mode", ParameterType::choice, 0.0f, 1.0f, 1.0f, 0.0f, "", { "", "", false, false } },
+    { "mode", ParameterType::choice, 0.0f, 1.0f, 1.0f, 0.0f, "" },
     { "trans-gain", ParameterType::floating, float(ava::modules::dsp::gainMinimumDb), float(ava::modules::dsp::gainMaximumDb), 0.01f, 0.0f, "dB", { "mute-trans", "MT", true } },
     { "sust-gain", ParameterType::floating, float(ava::modules::dsp::gainMinimumDb), float(ava::modules::dsp::gainMaximumDb), 0.01f, 0.0f, "dB", { "mute-sust", "MT", true } },
     { "mute-trans", ParameterType::boolean, 0.0f, 1.0f, 1.0f, 0.0f, "" },
@@ -194,7 +195,7 @@ inline constexpr auto parameterSpecs = std::to_array<ParameterSpec>({
     { "corr-tension-floor", ParameterType::floating, -1.0f, 1.0f, 0.01f, -1.0f, "" },
     { "corr-peak-crest", ParameterType::floating, -2.0f, 2.0f, 0.01f, 0.0f, "" },
     { "lookahead-curve", ParameterType::floating, -100.0f, 100.0f, 0.01f, 0.0f, "" },
-    { "clip-qual", ParameterType::boolean, 0.0f, 1.0f, 1.0f, 0.0f, "" },
+    { "clip-equal-peaks", ParameterType::boolean, 0.0f, 1.0f, 1.0f, 0.0f, "" },
     { "true-peak", ParameterType::boolean, 0.f, 1.f, 1.f, 0.f, "" },
     { "true-peak-rate", ParameterType::choice, 0.f, 2.f, 1.f, 0.f, "" },
 });
@@ -206,10 +207,25 @@ constexpr size_t toIndex(const ParameterSlot slot)
     return static_cast<size_t>(slot);
 }
 
-constexpr bool hasBypass(const ParameterSpec& spec) noexcept
+constexpr bool hasBypass(ParameterSlot slot) noexcept
 {
-    return spec.type == ParameterType::floating;
+    if (parameterSpecs[toIndex(slot)].type != ParameterType::floating) return false;
+    using Slot = ParameterSlot;
+    constexpr std::array withoutBypass {
+        Slot::morph, Slot::ratio, Slot::compKnee, Slot::corrKnee, Slot::feedback, Slot::clipKnee,
+        Slot::threshold, Slot::corrThreshold, Slot::adaptiveTime, Slot::adaptiveOffset, Slot::corrOffset,
+        Slot::peakRms, Slot::peakCrest, Slot::corrPeakCrest, Slot::lookaheadCurve, Slot::processorAttack,
+        Slot::processorHold, Slot::processorReleasePeak, Slot::processorReleaseRms, Slot::autoRelease
+    };
+    return std::find(withoutBypass.begin(), withoutBypass.end(), slot) == withoutBypass.end();
 }
+
+inline constexpr size_t linkedBypassCount = [] {
+    size_t count = 0;
+    for (const auto slot : linkedParameterSlots)
+        if (hasBypass(slot)) ++count;
+    return count;
+}();
 
 inline juce::String bypassSuffix(const ParameterSpec& spec)
 {
@@ -219,15 +235,12 @@ inline juce::String bypassSuffix(const ParameterSpec& spec)
 // Bypass changes the effective DSP value, never the stored control value.
 constexpr float bypassValue(const ParameterSlot slot) noexcept
 {
-    if (slot == ParameterSlot::ratio || slot == ParameterSlot::rmsTime) return 1.0f;
-    if (slot == ParameterSlot::adaptiveTime) return 50.0f;
-    if (slot == ParameterSlot::threshold) return 12.0f;
-    if (slot == ParameterSlot::corrThreshold) return 1.0f;
+    if (slot == ParameterSlot::rmsTime) return 1.0f;
     if (slot == ParameterSlot::releaseMemory) return 10.0f;
     if (slot == ParameterSlot::tensionFloor) return -96.0f;
     if (slot == ParameterSlot::corrTensionFloor) return -1.0f;
     if (slot == ParameterSlot::range) return 96.0f;
-    if (slot == ParameterSlot::morph || slot == ParameterSlot::mix) return 100.0f;
+    if (slot == ParameterSlot::mix) return 100.0f;
     return 0.0f;
 }
 
@@ -236,12 +249,10 @@ static_assert([]
     for (size_t index = 0; index < parameterSpecs.size(); ++index)
     {
         const auto& spec = parameterSpecs[index];
-        if (!hasBypass(spec)) continue;
+        if (!hasBypass(static_cast<ParameterSlot>(index))) continue;
         const auto value = bypassValue(static_cast<ParameterSlot>(index));
         if (value < spec.min || value > spec.max) return false;
     }
-    for (const auto slot : linkedParameterSlots)
-        if (!hasBypass(parameterSpecs[toIndex(slot)])) return false;
     return true;
 }());
 

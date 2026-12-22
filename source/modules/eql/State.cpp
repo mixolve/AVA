@@ -1,5 +1,4 @@
 #include "Processor.h"
-#include "StateValidation.h"
 #include "../shared/StateValidation.h"
 
 bool EqlModuleProcessor::restoreState(juce::ValueTree restoredState) noexcept

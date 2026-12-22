@@ -27,7 +27,7 @@ AvaAudioProcessorEditor::FilterSection::FilterSection(juce::AudioProcessorValueT
     // filters are added, removed or reordered. Never allow any of its UI
     // controls (including its header and phase accessory) into the dock.
     header->getProperties().set("pushPicksItem", true);
-    header->setBottomIndicatorsVisible(false, false);
+    header->setBypassIndicatorVisible(false);
     // BP belongs to the filter tile in FILTERS, not to GAIN.
     // The same FilterSection is used by original and copied EQL modules.
     header->setMiddleAction({"BYPASS",
@@ -48,7 +48,7 @@ AvaAudioProcessorEditor::FilterSection::FilterSection(juce::AudioProcessorValueT
             header.get(), typeControl.get(), orderControl.get(),
             frequencyControl.get(), bandwidthControl.get(), gainControl.get() })
         control->getProperties().set("disableDockSelection", true);
-    typeControl->setBottomIndicatorsVisible(true, false);
+    typeControl->setBypassIndicatorVisible(false);
     phaseIndicator = std::make_unique<AccessoryButton>("PH");
     phaseIndicator->getProperties().set("disableDockSelection", true);
     phaseIndicator->bindParameter(state, EqlModuleProcessor::getFilterPhaseParamId(filterIndex));

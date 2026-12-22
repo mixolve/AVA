@@ -83,20 +83,16 @@ ValueBoxComponent::~ValueBoxComponent()
     slider.removeListener(this);
 }
 
-bool ValueBoxComponent::isBottomIndicatorVisible(int index) const
+bool ValueBoxComponent::isBypassIndicatorVisible() const
 {
-    if (!juce::isPositiveAndBelow(index, 2)) return false;
-    if (index == 0) return false;
-    // Visibility follows the actual bypass binding, independently of the
-    // value representation (continuous, discrete, note or momentary).
-    if (index == 1 && bottomIndicators[1].state() < 0) return false;
+    if (bypassIndicator.state() < 0) return false;
     const auto* field = findParentComponentOfClass<ParameterField>();
-    return field == nullptr || field->isBottomIndicatorVisible(index);
+    return field == nullptr || field->isBypassIndicatorVisible();
 }
 
 bool ValueBoxComponent::hasBottomInternalControls() const noexcept
 {
-    return isBottomIndicatorVisible(0) || isBottomIndicatorVisible(1);
+    return isBypassIndicatorVisible();
 }
 
 bool ValueBoxComponent::areRangeIndicatorsVisible() const
@@ -105,17 +101,15 @@ bool ValueBoxComponent::areRangeIndicatorsVisible() const
     return field == nullptr || field->areRangeIndicatorsVisible();
 }
 
-juce::Rectangle<int> ValueBoxComponent::getBottomIndicatorBounds(juce::Rectangle<int> bounds, int index) const
+juce::Rectangle<int> ValueBoxComponent::getBypassIndicatorBounds(juce::Rectangle<int> bounds) const
 {
     const auto controlBounds = bounds.expanded(RangeIndicator::edgeInset);
     if (const auto* field = findParentComponentOfClass<ParameterField>())
-        return field->getBottomSideZone(controlBounds, index);
+        return field->getBypassIndicatorBounds(controlBounds);
     const auto strip = getInternalControlStrip(*this, controlBounds);
     if (!hasSeparateValueZone() && !reservesInternalControlRow(*this, getValueBounds()))
-        return RangeIndicator::bottomMarker(strip, index, RangeIndicator::bottomControlSize(*this, getValueBounds()));
-    const auto left = isBottomIndicatorVisible(0);
-    const auto right = isBottomIndicatorVisible(1);
-    return controlStripCell(strip, index == 0 ? 0 : int(left), juce::jmax(1, int(left) + int(right)));
+        return RangeIndicator::bottomMarker(strip, 1, RangeIndicator::bottomControlSize(*this, getValueBounds()));
+    return controlStripCell(strip, 0, 1);
 }
 
 namespace
@@ -145,6 +139,7 @@ void ValueBoxComponent::enablementChanged()
     {
         resetClickPending = false;
         reverseStepClickPending = false;
+        bypassPressed = false;
         directIndicator->end();
         pointerDown = false;
         cancelMomentaryPress();
@@ -288,6 +283,7 @@ void ValueBoxComponent::setInteractionEnabled(const bool shouldEnable)
     {
         resetClickPending = false;
         reverseStepClickPending = false;
+        bypassPressed = false;
         cancelMomentaryPress();
         pointerDown = false;
         setPressPreviewPosition(-1.0);
@@ -422,17 +418,10 @@ void ValueBoxComponent::updateValueVisibility()
     repaint();
 }
 
-bool ValueBoxComponent::canUseBottomIndicator(const int index) const
+bool ValueBoxComponent::canUseBypassIndicator() const
 {
-    if (!juce::isPositiveAndBelow(index, 2) || !isShowing() || !isEnabled()
-        || !isBottomIndicatorVisible(index)) return false;
-
-    // Host-slot assignment (SL) is independent of parameter availability.
-    // An inactive parameter must still be assignable to an automation slot.
-    // BP and the main parameter retain their normal interaction policy.
-    if (index != 0 && !interactionEnabled) return false;
-    const auto& indicator = bottomIndicators[static_cast<size_t>(index)];
-    return indicator.write != nullptr && indicator.state() >= 0;
+    return isShowing() && isEnabled() && interactionEnabled && isBypassIndicatorVisible()
+        && bypassIndicator.write != nullptr;
 }
 
 bool ValueBoxComponent::canAdjustValue(bool allowTextInput) const noexcept
@@ -966,15 +955,10 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
     drawTile(g);
 }
 
-int ValueBoxComponent::bottomIndicatorAt(juce::Point<int> point) const
+bool ValueBoxComponent::isBypassIndicatorAt(juce::Point<int> point) const
 {
-    if (quickActionsHidden()) return -1;
-    for (int index = 0; index < 2; ++index)
-    {
-        if (isBottomIndicatorVisible(index) && bottomIndicators[static_cast<size_t>(index)].state() >= 0
-            && getBottomIndicatorBounds(RangeIndicator::boundsInside(*this, getValueBounds()), index).contains(point)) return index;
-    }
-    return -1;
+    return !quickActionsHidden() && isBypassIndicatorVisible()
+        && getBypassIndicatorBounds(RangeIndicator::boundsInside(*this, getValueBounds())).contains(point);
 }
 
 void ValueBoxComponent::paintRangeIndicators(juce::Graphics& g, juce::Component& root,
@@ -988,8 +972,7 @@ void ValueBoxComponent::paintRangeIndicators(juce::Graphics& g, juce::Component&
     const auto& desktop = juce::Desktop::getInstance();
     for (const auto& source : desktop.getMouseSources())
     {
-        // SL and BP share the value body's mouse target. During a press or
-        // drag, only the indicator that received mouse-down may highlight.
+        // Only the bypass indicator that received mouse-down may highlight during a drag.
         if (!source.isMouse() || source.isDragging()) continue;
         const auto point = root.getLocalPoint(nullptr, source.getScreenPosition());
         auto* target = root.getComponentAt(point.roundToInt());
@@ -1067,28 +1050,19 @@ void ValueBoxComponent::paintRangeIndicators(juce::Graphics& g, juce::Component&
             }
             ava::ui_pixel_context::applyScrollOverlayCorrection(g, *value, root);
             const auto indicatorBounds = RangeIndicator::boundsInside(*value, bounds);
-            const auto inactiveColour = uiIndicatorInactive;
             const auto enabled = value->interactionEnabled && value->isEnabled();
-            const auto disabledColour = uiDisabledColour();
             const auto scale = juce::jmax(0.01f, g.getInternalContext().getPhysicalPixelScaleFactor());
+            if (value->quickActionsHidden()) return;
             const auto* field = value->findParentComponentOfClass<ParameterField>();
-            const bool actionsHidden = value->quickActionsHidden();
-            const auto indicatorShown = [&](int index)
+            const auto marker = value->getBypassIndicatorBounds(indicatorBounds);
+            if (!value->isBypassIndicatorVisible() || marker.isEmpty()
+                || (field != nullptr && field->hasQuickButton() && !field->hasQuickBypass()))
             {
-                if (!value->isBottomIndicatorVisible(index)) return false;
-                if (field == nullptr || !field->hasQuickButton()) return true;
-                return !actionsHidden && field->isQuickIndicator(index)
-                    && !value->getBottomIndicatorBounds(RangeIndicator::boundsInside(*value, value->getValueBounds()), index).isEmpty();
-            };
-            if (actionsHidden) return;
-            const std::array<bool, 2> passive {
-                value->bottomIndicators[0].write == nullptr,
-                value->bottomIndicators[1].write == nullptr
-            };
-            std::array<int, 2> bottomStates;
-            for (int index = 0; index < 2; ++index)
-                bottomStates[static_cast<size_t>(index)] = indicatorShown(index)
-                    ? value->bottomIndicators[static_cast<size_t>(index)].state() : -2;
+                value->paintValueFrame(g, bounds, true);
+                return;
+            }
+            const auto state = value->bypassIndicator.state();
+            const bool passive = value->bypassIndicator.write == nullptr;
             struct IndicatorLayer final : juce::DynamicObject
             {
                 juce::String key;
@@ -1104,11 +1078,8 @@ void ValueBoxComponent::paintRangeIndicators(juce::Graphics& g, juce::Component&
             const auto key = juce::String(value->getWidth()) + ":" + juce::String(value->getHeight())
                 + ":" + juce::String(scale, 6) + ":" + juce::String(defaultUiCornerRadius)
                 + ":" + juce::String(enabled ? 1 : 0)
-                + ":" + juce::String(bottomStates[0]) + ":" + juce::String(bottomStates[1])
-                + ":" + juce::String(int(passive[0]) + 2 * int(passive[1]))
-                + ":" + juce::String(int(value->quickActionsOpen())) + ":" + juce::String(int(actionsHidden))
-                + ":" + value->getBottomIndicatorBounds(indicatorBounds, 0).toString()
-                + ":" + value->getBottomIndicatorBounds(indicatorBounds, 1).toString();
+                + ":" + juce::String(state) + ":" + juce::String(int(passive))
+                + ":" + marker.toString();
             if (layer->key != key || !layer->image.isValid())
             {
                 layer->image = juce::Image(juce::Image::ARGB,
@@ -1117,24 +1088,7 @@ void ValueBoxComponent::paintRangeIndicators(juce::Graphics& g, juce::Component&
                 juce::Graphics ink(layer->image);
                 ink.addTransform(juce::AffineTransform::scale(scale));
                 const auto localBounds = RangeIndicator::boundsInside(*value, value->getValueBounds());
-                for (int index = 0; index < 2; ++index)
-                    if (indicatorShown(index))
-                    {
-                        const auto state = bottomStates[static_cast<size_t>(index)];
-                        // SL remains visually active even when the value control
-                        // is disabled by a domain, mode or module policy.
-                        const bool indicatorEnabled = index == 0
-                            ? value->isEnabled() : enabled;
-                        const auto colour = !indicatorEnabled || state < 0 ? disabledColour
-                                          : state == 1 ? uiWhite : inactiveColour;
-                        const auto marker = value->getBottomIndicatorBounds(localBounds, index);
-                        const auto source = indicatorEnabled && state >= 0
-                            ? ava::ui_svg::controlFaceSource(state == 1, false, false)
-                            : ava::ui_svg::ColourSource::state;
-                        paintInternalControlShape(ink, marker.toFloat(), colour,
-                                                  passive[static_cast<size_t>(index)], source,
-                                                  !passive[static_cast<size_t>(index)] && state == 1);
-                    }
+                value->bypassIndicator.paint(ink, value->getBypassIndicatorBounds(localBounds), enabled);
                 layer->key = key;
             }
             g.setImageResamplingQuality(juce::Graphics::lowResamplingQuality);
@@ -1152,31 +1106,18 @@ void ValueBoxComponent::paintRangeIndicators(juce::Graphics& g, juce::Component&
                     (std::round(indicatorSize.phaseY) - indicatorSize.phaseY) / scale);
             }
             g.drawImageTransformed(layer->image, indicatorTransform);
-            for (int index = 0; index < 2; ++index)
+            auto textColour = juce::Colour(0xff222222);
+            const bool active = !passive && state == 1;
+            bool depressed = passive || (enabled && active);
+            if (paintHover(*value, "value.bypass", marker,
+                value->canUseBypassIndicator() && (value == hoveredControl || value->bypassPressed),
+                value->bypassPressed, active))
             {
-                if (!indicatorShown(index)) continue;
-                const auto marker = value->getBottomIndicatorBounds(indicatorBounds, index);
-                auto textColour = juce::Colour(0xff222222);
-                const auto state = bottomStates[static_cast<size_t>(index)];
-                bool depressed = passive[static_cast<size_t>(index)]
-                    || ((index == 0 ? value->isEnabled() : enabled) && state == 1);
-                if (paintHover(*value, index == 0 ? "value.bottom0" : "value.bottom1", marker,
-                    value->canUseBottomIndicator(index)
-                        && (value == hoveredControl || value->pressedBottomIndicator == index),
-                    value->pressedBottomIndicator == index,
-                    value->bottomIndicators[static_cast<size_t>(index)].write != nullptr
-                        && value->bottomIndicators[static_cast<size_t>(index)].state() == 1))
-                {
-                    const bool held = value->pressedBottomIndicator == index;
-                    const bool active = value->bottomIndicators[static_cast<size_t>(index)].write != nullptr
-                        && value->bottomIndicators[static_cast<size_t>(index)].state() == 1;
-                    const auto source = ava::ui_svg::controlFaceSource(active, held, true);
-                    textColour = ava::ui_svg::textColourFor(source);
-                    depressed = depressed || ava::ui_svg::isWhiteControlFace(source);
-                }
-                const auto label = juce::String(index == 0 ? "SL" : "BP");
-                drawEmbeddedButtonText(g, label, controlFaceTextBounds(marker.toNearestInt(), depressed), textColour);
+                const auto source = ava::ui_svg::controlFaceSource(active, value->bypassPressed, true);
+                textColour = ava::ui_svg::textColourFor(source);
+                depressed = depressed || ava::ui_svg::isWhiteControlFace(source);
             }
+            drawEmbeddedButtonText(g, "BP", controlFaceTextBounds(marker.toNearestInt(), depressed), textColour);
             value->paintValueFrame(g, bounds, true);
             return;
         }

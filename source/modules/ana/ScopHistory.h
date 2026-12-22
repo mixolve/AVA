@@ -42,6 +42,5 @@ public:
     double columnSampleProgress = 0.0;
     double timeMilliseconds = 0.0;
     size_t bandCount = 0;
-    bool containsRecordedData = false;
 };
 }

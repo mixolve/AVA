@@ -22,7 +22,7 @@ void DynModuleProcessor::cacheParameterPointers()
                                                             parameterSpecs);
     for (size_t rangeIndex = 0; rangeIndex < numRanges; ++rangeIndex)
         for (size_t slot = 0; slot < numParameterSlots; ++slot)
-            if (dyn::parameters::hasBypass(parameterSpecs[slot]))
+            if (dyn::parameters::hasBypass(static_cast<ParameterSlot>(slot)))
             {
                 rawRangeBypasses[rangeIndex][slot] = valueTreeState.getRawParameterValue(
                     ava::crossover::parameters::makeRangeParameterId(rangeIndex,
@@ -30,17 +30,25 @@ void DynModuleProcessor::cacheParameterPointers()
                 jassert(rawRangeBypasses[rangeIndex][slot] != nullptr);
             }
     for (size_t rangeIndex = 0; rangeIndex < numRanges; ++rangeIndex)
+    {
+        auto& links = linkedParameters[rangeIndex];
+        size_t bypassIndex = dyn::parameters::linkedParameterSlots.size();
         for (size_t linkIndex = 0; linkIndex < dyn::parameters::linkedParameterSlots.size(); ++linkIndex)
         {
             const auto slot = dyn::parameters::linkedParameterSlots[linkIndex];
-            linkedParameters[rangeIndex][linkIndex] = valueTreeState.getParameter(
-                ava::crossover::parameters::makeRangeParameterId(rangeIndex, parameterSpecs[toIndex(slot)].suffix));
-            jassert(linkedParameters[rangeIndex][linkIndex] != nullptr);
-            linkedParameters[rangeIndex][linkIndex + dyn::parameters::linkedParameterSlots.size()] = valueTreeState.getParameter(
-                ava::crossover::parameters::makeRangeParameterId(rangeIndex,
-                    dyn::parameters::bypassSuffix(parameterSpecs[toIndex(slot)]).toRawUTF8()));
-            jassert(linkedParameters[rangeIndex][linkIndex + dyn::parameters::linkedParameterSlots.size()] != nullptr);
+            const auto& spec = parameterSpecs[toIndex(slot)];
+            links[linkIndex] = valueTreeState.getParameter(
+                ava::crossover::parameters::makeRangeParameterId(rangeIndex, spec.suffix));
+            jassert(links[linkIndex] != nullptr);
+            if (dyn::parameters::hasBypass(slot))
+            {
+                links[bypassIndex] = valueTreeState.getParameter(ava::crossover::parameters::makeRangeParameterId(
+                    rangeIndex, dyn::parameters::bypassSuffix(spec).toRawUTF8()));
+                jassert(links[bypassIndex] != nullptr);
+                ++bypassIndex;
+            }
         }
+    }
 
 }
 
@@ -65,7 +73,7 @@ dyn::dsp::DspCore::Parameters DynModuleProcessor::readCrossoverRangeParameters(c
     parameters.rmsTime = loadFloat(ParameterSlot::rmsTime);
     parameters.compKnee = loadFloat(ParameterSlot::compKnee);
     parameters.clipKnee = loadFloat(ParameterSlot::clipKnee);
-    parameters.clipEql = loadBool(ParameterSlot::clipEql);
+    parameters.clipEqualPeaks = loadBool(ParameterSlot::clipEqualPeaks);
     parameters.lookaheadMs = loadFloat(ParameterSlot::lookahead);
     parameters.lookaheadCurve = loadFloat(ParameterSlot::lookaheadCurve);
     parameters.tensionFloor = loadFloat(ParameterSlot::tensionFloor);
@@ -93,18 +101,17 @@ dyn::dsp::DspCore::Parameters DynModuleProcessor::readCrossoverRangeParameters(c
     parameters.output = loadFloat(ParameterSlot::output);
     parameters.sidechainListen = loadBool(ParameterSlot::sidechainListen);
     parameters.useSidechainInput = juce::roundToInt(loadFloat(ParameterSlot::sidechainChannel)) != processingInputChannel;
-    const auto noteMilliseconds = [this, rangeIndex, tempoBpm, &loadFloat]
-        (ParameterSlot time, ParameterSlot mode, ParameterSlot note, float milliseconds)
+    const auto noteMilliseconds = [tempoBpm, &loadFloat]
+        (ParameterSlot mode, ParameterSlot note, float milliseconds)
     {
-        if (isParameterBypassed(rangeIndex, time)) return milliseconds;
         if (loadFloat(mode) < 0.5f) return milliseconds;
         return float(ava::modules::parameters::noteDurationMilliseconds(
             juce::roundToInt(loadFloat(note)), juce::roundToInt(loadFloat(mode)), tempoBpm));
     };
-    parameters.attackMs = noteMilliseconds(ParameterSlot::processorAttack, ParameterSlot::attackMode, ParameterSlot::attackNote, parameters.attackMs);
-    parameters.holdMs = noteMilliseconds(ParameterSlot::processorHold, ParameterSlot::holdMode, ParameterSlot::holdNote, parameters.holdMs);
-    parameters.releasePeakMs = noteMilliseconds(ParameterSlot::processorReleasePeak, ParameterSlot::releasePeakMode, ParameterSlot::releasePeakNote, parameters.releasePeakMs);
-    parameters.releaseRmsMs = noteMilliseconds(ParameterSlot::processorReleaseRms, ParameterSlot::releaseRmsMode, ParameterSlot::releaseRmsNote, parameters.releaseRmsMs);
+    parameters.attackMs = noteMilliseconds(ParameterSlot::attackMode, ParameterSlot::attackNote, parameters.attackMs);
+    parameters.holdMs = noteMilliseconds(ParameterSlot::holdMode, ParameterSlot::holdNote, parameters.holdMs);
+    parameters.releasePeakMs = noteMilliseconds(ParameterSlot::releasePeakMode, ParameterSlot::releasePeakNote, parameters.releasePeakMs);
+    parameters.releaseRmsMs = noteMilliseconds(ParameterSlot::releaseRmsMode, ParameterSlot::releaseRmsNote, parameters.releaseRmsMs);
     parameters.delta = loadBool(ParameterSlot::delta);
     parameters.transientSustain = isTransientSustainRange(rangeIndex);
     parameters.transientGain = loadFloat(ParameterSlot::transientGain);
@@ -146,11 +153,11 @@ void DynModuleProcessor::setParameterListenersEnabled(const bool enabled)
     ava::crossover::parameters::setRangeParameterListenersEnabled(valueTreeState, *this,
                                                                   dyn::parameters::parameterSpecs, numRanges, enabled);
     for (size_t rangeIndex = 0; rangeIndex < numRanges; ++rangeIndex)
-        for (const auto& spec : dyn::parameters::parameterSpecs)
-            if (dyn::parameters::hasBypass(spec))
+        for (size_t index = 0; index < numParameterSlots; ++index)
+            if (dyn::parameters::hasBypass(static_cast<ParameterSlot>(index)))
             {
                 const auto id = ava::crossover::parameters::makeRangeParameterId(rangeIndex,
-                    dyn::parameters::bypassSuffix(spec).toRawUTF8());
+                    dyn::parameters::bypassSuffix(parameterSpecs[index]).toRawUTF8());
                 if (enabled) valueTreeState.addParameterListener(id, this);
                 else valueTreeState.removeParameterListener(id, this);
             }

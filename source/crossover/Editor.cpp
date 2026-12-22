@@ -149,7 +149,7 @@ CrossoverModuleComponent::CrossoverModuleComponent(Config configIn)
         if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(parameter)) {
             const auto id = ranged->getParameterID();
             if ((config.moduleKey == "chain" || config.moduleKey == "dyn")
-                && !uiDependentParameterIds.contains(id) && !id.endsWith(".hidden"))
+                && !uiDependentParameterIds.contains(id))
                 continue;
             observedParameterIds.push_back(id);
             valueTreeState.addParameterListener(id, this);

@@ -29,7 +29,7 @@ public:
     void reset();
     void refreshDelayCapacity();
     bool needsDelayCapacity() const noexcept;
-    unsigned process(juce::AudioBuffer<float>&, juce::MidiBuffer&);
+    unsigned process(juce::AudioBuffer<float>&);
     // Called during local worker-pool dispatch. Jobs and graph storage
     // remain alive until the synchronous dispatch returns.
     void processParallelJob(uint32_t index) noexcept;
@@ -66,15 +66,13 @@ private:
     unsigned branchChannels(int id) const noexcept;
     unsigned groupChannels(int firstId) const noexcept;
     unsigned processGroup(int firstId, juce::AudioBuffer<float>& input,
-                          juce::AudioBuffer<float>& output, juce::MidiBuffer&);
+                          juce::AudioBuffer<float>& output);
     unsigned processBranch(const State::Node&, juce::AudioBuffer<float>& groupInput,
-                           int channels, int samples, float inputGain, int maximumLatency,
-                           juce::MidiBuffer&);
+                           int channels, int samples, float inputGain, int maximumLatency);
     struct BranchJob
     {
         const State::Node* node = nullptr;
         juce::AudioBuffer<float>* input = nullptr; // non-owning; dispatch() is synchronous
-        juce::MidiBuffer* midi = nullptr;
         int channels = 0, samples = 0, maximumLatency = 0;
         float inputGain = 1.0f;
         unsigned result = 0;

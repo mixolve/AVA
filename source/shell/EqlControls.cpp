@@ -80,7 +80,7 @@ bool isClipboardNumber(const juce::var& value)
 
 void AvaAudioProcessorEditor::copyAllEqlFilters()
 {
-    auto* processor = getActiveEqlProcessor();
+    auto* processor = audioProcessor.getEqlModuleProcessor();
     if (processor == nullptr) return;
     const auto count = processor->getActiveFilterCount();
     if (count <= 0 || count > EqlModuleProcessor::maxFilterCount) return;
@@ -111,7 +111,7 @@ void AvaAudioProcessorEditor::copyAllEqlFilters()
 
 void AvaAudioProcessorEditor::pasteAllEqlFilters()
 {
-    auto* processor = getActiveEqlProcessor();
+    auto* processor = audioProcessor.getEqlModuleProcessor();
     if (processor == nullptr) return;
     const auto contents = juce::SystemClipboard::getTextFromClipboard();
     if (!contents.startsWith(eqlAllFiltersClipboardHeader)) return;
@@ -295,11 +295,11 @@ void AvaAudioProcessorEditor::setupEqlControls(juce::AudioProcessorValueTreeStat
     addFilterButton = std::make_unique<PushControl>("ADD");
     addFilterButton->setComponentID("eql-filter-add");
     addFilterButton->getProperties().set("foregroundOccluder", true);
-    addFilterButton->setBottomIndicatorsVisible(false, false);
+    addFilterButton->setBypassIndicatorVisible(false);
     addFilterButton->onTrigger = [this]
     {
         const juce::ScopedValueSetter<bool> suppressHandlers(suppressFilterSectionValueChangeHandlers, true);
-        auto* eqlProcessor = getActiveEqlProcessor();
+        auto* eqlProcessor = audioProcessor.getEqlModuleProcessor();
 
         if (eqlProcessor != nullptr && eqlProcessor->addFilter())
         {
@@ -318,10 +318,10 @@ void AvaAudioProcessorEditor::setupEqlControls(juce::AudioProcessorValueTreeStat
     filterContent.addChildComponent(*addFilterButton);
     copyFilterButton = std::make_unique<PushControl>("COPY");
     copyFilterButton->setComponentID("eql-filter-copy");
-    copyFilterButton->setBottomIndicatorsVisible(false, false);
+    copyFilterButton->setBypassIndicatorVisible(false);
     copyFilterButton->onTrigger = [this]
     {
-        auto* processor = getActiveEqlProcessor();
+        auto* processor = audioProcessor.getEqlModuleProcessor();
         if (processor == nullptr) return;
         for (int index = 0; index < getActiveFilterCount(); ++index)
             if (filterSections[size_t(index)] != nullptr && filterSections[size_t(index)]->expanded)
@@ -334,10 +334,10 @@ void AvaAudioProcessorEditor::setupEqlControls(juce::AudioProcessorValueTreeStat
 
     pasteFilterButton = std::make_unique<PushControl>("PASTE");
     pasteFilterButton->setComponentID("eql-filter-paste");
-    pasteFilterButton->setBottomIndicatorsVisible(false, false);
+    pasteFilterButton->setBypassIndicatorVisible(false);
     pasteFilterButton->onTrigger = [this]
     {
-        auto* processor = getActiveEqlProcessor();
+        auto* processor = audioProcessor.getEqlModuleProcessor();
         if (processor == nullptr) return;
         for (int index = 0; index < getActiveFilterCount(); ++index)
             if (filterSections[size_t(index)] != nullptr && filterSections[size_t(index)]->expanded)
@@ -356,10 +356,10 @@ void AvaAudioProcessorEditor::setupEqlControls(juce::AudioProcessorValueTreeStat
 
     deleteFilterButton = std::make_unique<PushControl>("DELETE");
     deleteFilterButton->setComponentID("eql-filter-delete");
-    deleteFilterButton->setBottomIndicatorsVisible(false, false);
+    deleteFilterButton->setBypassIndicatorVisible(false);
     deleteFilterButton->onTrigger = [this]
     {
-        auto* processor = getActiveEqlProcessor();
+        auto* processor = audioProcessor.getEqlModuleProcessor();
         if (processor == nullptr) return;
         auto selectedIndex = -1;
         for (int index = 0; index < getActiveFilterCount(); ++index)

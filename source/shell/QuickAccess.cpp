@@ -195,8 +195,7 @@ juce::var dockMetadata(const juce::Component& source, int instanceId, int select
     if (const auto* field = dynamic_cast<const ParameterField*>(&source))
     {
         data->setProperty("range", field->areRangeIndicatorsVisible());
-        data->setProperty("bottom0", field->isBottomIndicatorVisible(0));
-        data->setProperty("bottom1", field->isBottomIndicatorVisible(1));
+        data->setProperty("bypassVisible", field->isBypassIndicatorVisible());
         data->setProperty("footer", dockValueMetadata(field->getBottomValue()));
         data->setProperty("menu", dockValueMetadata(field->getMenuValue()));
         data->setProperty("sharedValueTitle", field->getProperties()["sharedValueTitle"]);
@@ -342,7 +341,7 @@ BlockChainProcessor* dockReadoutChain(AvaAudioProcessor& processor, const juce::
     const auto uid = int(metadata.getProperty("uid", -1));
     const auto band = int(metadata.getProperty("band", -1));
     if (!juce::isPositiveAndBelow(band, int(ava::crossover::Splitter::numRanges))) return nullptr;
-    if (uid >= 0)
+    if (uid != -1)
     {
         const auto slots = processor.getModuleStackForRange(size_t(band));
         const auto* slot = ava::module_stack::find(slots, uid);
@@ -472,19 +471,7 @@ DockModuleStatus dockModuleStatus(AvaAudioProcessor& processor, const juce::var&
     const auto slots = processor.getModuleStackForRange(size_t(band));
     const auto* slot = ava::module_stack::find(slots, uid);
     if (slot == nullptr) return {false};
-    bool enabled = slot->enabled;
-    if (enabled && uid < ava::module_stack::originalCount)
-    {
-        if (!module_order::isChain(slot->type))
-            enabled = !processor.isOriginalModuleBypassed(size_t(band), slot->type);
-        else if (auto* chain = processor.getBlockChainProcessor())
-        {
-            const auto id = ava::crossover::parameters::makeRangeParameterId(size_t(band),
-                ava::modules::chain::blocks::descriptions[size_t(module_order::chainIndex(slot->type))].hiddenSuffix);
-            if (auto* hidden = chain->getValueTreeState().getParameter(id))
-                enabled = hidden->getValue() < 0.5f;
-        }
-    }
+    const bool enabled = slot->enabled;
     const auto at = std::find_if(slots.begin(), slots.end(), [uid](const auto& item) { return item.uid == uid; });
     const auto position = std::count_if(slots.begin(), at, [](const auto& item) { return item.shown; });
     return {enabled, slot->type, size_t(position)};
@@ -572,8 +559,7 @@ struct AvaAudioProcessorEditor::ParameterLinks final : juce::MouseListener
         {
             auto* item = object(groups().getReference(group));
             const auto name = item->getProperty("name").toString();
-            const auto legacy = name.startsWith("LINK ") || name.startsWith("LNK");
-            item->setProperty("name", name.isEmpty() || legacy ? juce::String(group + 1).paddedLeft('0', 2)
+            item->setProperty("name", name.isEmpty() ? juce::String(group + 1).paddedLeft('0', 2)
                                                               : name.substring(0, 7));
         }
         activeMembers.clear();
@@ -732,7 +718,7 @@ juce::Identifier AvaAudioProcessorEditor::controlSelectionStateKey(const juce::C
     const auto module = dockModuleIdentity(*control);
     if (module.uid >= ava::module_stack::originalCount
         || (module.uid != -1 && isAnaDockControl(*control))
-        || (module.uid >= 0 && (composite
+        || (module.uid != -1 && (composite
             || bool(control->getProperties().getWithDefault("informationalReadout", false)))))
         identity = "module-uid:" + juce::String(module.uid)
             + ":band:" + juce::String(module.band) + ":" + identity;
@@ -896,7 +882,7 @@ void AvaAudioProcessorEditor::layoutQuickAccessStrip()
                                               r.getX(), r.getHeight(), r.getWidth()) : r;
     };
     // Reserve the configured slots in a collapsed dock, even when fewer are pinned.
-    const auto count = isDockOnly() ? configuredCount : shell_editor_ui::editorColumns(getWindowGeometryState());
+    const auto count = isDockOnly() ? configuredCount : viewportControlColumns;
     const auto visibleSlots = count + (isDockOnly() ? 1 : 0);
     const auto visibleLength = visibleSlots * side + (visibleSlots - 1) * gap;
     const juce::Rectangle<int> strip(0, layoutHeight - height,
@@ -1210,8 +1196,7 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
                     copy = makeDockAccessoryControl(*state, paramId, title);
                 if (auto* field = dynamic_cast<ParameterField*>(copy.get()))
                 {
-                    field->setBottomIndicatorsVisible(bool(metadata.getProperty("bottom0", false)),
-                                                      bool(metadata.getProperty("bottom1", false)));
+                    field->setBypassIndicatorVisible(bool(metadata.getProperty("bypassVisible", true)));
                     field->setRangeIndicatorsVisible(bool(metadata.getProperty("range", true)));
                 }
             }
@@ -1225,8 +1210,7 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
                 auto control = std::make_unique<ParameterControl>(*state,
                     parameter->getParameterId(), parameter->getTitleText(), parameter->getEditorDecimals());
                 control->setValuePresentation(parameter->getValuePresentation());
-                control->setBottomIndicatorsVisible(parameter->isBottomIndicatorVisible(0),
-                                                    parameter->isBottomIndicatorVisible(1));
+                control->setBypassIndicatorVisible(parameter->isBypassIndicatorVisible());
                 control->setRangeIndicatorsVisible(parameter->areRangeIndicatorsVisible());
                 copy = std::move(control);
             }
@@ -1237,8 +1221,7 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
             {
                 auto control = std::make_unique<ChoiceControl>(*state,
                     choice->getParameterId(), choice->getTitleText());
-                control->setBottomIndicatorsVisible(choice->isBottomIndicatorVisible(0),
-                                                    choice->isBottomIndicatorVisible(1));
+                control->setBypassIndicatorVisible(choice->isBypassIndicatorVisible());
                 control->setRangeIndicatorsVisible(choice->areRangeIndicatorsVisible());
                 copy = std::move(control);
             }
@@ -1265,7 +1248,7 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
                 if (auto* original = dynamic_cast<LocalChoiceControl*>(safe.getComponent()))
                     original->setSelectedChoiceIndex(proxy->getSelectedChoiceIndex(), true);
             };
-            control->setBottomIndicatorsVisible(false, false);
+            control->setBypassIndicatorVisible(false);
             copy = std::move(control);
         }
         else if (auto* push = dynamic_cast<PushControl*>(source))
@@ -1294,13 +1277,13 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
                 if (auto* original = dynamic_cast<PushControl*>(safe.getComponent()))
                     if (original->onTrigger) original->onTrigger();
             };
-            control->setBottomIndicatorsVisible(false, false);
+            control->setBypassIndicatorVisible(false);
             copy = std::move(control);
         }
         else if (auto* text = dynamic_cast<TextControl*>(source))
         {
             auto control = std::make_unique<TextControl>(text->getTitleText(), text->getValue(), text->isEditable());
-            control->setBottomIndicatorsVisible(text->isBottomIndicatorVisible(0), text->isBottomIndicatorVisible(1));
+            control->setBypassIndicatorVisible(text->isBypassIndicatorVisible());
             auto safe = juce::Component::SafePointer<juce::Component>(source);
             control->onValueChanged = [safe](const juce::String& entered)
             {
@@ -1354,7 +1337,7 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
                 if (auto* original = dynamic_cast<BoxTextButton*>(safe.getComponent()))
                     original->triggerClick();
             };
-            control->setBottomIndicatorsVisible(false, false);
+            control->setBypassIndicatorVisible(false);
             copy = std::move(control);
         }
         }
@@ -1454,7 +1437,7 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
                     for (const auto* property : {"sharedValueTitle", "footerValue"})
                         mirror->getProperties().set(property, metadata.getProperty(property, {}));
                     mirror->getProperties().set("valueDisplayPrefix", metadata.getProperty("prefix", {}));
-                    mirror->setBottomIndicatorsVisible(false, false);
+                    mirror->setBypassIndicatorVisible(false);
                     mirror->setBottomValue(std::move(footer));
                 }
             if (auto menu = restore("menu"))
@@ -1578,7 +1561,7 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
                     {
                         if (state->state.hasType("dyn_state") && auxiliaryId.endsWith("_one-shot"))
                             auxiliaryTitle = "1";
-                        if (state->state.hasType("dyn_state") && auxiliaryId.endsWith("_clip-qual"))
+                        if (state->state.hasType("dyn_state") && auxiliaryId.endsWith("_clip-equal-peaks"))
                             auxiliaryTitle = "EQUAL";
                         if (state->state.hasType("chain_state") && auxiliaryId.endsWith("_varispeed.units"))
                             auxiliaryTitle = "RP";
@@ -1622,7 +1605,7 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
             if (auto* mirror = dynamic_cast<ParameterField*>(copy.get()))
             {
                 mirror->setRangeIndicatorsVisible(original->areRangeIndicatorsVisible());
-                mirror->setBottomIndicatorsVisible(original->isBottomIndicatorVisible(0), original->isBottomIndicatorVisible(1));
+                mirror->setBypassIndicatorVisible(original->isBypassIndicatorVisible());
                 mirror->setBottomIndicatorSize(original->getBottomIndicatorSize());
                 // Keep APVTS-backed actions independent of a source view's lifetime.
                 const auto* choice = dynamic_cast<const ChoiceControl*>(mirror);
@@ -2093,7 +2076,7 @@ void AvaAudioProcessorEditor::ensureParameterLinks()
         auto& cell = parameterLinks->cells[size_t(group)];
         cell = std::make_unique<ParameterControl>(audioProcessor.getRoutingOwner().getValueTreeState(),
             AvaAudioProcessor::getLinkGroupParameterId(group), juce::String(group + 1).paddedLeft('0', 2), 2);
-        cell->setBottomIndicatorsVisible(false, false);
+        cell->setBypassIndicatorVisible(false);
         cell->setPermanentFooterActions(true);
         cell->getProperties().set("disableDockSelection", true);
         cell->getProperties().set("controlHelp", "Name: picks the group, drag to reorder. Value: moves every member");

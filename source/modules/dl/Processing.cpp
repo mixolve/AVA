@@ -5,11 +5,15 @@
 namespace ava::modules::chain::dsp {
 void DelayProcessor::prepare(double rate) {
     sampleRate=rate>0?rate:44100.;
-    const auto maxDelay=int(std::floor(200.*sampleRate/1000.+.5));
+    const auto maxDelay = getMaximumLatencySamples();
     bufferSize=1;while(bufferSize<maxDelay+2)bufferSize*=2;
     leftBuffer.assign(size_t(bufferSize),0.);
     rightBuffer.assign(size_t(bufferSize),0.);
     reset();
+}
+int DelayProcessor::getMaximumLatencySamples() const noexcept
+{
+    return int(std::floor(200.0 * sampleRate / 1000.0 + 0.5));
 }
 void DelayProcessor::reset() noexcept {
     writePosition=0;
@@ -25,7 +29,7 @@ void DelayProcessor::setParameters(const ava::modules::delay::Parameters& p, boo
     const auto leftOffset=stereo+left,rightOffset=stereo+right;
     const auto lookaheadMs=juce::jmax(0.,-juce::jmin(leftOffset,rightOffset));
     const auto msToSamples=[this](double ms) {return int(std::floor(ms*sampleRate/1000.+.5));};
-    enabled=p.available() && (std::abs(leftOffset)>1.e-9 || std::abs(rightOffset)>1.e-9);
+    enabled=p.active && (std::abs(leftOffset)>1.e-9 || std::abs(rightOffset)>1.e-9);
     target={enabled?double(msToSamples(lookaheadMs+leftOffset)):0.,enabled?double(msToSamples(lookaheadMs+rightOffset)):0.};
     lookahead=enabled?msToSamples(lookaheadMs):0;
     if (!processed) {smoothed=target;ramp=0;}

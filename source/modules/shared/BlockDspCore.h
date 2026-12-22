@@ -36,8 +36,7 @@ public:
     std::uint64_t getDclRepairedClickCount() const noexcept { return declick.getRepairedClickCount(); }
     void clearDclRepairedClickCount() noexcept { declick.clearRepairedClickCount(); }
     int getBlockLatencySamples(blocks::Id id) const noexcept;
-    int getShiftLatencySamples() const noexcept { return shift.getShiftLatencySamples(); }
-    int getMaximumVarispeedLatencySamples() const noexcept { return varispeed.getMaximumLatencySamples(); }
+    int getMaximumBlockLatencySamples(blocks::Id id, double sampleRate) const noexcept;
     void beginSibilBlock(std::optional<int64_t> sample,std::optional<bool> playing,int length) noexcept {
         sibil.beginBlock(sample,playing,length);
     }

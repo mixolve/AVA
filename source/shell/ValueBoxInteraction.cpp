@@ -12,12 +12,10 @@ void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
     {
         juce::Rectangle<int> region;
         HostSlotGesture::Assignment assignment;
-        const auto bottom = bottomIndicatorAt(point);
-        if (bottom >= 0 && canUseBottomIndicator(bottom))
+        if (isBypassIndicatorAt(point) && canUseBypassIndicator())
         {
-            region = getBottomIndicatorBounds(RangeIndicator::boundsInside(*this, getValueBounds()), bottom);
-            const auto& factory = bottomIndicators[size_t(bottom)].slotAssignment;
-            if (factory) assignment = factory();
+            region = getBypassIndicatorBounds(RangeIndicator::boundsInside(*this, getValueBounds()));
+            if (bypassIndicator.slotAssignment) assignment = bypassIndicator.slotAssignment();
         }
         else if (!quickActionsOpen() && !selectsByName() && canAdjustValue()
                  && getValueEditBounds().contains(point) && isValueInteractionAt(point))
@@ -45,10 +43,9 @@ void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
     if (quickActionsOpen())
     {
         pointerDown = false;
-        const auto bottom = bottomIndicatorAt(point);
-        if (bottom >= 0 && canUseBottomIndicator(bottom) && event.mods.isLeftButtonDown() && !event.mods.isPopupMenu())
+        if (isBypassIndicatorAt(point) && canUseBypassIndicator() && event.mods.isLeftButtonDown() && !event.mods.isPopupMenu())
         {
-            pressedBottomIndicator = bottom;
+            bypassPressed = true;
             repaintValueOverlay(*this);
         }
         return;
@@ -92,25 +89,18 @@ void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
     const bool inFooter = !valueInFooter() && reservesInternalControlRow(*this, getValueBounds())
         && getInternalControlStrip(*this, getValueBounds()).contains(point);
     if (inFooter && (emptyStrip || (fieldForStrip != nullptr && fieldForStrip->hasQuickButton()))
-        && bottomIndicatorAt(point) < 0) return;
+        && !isBypassIndicatorAt(point)) return;
     if (selectionGesture.begin(*this, event))
     {
         pointerDown = false;
         setPressPreviewPosition(-1.0);
         return;
     }
-    const auto bottom = bottomIndicatorAt(event.getEventRelativeTo(this).getPosition());
-    if (bottom == 0 && canUseBottomIndicator(0) && event.mods.isLeftButtonDown())
-    {
-        pressedBottomIndicator = bottom;
-        repaintValueOverlay(*this);
-        return;
-    }
     if (const auto* field = findParentComponentOfClass<ParameterField>(); field != nullptr
         && bool(field->getProperties().getWithDefault("readOnlyControl", false))) return;
-    if (bottom >= 0 && canUseBottomIndicator(bottom) && event.mods.isLeftButtonDown())
+    if (isBypassIndicatorAt(point) && canUseBypassIndicator() && event.mods.isLeftButtonDown())
     {
-        pressedBottomIndicator = bottom;
+        bypassPressed = true;
         repaintValueOverlay(*this);
         return;
     }
@@ -364,15 +354,12 @@ void ValueBoxComponent::mouseUp(const juce::MouseEvent& event)
         if (clicked && action != nullptr) action();
         return;
     }
-    if (pressedBottomIndicator >= 0)
+    if (std::exchange(bypassPressed, false))
     {
-        const auto index = std::exchange(pressedBottomIndicator, -1);
         repaint();
-        if (bottomIndicatorAt(event.getEventRelativeTo(this).getPosition()) == index
-            && canUseBottomIndicator(index))
+        if (isBypassIndicatorAt(event.getEventRelativeTo(this).getPosition()) && canUseBypassIndicator())
         {
-            auto& action = bottomIndicators[static_cast<size_t>(index)];
-            action.toggle();
+            bypassIndicator.toggle();
             repaintValueOverlay(*this);
         }
         return;

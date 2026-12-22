@@ -24,7 +24,7 @@ void AvaAudioProcessorEditor::updateEqlSectionStates(const int activeFilterCount
 {
     enforceSingleExpandedFilterSection();
     updateUndoRedoButtons();
-    filterViewport.setVisible((getActiveEqlProcessor() != nullptr));
+    filterViewport.setVisible((audioProcessor.getEqlModuleProcessor() != nullptr));
 
     for (int filterIndex = 0; filterIndex < EqlModuleProcessor::maxFilterCount; ++filterIndex)
     {
@@ -34,7 +34,7 @@ void AvaAudioProcessorEditor::updateEqlSectionStates(const int activeFilterCount
             continue;
 
         const auto orderPosition = getFilterOrderPositionForIndex(filterIndex);
-        const auto isActive = (getActiveEqlProcessor() != nullptr) && orderPosition >= 0;
+        const auto isActive = (audioProcessor.getEqlModuleProcessor() != nullptr) && orderPosition >= 0;
         const auto sectionExpanded = isActive && section->expanded;
         section->body.setVisible(sectionExpanded);
         section->body.setInterceptsMouseClicks(false, true);
@@ -48,7 +48,7 @@ void AvaAudioProcessorEditor::updateEqlSectionStates(const int activeFilterCount
             && section->orderControl->getSelectedChoiceIndex() == 0;
 
         section->updatePhaseForType(false);
-        if (auto* eqlProcessor = getActiveEqlProcessor())
+        if (auto* eqlProcessor = audioProcessor.getEqlModuleProcessor())
             section->header->setTitleText(eqlProcessor->getFilterHeaderText(filterIndex, orderPosition));
         else
             section->header->setTitleText({});
@@ -90,7 +90,7 @@ void AvaAudioProcessorEditor::updateEqlSectionStates(const int activeFilterCount
 
     }
 
-    const bool hasEql = getActiveEqlProcessor() != nullptr;
+    const bool hasEql = audioProcessor.getEqlModuleProcessor() != nullptr;
     if (eqlScrollRows[1] != nullptr)
     {
         eqlScrollRows[1]->setScrollActionEnabled("AD", hasEql && activeFilterCount < EqlModuleProcessor::maxFilterCount);

@@ -27,10 +27,7 @@ public:
     static constexpr const char* specSplitViewParameterId = "spec/freq/split-view";
     static constexpr const char* corrResetClickParameterId = "corr/phase/reset-click";
     static constexpr const char* lvlsResetClickParameterId = "lvls/reset-click";
-    static constexpr const char* moduleParameterId = "module";
-    // Five display choices share the selected analyzer and SPEC view.
     static constexpr const char* displayChoiceParameterId = "unit/display";
-    static constexpr const char* specViewParameterId = "spec/view";
     static constexpr const char* scopTimeParameterId = "scop/time";
     static constexpr const char* scopTimeBaseParameterId = "scop/time-base";
     static constexpr const char* scopNoteLengthParameterId = "scop/note-length";
@@ -176,8 +173,7 @@ public:
     void cancelOfflineAnalysis();
     bool isControlParameterInteractionEnabled(const juce::String& id) const;
     void setPlainParameter(const char*, float);
-    void setDisplayChoice(int);
-    int getDisplayChoiceIndex() const noexcept;
+    static int readDisplayChoiceIndex(const juce::AudioProcessorValueTreeState&) noexcept;
     double getScopTimeMilliseconds() const noexcept;
     bool isScopTimeNoteBased() const noexcept;
     double getSpecMapTimeMilliseconds() const noexcept;
@@ -203,8 +199,6 @@ public:
     void setCorrMode(int);
     void constrainCorrRangeForMode(int);
     void setScopBandHeightWeights(const std::array<float, ana::dsp::ScopCrossover::numBands>&);
-    void setAnalyzerPageState(ana::AnalyzerPage);
-    void setSpecMapView(bool);
     void setScopSingleViewBand(int);
     void setScopFullSourceView(bool);
     void setScopChannelMode(size_t, ana::ScopChannelMode);
@@ -239,8 +233,8 @@ private:
     // These controls have model-side consequences in addition to the APVTS
     // value itself. A fixed bitset lets automation defer UI/REAPER work without
     // allocating a queue or executing it inside a parameter callback.
-    inline static constexpr std::array<const char*, 16> semanticParameters {
-        displayChoiceParameterId, analysisModeParameterId, offlineMonitorParameterId,
+    inline static constexpr std::array<const char*, 15> semanticParameters {
+        analysisModeParameterId, offlineMonitorParameterId,
         offlineKeepSecondTakeParameterId, corrModeParameterId, scopOverallFullParameterId,
         scopEqualHeightParameterId, lvlsPeakRmsVisibleParameterId, lvlsLoudnessVisibleParameterId,
         lvlsMetricsVisibleParameterId, crossoverCountParameterId,

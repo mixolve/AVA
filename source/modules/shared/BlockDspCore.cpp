@@ -1,4 +1,5 @@
 #include "BlockDspCore.h"
+#include <cmath>
 
 namespace ava::modules::chain::dsp {
 void DspCore::prepare(double sampleRate,int,int) {
@@ -90,6 +91,30 @@ DspCore::StereoSample DspCore::processBlockSample(blocks::Id block,double left,d
 int DspCore::getLatencySamples() const noexcept {
     return delay.getLatencySamples()+phase.getLatencySamples()+comb.getLatencySamples()
         +shift.getLatencySamples()+varispeed.getLatencySamples()+sibil.getLatencySamples()+saturation.getLatencySamples()+declick.getLatencySamples();
+}
+int DspCore::getMaximumBlockLatencySamples(const blocks::Id id, const double sampleRate) const noexcept
+{
+    switch (id)
+    {
+        case blocks::Id::delay: return delay.getMaximumLatencySamples();
+        case blocks::Id::phase: return PhaseProcessor::getMaximumLatencySamples();
+        case blocks::Id::comb: return comb.getMaximumLatencySamples();
+        case blocks::Id::shift: return shift.getMaximumLatencySamples();
+        case blocks::Id::varispeed: return varispeed.getMaximumLatencySamples();
+        case blocks::Id::sibil:
+            return int(std::ceil(sampleRate * ava::modules::sibil::maximumLookaheadMs / 1000.0));
+        case blocks::Id::sat: return ava::modules::sat::latency.back();
+        case blocks::Id::declick: return ava::modules::declick::Processor::latencySamples;
+        case blocks::Id::nst:
+        case blocks::Id::listen:
+        case blocks::Id::gain:
+        case blocks::Id::panorama:
+        case blocks::Id::shear:
+        case blocks::Id::balance:
+        case blocks::Id::ortho:
+        case blocks::Id::rect: return 0;
+    }
+    return 0;
 }
 int DspCore::getBlockLatencySamples(const blocks::Id id) const noexcept {
     if(!stageActive(id))return 0;

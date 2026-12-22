@@ -13,7 +13,7 @@ public:
     void enableQuickActions(ValueBoxComponent& value);
     bool hasQuickButton() const noexcept;
     bool hasQuickActions() const noexcept;
-    bool isQuickIndicator(int index) const noexcept;
+    bool hasQuickBypass() const noexcept;
     int getQuickActionCount() const noexcept;
     juce::Rectangle<int> primaryTextBounds(juce::Rectangle<int> bounds) const;
     juce::Rectangle<int> secondaryTextBounds(juce::Rectangle<int> bounds) const;
@@ -47,16 +47,13 @@ public:
     void setTemporaryBottomActions(std::initializer_list<BottomAction> actions);
     void clearTemporaryBottomActions();
     void setBottomActionEnabled(const juce::String& label, bool enabled);
-    void setBottomIndicatorsVisible(bool /* hostSlot */, bool bypass)
+    void setBypassIndicatorVisible(bool visible)
     {
-        bottomIndicatorsVisible = { false, bypass };
+        bypassIndicatorVisible = visible;
         layoutBottomAccessory(getLocalBounds());
         repaint();
     }
-    bool isBottomIndicatorVisible(int index) const noexcept
-    {
-        return juce::isPositiveAndBelow(index, 2) && bottomIndicatorsVisible[static_cast<size_t>(index)];
-    }
+    bool isBypassIndicatorVisible() const noexcept { return bypassIndicatorVisible; }
     void setRangeIndicatorsVisible(bool visible) { rangeIndicatorsVisible = visible; repaint(); }
     bool areRangeIndicatorsVisible() const noexcept { return rangeIndicatorsVisible; }
     void setBottomIndicatorSize(int size)
@@ -68,7 +65,7 @@ public:
     int getBottomIndicatorSize() const noexcept;
     int getBottomComponentCount() const noexcept;
     bool hasBottomInternalControls() const noexcept;
-    juce::Rectangle<int> getBottomSideZone(juce::Rectangle<int> bounds, int side) const;
+    juce::Rectangle<int> getBypassIndicatorBounds(juce::Rectangle<int> bounds) const;
     // Layout for the filled bottom-row text indicators (one or several).
     // Adjacent zones share the standard gap, including the slot/bypass markers.
     juce::Rectangle<int> getBottomTextZone(juce::Rectangle<int> bounds, int index = 0, int count = 1) const;
@@ -115,7 +112,7 @@ private:
     std::unique_ptr<ParameterField> ownedBottomValue, secondBottomValue;
     std::vector<std::unique_ptr<juce::Button>> bottomActions;
     std::vector<std::unique_ptr<juce::Button>> temporaryBottomActions;
-    std::array<bool, 2> bottomIndicatorsVisible { false, true };
+    bool bypassIndicatorVisible = true;
 };
 
 namespace parameter_control_support

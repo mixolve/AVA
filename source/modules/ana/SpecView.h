@@ -40,7 +40,6 @@ public:
                 child->setBounds(bounds);
         }
     }
-    juce::String getSettingsViewModeName() const { return processor.isSpecMapView() ? "MAP" : "FREQ"; }
     AnaModuleProcessor& getProcessor() noexcept { return processor; }
     size_t getSnapshotCount() const noexcept { return snapshots.size(); }
     juce::String getSnapshotName(size_t i) const { return snapshots.getName(i); }

@@ -15,7 +15,6 @@ struct ControlMetadata
     const char* auxiliarySuffix = "";
     const char* auxiliaryLabel = "";
     bool gainWithMute = false;
-    bool hostSlot = true;
     const char* modeSuffix = "";
     const char* noteSuffix = "";
     const char* secondAuxiliarySuffix = "";

@@ -1,5 +1,6 @@
 #include "OfflineAnalysisWorker.h"
 
+#include <exception>
 #include <utility>
 
 namespace ana::offline
@@ -35,58 +36,41 @@ void Worker::stop()
     stopThread(-1);
 }
 
-void Worker::request(AnalysisRequest request, const bool forceRefresh)
+void Worker::request(AnalysisRequest request)
 {
     const juce::ScopedLock scopedLock(stateLock);
     if (stopped.load(std::memory_order_acquire))
         return;
 
-    const auto sameRequest = latestSettings.revision != 0 && latestSettings.hasSameSettings(request);
-    const auto previousProgress = progress.load(std::memory_order_relaxed);
-    if (!forceRefresh && sameRequest
-        && (previousProgress != -1
-            || juce::Time::getMillisecondCounterHiRes() < retryNotBeforeMilliseconds))
+    if (latestSettings.revision != 0 && latestSettings.hasSameSettings(request))
         return;
 
     // Returning to an already analysed page is a view change, not a media edit.
     // A matching cached result must not schedule a new background scan.
-    if (forceRefresh)
-        completedCache.clear();
-    else
-        for (auto it = completedCache.begin(); it != completedCache.end(); ++it)
-            if (it->settings.hasSameSettings(request))
+    for (auto it = completedCache.begin(); it != completedCache.end(); ++it)
+        if (it->settings.hasSameSettings(request))
+        {
+            request.revision = newRevision();
+            latestRevision.store(request.revision, std::memory_order_relaxed);
+            latestSettings = std::move(request);
+            analysis = it->result;
+            pendingRequest.reset();
+            progress.store(100, std::memory_order_release);
+            if (it + 1 != completedCache.end())
             {
-                request.revision = newRevision();
-                latestRevision.store(request.revision, std::memory_order_relaxed);
-                latestSettings = std::move(request);
-                analysis = it->result;
-                pendingRequest.reset();
-                progress.store(100, std::memory_order_release);
-                if (it + 1 != completedCache.end())
-                {
-                    auto entry = std::move(*it);
-                    completedCache.erase(it);
-                    completedCache.push_back(std::move(entry));
-                }
-                return;
+                auto entry = std::move(*it);
+                completedCache.erase(it);
+                completedCache.push_back(std::move(entry));
             }
+            return;
+        }
 
     request.revision = newRevision();
     latestRevision.store(request.revision, std::memory_order_relaxed);
     latestSettings = std::move(request);
     pendingRequest = latestSettings;
-    retryingAfterError.store(!forceRefresh && sameRequest && previousProgress < 0, std::memory_order_relaxed);
     progress.store(0, std::memory_order_release);
     notify();
-}
-
-void Worker::cancel()
-{
-    const juce::ScopedLock scopedLock(stateLock);
-    latestRevision.store(newRevision(), std::memory_order_relaxed);
-    pendingRequest.reset();
-    latestSettings.revision = 0;
-    progress.store(100, std::memory_order_release);
 }
 
 std::shared_ptr<const AnalysisResult> Worker::getAnalysisResult() const
@@ -128,9 +112,19 @@ void Worker::run()
                                std::memory_order_release);
         };
 
-        auto builtAnalysis = buildAnalysis != nullptr
-            ? buildAnalysis(*requestToBuild, shouldCancel, onProgress)
-            : nullptr;
+        std::shared_ptr<AnalysisResult> builtAnalysis;
+        try
+        {
+            builtAnalysis = buildAnalysis(*requestToBuild, shouldCancel, onProgress);
+        }
+        catch (const std::exception& error)
+        {
+            juce::Logger::writeToLog("AVA ANA: " + juce::String::fromUTF8(error.what()));
+        }
+        catch (...)
+        {
+            juce::Logger::writeToLog("AVA ANA: offline analysis failed");
+        }
 
         const juce::ScopedLock scopedLock(stateLock);
         if (revision == latestRevision.load(std::memory_order_relaxed))
@@ -152,9 +146,7 @@ void Worker::run()
             }
             else
             {
-                // Hosts can temporarily close their audio sources while inactive.
-                // Retain the completed result and let an unchanged request retry.
-                retryNotBeforeMilliseconds = juce::Time::getMillisecondCounterHiRes() + 1000.0;
+                // The provider recreates failed audio accessors before retrying.
                 progress.store(-1, std::memory_order_release);
             }
         }

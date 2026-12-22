@@ -90,7 +90,7 @@ inline constexpr auto parameterOrder = std::to_array<ParameterOrderEntry>({
     { ParameterSlot::feedback, "PROCESSOR / FWD/FB" },
     { ParameterSlot::clipKnee, "PROCESSOR / CL-KNEE" },
     { ParameterSlot::lookaheadCurve, "PROCESSOR / LA-CRV" },
-    { ParameterSlot::clipEql, "PROCESSOR / CLIP-EQL" },
+    { ParameterSlot::clipEqualPeaks, "PROCESSOR / EQUAL PEAKS" },
     { ParameterSlot::truePeak, "PROCESSOR / TRUE-P" },
     { ParameterSlot::truePeakRate, "PROCESSOR / TRUE-P RATE" },
 });
@@ -129,7 +129,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
 
         for (const auto& entry : parameterOrder)
         {
-            if (entry.slot == ParameterSlot::clipEql) continue;
             const auto& spec = parameterSpecs[toIndex(entry.slot)];
             const auto parameterId = makeRangeParameterId(rangeIndex, spec.suffix);
             const auto parameterName = makeRangeHostName(rangeIndex, entry.label);
@@ -204,7 +203,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
         layout.add(std::move(group));
     }
 
-    // Append new parameters after the existing layout to preserve its indices.
+    // The independent setting bypasses have their own parameter group.
     for (size_t rangeIndex = 0; rangeIndex < numRanges; ++rangeIndex)
     {
         auto group = std::make_unique<juce::AudioProcessorParameterGroup>(
@@ -212,21 +211,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
         for (const auto& entry : parameterOrder)
         {
             const auto& spec = parameterSpecs[toIndex(entry.slot)];
-            if (hasBypass(spec))
+            if (hasBypass(entry.slot))
                 group->addChild(makeBoolParameter(makeRangeParameterId(rangeIndex, bypassSuffix(spec).toRawUTF8()),
                     makeRangeHostName(rangeIndex, juce::String(entry.label) + " / BYPASS"), false));
         }
-        layout.add(std::move(group));
-    }
-
-    for (size_t rangeIndex = 0; rangeIndex < numRanges; ++rangeIndex)
-    {
-        auto group = std::make_unique<juce::AudioProcessorParameterGroup>(
-            makeRangeGroupId(rangeIndex) + "-internal",
-            makeRangeGroupName(rangeIndex) + " / INTERNAL", " | ");
-        group->addChild(makeBoolParameter(
-            makeRangeParameterId(rangeIndex, "clip-qual"),
-            makeRangeHostName(rangeIndex, "PROCESSOR / CLIP-EQL"), false));
         layout.add(std::move(group));
     }
 

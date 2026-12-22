@@ -6,7 +6,7 @@ namespace ava::modules::chain::dsp {
 void MsbProcessor::setParameters(const ava::modules::msb::Parameters& p, bool) {
     midAmount=ava::modules::dsp::roundToParameterStep(p.mid)*.01;
     sideAmount=ava::modules::dsp::roundToParameterStep(p.side)*.01;
-    enabled=p.available() && (std::abs(midAmount)>1.e-9 || std::abs(sideAmount)>1.e-9);
+    enabled=p.active && (std::abs(midAmount)>1.e-9 || std::abs(sideAmount)>1.e-9);
 }
 void MsbProcessor::process(double& left,double& right) noexcept {
     if (!enabled) return;

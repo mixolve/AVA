@@ -78,18 +78,14 @@ int getEditorWidth(const juce::Component& component) noexcept
             return bool(state.getProperty(shell_editor_ui::key("dock_vertical"), false))
                 ? squareControlSize + 2 * uiGap
                 : getDockLength(editor->getDisplayedDockCount());
-        return getExpandedEditorWidth(shell_editor_ui::editorColumns(state));
+        return getExpandedEditorWidth();
     }
     return getExpandedEditorWidth();
 }
 
-static_assert(maximumExpandedEditorWidth ==
-    2 * uiGap + shell_editor_ui::maxEditorColumns * squareControlSize
-        + (shell_editor_ui::maxEditorColumns - 1) * uiGap);
-
-int getExpandedEditorWidth(int columns) noexcept
+int getExpandedEditorWidth() noexcept
 {
-    return 2 * uiGap + columns * squareControlSize + (columns - 1) * uiGap;
+    return 2 * uiGap + viewportControlColumns * squareControlSize + (viewportControlColumns - 1) * uiGap;
 }
 
 int getEditorHeight(const juce::Component& component) noexcept

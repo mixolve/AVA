@@ -19,12 +19,10 @@ inline constexpr auto parameterCatalog = std::to_array<SlotDefinition>({
     { ParameterSlot::gainRMute, { "right.mute.icon", ParameterType::boolean, 0.0f, 1.0f, 1.0f, 0.0f, "" } , {"GN / RIGHT", "MUTE"} },
     { ParameterSlot::gainLr, { "stereo.gain", ParameterType::floating, float(ava::modules::dsp::gainMinimumDb), float(ava::modules::dsp::gainMaximumDb), 0.01f, 0.0f, "dB", 2, "stereo.gain.bypass", { "stereo.mute.icon", "MT", true } } , {"GN", "STEREO"} },
     { ParameterSlot::gainLrMute, { "stereo.mute.icon", ParameterType::boolean, 0.0f, 1.0f, 1.0f, 0.0f, "" } , {"GN / STEREO", "MUTE"} },
-    { ParameterSlot::gainBypass, { "gain.bypass", ParameterType::boolean, 0.0f, 1.0f, 1.0f, 0.0f, "" } , {"GN", "BYPASS"} },
     { ParameterSlot::gainStereoBypass, { "stereo.gain.bypass", ParameterType::boolean, 0.0f, 1.0f, 1.0f, 0.0f, "" } , {"GN / STEREO", "BYPASS"} },
     { ParameterSlot::gainLeftBypass, { "left.gain.bypass", ParameterType::boolean, 0.0f, 1.0f, 1.0f, 0.0f, "" } , {"GN / LEFT", "BYPASS"} },
     { ParameterSlot::gainRightBypass, { "right.gain.bypass", ParameterType::boolean, 0.0f, 1.0f, 1.0f, 0.0f, "" } , {"GN / RIGHT", "BYPASS"} },
     { ParameterSlot::gainMidBypass, { "mid.gain.bypass", ParameterType::boolean, 0.0f, 1.0f, 1.0f, 0.0f, "" } , {"GN / MID", "BYPASS"} },
     { ParameterSlot::gainSideBypass, { "side.gain.bypass", ParameterType::boolean, 0.0f, 1.0f, 1.0f, 0.0f, "" } , {"GN / SIDE", "BYPASS"} },
-    { ParameterSlot::gainHidden, { "gain.hidden", ParameterType::boolean, 0.0f, 1.0f, 1.0f, 0.0f, "" } , {"GN", "HIDDEN"} },
 });
 }

@@ -16,8 +16,6 @@ void AvaAudioProcessorEditor::parameterChanged(const juce::String& parameterID, 
 {
     if (parameterID == AvaAudioProcessor::paramCrossoverActiveSplitCountId)
         scheduleModuleControlsRefresh(true);
-    else if (parameterID.endsWith(".hidden"))
-        scheduleModuleControlsRefresh(false);
     else if (parameterID.endsWith("_domain") || parameterID.endsWith("_mode"))
         scheduleModuleControlsRefresh(true);
     else if (parameterID.startsWith("filter-") && parameterID.endsWith("_phase"))
@@ -45,7 +43,7 @@ void AvaAudioProcessorEditor::scheduleModuleControlsRefresh(const bool rebind)
                 return;
             if (safe->moduleControlsRebindPending.exchange(false, std::memory_order_acq_rel))
             {
-                safe->rebindActiveModuleEditors();
+                safe->rebindModuleEditors();
                 safe->restoreFilterDisplayOrderFromValueTree();
             }
             safe->updateSectionStates();
@@ -111,11 +109,6 @@ void AvaAudioProcessorEditor::valueTreePropertyChanged(juce::ValueTree& treeWhos
     // PARAM nodes during serialization must not create another undo snapshot.
     if (treeWhosePropertyHasChanged.hasType("PARAM")) return;
     if (treeWhosePropertyHasChanged == valueTreeState.state
-        && property == juce::Identifier(AvaAudioProcessor::activeModuleStateKey)
-        && ! suppressProcessorStateResync)
-        scheduleProcessorStateResync();
-
-    if (treeWhosePropertyHasChanged == valueTreeState.state
         && property == juce::Identifier(AvaAudioProcessor::getEditorFilterDisplayOrderStateKey(
             audioProcessor.getSelectedCrossoverRange())) && !suppressProcessorStateResync)
         scheduleModuleControlsRefresh(true);
@@ -129,10 +122,6 @@ void AvaAudioProcessorEditor::valueTreePropertyChanged(juce::ValueTree& treeWhos
     if (treeWhosePropertyHasChanged == valueTreeState.state
         && property == shell_editor_ui::controlTextureSeedKey)
         scheduleProcessorStateResync();
-
-    if (treeWhosePropertyHasChanged == valueTreeState.state
-        && property.toString().startsWith("ava.block_hidden.band-"))
-        scheduleModuleControlsRefresh(false);
 
     if (treeWhosePropertyHasChanged == valueTreeState.state
         && property.toString().startsWith("ava.host_slot."))

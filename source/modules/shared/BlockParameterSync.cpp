@@ -37,30 +37,23 @@ ava::modules::chain::dsp::DspCore::Parameters BlockChainProcessor::readCrossover
 
     ava::modules::chain::dsp::DspCore::Parameters parameters;
     parameters.gainOrder = getGainOrder(rangeIndex);
-    parameters.listen.hidden = loadBool(ava::modules::chain::parameters::blockHiddenSlots[0]);
-    parameters.listen.bypassed = loadBool(ava::modules::chain::parameters::blockBypassSlots[0]);
-    parameters.gain.hidden = loadBool(ava::modules::chain::parameters::blockHiddenSlots[1]);
-    parameters.gain.bypassed = loadBool(ava::modules::chain::parameters::blockBypassSlots[1]);
-    parameters.delay.hidden = loadBool(ava::modules::chain::parameters::blockHiddenSlots[2]);
-    parameters.delay.bypassed = loadBool(ava::modules::chain::parameters::blockBypassSlots[2]);
-    parameters.phase.hidden = loadBool(ava::modules::chain::parameters::blockHiddenSlots[3]);
-    parameters.phase.bypassed = loadBool(ava::modules::chain::parameters::blockBypassSlots[3]);
-    parameters.panorama.hidden = loadBool(ava::modules::chain::parameters::blockHiddenSlots[4]);
-    parameters.panorama.bypassed = loadBool(ava::modules::chain::parameters::blockBypassSlots[4]);
-    parameters.shear.hidden = loadBool(ava::modules::chain::parameters::blockHiddenSlots[5]);
-    parameters.shear.bypassed = loadBool(ava::modules::chain::parameters::blockBypassSlots[5]);
-    parameters.msb.hidden = loadBool(ava::modules::chain::parameters::blockHiddenSlots[6]);
-    parameters.msb.bypassed = loadBool(ava::modules::chain::parameters::blockBypassSlots[6]);
-    parameters.ortho.hidden = loadBool(ava::modules::chain::parameters::blockHiddenSlots[7]);
-    parameters.ortho.bypassed = loadBool(ava::modules::chain::parameters::blockBypassSlots[7]);
-    parameters.rect.hidden = loadBool(ava::modules::chain::parameters::blockHiddenSlots[8]);
-    parameters.rect.bypassed = loadBool(ava::modules::chain::parameters::blockBypassSlots[8]);
-    parameters.comb.hidden = loadBool(ava::modules::chain::parameters::blockHiddenSlots[9]);
-    parameters.comb.bypassed = loadBool(ava::modules::chain::parameters::blockBypassSlots[9]);
-    parameters.shift.hidden = loadBool(ava::modules::chain::parameters::blockHiddenSlots[10]);
-    parameters.shift.bypassed = loadBool(ava::modules::chain::parameters::blockBypassSlots[10]);
-    parameters.varispeed.hidden = loadBool(ava::modules::chain::parameters::blockHiddenSlots[11]);
-    parameters.varispeed.bypassed = loadBool(ava::modules::chain::parameters::blockBypassSlots[11]);
+    using Id = ava::modules::chain::blocks::Id;
+    const auto active = [this, rangeIndex](Id block)
+    {
+        return (activeBlocks[rangeIndex] & (1u << static_cast<unsigned>(block))) != 0;
+    };
+    parameters.listen.active = active(Id::listen);
+    parameters.gain.active = active(Id::gain);
+    parameters.delay.active = active(Id::delay);
+    parameters.phase.active = active(Id::phase);
+    parameters.panorama.active = active(Id::panorama);
+    parameters.shear.active = active(Id::shear);
+    parameters.msb.active = active(Id::balance);
+    parameters.ortho.active = active(Id::ortho);
+    parameters.rect.active = active(Id::rect);
+    parameters.comb.active = active(Id::comb);
+    parameters.shift.active = active(Id::shift);
+    parameters.varispeed.active = active(Id::varispeed);
     for(size_t i=0;i<parameters.gain.gainBypass.size();++i)
         parameters.gain.gainBypass[i]=loadBool(ava::modules::chain::parameters::gainBypassSlots[i]);
     parameters.comb.combCountBypass = loadBool(ParameterSlot::combCountBypass);
@@ -129,8 +122,7 @@ ava::modules::chain::dsp::DspCore::Parameters BlockChainProcessor::readCrossover
     parameters.varispeed.varispeed.preservePitch = loadBool(ParameterSlot::varispeedPreserve);
     parameters.varispeed.varispeed.quality = juce::roundToInt(loadFloat(ParameterSlot::varispeedQuality));
 
-    parameters.sibil.hidden=loadBool(ParameterSlot::sibilHidden);
-    parameters.sibil.bypassed=loadBool(ParameterSlot::sibilBypass);
+    parameters.sibil.active = active(Id::sibil);
     parameters.sibil.soloS=loadBool(ParameterSlot::sibilSoloS);
     parameters.sibil.soloTonal=loadBool(ParameterSlot::sibilSoloTonal);
     parameters.sibil.level=loadFloat(ParameterSlot::sibilDetectorLevel);
@@ -143,15 +135,13 @@ ava::modules::chain::dsp::DspCore::Parameters BlockChainProcessor::readCrossover
     parameters.sibil.gainTonal=loadFloat(ParameterSlot::sibilGainTonal);
 
     auto& declick = parameters.declick;
-    declick.hidden = loadBool(ParameterSlot::dclHidden);
-    declick.bypassed = loadBool(ParameterSlot::dclBypass);
+    declick.active = active(Id::declick);
     declick.sensitivity = loadFloat(ParameterSlot::dclSensitivity);
     declick.maxWidthMs = loadFloat(ParameterSlot::dclMaxWidth);
     declick.delta = loadBool(ParameterSlot::dclDelta);
 
     auto& sat = parameters.sat;
-    sat.hidden = loadBool(ParameterSlot::satHidden);
-    sat.bypassed = loadBool(ParameterSlot::satBypass);
+    sat.active = active(Id::sat);
     // A bypassed setting plays at its neutral value; the stored one is kept.
     const auto bypassable = [&](ParameterSlot slot, ParameterSlot bypass, float neutral)
     {
@@ -198,4 +188,14 @@ bool BlockChainProcessor::syncParameters(const bool force)
         currentRangeParameters,
         [this] (const size_t rangeIndex) { return readCrossoverRangeParameters(rangeIndex); },
         processorBank);
+}
+
+void BlockChainProcessor::syncParameters(const ActiveBlocks& blocks)
+{
+    if (activeBlocks != blocks)
+    {
+        activeBlocks = blocks;
+        markParametersDirty();
+    }
+    syncParameters();
 }

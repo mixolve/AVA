@@ -35,7 +35,6 @@ public:
     std::vector<std::pair<int, juce::Component*>> independentBlocks(juce::Component& parent, int width);
 private:
     void applyGainOrder(const ava::modules::chain::gain::Order& order);
-    bool refreshBlockVisibility();
     struct RowBase : public ControlBlockComponent
     {
         RowBase() { getProperties().set("emptyEditorBackground",true); }
@@ -72,7 +71,6 @@ private:
 
         int blockIndex = -1;
         int gainIndex = -1;
-        bool layoutHidden = false;
         juce::String label;
         bool hasTopGap = true;
         int controlsInRow = 1;

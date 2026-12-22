@@ -708,7 +708,7 @@ void paintPluginBackgroundArtwork(juce::Graphics& graphics, juce::Rectangle<int>
         g.fillRect(target);
         if (!background.isValid()) return;
 
-        if (target.getWidth() > maximumExpandedEditorWidth
+        if (target.getWidth() > backgroundArtworkWidth
             || target.getHeight() > maximumEditorHeight)
         {
             const auto side = float(juce::jmax(target.getWidth(), target.getHeight()));

@@ -30,14 +30,15 @@ public:
     juce::AudioProcessorValueTreeState& getValueTreeState() noexcept;
     const juce::AudioProcessorValueTreeState& getValueTreeState() const noexcept;
     size_t ensureRangeCount(size_t rangeCount);
-    int getShiftLatencySamples() const noexcept;
-    int getMaximumVarispeedLatencySamples() const noexcept;
+    int getMaximumBlockLatencySamples(ava::modules::chain::blocks::Id block, double sampleRate) const noexcept;
     size_t getCreatedRangeCount() const noexcept;
     void processBlockRange(size_t rangeIndex, ava::modules::chain::blocks::Id block, juce::AudioBuffer<float>& buffer, int blockStart = 0);
     int getBlockRangeLatency(size_t rangeIndex, ava::modules::chain::blocks::Id block) const noexcept;
     std::uint64_t getDclRepairedClickCount(size_t rangeIndex) const noexcept;
     void clearDclRepairedClickCount(size_t rangeIndex) noexcept;
+    using ActiveBlocks = std::array<unsigned, ava::modules::chain::dsp::ProcessorBank::numRanges>;
     bool syncParameters(bool force = false);
+    void syncParameters(const ActiveBlocks& blocks);
     void markParametersDirty() noexcept;
     ava::modules::chain::gain::Order getGainOrder(size_t range) const noexcept;
     void setGainOrder(size_t range, const ava::modules::chain::gain::Order& order);
@@ -62,6 +63,12 @@ private:
     std::array<std::array<std::atomic<float>*, numParameterSlots>, numRanges> rawRangeParameters {};
     std::array<ava::modules::chain::dsp::DspCore::Parameters, numRanges> currentRangeParameters {};
     std::array<std::atomic<uint64_t>, numRanges> gainOrders {};
+    // All stages can be prepared before a render graph is available.
+    ActiveBlocks activeBlocks = [] {
+        ActiveBlocks result;
+        result.fill((1u << ava::modules::chain::blocks::count) - 1u);
+        return result;
+    }();
     std::atomic<bool> parametersDirty { true };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(BlockChainProcessor)

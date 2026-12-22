@@ -15,12 +15,11 @@ inline constexpr int expandedHeightForRows(int rows) noexcept
                      : rows > maxEditorRows ? maxEditorRows : rows;
     return uiGap + count * (squareControlSize + uiGap);
 }
-inline constexpr int maximumExpandedEditorWidth = 2 * uiGap + 12 * squareControlSize + 11 * uiGap;
+inline constexpr int backgroundArtworkWidth = 2 * uiGap + 12 * squareControlSize + 11 * uiGap;
 inline constexpr int maximumEditorHeight = expandedHeightForRows(maxEditorRows);
 // Keep the existing artwork scale after reducing the top margin by one gap.
-inline constexpr int backgroundCacheSide = maximumEditorHeight + uiGap > maximumExpandedEditorWidth
-    ? maximumEditorHeight + uiGap : maximumExpandedEditorWidth;
-inline constexpr int controlBlockFrameThickness = 2;
+inline constexpr int backgroundCacheSide = maximumEditorHeight + uiGap > backgroundArtworkWidth
+    ? maximumEditorHeight + uiGap : backgroundArtworkWidth;
 inline constexpr int controlBlockPadding = uiGap;
 
 inline constexpr int controlInnerGap = 2;

@@ -4,5 +4,5 @@
 namespace ava::modules::sat
 {
 inline constexpr ava::modules::chain::blocks::Description description {
-    ava::modules::chain::blocks::Id::sat, "SAT", "sat.bypass", "sat.hidden" };
+    ava::modules::chain::blocks::Id::sat, "SAT" };
 }

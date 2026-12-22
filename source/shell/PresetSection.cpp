@@ -3,7 +3,7 @@
 
 AvaAudioProcessorEditor::PresetsSection::PresetsSection(const juce::String& identityPrefix)
 {
-    presetChoice.setBottomIndicatorsVisible(false, false);
+    presetChoice.setBypassIndicatorVisible(false);
     presetChoice.setPermanentFooterActions(true);
     presetChoice.setName("preset-list");
     presetChoice.getProperties().set("captionWeightedMenu", true);
@@ -41,14 +41,6 @@ AvaAudioProcessorEditor::PresetsSection::PresetsSection(const juce::String& iden
             ? presetNames[selectedIndex] : juce::String {};
         if (onPresetSelected) onPresetSelected();
     };
-}
-
-void AvaAudioProcessorEditor::PresetsSection::beginRename()
-{
-    if (selectedPresetName.isEmpty() || onRenameRequested == nullptr)
-        return;
-
-    onRenameRequested(selectedPresetName);
 }
 
 juce::String AvaAudioProcessorEditor::PresetsSection::getSelectedPresetName() const

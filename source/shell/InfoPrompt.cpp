@@ -439,7 +439,7 @@ public:
         };
         addChildComponent(scroll);
         back.setComponentID("about-back");
-        back.setBottomIndicatorsVisible(false, false);
+        back.setBypassIndicatorVisible(false);
         back.getProperties().set("disableDockSelection", true);
         back.getProperties().set("unitPageBack", true);
         back.getProperties().set("controlHelp", "Goes back to the main page");

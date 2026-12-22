@@ -100,14 +100,14 @@ void DspCore::updateDerivedParameters()
     derived.releaseGainExponent = derived.ratio >= 99.995 ? 1.0 : 1.0 - 1.0 / derived.ratio;
     derived.compKneeDb = juce::jlimit(0.0, 96.0, roundToParameterStep(parameters.compKnee));
     const auto clipKneeControlDb = juce::jlimit(0.0, 96.0, roundToParameterStep(parameters.clipKnee));
-    derived.clipKneeDb = parameters.clipEql
+    derived.clipKneeDb = parameters.clipEqualPeaks
         ? dyn_clip_knee::scaleEqualizedKneeDb(clipKneeControlDb)
         : clipKneeControlDb;
     derived.clipLower = dbToAmp(-derived.clipKneeDb * 0.5);
     derived.clipUpper = dbToAmp(derived.clipKneeDb * 0.5);
     // EQL anchors the soft-knee transfer at the existing clip ceiling.
     // There is no post-clipping makeup gain to overshoot the threshold.
-    derived.clipEql = parameters.clipEql;
+    derived.clipEqualPeaks = parameters.clipEqualPeaks;
 
     const auto lookaheadSamples = static_cast<int>(std::round(
         std::max(0.0, roundToParameterStep(parameters.lookaheadMs)) * 0.001 * sampleRate));

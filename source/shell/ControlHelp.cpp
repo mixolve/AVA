@@ -133,7 +133,7 @@ constexpr Hint parameters[] {
     {"sc-listen", "Sidechain listen: plays the detector signal"},
     {"morph", "Morph: 0 is clipping, 100 is compression"},
     {"feedback", "Feedback: compressor listens to input (0) or output (100)"},
-    {"clip-qual", "Equal peaks: makes up the level the soft knee takes off the peaks"},
+    {"clip-equal-peaks", "Equal peaks: makes up the level the soft knee takes off the peaks"},
     {"mute-trans", "Mute transient (attack) part"},
     {"mute-sust", "Mute sustain (body) part"},
     {"clip-knee", "Clipper knee: 0 is hard, higher is softer"},
@@ -223,7 +223,7 @@ constexpr Hint controls[] {
     {"XOVERS", "Crossover split point count"},
     {"AUTO-S", "Auto solo of the selected band"},
     {"MODE-S", "Solo mode: exclusive or inclusive"},
-    {"PRESETS", "Loads a saved set of EQ filters"},
+    {"PRESETS", "Loads a saved state of the whole unit"},
     {"FILTER TYPE", "Filter type"},
     {"FILTER ORDER", "Filter order. Higher gives a steeper slope"},
     {"FILTER FREQ", "Filter frequency"},
@@ -291,18 +291,13 @@ constexpr Hint identities[] {
     {"position-readout", "Shows the current stereo rotation angle and right-channel flip"},
     {"sample-rate", "Sample rate of the DAW and the delay the plugin adds"},
     {"status", "FREE: the OSC input port is available. BUSY: something else is using it"},
-    {"preset-list", "Click a preset to load its EQ filters"},
+    {"preset-list", "Click a preset to load the unit settings"},
     {"unit-preset-add", "Add: saves the unit as a new preset"},
     {"unit-preset-save", "Save: overwrites the selected preset"},
     {"unit-preset-rename", "Rename the selected preset"},
     {"unit-preset-default", "Preset that new plugin instances start with"},
     {"unit-preset-delete", "Delete the selected preset"},
     {"unit-preset-folder", "Set folder: where this unit reads and saves presets"},
-    {"eql-preset-add", "Add: saves the filters as a new preset"},
-    {"eql-preset-save", "Save: overwrites the selected preset"},
-    {"eql-preset-rename", "Rename the selected preset"},
-    {"eql-preset-default", "Default preset for new equalizers"},
-    {"eql-preset-delete", "Delete the selected preset"},
     {"eql-filter-add", "Adds a new filter and selects it"},
     {"eql-filter-delete", "Delete the selected filter"},
     {"eql-filter-copy", "Copy the selected filter"},
@@ -372,13 +367,7 @@ juce::String parameterHint(const juce::String& id)
     if (key.endsWith(".mute.icon"))
         return "Silences this signal, or brings it back";
     if (key.endsWith(".bypass")) return "Skips processing but keeps the settings";
-    if (key.endsWith(".hidden")) return "Hides these controls; the sound is not affected";
     return {};
-}
-
-juce::String slotHint()
-{
-    return "Ctrl+Shift-click assigns this control to a DAW automation slot, or removes it";
 }
 
 juce::String scrollHint(const juce::String& id, const juce::String& title)
@@ -509,9 +498,7 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
                     if (auto hint = parameterHint(choice->getParameterId()); hint.isNotEmpty()) return hint;
                 return lookup(caption(field->getTitleText()), controls);
             }
-        const auto indicator = value->bottomIndicatorAt(point);
-        if (indicator == 0) return slotHint();
-        if (indicator == 1) return "Turns this setting off for comparison and keeps its value";
+        if (value->isBypassIndicatorAt(point)) return "Turns this setting off for comparison and keeps its value";
         return {};
     }
     if (auto* field = dynamic_cast<ParameterField*>(&component))

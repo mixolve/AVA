@@ -5,7 +5,7 @@
 #include "FilterSection.h"
 #include "EditorSetup.h"
 
-void AvaAudioProcessorEditor::rebindActiveModuleEditors()
+void AvaAudioProcessorEditor::rebindModuleEditors()
 {
     using namespace crossover_configs;
     quickAccessContent.removeAllChildren();
@@ -30,7 +30,7 @@ void AvaAudioProcessorEditor::rebindActiveModuleEditors()
                 audioProcessor.setSelectedCrossoverRange(editor->getVisibleCrossoverRange());
 
             restoreFilterDisplayOrderFromValueTree();
-            rebindActiveModuleEditors();
+            rebindModuleEditors();
             restoreEditorUiState();
             refreshHostSlotButtons();
             updateSectionStates();
@@ -49,20 +49,11 @@ void AvaAudioProcessorEditor::rebindActiveModuleEditors()
         const auto visibleRange = audioProcessor.getSelectedCrossoverRange();
         if (editor->getVisibleCrossoverRange() != visibleRange)
             editor->setExternalCrossoverRange(visibleRange);
-        // An instance UID belongs to one band. Never bind the next band's
-        // filter UI to a stale copied EQL from the previous band.
-        const auto selectedUid = audioProcessor.getSelectedModuleCopy();
-        if (selectedUid >= ava::module_stack::originalCount)
-        {
-            const auto slots = audioProcessor.getModuleStackForRange(visibleRange);
-            if (ava::module_stack::find(slots, selectedUid) == nullptr)
-                audioProcessor.selectModuleCopy(-1);
-        }
     }
 
     auto rebindEqlEditorSections = [this]
     {
-        if (auto* eqlProcessor = getActiveEqlProcessor())
+        if (auto* eqlProcessor = audioProcessor.getEqlModuleProcessor())
         {
             auto& eqlState = eqlProcessor->getValueTreeState();
 

@@ -3,9 +3,7 @@
 
 namespace ava::modules::msb {
 struct Parameters {
-    bool hidden = false;
-    bool bypassed = false;
-    bool available() const noexcept { return !hidden && !bypassed; }
+    bool active = true;
     float mid=0.f,side=0.f;
 };
 }

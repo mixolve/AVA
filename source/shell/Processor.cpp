@@ -28,8 +28,6 @@
 
 #include "HostSlotBinding.h"
 
-using shell_host_slot::DelegatedBoolParameter;
-
 AvaAudioProcessor::AvaAudioProcessor(const bool routingInstanceIn)
     : AudioProcessor([]
       {
@@ -51,13 +49,6 @@ AvaAudioProcessor::AvaAudioProcessor(const bool routingInstanceIn)
                                      shell_editor_ui::newControlTextureSeed(), nullptr);
         ava::ui_svg::prepareControlTextureAsync();
     }
-    for (auto& mask : originalModuleBypassMasks)
-        mask.store(module_order::defaultBypassMask, std::memory_order_relaxed);
-    for (const auto& module : module_bypass::descriptions)
-        moduleBypassTargets[size_t(module.id)] = std::make_unique<DelegatedBoolParameter>(
-            module.bypassStateKey, juce::String(module.name) + "-BYPASS",
-            [this, id = module.id] { return (moduleBypasses.load(std::memory_order_acquire) & (1u << id)) != 0 ? 1.0f : 0.0f; },
-            [this, id = module.id](bool bypassed) { setModuleBypassed(id, bypassed); });
     unitClipClearTarget = std::make_unique<shell_host_slot::PulseParameter>(paramClearUnitClipsId, "CL-UNIT CLEAR",
         [this] { clearGlobalClipCount(); });
     instanceClipClearTarget = std::make_unique<shell_host_slot::PulseParameter>(paramClearInstanceClipsId, "CL-INS CLEAR",
@@ -106,14 +97,23 @@ AvaAudioProcessor::AvaAudioProcessor(const bool routingInstanceIn)
     if (! routingInstance)
         routingRuntime = std::make_shared<ava::routing::Runtime>(*this);
 
-    for (const auto module : availableModules) loadModule(module);
+    const auto rangeCount = getCrossoverSettings().activeSplitCount + 1;
+    blockChainModuleProcessor = std::make_shared<BlockChainProcessor>(*this);
+    blockChainModuleProcessor->ensureRangeCount(rangeCount);
+    eqlProcessorBank = std::make_shared<EqlProcessorBank>();
+    eqlProcessorBank->ensureRangeCount(rangeCount);
+    dynModuleProcessor = std::make_shared<DynModuleProcessor>(*this);
+    dynModuleProcessor->ensureRangeCount(rangeCount);
     // Initialise both the original slots and their creation counters.  A
     // zero counter makes ADD generate serial 1, which insertCopy rejects.
-    resetModuleCopies();
+    initializeModuleStacks();
     for (size_t band = 0; band < moduleStacks.size(); ++band)
         for (const auto& slot : moduleStacks[band])
             registerModuleSlotBypassTarget(band, slot.uid, slot.type);
     publishRenderGraph();
+    registerLoadedModuleStateListeners();
+    refreshHostSlotTargets();
+    updateShellLatency();
     if (!routingInstance)
     {
         // Saved identity lets manually selected links reconnect after the DAW
@@ -263,7 +263,6 @@ void AvaAudioProcessor::synchronizeRouting()
                                          linkCountStateKey,
                                          linkSendStateKey,
                                          linkReceiveStateKey,
-                                         linkPausedStateKey,
                                          linkUnitNumberStateKey })
                 {
                     if (currentState.hasProperty(key))
