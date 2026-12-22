@@ -10,6 +10,7 @@ void DspCore::prepare(double sampleRate,int,int) {
     comb.prepare(sampleRate);shift.prepare(sampleRate);varispeed.prepare(sampleRate);sibil.prepare(sampleRate);
     saturation.prepare(sampleRate);
     declick.prepare(sampleRate);
+    centre.prepare(sampleRate);
     hasProcessedSamples=false;
     setParameters(parameters);
     reset();
@@ -19,6 +20,7 @@ void DspCore::reset() {
     shear.reset();msb.reset();ortho.reset();rect.reset();comb.reset();shift.reset();varispeed.reset();sibil.reset();
     saturation.reset();
     declick.reset();
+    centre.reset();
     gainStage.setOrder(parameters.gainOrder);
     hasProcessedSamples=false;
 }
@@ -41,6 +43,7 @@ void DspCore::setParameters(const Parameters& next) {
     sibil.setParameters(parameters.sibil,hasProcessedSamples);
     saturation.setParameters(parameters.sat);
     declick.setParameters(parameters.declick);
+    centre.setParameters(parameters.lcr);
 }
 void DspCore::processStage(const blocks::Id id,double& left,double& right, bool stereo) noexcept {
     switch(id) {
@@ -60,6 +63,7 @@ void DspCore::processStage(const blocks::Id id,double& left,double& right, bool 
     case blocks::Id::sat: saturation.process(left, right, stereo); break;
     case blocks::Id::declick: declick.process(left, right, stereo); break;
     case blocks::Id::sibil: sibil.process(left,right);break;
+    case blocks::Id::lcr: centre.process(left,right);break;
     }
 }
 bool DspCore::stageActive(const blocks::Id id) const noexcept {
@@ -79,6 +83,7 @@ bool DspCore::stageActive(const blocks::Id id) const noexcept {
     case blocks::Id::sibil: return sibil.isActive();
     case blocks::Id::sat: return saturation.isActive();
     case blocks::Id::declick: return declick.isActive();
+    case blocks::Id::lcr: return centre.isActive();
     case blocks::Id::nst: return false;
     }
     return false;
@@ -90,7 +95,7 @@ DspCore::StereoSample DspCore::processBlockSample(blocks::Id block,double left,d
 }
 int DspCore::getLatencySamples() const noexcept {
     return delay.getLatencySamples()+phase.getLatencySamples()+comb.getLatencySamples()
-        +shift.getLatencySamples()+varispeed.getLatencySamples()+sibil.getLatencySamples()+saturation.getLatencySamples()+declick.getLatencySamples();
+        +shift.getLatencySamples()+varispeed.getLatencySamples()+sibil.getLatencySamples()+saturation.getLatencySamples()+declick.getLatencySamples()+centre.getLatencySamples();
 }
 int DspCore::getMaximumBlockLatencySamples(const blocks::Id id, const double sampleRate) const noexcept
 {
@@ -105,6 +110,7 @@ int DspCore::getMaximumBlockLatencySamples(const blocks::Id id, const double sam
             return int(std::ceil(sampleRate * ava::modules::sibil::maximumLookaheadMs / 1000.0));
         case blocks::Id::sat: return ava::modules::sat::latency.back();
         case blocks::Id::declick: return ava::modules::declick::Processor::latencySamples;
+        case blocks::Id::lcr: return ava::modules::lcr::Processor::maxLatencySamples;
         case blocks::Id::nst:
         case blocks::Id::listen:
         case blocks::Id::gain:
@@ -127,6 +133,7 @@ int DspCore::getBlockLatencySamples(const blocks::Id id) const noexcept {
     case blocks::Id::sibil: return sibil.getLatencySamples();
     case blocks::Id::sat: return saturation.getLatencySamples();
     case blocks::Id::declick: return declick.getLatencySamples();
+    case blocks::Id::lcr: return centre.getLatencySamples();
     case blocks::Id::nst: return 0;
     case blocks::Id::listen:
     case blocks::Id::gain:

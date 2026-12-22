@@ -299,6 +299,14 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
         [] { CrossoverControlSpec spec; spec.kind = ControlKind::custom;
              spec.suffix = "dcl.clicks"; spec.label = "COUNTER"; return spec; }(),
     });
+    addBlock(Id::lcr, {
+        choiceControl("lcr.method", "METHOD"),
+        parameterControl("lcr.center", "CENTER", 2),
+        parameterControl("lcr.sides", "L+R", 2),
+        paired(parameterControl("lcr.left", "L/R", 2), "lcr.right", "RIGHT"),
+        startControlRow(paired(choiceControl("lcr.window", "WINDOW"), "lcr.overlap", "OVERLAP")),
+        paired(parameterControl("lcr.smooth", "SMOOTH", 0), "lcr.mask-smooth", "M-SMTH"),
+    });
     const auto nstControl = [](const char* suffix, const char* label)
     {
         CrossoverControlSpec spec;

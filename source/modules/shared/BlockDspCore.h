@@ -17,6 +17,7 @@
 #include "../sbl/Processor.h"
 #include "../sat/Processor.h"
 #include "../dcl/Processor.h"
+#include "../lcr/Processor.h"
 
 #include <optional>
 #include <cstdint>
@@ -61,6 +62,7 @@ private:
     SibilProcessor sibil;
     sat::Processor saturation;
     declick::Processor declick;
+    lcr::Processor centre;
     Parameters parameters;
     bool hasProcessedSamples=false;
 };

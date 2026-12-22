@@ -124,6 +124,8 @@ enum class ParameterSlot : size_t
     satH1Bypass, satH2Bypass, satH3Bypass, satH4Bypass, satH5Bypass, satH6Bypass, satH7Bypass, satH8Bypass,
     satSideLrBias,
     satSideMsDrive,
+    lcrMethod, lcrWindow, lcrOverlap, lcrSmooth, lcrMaskSmooth,
+    lcrCenter, lcrCenterMute, lcrSides, lcrSidesMute, lcrLeft, lcrRight,
     count
 };
 

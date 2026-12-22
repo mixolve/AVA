@@ -59,6 +59,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
             {
                 const auto choices = [&]() -> juce::StringArray {
                     if (slot == ParameterSlot::satOversample) return { "00", "02", "04", "08", "16" };
+                    if (slot == ParameterSlot::lcrMethod) return { "CENTRE", "PRIMARY" };
+                    if (slot == ParameterSlot::lcrWindow) return { "1024", "2048", "4096", "8192" };
+                    if (slot == ParameterSlot::lcrOverlap) return { "2", "4", "8" };
                     if (slot == ParameterSlot::nstMode) return { "1", "2" };
                     if (slot == ParameterSlot::nstChunks) return { "1", "2", "4", "8" };
                     if (slot == ParameterSlot::varispeedQuality) return { "DEFAULT", "FAST", "HIGH" };

@@ -140,6 +140,20 @@ ava::modules::chain::dsp::DspCore::Parameters BlockChainProcessor::readCrossover
     declick.maxWidthMs = loadFloat(ParameterSlot::dclMaxWidth);
     declick.delta = loadBool(ParameterSlot::dclDelta);
 
+    auto& lcr = parameters.lcr;
+    lcr.active = active(Id::lcr);
+    lcr.method = juce::roundToInt(loadFloat(ParameterSlot::lcrMethod));
+    lcr.window = juce::roundToInt(loadFloat(ParameterSlot::lcrWindow));
+    lcr.overlap = juce::roundToInt(loadFloat(ParameterSlot::lcrOverlap));
+    lcr.smoothMs = loadFloat(ParameterSlot::lcrSmooth);
+    lcr.maskSmoothMs = loadFloat(ParameterSlot::lcrMaskSmooth);
+    lcr.centerDb = loadFloat(ParameterSlot::lcrCenter);
+    lcr.centerMute = loadBool(ParameterSlot::lcrCenterMute);
+    lcr.sidesDb = loadFloat(ParameterSlot::lcrSides);
+    lcr.leftDb = loadFloat(ParameterSlot::lcrLeft);
+    lcr.rightDb = loadFloat(ParameterSlot::lcrRight);
+    lcr.sidesMute = loadBool(ParameterSlot::lcrSidesMute);
+
     auto& sat = parameters.sat;
     sat.active = active(Id::sat);
     // A bypassed setting plays at its neutral value; the stored one is kept.

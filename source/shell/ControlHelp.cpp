@@ -107,6 +107,15 @@ constexpr Hint parameters[] {
     {"dcl.sensitivity", "Sensitivity of click detection"},
     {"dcl.width", "Longest click to repair, in ms"},
     {"dcl.delta", "Delta: plays only the removed clicks"},
+    {"lcr.center", "Volume of what left and right share"},
+    {"lcr.sides", "Volume of what is left over on both sides"},
+    {"lcr.left", "Leftover volume apart: top is left, bottom is right"},
+    {"lcr.right", "Volume of the leftover on the right"},
+    {"lcr.method", "CENTRE: middle only. PRIMARY: all shared sound, in place"},
+    {"lcr.window", "Window in samples (= added delay); below: overlap"},
+    {"lcr.overlap", "Windows per window length: more is smoother, more CPU"},
+    {"lcr.smooth", "Averaging, ms: top compares L/R, bottom the split"},
+    {"lcr.mask-smooth", "Averaging time of the separation; less warbling"},
     {"sat.mix", "Dry and saturated balance"},
     {"sat.output", "Output volume"},
     {"sat.oversample", "Oversampling: less aliasing, more CPU and latency"},
@@ -283,6 +292,7 @@ constexpr Hint modules[] {
     {"SFT", "Pitch shifter above a split frequency"},
     {"VSD", "Varispeed: speed of each note or hit"},
     {"DCL", "Declicker: repairs short clicks"},
+    {"LCR", "Splits stereo into centre and sides, sets each volume"},
     {"ANA", "Analyzer: meters, waveform, spectrum, correlation"},
 };
 

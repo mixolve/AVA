@@ -7,15 +7,17 @@
 
 namespace module_order
 {
-inline constexpr int eql = 12, dyn = 13, sibil = 14, sat = 15, nst = 16, declick = 17, ana = 18;
+inline constexpr int eql = 12, dyn = 13, sibil = 14, sat = 15, nst = 16, declick = 17, ana = 18, lcr = 19;
 inline constexpr int shear = 5, ortho = 7;
-inline constexpr bool isChain(int type) { return (type >= 0 && type < eql) || type == sibil || type == sat || type == nst || type == declick; }
-inline constexpr int chainIndex(int type) { return type >= sibil ? type - 2 : type; }
-inline constexpr int fromChain(int index) { return index >= eql ? index + 2 : index; }
+inline constexpr bool isChain(int type) { return (type >= 0 && type < eql) || type == sibil || type == sat || type == nst || type == declick || type == lcr; }
+// LCR came after ANA: its type is last, its block index follows DCL.
+inline constexpr int lcrBlock = int(ava::modules::chain::blocks::Id::lcr);
+inline constexpr int chainIndex(int type) { return type == lcr ? lcrBlock : type >= sibil ? type - 2 : type; }
+inline constexpr int fromChain(int index) { return index == lcrBlock ? lcr : index >= eql ? index + 2 : index; }
 using Order = std::array<int, 14>;
 inline constexpr Order defaultOrder {eql,0,1,2,3,4,5,6,7,8,9,10,11,dyn};
 struct Description { int id; const char* name; };
-inline constexpr std::array<Description, 19> descriptions {{
+inline constexpr std::array<Description, 20> descriptions {{
     {0, ava::modules::chain::blocks::descriptions[0].name},
     {1, ava::modules::chain::blocks::descriptions[1].name},
     {2, ava::modules::chain::blocks::descriptions[2].name},
@@ -34,7 +36,8 @@ inline constexpr std::array<Description, 19> descriptions {{
     {sat, ava::modules::sat::description.name},
     {nst, ava::modules::nst_drop::description.name},
     {declick, ava::modules::declick::description.name},
-    {ana, "ANA"}
+    {ana, "ANA"},
+    {lcr, ava::modules::lcr::description.name}
 }};
 using CatalogOrder = std::array<int, descriptions.size()>;
 // Each six entries form a separate two-column, three-row catalog tile.
@@ -42,7 +45,7 @@ inline constexpr CatalogOrder defaultCatalogOrder {
     0, 1, 4, 6, ortho, shear,  // Matrix: LSN, GN, PAN, MSB, ORT, SHR
     eql, dyn, sat, sibil, declick, ana,
     2, 3, 10, 11, 9, 8,
-    nst
+    nst, lcr
 };
 // Default catalog placement: four tiles of six cells (left column, then right), -1 is vacant.
 inline constexpr int catalogColumns = 4;
@@ -50,6 +53,6 @@ inline constexpr std::array<int, catalogColumns * 6> defaultCatalogCells {
     eql, sat, -1,     dyn, -1, 9,             // ... CMB
     0, 4, 6,          1, ortho, shear,        // LSN, PAN, MSB / GN, ORT, SHR
     10, 2, sibil,     11, 3, 8,               // SFT, DL, SBL / VSD, PHS, RCT
-    -1, -1, -1,       ana, nst, declick
+    lcr, -1, -1,      ana, nst, declick
 };
 }
