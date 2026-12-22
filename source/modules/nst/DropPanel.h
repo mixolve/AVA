@@ -11,7 +11,13 @@ std::shared_ptr<Session> makeSession(juce::AudioProcessor& owner);
 juce::String saveSessionState(const Session&);
 void restoreSessionState(Session&, const juce::String&);
 void processLive(Session&, juce::AudioBuffer<float>&, std::optional<double> position, double rate, int mode, float sourceGainDb);
+// REAPER's position of the block being processed; empty outside REAPER.
+std::optional<double> hostPosition(const Session&);
 std::unique_ptr<juce::Component> makeModeControl(std::shared_ptr<Session>, juce::AudioProcessorValueTreeState&, size_t);
+// onChange gets the control itself after the engine in use changes.
+std::unique_ptr<juce::Component> makeEngineControl(std::shared_ptr<Session>,
+                                                   std::function<void(juce::Component&)> onChange);
+bool usesAceStep(const Session&);
 std::unique_ptr<juce::Component> makeSourceControl(std::shared_ptr<Session>, juce::AudioProcessorValueTreeState&, size_t);
 inline bool isSeedParameter(const juce::String& id)
 {

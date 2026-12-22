@@ -1,6 +1,7 @@
 #include "../modules/shared/TimeUnits.h"
 #include "../modules/sbl/Synchronization.h"
 #include "ModuleBindings.h"
+#include "Page.h"
 #include "../shell/EditorSetup.h"
 #include "ParameterIds.h"
 #include "../shell/Processor.h"
@@ -308,8 +309,9 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
     };
     addBlock(Id::nst, {
         nstControl("nst.mode", "MODE"),
+        nstControl("nst.engine", "ENGINE"),
         nstControl("nst.source", "SOURCE"),
-        parameterControl("nst.strength", "SAMPLE", 0),
+        parameterControl("nst.strength", "POWER", 0),
         parameterControl("nst.seed-left", "SEED-1", 0),
         parameterControl("nst.seed-right", "SEED-2", 0),
         parameterControl("nst.cfg", "GUIDE", 2),
@@ -361,6 +363,11 @@ CrossoverModuleComponent::Config makeBlockChainCrossoverConfig(BlockChainProcess
             return ava::modules::nst_drop::makePanel(processor.getNstSession(band));
         namespace nst = ava::modules::nst_drop;
         if (suffix == "nst.mode") return nst::makeModeControl(processor.getNstSession(band), processor.getValueTreeState(), band);
+        if (suffix == "nst.engine") return nst::makeEngineControl(processor.getNstSession(band),
+            [](juce::Component& control)
+            {
+                if (auto* page = control.findParentComponentOfClass<CrossoverModulePage>()) page->refreshExternalState();
+            });
         if (suffix == "nst.source") return nst::makeSourceControl(processor.getNstSession(band), processor.getValueTreeState(), band);
         if (suffix == "nst.start")
             return nst::makeStartControl(processor.getNstSession(band), processor.getValueTreeState(), band);
@@ -373,7 +380,16 @@ CrossoverModuleComponent::Config makeBlockChainCrossoverConfig(BlockChainProcess
         return suffix=="sibil.sync"?ava::modules::sibil::makeLinkControl(processor,band):nullptr;
     };
     config.moduleKey = "chain";
-    config.getControlPolicy = [&processor] (size_t range, const juce::String& suffix) { return ava::modules::chain::parameters::getControlPolicy(processor.getValueTreeState(), range, suffix); };
+    config.getControlPolicy = [&processor] (size_t range, const juce::String& suffix)
+    {
+        auto policy = ava::modules::chain::parameters::getControlPolicy(processor.getValueTreeState(), range, suffix);
+        // ACE-Step turbo takes no guidance.
+        if (suffix == "nst.cfg" || suffix == "nst.apg")
+            if (const auto session = processor.getNstSession(range);
+                session != nullptr && ava::modules::nst_drop::usesAceStep(*session))
+                policy.enabled = false;
+        return policy;
+    };
     config.valueTreeState = &processor.getValueTreeState();
     config.markParametersDirty = [&processor] { processor.markParametersDirty(); };
     config.makeRangeParameterId = ava::crossover::parameters::makeRangeParameterId;

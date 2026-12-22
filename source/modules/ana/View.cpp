@@ -134,7 +134,7 @@ public:
                 if (row.size() == 2 || row.size() == 3)
                     if (auto* button = dynamic_cast<InternalControlButton*>(row[i]))
                         jassert(button->getButtonText().length() == (row.size() == 2 ? 3 : 2)
-                            || button->getButtonText() == "ON/OFF");
+                            || button->getButtonText() == "ON" || button->getButtonText() == "OFF");
                #endif
                 row[i]->setBounds(controlStripCell(line, int(i), int(row.size())));
             }
@@ -839,7 +839,11 @@ void View::buildControls()
         }
         group.addAndMakeVisible(*ptr);
         group.buttons.push_back(std::move(button));
-        groupRefresh.push_back([this, ptr, id, isEnabled = std::move(enabled)] {
+        // An "ON/OFF" button is named after its state.
+        const bool stateNamed = juce::String(label) == "ON/OFF";
+        if (stateNamed) ptr->setButtonText(ptr->readActive() ? "ON" : "OFF");
+        groupRefresh.push_back([this, ptr, id, stateNamed, isEnabled = std::move(enabled)] {
+            if (stateNamed) ptr->setButtonText(ptr->readActive() ? "ON" : "OFF");
             ptr->setEnabled((!isEnabled || isEnabled())
                 && (id == nullptr || processor->isControlParameterInteractionEnabled(id)));
             ptr->repaint();

@@ -196,47 +196,6 @@ void AvaAudioProcessorEditor::timerCallback()
     updateControlHelp();
 }
 
-void AvaAudioProcessorEditor::updateNstHoverStatus()
-{
-    auto* visibleEditor = getVisibleEditor();
-    const auto show = [this](const juce::String& text)
-    {
-        if (nstStatusText == text) return;
-        nstStatusText = text;
-        repaint();
-    };
-    if (isDockOnly()) { show({}); return; }
-
-    const auto screen = juce::Desktop::getInstance().getMainMouseSource().getScreenPosition().roundToInt();
-    auto* hit = juce::Desktop::getInstance().findComponentAt(screen);
-    if (hit != nullptr && visibleEditor->isParentOf(hit))
-        for (auto* control = hit; control != visibleEditor; control = control->getParentComponent())
-        {
-            if (control->getComponentID() != "nst-scroll") continue;
-            auto& processor = visibleEditor->audioProcessor;
-            auto* chain = processor.getBlockChainProcessor();
-            auto band = processor.getSelectedCrossoverRange();
-            for (auto* parent = control->getParentComponent(); parent != visibleEditor; parent = parent->getParentComponent())
-            {
-                const int uid = int(parent->getProperties().getWithDefault("moduleCopyUid", -1));
-                if (uid < ava::module_stack::originalCount) continue;
-                chain = processor.getCopiedBlockChainProcessor(uid);
-                band = size_t(int(parent->getProperties().getWithDefault("moduleCopyBand", int(band))));
-                break;
-            }
-            if (chain != nullptr)
-            {
-                if (auto session = chain->getNstSession(band))
-                {
-                    show(ava::modules::nst_drop::getStatusText(*session));
-                    return;
-                }
-            }
-            break;
-        }
-    show({});
-}
-
 namespace
 {
 // A real input target, rather than a MouseListener (which cannot cancel the
@@ -321,10 +280,8 @@ void AvaAudioProcessorEditor::updateControlHelp()
     {
         controlHelpText.clear();
         show(false);
-        updateNstHoverStatus();
         return;
     }
-    nstStatusText.clear();
     auto* hit = juce::Desktop::getInstance().findComponentAt(screen);
     auto* visible = getVisibleEditor();
     juce::String hint;
@@ -373,18 +330,9 @@ juce::Rectangle<int> AvaAudioProcessorEditor::getControlHelpTopBounds() const
 void AvaAudioProcessorEditor::paintControlHelpOverlay(juce::Graphics& graphics)
 {
     const bool help = controlHelpOverlayVisible && controlHelpText.isNotEmpty();
-    if (isDockOnly() || (!help && nstStatusText.isEmpty())) return;
-    const auto bounds = getControlHelpBounds();
-    if (help)
-    {
-        ava::manual_text::Scope helpOnly(*this, {}, true);
-        control_help::paint(graphics, controlHelpText, bounds);
-        return;
-    }
-    paintSearchField(graphics, bounds);
-    graphics.setColour(juce::Colour(0xff222222));
-    graphics.setFont(makeUiFont());
-    graphics.drawText(nstStatusText, bounds, juce::Justification::centred);
+    if (isDockOnly() || !help) return;
+    ava::manual_text::Scope helpOnly(*this, {}, true);
+    control_help::paint(graphics, controlHelpText, getControlHelpBounds());
 }
 
 bool AvaAudioProcessorEditor::keyPressed(const juce::KeyPress& key)

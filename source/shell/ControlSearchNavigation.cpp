@@ -89,11 +89,8 @@ std::vector<ControlSearchEntry> AvaAudioProcessorEditor::findControls(const juce
                 append("CFG", path.joinIntoString(" / ") + " / CFG", component);
                 append("APG", path.joinIntoString(" / ") + " / APG", *control->getBottomValue());
             }
-            if (title == "SAMPLE" && control->getBottomValue() != nullptr)
-            {
-                append("FORCE", path.joinIntoString(" / ") + " / FORCE", component);
+            if (title == "POWER" && control->getBottomValue() != nullptr)
                 append("STEPS", path.joinIntoString(" / ") + " / STEPS", *control->getBottomValue());
-            }
             if (title == "HISTORY")
                 for (auto alias : {"UNDO", "REDO"}) append(alias, path.joinIntoString(" / ") + " / " + alias, component);
             if (title == "HOST&PORTS")

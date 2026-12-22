@@ -9,6 +9,7 @@
 
 #if AVA_NST_RENDERER
 #include "Job.h"
+#include "AceRender.h"
 #include "RequiredWeights.h"
 #endif
 
@@ -44,6 +45,7 @@ struct RenderSettings
     float strength, cfg, apg;
     int steps, seedFirst, seedSecond, chunks;
     juce::String prompt, negativePrompt;
+    bool aceStep = false;
 };
 
 RenderSettings readSettings(juce::AudioProcessorValueTreeState& state, size_t band)
@@ -107,6 +109,24 @@ public:
     bool available() const { return api<void*>("CreateTakeAudioAccessor") != nullptr; }
     std::atomic<bool> live {false}, kst {false};
     std::atomic<int> mono {0};
+    std::atomic<int> engine {0}; // 0 Stable Audio, 1 ACE-Step.
+
+    bool usesAceStep() const noexcept
+    {
+       #if AVA_NST_ACE
+        return engine.load() == 1;
+       #else
+        return false;
+       #endif
+    }
+
+    void selectEngine(int index)
+    {
+        if (isBusy()) return;
+        engine = index;
+        weightsStatusText.clear(); // Each engine has its own weights folder.
+        sourceSettingsChanged();
+    }
     std::atomic<bool> sourceSolo {false}, sourceMuted {false};
 
     void toggleLive()
@@ -132,6 +152,16 @@ public:
     }
 
     void sourceSettingsChanged() { if (shell) shell->notifyHostOfStateChange(); }
+
+    // Audio thread. The position on the timeline that item positions use: the plugin
+    // playhead may be shifted by the project start offset.
+    std::optional<double> hostPosition() const noexcept
+    {
+        const auto read = playPosition.load();
+        auto* target = playProject.load();
+        if (read == nullptr || target == nullptr) return std::nullopt;
+        return read(target);
+    }
 
     void process(juce::AudioBuffer<float>& buffer, std::optional<double> time, double rate,
                  int mode, float sourceGainDb)
@@ -168,13 +198,16 @@ public:
             float voice1 = 0.0f, voice2 = 0.0f;
             bool active = false;
             if (!solo && hasVoices)
-                for (const auto& rendered : renderedItems)
+                // Newest last. Where items overlap only the newest render plays, so an
+                // older one of another item cannot sound under it.
+                for (auto rendered = renderedItems.rbegin(); rendered != renderedItems.rend(); ++rendered)
                 {
-                    if (!rendered.binding.contains(position)) continue;
-                    const auto offset = position - rendered.binding.start;
-                    voice1 += sample((*rendered.voices)[0], 0, offset);
-                    if (mode == 2) voice2 += sample((*rendered.voices)[1], 0, offset);
+                    if (!rendered->binding.contains(position)) continue;
+                    const auto offset = position - rendered->binding.start;
+                    voice1 = sample((*rendered->voices)[0], 0, offset);
+                    if (mode == 2) voice2 = sample((*rendered->voices)[1], 0, offset);
                     active = true;
+                    break;
                 }
 
             if (!active) left[i] = right[i] = dry;
@@ -198,6 +231,7 @@ public:
         xml.setAttribute("live", live.load());
         xml.setAttribute("kst", kst.load());
         xml.setAttribute("source", mono.load());
+        xml.setAttribute("engine", engine.load());
         xml.setAttribute("solo", sourceSolo.load());
         xml.setAttribute("muted", sourceMuted.load());
 
@@ -237,6 +271,8 @@ public:
             }
 
         live = valid && xml->getBoolAttribute("live");
+        engine = valid ? juce::jlimit(0, 1, xml->getIntAttribute("engine")) : 0;
+        weightsStatusText.clear();
         kst = valid && xml->getBoolAttribute("kst");
         mono = valid ? juce::jlimit(0, 3, xml->getIntAttribute("source")) : 0;
         sourceSolo = valid && xml->getBoolAttribute("solo");
@@ -430,6 +466,7 @@ public:
         if (worker.joinable()) worker.join();
         finishedElapsed = 0.0;
         setRenderInfo({});
+        settings.aceStep = usesAceStep();
         const auto weights = selectedWeights();
         if (!hasWeights(weights)) { setStatus("DROP\nWEIGHTS"); return; }
 
@@ -523,10 +560,11 @@ public:
         return message.replace(" | ", " :: ").replaceCharacters("\r\n", "  ").toUpperCase();
     }
 
-    static juce::File weightsPreferences()
+    juce::File weightsPreferences() const
     {
         return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
-            .getChildFile("mixolve/NST/weights-directory.txt");
+            .getChildFile(usesAceStep() ? "mixolve/NST/weights-directory-ace.txt"
+                                        : "mixolve/NST/weights-directory.txt");
     }
 
     void selectWeights(const juce::File& directory)
@@ -570,17 +608,21 @@ private:
     }
 
    #if AVA_NST_RENDERER
-    static juce::File selectedWeights()
+    juce::File selectedWeights() const
     {
         const auto path = weightsPreferences().loadFileAsString().trim();
         return juce::File::isAbsolutePath(path) ? juce::File(path) : juce::File();
     }
 
-    static bool hasWeights(const juce::File& directory)
+    bool hasWeights(const juce::File& directory) const
     {
+        const auto holds = [&directory](const auto& files)
+        {
+            return std::all_of(files.begin(), files.end(),
+                               [&](const char* name) { return directory.getChildFile(name).existsAsFile(); });
+        };
         return directory.isDirectory()
-            && std::all_of(::nst::modelFiles.begin(), ::nst::modelFiles.end(),
-                           [&](const char* name) { return directory.getChildFile(name).existsAsFile(); });
+            && (usesAceStep() ? holds(::nst::native::aceModelFiles) : holds(::nst::modelFiles));
     }
 
     static std::unique_ptr<juce::AudioFormatReader> openAudio(const juce::File& input)
@@ -649,6 +691,7 @@ private:
             request.apg = settings.apg;
             request.prompt = settings.prompt;
             request.negativePrompt = settings.negativePrompt;
+            request.aceStep = settings.aceStep;
             ::nst::native::RenderJob job(std::move(request));
             while (!job.isFinished())
             {
@@ -698,6 +741,8 @@ private:
     void* item = nullptr;
     juce::String itemGuid;
     std::atomic<bool> itemValid {false};
+    std::atomic<double (*)(void*)> playPosition {nullptr};
+    std::atomic<void*> playProject {nullptr};
     std::atomic<double> itemPosition {0}, itemEnd {0};
 
     template<class F> F api(const char* name) const
@@ -742,7 +787,11 @@ private:
             const auto existing = std::find_if(renderedItems.begin(), renderedItems.end(),
                 [&target](const auto& entry) { return entry.binding.guid == target.guid; });
             if (existing == renderedItems.end()) renderedItems.push_back(std::move(next));
-            else std::swap(*existing, next);
+            else
+            {
+                std::swap(*existing, next);
+                std::rotate(existing, existing + 1, renderedItems.end());
+            }
         }
         // Old audio in next is released on the render worker after the swap.
         {
@@ -797,6 +846,8 @@ private:
         const auto location = shell->getHostTrackContext().getFxLocation();
         auto* hostProject = reinterpret_cast<void*>(location.project);
         if (!hostProject) return;
+        playProject = hostProject;
+        playPosition = api<double (*)(void*)>("GetPlayPosition2Ex");
 
         const auto selected = bindingFor(project, item);
         itemPosition = selected.start;
@@ -1135,6 +1186,7 @@ juce::String saveSessionState(const Session& session) { return session.saveState
 void restoreSessionState(Session& session, const juce::String& state) { session.restoreState(state); }
 void processLive(Session& session, juce::AudioBuffer<float>& buffer, std::optional<double> position, double rate, int mode, float sourceGainDb)
 { session.process(buffer, position, rate, mode, sourceGainDb); }
+std::optional<double> hostPosition(const Session& session) { return session.hostPosition(); }
 
 std::unique_ptr<juce::Component> makeModeControl(std::shared_ptr<Session> session, juce::AudioProcessorValueTreeState& state, size_t band)
 {
@@ -1146,6 +1198,47 @@ std::unique_ptr<juce::Component> makeModeControl(std::shared_ptr<Session> sessio
     control->setPermanentFooterActions(true);
     return control;
 }
+
+class EngineControl final : public juce::Component, private juce::Timer
+{
+public:
+    EngineControl(std::shared_ptr<Session> sessionIn, std::function<void(juce::Component&)> onChangeIn)
+        : session(std::move(sessionIn)), onChange(std::move(onChangeIn)), shown(session->usesAceStep()),
+          choice("ENGINE", juce::StringArray{"SA3", "ACE"}, session->engine.load())
+    {
+        choice.setBottomIndicatorsVisible(false, false);
+        choice.onValueChanged = [this] { session->selectEngine(choice.getSelectedChoiceIndex()); timerCallback(); };
+       #if ! AVA_NST_ACE
+        choice.setInteractionEnabled(false);
+       #endif
+        addAndMakeVisible(choice);
+        startTimerHz(8);
+    }
+
+    void resized() override { choice.setBounds(getLocalBounds()); }
+
+private:
+    void timerCallback() override
+    {
+        const auto selected = session->usesAceStep() ? 1 : 0;
+        if (choice.getSelectedChoiceIndex() != selected) choice.setSelectedChoiceIndex(selected, false);
+        // Also catches a project or preset that restored the other engine.
+        if (std::exchange(shown, selected == 1) != (selected == 1) && onChange) onChange(*this);
+    }
+
+    std::shared_ptr<Session> session;
+    std::function<void(juce::Component&)> onChange;
+    bool shown = false;
+    LocalChoiceControl choice;
+};
+
+std::unique_ptr<juce::Component> makeEngineControl(std::shared_ptr<Session> session,
+                                                   std::function<void(juce::Component&)> onChange)
+{
+    return std::make_unique<EngineControl>(std::move(session), std::move(onChange));
+}
+
+bool usesAceStep(const Session& session) { return session.usesAceStep(); }
 
 class SourceControl final : public juce::Component, private juce::Timer
 {
@@ -1397,23 +1490,21 @@ public:
         {
             addPush(row, "LOAD", "Load the model weights folder",
                     [this] { chooseFile(std::nullopt); });
-            tile.getProperties().set("readoutFooterAction", true);
-            tile.setBottomIndicator(0, { [this]
+            tile.addAndMakeVisible(footer);
+            addPush(footer, "DSA3", "Opens the download of the Stable Audio 3 weights", []
             {
                #if AVA_NST_RENDERER
-                return session->isBusy() ? -1 : 0;
-               #else
-                juce::ignoreUnused(this);
-                return -1;
+                openDownloads("https://huggingface.co/stabilityai/stable-audio-3-optimized/resolve/main/MLX/",
+                              ::nst::modelFiles);
                #endif
-            }, [](bool)
+            });
+            addPush(footer, "DACE", "Opens the download of the ACE-Step weights", []
             {
                #if AVA_NST_RENDERER
-                constexpr auto base = "https://huggingface.co/stabilityai/stable-audio-3-optimized/resolve/main/MLX/";
-                for (const auto* file : ::nst::modelFiles)
-                    juce::URL(juce::String(base) + file + "?download=true").launchInDefaultBrowser();
+                openDownloads("https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/main/",
+                              ::nst::native::aceModelFiles);
                #endif
-            }}, "DWNLOAD");
+            });
         }
         else
         {
@@ -1462,8 +1553,7 @@ public:
     void resized() override
     {
         tile.setBounds(getLocalBounds());
-        if (kind != Kind::weights)
-            footer.setBounds(getInternalControlStrip(tile, tile.getLocalBounds()));
+        footer.setBounds(getInternalControlStrip(tile, tile.getLocalBounds()));
     }
 
 private:
@@ -1475,7 +1565,7 @@ private:
             if (state != displayedWeightsState)
             {
                 displayedWeightsState = state;
-                tile.getProperties().set("controlHelp", "Weights " + state + "; LOAD/DWNLOAD");
+                tile.getProperties().set("controlHelp", "Weights " + state + "; LOAD/DSA3/DACE");
             }
            #if AVA_NST_RENDERER
             const bool available = !session->isBusy();
@@ -1483,7 +1573,12 @@ private:
             const bool available = false;
            #endif
             row.setEnabled(available);
-            tile.refreshBottomIndicatorStates();
+            footer.at(0).setEnabled(available);
+           #if AVA_NST_ACE
+            footer.at(1).setEnabled(available);
+           #else
+            footer.at(1).setEnabled(false);
+           #endif
         }
         else
         {
@@ -1492,6 +1587,13 @@ private:
                     .setEnabled(session->result(static_cast<Result>(index)).existsAsFile());
             tile.refreshBottomIndicatorStates();
         }
+    }
+
+    template <typename Files>
+    static void openDownloads(const juce::String& base, const Files& files)
+    {
+        for (const auto* file : files)
+            juce::URL(base + file + "?download=true").launchInDefaultBrowser();
     }
 
     void chooseFile(std::optional<Result> result)
@@ -1503,11 +1605,11 @@ private:
         auto initial = file;
         if (!result)
         {
-            const auto directory = Session::weightsPreferences().loadFileAsString().trim();
+            const auto directory = session->weightsPreferences().loadFileAsString().trim();
             initial = juce::File::isAbsolutePath(directory) ? juce::File(directory)
                 : juce::File::getSpecialLocation(juce::File::userHomeDirectory);
         }
-        chooser = std::make_unique<juce::FileChooser>(result ? "Save NST WAV" : "Select SA3 weights folder",
+        chooser = std::make_unique<juce::FileChooser>(result ? juce::String("Save NST WAV") : juce::String(session->usesAceStep() ? "Select ACE-Step weights folder" : "Select SA3 weights folder"),
                                                      initial, result ? "*.wav" : "");
         const int flags = result
             ? juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles

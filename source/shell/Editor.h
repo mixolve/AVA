@@ -497,13 +497,12 @@ private:
     // Stops clicks reaching the INSTS/UNITS controls hidden under the hint.
     juce::Component controlHelpBlocker;
     juce::Rectangle<int> getControlHelpBounds() const;
-    juce::String controlHelpText, nstStatusText;
+    juce::String controlHelpText;
     bool controlHelpOverlayVisible = false;
     bool controlHelpInDock = false;
     juce::Rectangle<int> getControlHelpTopBounds() const;
     void paintControlHelpOverlay(juce::Graphics&);
     void updateControlHelp();
-    void updateNstHoverStatus();
     std::unique_ptr<ControlSearchPanel> controlSearchPanel;
     uint32_t lastHostTrackNameRefreshMs = 0;
     HorizontalControlViewport pinnedRoutingViewport;

@@ -148,7 +148,9 @@ void BlockChainProcessor::processBlockRange(size_t rangeIndex, ava::modules::cha
         if (rate > 0)
             if (auto* head = owner.getPlayHead())
                 if (auto position = head->getPosition(); position && position->getIsPlaying())
-                    if (auto seconds = position->getTimeInSeconds()) time = *seconds + blockStart / rate;
+                    if (auto seconds = position->getTimeInSeconds())
+                        time = ava::modules::nst_drop::hostPosition(*nstSessions[rangeIndex]).value_or(*seconds)
+                             + blockStart / rate;
 
         using Slot = ava::modules::chain::parameters::ParameterSlot;
         const auto& raw = rawRangeParameters[rangeIndex];

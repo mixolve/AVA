@@ -6,6 +6,11 @@ target_include_directories(AVA SYSTEM PRIVATE
     "${AVA_NST_DEPS_DIR}/soxr-src/src")
 target_link_libraries(AVA PRIVATE mlx sentencepiece-static soxr)
 target_compile_definitions(AVA PRIVATE AVA_NST_RENDERER=1)
+if(APPLE)
+    include("${CMAKE_CURRENT_LIST_DIR}/AceStep.cmake")
+    target_link_libraries(AVA PRIVATE nst-acestep)
+    target_compile_definitions(AVA PRIVATE AVA_NST_ACE=1)
+endif()
 
 if(APPLE)
     foreach(format IN LISTS AVA_PLUGIN_FORMATS)

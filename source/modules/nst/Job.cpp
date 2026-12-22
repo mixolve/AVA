@@ -1,4 +1,5 @@
 #include "Job.h"
+#include "AceRender.h"
 #include "ChunkPlan.h"
 #include "RequiredWeights.h"
 #include "TextEncoder.h"
@@ -14,7 +15,7 @@ namespace {
 std::timed_mutex engineMutex;
 struct Cancelled final : std::exception {};
 using Clock=std::chrono::steady_clock;
-std::vector<float> readMono(const juce::File& file) {
+std::vector<float> readMono(const juce::File& file, int targetRate = modelSampleRate) {
     juce::WavAudioFormat wav;
     std::unique_ptr<juce::AudioFormatReader> reader(wav.createReaderFor(file.createInputStream().release(),true));
     if(!reader || reader->lengthInSamples<=1 || reader->lengthInSamples>INT_MAX
@@ -23,15 +24,15 @@ std::vector<float> readMono(const juce::File& file) {
     if(!reader->read(&buffer,0,buffer.getNumSamples(),0,true,true)) throw std::runtime_error("Cannot read source WAV");
     std::vector<float> mono(static_cast<size_t>(buffer.getNumSamples()),0.f);
     for(int ch=0;ch<buffer.getNumChannels();++ch) for(int i=0;i<buffer.getNumSamples();++i) mono[static_cast<size_t>(i)]+=buffer.getSample(ch,i)/static_cast<float>(buffer.getNumChannels());
-    if (!juce::approximatelyEqual(reader->sampleRate, static_cast<double>(modelSampleRate))) {
-        const auto length=static_cast<double>(mono.size())*static_cast<double>(modelSampleRate)/reader->sampleRate;
+    if (!juce::approximatelyEqual(reader->sampleRate, static_cast<double>(targetRate))) {
+        const auto length=static_cast<double>(mono.size())*static_cast<double>(targetRate)/reader->sampleRate;
         if (!std::isfinite(length) || length<2 || length>INT_MAX-1) throw std::runtime_error("Invalid resampled audio length");
         const int count=static_cast<int>(std::llround(length));
         std::vector<float> resampled(static_cast<size_t>(count)+1);
         size_t consumed=0,produced=0;
         const auto io=soxr_io_spec(SOXR_FLOAT32_I,SOXR_FLOAT32_I);
         const auto quality=soxr_quality_spec(SOXR_HQ,0);
-        const auto error=soxr_oneshot(reader->sampleRate,modelSampleRate,1,mono.data(),mono.size(),&consumed,
+        const auto error=soxr_oneshot(reader->sampleRate,targetRate,1,mono.data(),mono.size(),&consumed,
             resampled.data(),resampled.size(),&produced,&io,&quality,nullptr);
         if(error || consumed!=mono.size())throw std::runtime_error(error?error:"Incomplete resampling");
         if (produced<2) throw std::runtime_error("Resampled audio is too short");
@@ -42,7 +43,7 @@ std::vector<float> readMono(const juce::File& file) {
     return mono;
 }
 void writeAudio(const juce::File& file, const std::vector<float>& first,
-                const std::vector<float>* second = nullptr)
+                const std::vector<float>* second = nullptr, int rate = modelSampleRate)
 {
     if (first.empty() || first.size() > INT_MAX || (second != nullptr && first.size() != second->size()))
         throw std::runtime_error("Invalid render length");
@@ -61,9 +62,23 @@ void writeAudio(const juce::File& file, const std::vector<float>& first,
     std::unique_ptr<juce::OutputStream> stream = file.createOutputStream();
     if (!stream) throw std::runtime_error("Cannot create render WAV");
     auto writer = wav.createWriterFor(stream, juce::AudioFormatWriterOptions{}
-        .withSampleRate(modelSampleRate).withNumChannels(buffer.getNumChannels()).withBitsPerSample(32));
+        .withSampleRate(rate).withNumChannels(buffer.getNumChannels()).withBitsPerSample(32));
     if (!writer || !writer->writeFromAudioSampleBuffer(buffer, 0, buffer.getNumSamples()))
         throw std::runtime_error("Cannot write render WAV");
+}
+// Brings a generated take close to the level of its source.
+void matchLevel(std::vector<float>& take, const std::vector<float>& source)
+{
+    double sourceEnergy = 0, takeEnergy = 0;
+    for (size_t i = 0; i < take.size(); ++i)
+    {
+        sourceEnergy += double(source[i]) * source[i];
+        takeEnergy += double(take[i]) * take[i];
+    }
+    const auto takeRms = std::sqrt(takeEnergy / double(take.size()));
+    if (takeRms <= 1e-8) return;
+    const auto gain = static_cast<float>(std::min(2.0, .85 * std::sqrt(sourceEnergy / double(take.size())) / takeRms));
+    for (auto& value : take) value *= gain;
 }
 Tensor guided(const DiT& dit,const Tensor& x,const Tensor& time,const Tensor& cross,const Tensor& global,
               const std::optional<Tensor>& negative,float cfg,float apg) {
@@ -102,6 +117,36 @@ void RenderJob::run(RenderRequest request) {
             throw std::runtime_error("Invalid render settings");
         while(!lock.try_lock_for(std::chrono::milliseconds(50)))check();
         check();
+        if (request.aceStep) {
+#if AVA_NST_ACE
+            const auto source = readMono(request.input, aceSampleRate);
+            percentage = 5;
+            AceTakes settings;
+            settings.weights = request.weights;
+            settings.prompt = request.prompt;
+            settings.steps = request.steps;
+            settings.chunks = request.chunkCount;
+            settings.distance = (request.strength - static_cast<float>(minStrength))
+                              / static_cast<float>(maxStrength - minStrength);
+            settings.seeds.push_back(request.seedFirst);
+            if (request.voiceCount == 2) settings.seeds.push_back(request.seedSecond);
+            auto takes = renderAceTakes(settings, source, [this]{ return cancelled.load(); },
+                [this](float fraction){ percentage = 5 + static_cast<int>(90.f * fraction); });
+            check();
+            for (auto& take : takes) matchLevel(take, source);
+            writeAudio(request.outputs[0], takes[0], nullptr, aceSampleRate);
+            if (takes.size() == 2) {
+                writeAudio(request.outputs[1], takes[1], nullptr, aceSampleRate);
+                writeAudio(request.outputs[2], takes[0], &takes[1], aceSampleRate);
+            }
+            percentage = 100;
+            result = 0;
+            finished = true;
+            return;
+#else
+            throw std::runtime_error("ACE-Step is not available in this build");
+#endif
+        }
 #if JUCE_WINDOWS
         const auto dtype=mx::float32;
         mx::set_default_device(mx::Device::cpu);
@@ -214,10 +259,7 @@ void RenderJob::run(RenderRequest request) {
                 std::copy(data + overlap, data + actual, take.begin() + start + overlap);
                 modelSeconds+=std::chrono::duration<double>(Clock::now()-partStarted).count();report(1.f);mx::clear_cache();
             }
-            double sourceEnergy=0,takeEnergy=0;
-            for(size_t i=0;i<take.size();++i){sourceEnergy+=double(source[i])*source[i];takeEnergy+=double(take[i])*take[i];}
-            const double takeRms=std::sqrt(takeEnergy/total);
-            if(takeRms>1e-8){const float gain=static_cast<float>(std::min(2.0,.85*std::sqrt(sourceEnergy/total)/takeRms));for(auto& value:take)value*=gain;}
+            matchLevel(take, source);
             takes.push_back(std::move(take));
         }
         check();

@@ -11,6 +11,7 @@ struct RenderRequest {
     int steps=8,seedFirst=0,seedSecond=1;
     int chunkCount = 1;
     int voiceCount = 1;
+    bool aceStep = false; // ACE-Step instead of Stable Audio; weights is its folder.
     juce::String prompt,negativePrompt;
 };
 class RenderJob {
