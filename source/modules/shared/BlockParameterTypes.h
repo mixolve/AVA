@@ -126,6 +126,7 @@ enum class ParameterSlot : size_t
     satSideMsDrive,
     lcrMethod, lcrWindow, lcrOverlap, lcrSmooth, lcrMaskSmooth,
     lcrCenter, lcrCenterMute, lcrSides, lcrSidesMute, lcrLeft, lcrRight,
+    mtsAmount, mtsSeed, mtsWindow, mtsOverlap, mtsProtect, mtsPeriod, mtsMove, mtsMode, mtsWidth, mtsType, mtsHaasLeft, mtsHaasRight, mtsProtectTop,
     count
 };
 

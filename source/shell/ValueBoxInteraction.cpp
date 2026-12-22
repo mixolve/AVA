@@ -112,7 +112,8 @@ void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
         && !event.mods.isCtrlDown() && !event.mods.isAltDown() && !event.mods.isCommandDown())
     {
         const auto* scroll = findParentComponentOfClass<LocalContinuousControl>();
-        const bool hasSteps = choiceCount() > 1 || (scroll != nullptr && scroll->onStepRequested);
+        const bool hasSteps = choiceCount() > 1 || (scroll != nullptr && scroll->onStepRequested)
+            || (stepsByClick && stepsByClick());
         reverseStepClickPending = event.originalComponent == this
             && momentaryAction == nullptr && hasSteps && canAdjustValue()
             && getValueEditBounds().contains(point) && isValueInteractionAt(point);
@@ -305,6 +306,11 @@ void ValueBoxComponent::mouseUp(const juce::MouseEvent& event)
                 showRangeActivity();
                 stepDiscreteChoice(-1);
             }
+            else if (stepsByClick && stepsByClick())
+            {
+                showRangeActivity();
+                onClickStep(-1);
+            }
         }
         return;
     }
@@ -398,14 +404,16 @@ void ValueBoxComponent::mouseUp(const juce::MouseEvent& event)
             if (!hasSeparateValueZone() && !dragged && !event.mouseWasDraggedSinceMouseDown()
                 && !event.mods.isPopupMenu() && !event.mods.isCtrlDown()
                 && !event.mods.isAltDown() && canAdjustValue()
-                && choiceCount() == 0 && textInputEnabled)
+                && choiceCount() == 0 && textInputEnabled
+                && !(stepsByClick && stepsByClick()))
                 if (const auto* field = findParentComponentOfClass<ParameterField>();
                     field != nullptr && field->getProperties().contains("quickAccessSelectionKey"))
                 {
                     showRangeActivity();
                     showEditor();
                 }
-            return;
+            if (dragged || !(stepsByClick && stepsByClick()))
+                return;
         }
     }
     if (!bodyWasHeld)
@@ -418,6 +426,15 @@ void ValueBoxComponent::mouseUp(const juce::MouseEvent& event)
         && !event.mods.isPopupMenu();
 
     setPressPreviewPosition(-1.0);
+
+    if (stepsByClick && stepsByClick())
+    {
+        if (!canAdjustValue() || !clicked || event.mouseWasDraggedSinceMouseDown()) return;
+        showRangeActivity();
+        onClickStep(event.mods.isShiftDown() && !event.mods.isCtrlDown()
+            && !event.mods.isAltDown() ? -1 : 1);
+        return;
+    }
 
     // Both toggle-style controls and two-item discrete choices commit only
     // when released inside; a release outside cancels either kind of click.

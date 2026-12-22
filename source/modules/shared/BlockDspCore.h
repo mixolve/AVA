@@ -18,6 +18,8 @@
 #include "../sat/Processor.h"
 #include "../dcl/Processor.h"
 #include "../lcr/Processor.h"
+#include "../mts/Processor.h"
+#include "../mts/LowKeeper.h"
 
 #include <optional>
 #include <cstdint>
@@ -56,13 +58,17 @@ private:
     MsbProcessor msb;
     OrthoProcessor ortho;
     RectProcessor rect;
-    CombProcessor comb;
+    CombProcessor comb, staticComb;
+    DelayProcessor haas;
+    mts::LowKeeper haasLows;
+    PhaseProcessor haasShift;
     ShiftProcessor shift;
     VarispeedProcessor varispeed;
     SibilProcessor sibil;
     sat::Processor saturation;
     declick::Processor declick;
     lcr::Processor centre;
+    mts::Processor blur;
     Parameters parameters;
     bool hasProcessedSamples=false;
 };

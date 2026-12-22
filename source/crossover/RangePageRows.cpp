@@ -64,10 +64,19 @@ CrossoverRangePage::ParameterRow::ParameterRow(CrossoverRangePage& pageIn,
     if (juce::String(spec.suffix) != "comb.count")
         bindAuxiliary(*control, owner.valueTreeState, auxiliaryToggleParameterId, policy, control.get());
     const juce::String suffix(spec.suffix);
+    if (suffix == "comb.count" && owner.valueTreeState.getParameter(owner.config.makeRangeParameterId(page.rangeIndex, "mts.haas-left")) != nullptr)
+    {
+        const auto id = [&](const char* name) { return owner.config.makeRangeParameterId(page.rangeIndex, name); };
+        haasControl = std::make_unique<ParameterControl>(owner.valueTreeState, id("mts.haas-left"), "HAAS", 2);
+        auto right = std::make_unique<ParameterControl>(owner.valueTreeState, id("mts.haas-right"), "RIGHT", 2);
+        right->setRangeIndicatorsVisible(false);
+        addSecondValue(*haasControl, std::move(right));
+        addChildComponent(*haasControl);
+    }
     if (spec.secondSuffix != nullptr)
     {
         auto secondary = std::make_unique<ParameterControl>(owner.valueTreeState,
-            owner.config.makeRangeParameterId(page.rangeIndex, spec.secondSuffix), spec.secondLabel, 2);
+            owner.config.makeRangeParameterId(page.rangeIndex, spec.secondSuffix), spec.secondLabel, spec.secondDecimals);
         secondary->setRangeIndicatorsVisible(false);
         addSecondValue(*control, std::move(secondary));
         page.listenToParameter(parameterId);
@@ -128,6 +137,7 @@ int CrossoverRangePage::ParameterRow::getPreferredHeight() const
 void CrossoverRangePage::ParameterRow::resized()
 {
     if (control != nullptr) control->setBounds(getLocalBounds());
+    if (haasControl != nullptr) haasControl->setBounds(getLocalBounds());
 }
 
 void CrossoverRangePage::ParameterRow::refreshExternalState()
@@ -157,6 +167,16 @@ void CrossoverRangePage::ParameterRow::refreshInteractionState()
             ava::modules::nst_drop::refreshSeed(*control, policy.enabled);
     }
     if (auxiliaryIndicator != nullptr) auxiliaryIndicator->setEnabled(policy.enabled);
+    if (haasControl != nullptr)
+    {
+        const auto* mode = owner.valueTreeState.getRawParameterValue(owner.config.makeRangeParameterId(page.rangeIndex, "mts.mode"));
+        const bool phase = mode != nullptr && mode->load() < .5f && owner.config.getControlPolicy(page.rangeIndex, "mts.mode").visible;
+        control->setVisible(!phase);
+        haasControl->setVisible(phase);
+        haasControl->setInteractionEnabled(policy.enabled);
+        if (auto* right = dynamic_cast<ParameterControl*>(haasControl->getBottomValue()))
+            right->setInteractionEnabled(policy.enabled);
+    }
 }
 
 CrossoverRangePage::ChoiceRow::ChoiceRow(CrossoverModuleComponent& ownerIn, const size_t rangeIndexIn,

@@ -37,7 +37,7 @@ inline CatalogLayout moduleCatalogOrder(const juce::ValueTree& state)
     const auto text = state.getProperty(moduleCatalogOrderKey).toString();
     if (text.length() != catalogCells) return module_order::defaultCatalogCells;
 
-    const juce::String symbols("0123456789ABCDEFGHIJ");
+    const juce::String symbols("0123456789ABCDEFGHIJK");
     CatalogLayout layout;
     layout.fill(-1);
     std::array<bool, module_order::descriptions.size()> seen {};
@@ -58,7 +58,7 @@ inline CatalogLayout moduleCatalogOrder(const juce::ValueTree& state)
 inline juce::String serialiseCatalogLayout(const CatalogLayout& layout)
 {
     juce::String result;
-    const juce::String symbols("0123456789ABCDEFGHIJ");
+    const juce::String symbols("0123456789ABCDEFGHIJK");
     for (const int type : layout) result += type < 0 ? juce::juce_wchar('.') : symbols[type];
     return result;
 }

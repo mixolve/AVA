@@ -1259,6 +1259,25 @@ std::unique_ptr<juce::Component> makeSourceControl(std::shared_ptr<Session> sess
 void configureSeed(ParameterControl& control, juce::AudioProcessorValueTreeState& state)
 {
     const auto id = control.getParameterId();
+    if (id.endsWith("mts.seed"))
+    {
+        auto* pattern = state.getParameter(id);
+        if (pattern == nullptr) return;
+        control.setBypassIndicatorVisible(false);
+        control.setPermanentFooterActions(true);
+        control.setBottomActions({{"RANDOM", [pattern]
+        {
+            // Never the number already set: a click always changes the sound.
+            const auto current = juce::roundToInt(pattern->convertFrom0to1(pattern->getValue()));
+            auto value = 1 + juce::Random::getSystemRandom().nextInt(998);
+            if (value >= current) ++value;
+            pattern->beginChangeGesture();
+            pattern->setValueNotifyingHost(pattern->convertTo0to1(float(value)));
+            pattern->endChangeGesture();
+        }}});
+        refreshSeed(control, control.isInteractionEnabled());
+        return;
+    }
     const bool second = id.endsWith("nst.seed-right");
     const auto prefix = id.upToLastOccurrenceOf("nst.seed-", false, false);
     auto* seed = state.getParameter(id);

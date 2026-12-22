@@ -116,6 +116,7 @@ private:
         CrossoverModuleComponent& owner;
         CrossoverControlSpec controlSpec;
         std::unique_ptr<ParameterControl> control;
+        std::unique_ptr<ParameterControl> haasControl; // MTS: takes the BANDS tile in PHASE
         bool isValueField() const noexcept override { return true; }
         int getCellSpan() const noexcept override { return control != nullptr ? control->getLayoutCellSpan() : 1; }
     };

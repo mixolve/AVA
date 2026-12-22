@@ -62,6 +62,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
                     if (slot == ParameterSlot::lcrMethod) return { "CENTRE", "PRIMARY" };
                     if (slot == ParameterSlot::lcrWindow) return { "1024", "2048", "4096", "8192" };
                     if (slot == ParameterSlot::lcrOverlap) return { "2", "4", "8" };
+                    if (slot == ParameterSlot::mtsWindow) return { "512", "1024", "2048", "4096", "8192" };
+                    if (slot == ParameterSlot::mtsType) return { "STATIC", "RANDOM" };
+                    if (slot == ParameterSlot::mtsMode) return { "PHASE", "LEVEL" };
+                    if (slot == ParameterSlot::mtsOverlap) return { "2", "4", "8" };
                     if (slot == ParameterSlot::nstMode) return { "1", "2" };
                     if (slot == ParameterSlot::nstChunks) return { "1", "2", "4", "8" };
                     if (slot == ParameterSlot::varispeedQuality) return { "DEFAULT", "FAST", "HIGH" };
@@ -98,6 +102,21 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
                             return juce::jlimit(minimum, maximum, std::round(value * 100.0f) / 100.0f);
                         });
                     range.interval = spec.step;
+                }
+                if (slot == ParameterSlot::mtsProtectTop)
+                    range.skew = 0.25f; // travelled by ratios, like other frequencies
+                if (slot == ParameterSlot::mtsPeriod)
+                {
+                    // Travelled by ratios; whole seconds up to 1000, thousands above.
+                    range = juce::NormalisableRange<float>(spec.min, spec.max,
+                        [](float minimum, float maximum, float value) { return minimum * std::pow(maximum / minimum, value); },
+                        [](float minimum, float maximum, float value) { return std::log(value / minimum) / std::log(maximum / minimum); },
+                        [](float minimum, float maximum, float value) {
+                            const auto step = value > 1000.0f ? 1000.0f : 1.0f;
+                            return juce::jlimit(minimum, maximum, std::round(value / step) * step);
+                        });
+                    range.interval = spec.step;
+                    range.skew = 0.25f; // below one: the editor's knob uses ratios too
                 }
                 if (slot == ParameterSlot::nstStrength)
                 {

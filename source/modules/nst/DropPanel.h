@@ -21,7 +21,8 @@ bool usesAceStep(const Session&);
 std::unique_ptr<juce::Component> makeSourceControl(std::shared_ptr<Session>, juce::AudioProcessorValueTreeState&, size_t);
 inline bool isSeedParameter(const juce::String& id)
 {
-    return id.endsWith("nst.seed-left") || id.endsWith("nst.seed-right");
+    // MTS's pattern number takes the same RANDOM footer as the NST seeds.
+    return id.endsWith("nst.seed-left") || id.endsWith("nst.seed-right") || id.endsWith("mts.seed");
 }
 void configureSeed(ParameterControl&, juce::AudioProcessorValueTreeState&);
 void refreshSeed(ParameterControl&, bool enabled);

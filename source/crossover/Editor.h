@@ -54,6 +54,7 @@ public:
         int blockIndex = -1;
         const char* secondSuffix = nullptr; // a second setting in the same tile
         const char* secondLabel = nullptr;
+        int secondDecimals = 2;
         const char* menuSuffix = nullptr; // a setting behind the tile's MENU button
         const char* menuLabel = nullptr;
     };

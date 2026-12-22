@@ -103,8 +103,9 @@ CrossoverControlSpec withMenu(CrossoverControlSpec spec, const char* suffix, con
     return spec;
 }
 
-CrossoverControlSpec paired(CrossoverControlSpec spec, const char* suffix, const char* label)
+CrossoverControlSpec paired(CrossoverControlSpec spec, const char* suffix, const char* label, int decimals = 2)
 {
+    spec.secondDecimals = decimals;
     spec.secondSuffix = suffix;
     spec.secondLabel = label;
     return spec;
@@ -307,6 +308,16 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
         startControlRow(paired(choiceControl("lcr.window", "WINDOW"), "lcr.overlap", "OVERLAP")),
         paired(parameterControl("lcr.smooth", "SMOOTH", 0), "lcr.mask-smooth", "M-SMTH"),
     });
+    addBlock(Id::mts, {
+        paired(choiceControl("mts.type", "TYPE"), "mts.mode", "MODE"),
+        paired(parameterControl("mts.protect", "PROTECT", 0), "mts.protect-top", "TOP", 0),
+        startControlRow(paired(parameterControl("comb.count", "BANDS", 0), "comb.mix", "MIX")),
+        parameterControl("comb.shift", "SHIFT", 0),
+        startControlRow(paired(parameterControl("mts.amount", "AMOUNT", 2), "mts.width", "WIDTH", 0)),
+        parameterControl("mts.seed", "SEED", 0),
+        parameterControl("mts.period", "MOVE", 0),
+        paired(choiceControl("mts.window", "WINDOW"), "mts.overlap", "OVERLAP"),
+    });
     const auto nstControl = [](const char* suffix, const char* label)
     {
         CrossoverControlSpec spec;
@@ -396,6 +407,36 @@ CrossoverModuleComponent::Config makeBlockChainCrossoverConfig(BlockChainProcess
             if (const auto session = processor.getNstSession(range);
                 session != nullptr && ava::modules::nst_drop::usesAceStep(*session))
                 policy.enabled = false;
+        // MTS: controls of the other TYPE are off; WIDTH needs RANDOM + LEVEL.
+        {
+            const auto value = [&](const char* id)
+            {
+                const auto full = ava::crossover::parameters::makeRangeParameterId(range, id);
+                const auto* raw = processor.getValueTreeState().getRawParameterValue(full);
+                return raw != nullptr ? raw->load() : 0.0f;
+            };
+            const bool random = value("mts.type") >= .5f;
+            static constexpr const char* countDependencies[] { "mts.type", "mts.mode" };
+            static constexpr const char* combDependencies[] { "comb.count", "mts.type", "mts.mode" };
+            static constexpr const char* typeDependencies[] { "mts.type" };
+            static constexpr const char* widthDependencies[] { "mts.type", "mts.mode" };
+            static constexpr const char* seedDependencies[] { "mts.type", "mts.move" };
+            if (suffix == "comb.count") { policy.dependencies = countDependencies; policy.enabled &= ! random; }
+            if (suffix == "comb.mix") { policy.dependencies = combDependencies; policy.enabled &= ! random && value("mts.mode") >= .5f; }
+            // SHIFT serves both static modes; only the comb needs BANDS first.
+            if (suffix == "comb.shift")
+            {
+                policy.dependencies = combDependencies;
+                policy.enabled = ! random && (value("mts.mode") < .5f || value("comb.count") > 0.0f);
+            }
+            if (suffix == "mts.amount" || suffix == "mts.period" || suffix == "mts.window" || suffix == "mts.overlap")
+            {
+                policy.dependencies = typeDependencies;
+                policy.enabled &= random;
+            }
+            if (suffix == "mts.width") { policy.dependencies = widthDependencies; policy.enabled = random && value("mts.mode") >= .5f; }
+            if (suffix == "mts.seed") { policy.dependencies = seedDependencies; policy.enabled = random && value("mts.move") < .5f; }
+        }
         return policy;
     };
     config.valueTreeState = &processor.getValueTreeState();

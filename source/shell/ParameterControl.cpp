@@ -60,6 +60,18 @@ ParameterControl::ParameterControl(juce::AudioProcessorValueTreeState& state,
 
     addChildComponent(slider);
     addAndMakeVisible(*valueBox);
+    // MTS MOVE TIME: from 1000 s on it goes by thousands, one per click.
+    if (parameterId.endsWith("mts.period"))
+    {
+        valueBox->stepsByClick = [this] { return interactionEnabled && slider.getValue() >= 999.5; };
+        valueBox->onClickStep = [this](int direction)
+        {
+            const auto current = std::round(slider.getValue());
+            const auto next = direction > 0 ? current + 1000.0 : current > 1000.0 ? current - 1000.0 : 999.0;
+            juce::Slider::ScopedDragNotification gesture(slider);
+            slider.setValue(juce::jlimit(slider.getMinimum(), slider.getMaximum(), next), juce::sendNotificationSync);
+        };
+    }
     valueBox->onResetRequested = [this]
     {
         if (!interactionEnabled || !isEnabled()) return;
@@ -274,6 +286,8 @@ void ParameterControl::resized()
 
 double ParameterControl::parseText(const juce::String& text) const
 {
+    if (parameterId.endsWith("mts.period") && text.trim().endsWithIgnoreCase("k"))
+        return 1000.0 * parseNumericInput(text.trim().dropLastCharacters(1));
     if (const auto* value = dynamic_cast<const ava::modules::parameters::ValueParameter*>(parameter))
         return value->parsePlainValue(text, valuePresentation);
     if (const auto* choices = dynamic_cast<const juce::AudioParameterChoice*>(parameter))
@@ -291,6 +305,8 @@ juce::String ParameterControl::formatNumericValue(const double value) const
 juce::String ParameterControl::formatDisplayValue(const double value) const
 {
     if (overrideText.isNotEmpty()) return overrideText;
+    if (parameterId.endsWith("mts.period") && value >= 999.5)
+        return juce::String(juce::roundToInt(value / 1000.0)) + "k";
     if (const auto* formatted = dynamic_cast<const ava::modules::parameters::ValueParameter*>(parameter))
         return formatted->formatUiValue(value, slider.getMinimum(), slider.getMaximum(), editorDecimals, false, valuePresentation);
     return parameter != nullptr ? parameter->getText(parameter->convertTo0to1(float(value)), 64) : formatNumericValue(value);

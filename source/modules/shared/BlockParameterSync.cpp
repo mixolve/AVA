@@ -154,6 +154,32 @@ ava::modules::chain::dsp::DspCore::Parameters BlockChainProcessor::readCrossover
     lcr.rightDb = loadFloat(ParameterSlot::lcrRight);
     lcr.sidesMute = loadBool(ParameterSlot::lcrSidesMute);
 
+    auto& mts = parameters.mts;
+    mts.type = juce::roundToInt(loadFloat(ParameterSlot::mtsType));
+    mts.active = active(Id::mts) && mts.type == 1;
+    mts.mode = juce::roundToInt(loadFloat(ParameterSlot::mtsMode));
+    mts.widthHz = loadFloat(ParameterSlot::mtsWidth);
+    mts.amount = loadFloat(ParameterSlot::mtsAmount);
+    mts.seed = juce::roundToInt(loadFloat(ParameterSlot::mtsSeed));
+    mts.move = loadBool(ParameterSlot::mtsMove);
+    mts.periodS = loadFloat(ParameterSlot::mtsPeriod);
+    mts.window = juce::roundToInt(loadFloat(ParameterSlot::mtsWindow));
+    mts.overlap = juce::roundToInt(loadFloat(ParameterSlot::mtsOverlap));
+    mts.protectHz = loadFloat(ParameterSlot::mtsProtect);
+    // MTS STATIC runs the comb with the same knobs as the former CMB module.
+    mts.protectTopHz = loadFloat(ParameterSlot::mtsProtectTop);
+    parameters.staticComb = parameters.comb;
+    parameters.staticComb.active = active(Id::mts) && mts.type == 0 && mts.mode == 1;
+    parameters.staticComb.protectHz = loadFloat(ParameterSlot::mtsProtect);
+    parameters.staticComb.protectTopHz = loadFloat(ParameterSlot::mtsProtectTop);
+    // STATIC + PHASE is Haas: the DL delays without their common knob.
+    parameters.haas.active = active(Id::mts) && mts.type == 0 && mts.mode == 0;
+    parameters.haas.leftDelayMs = loadFloat(ParameterSlot::mtsHaasLeft);
+    parameters.haas.rightDelayMs = loadFloat(ParameterSlot::mtsHaasRight);
+    // SHIFT for Haas turns the right channel; 100 % of the comb period is 360 degrees.
+    parameters.haasShift.active = parameters.haas.active && ! parameters.comb.combShiftBypass;
+    parameters.haasShift.rightPhase = 3.6f * parameters.comb.combShift;
+
     auto& sat = parameters.sat;
     sat.active = active(Id::sat);
     // A bypassed setting plays at its neutral value; the stored one is kept.

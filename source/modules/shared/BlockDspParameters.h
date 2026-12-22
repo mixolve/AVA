@@ -17,6 +17,7 @@
 #include "../sat/Parameters.h"
 #include "../dcl/Parameters.h"
 #include "../lcr/Parameters.h"
+#include "../mts/Parameters.h"
 
 namespace ava::modules::chain::dsp {
 struct BlockParameters final {
@@ -36,6 +37,10 @@ struct BlockParameters final {
     ava::modules::sat::Parameters sat;
     ava::modules::declick::Parameters declick;
     ava::modules::lcr::Parameters lcr;
+    ava::modules::mts::Parameters mts;
+    ava::modules::comb::Parameters staticComb; // MTS, STATIC + LEVEL
+    ava::modules::delay::Parameters haas; // MTS, STATIC + PHASE
+    ava::modules::phase::Parameters haasShift;
     gain::Order gainOrder = gain::defaultOrder;
 };
 }

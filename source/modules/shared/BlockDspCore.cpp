@@ -7,20 +7,22 @@ void DspCore::prepare(double sampleRate,int,int) {
     listen.prepare(sampleRate);gainStage.prepare(sampleRate);delay.prepare(sampleRate);
     phase.prepare(sampleRate);panorama.prepare(sampleRate);shear.prepare(sampleRate);
     msb.prepare(sampleRate);ortho.prepare(sampleRate);rect.prepare(sampleRate);
-    comb.prepare(sampleRate);shift.prepare(sampleRate);varispeed.prepare(sampleRate);sibil.prepare(sampleRate);
+    comb.prepare(sampleRate);staticComb.prepare(sampleRate);haas.prepare(sampleRate);haasShift.prepare(sampleRate);haasLows.prepare(sampleRate,haas.getMaximumLatencySamples()+PhaseProcessor::getMaximumLatencySamples());shift.prepare(sampleRate);varispeed.prepare(sampleRate);sibil.prepare(sampleRate);
     saturation.prepare(sampleRate);
     declick.prepare(sampleRate);
     centre.prepare(sampleRate);
+    blur.prepare(sampleRate);
     hasProcessedSamples=false;
     setParameters(parameters);
     reset();
 }
 void DspCore::reset() {
     listen.reset();gainStage.reset();delay.reset();phase.reset();panorama.reset();
-    shear.reset();msb.reset();ortho.reset();rect.reset();comb.reset();shift.reset();varispeed.reset();sibil.reset();
+    shear.reset();msb.reset();ortho.reset();rect.reset();comb.reset();staticComb.reset();haas.reset();haasLows.reset();haasShift.reset();shift.reset();varispeed.reset();sibil.reset();
     saturation.reset();
     declick.reset();
     centre.reset();
+    blur.reset();
     gainStage.setOrder(parameters.gainOrder);
     hasProcessedSamples=false;
 }
@@ -38,12 +40,17 @@ void DspCore::setParameters(const Parameters& next) {
     ortho.setParameters(parameters.ortho,hasProcessedSamples);
     rect.setParameters(parameters.rect,hasProcessedSamples);
     comb.setParameters(parameters.comb,hasProcessedSamples);
+    staticComb.setParameters(parameters.staticComb,hasProcessedSamples);
+    haas.setParameters(parameters.haas,hasProcessedSamples);
+    haasShift.setParameters(parameters.haasShift,hasProcessedSamples);
+    haasLows.setFrequencies(parameters.mts.protectHz,parameters.mts.protectTopHz);
     shift.setParameters(parameters.shift,hasProcessedSamples);
     varispeed.setParameters(parameters.varispeed,hasProcessedSamples);
     sibil.setParameters(parameters.sibil,hasProcessedSamples);
     saturation.setParameters(parameters.sat);
     declick.setParameters(parameters.declick);
     centre.setParameters(parameters.lcr);
+    blur.setParameters(parameters.mts);
 }
 void DspCore::processStage(const blocks::Id id,double& left,double& right, bool stereo) noexcept {
     switch(id) {
@@ -64,6 +71,7 @@ void DspCore::processStage(const blocks::Id id,double& left,double& right, bool 
     case blocks::Id::declick: declick.process(left, right, stereo); break;
     case blocks::Id::sibil: sibil.process(left,right);break;
     case blocks::Id::lcr: centre.process(left,right);break;
+    case blocks::Id::mts: haasLows.process(left,right,haas,haasShift); staticComb.process(left,right); if(blur.isActive())blur.process(left,right); break;
     }
 }
 bool DspCore::stageActive(const blocks::Id id) const noexcept {
@@ -84,6 +92,7 @@ bool DspCore::stageActive(const blocks::Id id) const noexcept {
     case blocks::Id::sat: return saturation.isActive();
     case blocks::Id::declick: return declick.isActive();
     case blocks::Id::lcr: return centre.isActive();
+    case blocks::Id::mts: return haas.isActive() || haasShift.isActive() || staticComb.isActive() || blur.isActive();
     case blocks::Id::nst: return false;
     }
     return false;
@@ -95,7 +104,7 @@ DspCore::StereoSample DspCore::processBlockSample(blocks::Id block,double left,d
 }
 int DspCore::getLatencySamples() const noexcept {
     return delay.getLatencySamples()+phase.getLatencySamples()+comb.getLatencySamples()
-        +shift.getLatencySamples()+varispeed.getLatencySamples()+sibil.getLatencySamples()+saturation.getLatencySamples()+declick.getLatencySamples()+centre.getLatencySamples();
+        +shift.getLatencySamples()+varispeed.getLatencySamples()+sibil.getLatencySamples()+saturation.getLatencySamples()+declick.getLatencySamples()+centre.getLatencySamples()+blur.getLatencySamples()+staticComb.getLatencySamples()+haas.getLatencySamples()+haasShift.getLatencySamples();
 }
 int DspCore::getMaximumBlockLatencySamples(const blocks::Id id, const double sampleRate) const noexcept
 {
@@ -111,6 +120,7 @@ int DspCore::getMaximumBlockLatencySamples(const blocks::Id id, const double sam
         case blocks::Id::sat: return ava::modules::sat::latency.back();
         case blocks::Id::declick: return ava::modules::declick::Processor::latencySamples;
         case blocks::Id::lcr: return ava::modules::lcr::Processor::maxLatencySamples;
+        case blocks::Id::mts: return std::max(ava::modules::mts::Processor::maxLatencySamples, std::max(staticComb.getMaximumLatencySamples(), haas.getMaximumLatencySamples()+PhaseProcessor::getMaximumLatencySamples()));
         case blocks::Id::nst:
         case blocks::Id::listen:
         case blocks::Id::gain:
@@ -134,6 +144,7 @@ int DspCore::getBlockLatencySamples(const blocks::Id id) const noexcept {
     case blocks::Id::sat: return saturation.getLatencySamples();
     case blocks::Id::declick: return declick.getLatencySamples();
     case blocks::Id::lcr: return centre.getLatencySamples();
+    case blocks::Id::mts: return haas.getLatencySamples()+haasShift.getLatencySamples()+staticComb.getLatencySamples()+blur.getLatencySamples();
     case blocks::Id::nst: return 0;
     case blocks::Id::listen:
     case blocks::Id::gain:

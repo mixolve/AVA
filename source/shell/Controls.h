@@ -373,6 +373,10 @@ public:
 
     std::function<juce::String()> displayTextProvider;
     std::function<bool(int)> isDiscreteChoiceEnabled;
+    // A numeric value that is stepped like a list in part of its range:
+    // while stepsByClick is true, a click steps and Shift/right click steps back.
+    std::function<bool()> stepsByClick;
+    std::function<void(int)> onClickStep;
     // Optional domain-specific commit for a true binary toggle. The normal
     // slider attachment remains responsible for displaying parameter changes.
     std::function<void()> onBinaryToggleRequested;

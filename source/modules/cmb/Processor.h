@@ -1,6 +1,7 @@
 #pragma once
 #include "Parameters.h"
 #include "StereoEngine.h"
+#include <juce_dsp/juce_dsp.h>
 #include <array>
 #include <vector>
 #include <optional>
@@ -16,5 +17,6 @@ int getMaximumLatencySamples() const noexcept { return engine.getLatencySamples(
 private: void resetComb() noexcept;
 comb::StereoEngine engine; std::array<std::vector<double>,2> dryBuffer;
 size_t position=0; double sampleRate=44100.,targetMix=1.,smoothedMix=1.; int ramp=0; bool enabled=false;
+juce::dsp::LinkwitzRileyFilter<double> split,topSplit; double protectHz=0.,topHz=20000.;
 };
 }

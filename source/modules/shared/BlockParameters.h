@@ -18,6 +18,7 @@
 #include "../nst/ParameterCatalog.h"
 #include "../dcl/ParameterCatalog.h"
 #include "../lcr/ParameterCatalog.h"
+#include "../mts/ParameterCatalog.h"
 
 namespace ava::modules::chain::parameters
 {
@@ -52,6 +53,7 @@ inline constexpr auto parameterCatalog = []
     assign(ava::modules::nst_drop::parameterCatalog);
     assign(ava::modules::declick::parameterCatalog);
     assign(ava::modules::lcr::parameterCatalog);
+    assign(ava::modules::mts::parameterCatalog);
     for (const auto count : uses)
         if (count != 1) throw "Every parameter slot must have exactly one owning block";
     return result;

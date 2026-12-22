@@ -29,6 +29,7 @@ public:
             auto& tile = catalogTiles[size_t(type.id)];
             tile = makeTile(type.id, type.name);
             catalogGrid.addAndMakeVisible(*tile);
+            tile->setVisible(type.id != module_order::retired);
         }
     }
 
@@ -111,7 +112,7 @@ private:
                 + int(index % 6 / 3) * (width + controlInnerGap),
                 controlEdgeInset + int(index % 3) * (catalogRowHeight + controlInnerGap), width, catalogRowHeight);
             const int type = catalogOrder[index];
-            if (type < 0) frames.push_back(cell);
+            if (type < 0 || type == module_order::retired) frames.push_back(cell);
             else catalogTiles[size_t(type)]->setBounds(cell);
         }
         catalogGrid.setEmptySlots(std::move(frames));
