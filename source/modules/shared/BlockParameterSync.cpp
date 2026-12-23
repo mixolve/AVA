@@ -218,9 +218,12 @@ ava::modules::chain::dsp::DspCore::Parameters BlockChainProcessor::readCrossover
     auto& side = parameters.mtsSide;
     side.sideDb = bypassable(ParameterSlot::mtsSide, ParameterSlot::mtsSideBypass, 0.0f);
     side.sideMid = loadFloat(ParameterSlot::mtsSideMid);
+    side.asym = bypassable(ParameterSlot::mtsAsym, ParameterSlot::mtsAsymBypass, 0.0f);
+    side.asymFloorDb = loadFloat(ParameterSlot::mtsAsymFloor);
+    side.asymBalance = loadBool(ParameterSlot::mtsAsymBalance);
     side.sideBalance = loadBool(ParameterSlot::mtsSideBalance);
     side.oversample = juce::roundToInt(loadFloat(ParameterSlot::mtsOversample));
-    side.active = active(Id::mts) && side.sideDb > 0.0f;
+    side.active = active(Id::mts) && (side.sideDb > 0.0f || side.asym > 0.0f);
     return parameters;
 }
 

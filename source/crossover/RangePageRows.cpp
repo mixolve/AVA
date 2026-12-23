@@ -123,9 +123,10 @@ CrossoverRangePage::ParameterRow::ParameterRow(CrossoverRangePage& pageIn,
             page.listenToParameter(directionId);
         }
     }
-    if (suffix == "mts.side")
+    if (suffix == "mts.side" || suffix == "mts.asym")
     {
-        const auto balanceId = owner.config.makeRangeParameterId(page.rangeIndex, "mts.side-balance");
+        const auto balanceId = owner.config.makeRangeParameterId(page.rangeIndex,
+            suffix == "mts.side" ? "mts.side-balance" : "mts.asym-balance");
         if (auto* balance = owner.valueTreeState.getParameter(balanceId))
         {
             const auto toggle = [balance]
@@ -136,7 +137,7 @@ CrossoverRangePage::ParameterRow::ParameterRow(CrossoverRangePage& pageIn,
             };
             control->setBottomActions({
                 {"BALANCE", toggle, [balance] { return balance->getValue() >= .5f; }, -1, false, balanceId,
-                    false, "Keeps SIDE from making one channel louder"},
+                    false, "Keeps this Side from making one channel louder"},
             });
             page.listenToParameter(balanceId);
         }

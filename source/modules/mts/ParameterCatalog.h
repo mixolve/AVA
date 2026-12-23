@@ -5,10 +5,14 @@
 namespace ava::modules::mts {
 using namespace ava::modules::chain::parameters;
 inline constexpr auto parameterCatalog = std::to_array<SlotDefinition>({
-    {ParameterSlot::mtsSide, {"mts.side", ParameterType::floating, 0, 24, 0.01f, 0, "dB", 2, "mts.side.bypass"}, {"MTS", "SIDE"}},
-    {ParameterSlot::mtsSideMid, {"mts.side-mid", ParameterType::floating, 0, 100, 0.01f, 0, "%", 2}, {"MTS / SIDE", "MID"}},
-    {ParameterSlot::mtsSideBalance, {"mts.side-balance", ParameterType::boolean, 0, 1, 1, 1, ""}, {"MTS / SIDE", "BALANCE"}},
-    {ParameterSlot::mtsSideBypass, {"mts.side.bypass", ParameterType::boolean, 0, 1, 1, 0, ""}, {"MTS / SIDE", "BYPASS"}},
+    {ParameterSlot::mtsSide, {"mts.side", ParameterType::floating, 0, 24, 0.01f, 0, "dB", 2, "mts.side.bypass"}, {"MTS", "BIAS"}},
+    {ParameterSlot::mtsSideMid, {"mts.side-mid", ParameterType::floating, 0, 100, 0.01f, 0, "%", 2}, {"MTS / BIAS", "MID"}},
+    {ParameterSlot::mtsSideBalance, {"mts.side-balance", ParameterType::boolean, 0, 1, 1, 1, ""}, {"MTS / BIAS", "BALANCE"}},
+    {ParameterSlot::mtsSideBypass, {"mts.side.bypass", ParameterType::boolean, 0, 1, 1, 0, ""}, {"MTS / BIAS", "BYPASS"}},
+    {ParameterSlot::mtsAsym, {"mts.asym", ParameterType::floating, 0, 100, 0.01f, 0, "%", 2, "mts.asym.bypass"}, {"MTS", "ASYM"}},
+    {ParameterSlot::mtsAsymBypass, {"mts.asym.bypass", ParameterType::boolean, 0, 1, 1, 0, ""}, {"MTS / ASYM", "BYPASS"}},
+    {ParameterSlot::mtsAsymBalance, {"mts.asym-balance", ParameterType::boolean, 0, 1, 1, 1, ""}, {"MTS / ASYM", "BALANCE"}},
+    {ParameterSlot::mtsAsymFloor, {"mts.asym-floor", ParameterType::floating, -120, 0, 0.01f, -80, "dB"}, {"MTS / ASYM", "FLOOR"}},
     {ParameterSlot::mtsOversample, {"mts.oversample", ParameterType::choice, 0, 4, 1, 0, ""}, {"MTS", "OVERSMP"}},
     {ParameterSlot::mtsType, {"mts.type", ParameterType::choice, 0, 1, 1, 0, ""}, {"MTS", "TYPE"}},
     {ParameterSlot::mtsHaasLeft, {"mts.haas-left", ParameterType::floating, -100.f, 100.f, 0.01f, 0.f, "ms", 2}, {"MTS", "HAAS LEFT"}},

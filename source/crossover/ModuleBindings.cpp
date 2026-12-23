@@ -315,7 +315,8 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
         parameterControl("mts.seed", "SEED", 0),
         parameterControl("mts.period", "MOVE", 0),
         paired(choiceControl("mts.window", "WINDOW"), "mts.overlap", "OVERLAP"),
-        startControlRow(withMenu(parameterControl("mts.side", "SIDE", 2), "mts.side-mid", "MID")),
+        startControlRow(withMenu(parameterControl("mts.side", "BIAS", 2), "mts.side-mid", "MID")),
+        withMenu(parameterControl("mts.asym", "ASYM", 2), "mts.asym-floor", "FLOOR"),
     });
     const auto nstControl = [](const char* suffix, const char* label)
     {

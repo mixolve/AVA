@@ -121,7 +121,7 @@ enum class ParameterSlot : size_t
     nstSourceGain,
     satEvenBypass, satOddBypass, mtsSideBypass, satDynamicsBypass, satOversampleBypass,
     satH1Bypass, satH2Bypass, satH3Bypass, satH4Bypass, satH5Bypass, satH6Bypass, satH7Bypass, satH8Bypass,
-    mtsSideBalance, mtsSideMid,
+    mtsSideBalance, mtsSideMid, mtsAsym, mtsAsymBypass, mtsAsymBalance, mtsAsymFloor,
     lcrMethod, lcrWindow, lcrOverlap, lcrSmooth, lcrMaskSmooth,
     lcrCenter, lcrCenterMute, lcrSides, lcrSidesMute, lcrLeft, lcrRight,
     mtsAmount, mtsSeed, mtsWindow, mtsOverlap, mtsProtect, mtsPeriod, mtsMove, mtsMode, mtsWidth, mtsType, mtsHaasLeft, mtsHaasRight, mtsProtectTop, mtsOversample,

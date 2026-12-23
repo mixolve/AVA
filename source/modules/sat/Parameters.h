@@ -18,8 +18,11 @@ struct Parameters
     std::array<float, 8> harmonicsDb { 0.0f, harmonicOffDb, harmonicOffDb, harmonicOffDb,
                                        harmonicOffDb, harmonicOffDb, harmonicOffDb, harmonicOffDb };
     std::array<bool, 8> harmonicPhaseInverted {};
-    float sideDb = 0.0f; // SIDE: the most a pass is raised or lowered
+    float sideDb = 0.0f; // BIAS: the most a pass is raised or lowered
+    float asym = 0.0f; // ASYM: percent of Side taken from the half-waves' difference
     float sideMid = 0.0f; // percent: how much of the passes reaches the Mid
+    float asymFloorDb = -80.0f; // ASYM: quieter than this there are no half-waves
+    bool asymBalance = true; // keep ASYM from making one channel louder
     bool sideBalance = true; // keep SIDE from making one channel louder
     float dynamics = 0.0f, mix = 100.0f, outputDb = 0.0f;
     // IMPACT detector defaults: instantaneous attack, 40 ms release,

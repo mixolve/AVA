@@ -56,9 +56,9 @@ private:
     {
         double inGain = 1, even = 1, odd = 1;
         std::array<double, 8> harmonics {};
-        double side = 0, sideLr = 0; // side: BIAS in dB. sideLr: share of a pass per channel
+        double asym = 0, side = 0, sideLr = 0; // side: BIAS in dB. sideLr: share of a pass per channel
         double dynamics = 0, mix = 1, output = 1, delta = 0, dc = 0, ag = 0;
-        double sideBalance = 1;
+        double sideBalance = 1, asymBalance = 1, asymFloor = 1.0e-4;
         double dynamicsAttackCoeff = 1.0, dynamicsReleaseCoeff = 1.0;
         double dynamicsSensitivity = 0.12589254117941673; // -18 dBFS
         double dynamicsKneeDb = dynamicsKneeDefaultDb;
@@ -77,7 +77,7 @@ private:
     struct Transfer
     {
         double inGain, amount;
-        bool evenOnly = false, sideOnly = false;
+        bool evenOnly = false, sideOnly = false, rectify = false;
         double harmonicReference = 1.0;
         double side = 0.0, sideCentre = 0.0, sourceGain = 1.0; // signed SIDE shift, in dB
     };
@@ -85,6 +85,17 @@ private:
     std::array<HalfBand, 4> kernels {};
     std::array<Channel, 2> channels {};
     Channel sideChannel;
+    // ASYM: the peaks of the last upper and lower half-wave of the Mid, and
+    // the running statistics that keep its Side from leaning on the Mid.
+    struct Asymmetry
+    {
+        Channel channel;
+        double upper = 0, lower = 0, running = 0, difference = 0;
+        double midMean = 0, sideMean = 0, midPower = 0, product = 0;
+        int sign = 1;
+    };
+    Asymmetry asymmetry;
+    double asymSide(double mid, double delayedMid) noexcept;
     Settings target, current;
     size_t stages = 0, delayIndex = 0;
     bool enabled = false, running = false;

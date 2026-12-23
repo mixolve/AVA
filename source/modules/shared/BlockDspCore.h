@@ -21,7 +21,9 @@
 #include "../mts/Processor.h"
 #include "../mts/LowKeeper.h"
 
+#include <array>
 #include <optional>
+#include <vector>
 #include <cstdint>
 
 namespace ava::modules::chain::dsp {
@@ -48,6 +50,13 @@ public:
     }
 private:
     void processStage(blocks::Id id,double& left,double& right, bool stereo) noexcept;
+    // MTS: its first row and SATURN both hear the module input, and SATURN's
+    // change to it is added to what the first row made.
+    void processMts(double& left,double& right,bool stereo) noexcept;
+    int getMtsRowLatency() const noexcept;
+    struct MtsFrame { double inputL=0.,inputR=0.,rowL=0.,rowR=0.,addedL=0.,addedR=0.; };
+    std::vector<MtsFrame> mtsFrames;
+    std::size_t mtsIndex=0;
     bool stageActive(blocks::Id id) const noexcept;
     ListenProcessor listen;
     GainProcessor gainStage;

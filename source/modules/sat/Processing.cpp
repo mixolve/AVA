@@ -61,6 +61,7 @@ void Processor::reset() noexcept
 {
     channels = {};
     sideChannel = {};
+    asymmetry = {};
     delayIndex = 0;
     peak = inputPower = wetPower = 0;
     compensation = 1;
@@ -89,6 +90,9 @@ void Processor::setParameters(const Parameters& p) noexcept
     if (current.side == 0.0 && target.side == 0.0 && p.sideDb > 0.0f)
         sideChannel = {};
     target.side = p.sideDb;
+    if (current.asym == 0.0 && target.asym == 0.0 && p.asym > 0.0f)
+        asymmetry = {};
+    target.asym = p.asym * 0.01;
     target.sideLr = p.sideMid * 0.01;
     target.dynamics = p.dynamics * 0.01;
     const auto attackSeconds = std::max(0.0, double(p.dynamicsAttackMs) * 0.001);
@@ -104,6 +108,8 @@ void Processor::setParameters(const Parameters& p) noexcept
     target.dc = p.dc ? 1 : 0;
     target.ag = p.autoGain ? 1 : 0;
     target.sideBalance = p.sideBalance ? 1 : 0;
+    target.asymBalance = p.asymBalance ? 1 : 0;
+    target.asymFloor = std::pow(10.0, p.asymFloorDb / 20.0);
     if (restart) reset();
     if (!running) current = target;
 }
@@ -121,6 +127,7 @@ void Processor::smooth() noexcept
     for (size_t i = 0; i < current.harmonics.size(); ++i)
         step(current.harmonics[i], target.harmonics[i]);
     step(current.side, target.side);
+    step(current.asym, target.asym);
     step(current.sideLr, target.sideLr);
     step(current.dynamics, target.dynamics);
     step(current.dynamicsAttackCoeff, target.dynamicsAttackCoeff);
@@ -133,6 +140,8 @@ void Processor::smooth() noexcept
     step(current.dc, target.dc);
     step(current.ag, target.ag);
     step(current.sideBalance, target.sideBalance);
+    step(current.asymBalance, target.asymBalance);
+    step(current.asymFloor, target.asymFloor);
 }
 
 double Processor::updateHarmonicReference(Channel& channel, double input) const noexcept
@@ -277,6 +286,8 @@ Processor::ShapedSample Processor::oversampled(Channel& channel, double input, s
 {
     if (level == stages)
     {
+        if (transfer.rectify)
+            return {0.0, 0.0, std::abs(input)};
         if (transfer.sideOnly)
         {
             // SIDE MS: the Mid goes through the bend twice, once as it is and
@@ -327,6 +338,40 @@ Processor::ShapedSample Processor::oversampled(Channel& channel, double input, s
     state.sideOdd[index] = odd.side;
     state.index = (index + 1) & 31;
     return output;
+}
+
+double Processor::asymSide(double mid, double delayedMid) noexcept
+{
+    const auto floor = current.asymFloor;
+    auto& a = asymmetry;
+    // A half-wave ends once the signal is past FLOOR on the other side of zero.
+    if (mid * a.sign < 0.0 && std::abs(mid) > floor)
+    {
+        (a.sign > 0 ? a.upper : a.lower) = a.running;
+        a.sign = -a.sign;
+        a.running = 0;
+    }
+    a.running = std::max(a.running, mid * a.sign);
+    const auto sum = a.upper + a.lower;
+    a.difference += rmsRate * ((sum > floor ? (a.upper - a.lower) / sum : 0.0) - a.difference);
+
+    // The new content: both halves turned the same way, which follows the
+    // input level, so the Side keeps its ratio to the Mid at any level.
+    Transfer transfer {1.0, 1.0};
+    transfer.rectify = true;
+    const auto rectified = oversampled(a.channel, mid, 0, transfer).side;
+    a.channel.dc += dcRate * (rectified - a.channel.dc);
+    const auto side = a.difference * (rectified - a.channel.dc);
+
+    // Whatever part of it copies the Mid would only pan the sound.
+    a.midMean += rmsRate * (delayedMid - a.midMean);
+    a.sideMean += rmsRate * (side - a.sideMean);
+    a.midPower += rmsRate * (delayedMid * delayedMid - a.midPower);
+    a.product += rmsRate * (delayedMid * side - a.product);
+    const auto variance = a.midPower - a.midMean * a.midMean;
+    const auto lean = variance > 1.0e-10
+        ? std::clamp((a.product - a.midMean * a.sideMean) / variance, -1.0, 1.0) : 0.0;
+    return side - current.asymBalance * lean * delayedMid;
 }
 
 void Processor::process(double& left, double& right, bool stereo) noexcept
@@ -459,6 +504,9 @@ void Processor::process(double& left, double& right, bool stereo) noexcept
         sideChannel.dc += dcRate * (shaped.side - sideChannel.dc);
         msSide = (1.0 - current.sideLr) * (shaped.side - sideChannel.dc);
     }
+    double halfWaves = 0.0;
+    if (stereo && current.asym > 0.0)
+        halfWaves = current.asym * asymSide(0.5 * (input[0] + input[1]), 0.5 * (dry[0] + dry[1]));
     std::array<double, 2> mixed {}, sourceMixed {};
     for (size_t i = 0; i < mixed.size(); ++i)
     {
@@ -468,7 +516,7 @@ void Processor::process(double& left, double& right, bool stereo) noexcept
         sourceMixed[i] = dry[i] + current.mix * (gain * sourceGain * dry[i] - dry[i]);
     }
 
-    auto sideOutput = current.mix * gain * msSide;
+    auto sideOutput = current.mix * gain * (msSide + halfWaves);
     // DELTA is the processed residual without the H1 source, including
     // its contribution through MIX, output gain and AG.
     std::array<double, 2> main {mixed[0] - current.delta * sourceMixed[0],
