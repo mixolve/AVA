@@ -190,6 +190,11 @@ ava::modules::chain::dsp::DspCore::Parameters BlockChainProcessor::readCrossover
     sat.inGainDb = loadFloat(ParameterSlot::satInGain);
     sat.even = bypassable(ParameterSlot::satEven, ParameterSlot::satEvenBypass, 0.0f);
     sat.odd = bypassable(ParameterSlot::satOdd, ParameterSlot::satOddBypass, 0.0f);
+    sat.evenSolo = loadBool(ParameterSlot::satEvenSolo);
+    sat.oddSolo = loadBool(ParameterSlot::satOddSolo);
+    sat.evenCurve = loadFloat(ParameterSlot::satEvenCurve);
+    sat.oddCurve = loadFloat(ParameterSlot::satOddCurve);
+    sat.harmonicSolo = { false, loadBool(ParameterSlot::satH2Solo), loadBool(ParameterSlot::satH3Solo), loadBool(ParameterSlot::satH4Solo), loadBool(ParameterSlot::satH5Solo), loadBool(ParameterSlot::satH6Solo), loadBool(ParameterSlot::satH7Solo), loadBool(ParameterSlot::satH8Solo) };
     sat.harmonicsDb = { bypassable(ParameterSlot::satH1, ParameterSlot::satH1Bypass, 0.0f),
                         bypassable(ParameterSlot::satH2, ParameterSlot::satH2Bypass, ava::modules::sat::harmonicOffDb),
                         bypassable(ParameterSlot::satH3, ParameterSlot::satH3Bypass, ava::modules::sat::harmonicOffDb),
@@ -219,11 +224,13 @@ ava::modules::chain::dsp::DspCore::Parameters BlockChainProcessor::readCrossover
     side.sideDb = bypassable(ParameterSlot::mtsSide, ParameterSlot::mtsSideBypass, 0.0f);
     side.sideMid = loadFloat(ParameterSlot::mtsSideMid);
     side.asym = bypassable(ParameterSlot::mtsAsym, ParameterSlot::mtsAsymBypass, 0.0f);
+    side.oddDb = bypassable(ParameterSlot::mtsOdd, ParameterSlot::mtsOddBypass, 0.0f);
+    side.oddTurn = loadBool(ParameterSlot::mtsOddTurn);
     side.asymFloorDb = loadFloat(ParameterSlot::mtsAsymFloor);
     side.asymBalance = loadBool(ParameterSlot::mtsAsymBalance);
     side.sideBalance = loadBool(ParameterSlot::mtsSideBalance);
     side.oversample = juce::roundToInt(loadFloat(ParameterSlot::mtsOversample));
-    side.active = active(Id::mts) && (side.sideDb > 0.0f || side.asym > 0.0f);
+    side.active = active(Id::mts) && (side.sideDb > 0.0f || side.asym > 0.0f || side.oddDb > 0.0f);
     return parameters;
 }
 

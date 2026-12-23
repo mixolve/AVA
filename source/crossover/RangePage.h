@@ -35,6 +35,11 @@ public:
     std::vector<std::pair<int, juce::Component*>> independentBlocks(juce::Component& parent, int width);
 private:
     void applyGainOrder(const ava::modules::chain::gain::Order& order);
+    std::vector<bool> laidOutHidden;
+    // GN: a control dragged by its name takes the place it is dropped on,
+    // in the layout and in the processing order.
+    void bindGainNameDrag();
+    void dragGainControl(int gainIndex, const juce::MouseEvent& event, bool released);
     struct RowBase : public ControlBlockComponent
     {
         RowBase() { getProperties().set("emptyEditorBackground",true); }
@@ -73,6 +78,8 @@ private:
         int gainIndex = -1;
         juce::String label;
         bool hasTopGap = true;
+        // Not used in the current mode: the control leaves its row.
+        bool hiddenForMode = false;
         int controlsInRow = 1;
     };
 

@@ -150,7 +150,7 @@ int DspCore::getMaximumBlockLatencySamples(const blocks::Id id, const double sam
         case blocks::Id::sat: return ava::modules::sat::latency.back();
         case blocks::Id::declick: return ava::modules::declick::Processor::latencySamples;
         case blocks::Id::lcr: return ava::modules::lcr::Processor::maxLatencySamples;
-        case blocks::Id::mts: return std::max({ava::modules::mts::Processor::maxLatencySamples, staticComb.getMaximumLatencySamples(), haas.getMaximumLatencySamples()+PhaseProcessor::getMaximumLatencySamples(), ava::modules::sat::latency.back()});
+        case blocks::Id::mts: return std::max({ava::modules::mts::Processor::maxLatencySamples, staticComb.getMaximumLatencySamples(), haas.getMaximumLatencySamples()+PhaseProcessor::getMaximumLatencySamples(), ava::modules::sat::latency.back()+ava::modules::sat::Processor::getTurnSamples(sampleRate)});
         case blocks::Id::nst:
         case blocks::Id::listen:
         case blocks::Id::gain:

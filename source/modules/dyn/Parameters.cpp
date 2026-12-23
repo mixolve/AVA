@@ -255,6 +255,7 @@ ControlPolicy getControlPolicy(const juce::AudioProcessorValueTreeState& state, 
     // processing controls remain disabled in TRANS/SUST.
     static const juce::StringArray compClipParameters { "morph", "clip-knee", "ratio", "feedback", "range", "range-curve" };
     const auto compClipOnly = compClipParameters.contains(suffix);
+    result.visible = result.visible && (!transientSustain || !compClipOnly);
     result.enabled = (!spectralOnly || spectral) && (!timeOnly || !spectral)
         && (!transientSustainOnly || transientSustain) && (!transientSustain || !compClipOnly)
         && (!suffix.startsWith("corr-") || correlation);

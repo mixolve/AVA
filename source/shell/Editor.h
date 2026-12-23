@@ -166,6 +166,10 @@ public:
 
 private:
     void scrollToPosition();
+    // A row with a scroll tile turns by whole pages: these are their left edges.
+    std::vector<int> pageStarts { 0 };
+    int getPage() const noexcept;
+    void showPage(int page);
     void layoutRow(juce::Rectangle<int> bounds, std::span<juce::Component* const> controls,
                    bool visible, std::span<const int> columnSpans,
                    std::span<const int> cellWidths = {});

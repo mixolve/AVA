@@ -170,7 +170,7 @@ ControlPolicy getControlPolicy(const juce::AudioProcessorValueTreeState& state, 
         static const char* const dependencies[] {"varispeed.preserve"};
         result.dependencies = dependencies;
         const auto* preserve = state.getParameter(ava::crossover::parameters::makeRangeParameterId(range, "varispeed.preserve"));
-        result.enabled = preserve != nullptr && preserve->getValue() >= .5f;
+        result.visible = result.enabled = preserve != nullptr && preserve->getValue() >= .5f;
     }
     if (suffix == "comb.shift" || suffix == "comb.mix")
     {
@@ -185,7 +185,7 @@ ControlPolicy getControlPolicy(const juce::AudioProcessorValueTreeState& state, 
         static const char* const dependencies[] { "nst.mode" };
         result.dependencies = dependencies;
         const auto* mode = state.getRawParameterValue(ava::crossover::parameters::makeRangeParameterId(range, "nst.mode"));
-        result.enabled = mode != nullptr && mode->load() >= .5f;
+        result.visible = result.enabled = mode != nullptr && mode->load() >= .5f;
     }
     if (suffix == "nst.apg")
     {

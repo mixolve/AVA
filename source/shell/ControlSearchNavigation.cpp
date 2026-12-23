@@ -193,12 +193,12 @@ void AvaAudioProcessorEditor::navigateToSearchResult(ControlSearchEntry result)
             if (slotsRow.content.isParentOf(target))
             {
                 const auto slotRect = slotsRow.content.getLocalArea(target, target->getLocalBounds());
-                slotsRow.viewport.setViewPosition(slotRect.getCentreX() - slotsRow.viewport.getWidth() / 2, 0);
+                slotsRow.viewport.setViewPosition(slotRect.getX(), 0);
             }
             if (linkingRow.content.isParentOf(target))
             {
                 const auto rect = linkingRow.content.getLocalArea(target, target->getLocalBounds());
-                linkingRow.viewport.setViewPosition(rect.getCentreX() - linkingRow.viewport.getWidth() / 2, 0);
+                linkingRow.viewport.setViewPosition(rect.getX(), 0);
             }
             const auto rect = linkingContent.getLocalArea(target, target->getLocalBounds());
             linkingViewport.setViewPosition(0, rect.getCentreY() - linkingViewport.getHeight() / 2);
@@ -245,9 +245,9 @@ void AvaAudioProcessorEditor::navigateToSearchResult(ControlSearchEntry result)
         {
             const auto item = rowContent->getLocalArea(target, targetRect);
             const auto visible = row->getViewArea();
-            if (item.getX() < visible.getX()) row->setViewPosition(item.getX(), 0);
-            else if (item.getRight() > visible.getRight())
-                row->setViewPosition(item.getRight() - visible.getWidth(), 0);
+            // Its left edge: paged rows then turn to the page that holds it.
+            if (item.getX() < visible.getX() || item.getRight() > visible.getRight())
+                row->setViewPosition(item.getX(), 0);
         }
 
     // Header-row targets are always on screen; only module content scrolls.

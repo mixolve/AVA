@@ -179,6 +179,9 @@ void CrossoverRangePage::ParameterGroup::resized()
             rowIndex = juce::jmin(rowIndex + 1, tertiaryRow != nullptr ? 2 : 1);
         auto& rowControls = rowIndex == 0 ? controls : rowIndex == 1 ? secondaryControls : tertiaryControls;
         auto& rowSpans = rowIndex == 0 ? spans : rowIndex == 1 ? secondarySpans : tertiarySpans;
+        // Also a member that never reached a row must not stay on screen.
+        member->setVisible(!member->hiddenForMode);
+        if (member->hiddenForMode) continue;
         rowControls.push_back(member.get());
         rowSpans.push_back(member->getCellSpan());
     }
@@ -269,6 +272,7 @@ CrossoverRangePage::CrossoverRangePage(CrossoverModuleComponent& ownerIn,
         }
         groupBlockControls();
         if(owner.config.getGainOrder) applyGainOrder(owner.config.getGainOrder(rangeIndex));
+        bindGainNameDrag();
     }
     if (owner.config.moduleKey == "dyn")
     {
@@ -326,6 +330,8 @@ void CrossoverRangePage::resized()
                 rowIndex = juce::jmin(rowIndex + 1, 2);
             auto& destination = rowIndex == 0 ? controls : rowIndex == 1 ? detectorControls : timeControls;
             auto& spans = rowIndex == 0 ? controlSpans : rowIndex == 1 ? detectorSpans : timeSpans;
+            row->setVisible(!row->hiddenForMode);
+            if (row->hiddenForMode) continue;
             destination.push_back(row.get());
             spans.push_back(row->getCellSpan());
         }
@@ -362,8 +368,22 @@ void CrossoverRangePage::handleAsyncUpdate()
 
 void CrossoverRangePage::refreshRows()
 {
+    std::vector<bool> hidden;
+    std::vector<ParameterGroup*> groups;
     for (auto& row : rows)
+    {
         row->refreshExternalState();
+        hidden.push_back(row->hiddenForMode);
+        if (auto* group = dynamic_cast<ParameterGroup*>(row.get()))
+        {
+            groups.push_back(group);
+            for (auto& member : group->members) hidden.push_back(member->hiddenForMode);
+        }
+    }
+    if (hidden == laidOutHidden) return;
+    laidOutHidden = std::move(hidden);
+    for (auto* group : groups) group->resized();
+    if (dynRow != nullptr) resized();
 }
 
 void CrossoverRangePage::parameterChanged(const juce::String& parameterID, float)
@@ -498,6 +518,65 @@ void CrossoverRangePage::addControlSpecs(const std::vector<CrossoverControlSpec>
         rows.push_back(std::move(row));
     }
 
+}
+
+namespace
+{
+ValueBoxComponent* findValueBox(juce::Component& component)
+{
+    for (auto* child : component.getChildren())
+    {
+        if (auto* box = dynamic_cast<ValueBoxComponent*>(child)) return box;
+        if (auto* box = findValueBox(*child)) return box;
+    }
+    return nullptr;
+}
+}
+
+void CrossoverRangePage::bindGainNameDrag()
+{
+    if (!owner.config.setGainOrder) return;
+    const auto bind = [this](RowBase& row)
+    {
+        if (row.gainIndex < 0) return;
+        if (auto* box = findValueBox(row))
+            box->onNameDrag = [this, index = row.gainIndex](const juce::MouseEvent& event, bool released)
+            { dragGainControl(index, event, released); };
+    };
+    for (auto& row : rows)
+        if (auto* group = dynamic_cast<ParameterGroup*>(row.get()))
+            for (auto& member : group->members) bind(*member);
+        else bind(*row);
+}
+
+void CrossoverRangePage::dragGainControl(int gainIndex, const juce::MouseEvent& event, bool released)
+{
+    RowBase* target = nullptr;
+    const auto visit = [&](RowBase& row)
+    {
+        if (row.gainIndex < 0) return;
+        const bool over = row.gainIndex != gainIndex && row.isShowing()
+            && row.getScreenBounds().contains(event.getScreenPosition());
+        if (over) target = &row;
+        if (auto* box = findValueBox(row)) box->setDragTargetHighlighted(over && !released);
+    };
+    for (auto& row : rows)
+        if (auto* group = dynamic_cast<ParameterGroup*>(row.get()))
+            for (auto& member : group->members) visit(*member);
+        else visit(*row);
+    if (!released || target == nullptr) return;
+
+    auto order = owner.config.getGainOrder(rangeIndex);
+    const auto from = std::find_if(order.begin(), order.end(),
+        [&](auto id) { return int(id) == gainIndex; });
+    const auto to = std::find_if(order.begin(), order.end(),
+        [&](auto id) { return int(id) == target->gainIndex; });
+    if (from == order.end() || to == order.end()) return;
+    // The dragged one moves there; those in between shift by one.
+    if (from < to) std::rotate(from, from + 1, to + 1);
+    else std::rotate(to, from, from + 1);
+    owner.config.setGainOrder(rangeIndex, order);
+    applyGainOrder(order);
 }
 
 void CrossoverRangePage::applyGainOrder(const ava::modules::chain::gain::Order& order)

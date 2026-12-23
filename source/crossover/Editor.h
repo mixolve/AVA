@@ -76,6 +76,7 @@ public:
         std::function<bool(const juce::String&, int)> isRangeChoiceAvailable;
         std::function<void(ChoiceControl&)> configureSidechainControl;
         std::function<ava::modules::chain::gain::Order(size_t)> getGainOrder;
+        std::function<void(size_t, const ava::modules::chain::gain::Order&)> setGainOrder;
         std::vector<CrossoverControlSpec> rangeControls;
         std::function<std::unique_ptr<juce::Component>(size_t,const juce::String&)> makeCustomControl;
         std::function<ava::modules::parameters::ControlPolicy(size_t, const juce::String&)> getControlPolicy;

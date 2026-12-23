@@ -270,7 +270,7 @@ LocalContinuousControl::LocalContinuousControl(const juce::String& title)
     // The name and the SCRL label occupy separate rows; the position is shown
     // by the rail alone.
     valueBox->setIdleTextProvider([this] { return titleText; });
-    valueBox->displayTextProvider = [] { return juce::String("SCRL"); };
+    valueBox->displayTextProvider = [this] { return valueText; };
     valueBox->setTextInputEnabled(false);
     // Dedicated scroll tiles use the same disabled caption colour when
     // their viewport has no overflow. Named content rows keep their caption.
@@ -320,6 +320,13 @@ void LocalContinuousControl::setTitleText(const juce::String& text)
 {
     if (titleText == text) return;
     titleText = text;
+    if (valueBox != nullptr) valueBox->repaint();
+}
+
+void LocalContinuousControl::setValueText(const juce::String& text)
+{
+    if (valueText == text) return;
+    valueText = text;
     if (valueBox != nullptr) valueBox->repaint();
 }
 

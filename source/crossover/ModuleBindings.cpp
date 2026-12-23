@@ -274,8 +274,8 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
     });
     addBlock(Id::sat, {
         parameterControl("sat.drive", "IN-GAIN", 2),
-        parameterControl("sat.even", "EVEN", 2),
-        parameterControl("sat.odd", "ODD", 2),
+        withMenu(parameterControl("sat.even", "EVEN", 2), "sat.even-curve", "CURVE"),
+        withMenu(parameterControl("sat.odd", "ODD", 2), "sat.odd-curve", "CURVE"),
         choiceControl("sat.oversample", "OVERSMP"),
         parameterControl("sat.mix", "MIX", 2),
         parameterControl("sat.output", "OUTPUT", 2),
@@ -316,7 +316,7 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
         parameterControl("mts.period", "MOVE", 0),
         paired(choiceControl("mts.window", "WINDOW"), "mts.overlap", "OVERLAP"),
         startControlRow(withMenu(parameterControl("mts.side", "BIAS", 2), "mts.side-mid", "MID")),
-        withMenu(parameterControl("mts.asym", "ASYM", 2), "mts.asym-floor", "FLOOR"),
+        withMenu(parameterControl("mts.asym", "ASYM", 2), "mts.asym-floor", "FLOOR"), parameterControl("mts.odd", "ODD", 2),
     });
     const auto nstControl = [](const char* suffix, const char* label)
     {
@@ -406,7 +406,7 @@ CrossoverModuleComponent::Config makeBlockChainCrossoverConfig(BlockChainProcess
         if (suffix == "nst.cfg" || suffix == "nst.apg")
             if (const auto session = processor.getNstSession(range);
                 session != nullptr && ava::modules::nst_drop::usesAceStep(*session))
-                policy.enabled = false;
+                policy.visible = policy.enabled = false;
         // MTS: controls of the other TYPE are off; WIDTH needs RANDOM + LEVEL.
         {
             const auto value = [&](const char* id)
@@ -421,21 +421,28 @@ CrossoverModuleComponent::Config makeBlockChainCrossoverConfig(BlockChainProcess
             static constexpr const char* typeDependencies[] { "mts.type" };
             static constexpr const char* widthDependencies[] { "mts.type", "mts.mode" };
             static constexpr const char* seedDependencies[] { "mts.type", "mts.move" };
-            if (suffix == "comb.count") { policy.dependencies = countDependencies; policy.enabled &= ! random; }
-            if (suffix == "comb.mix") { policy.dependencies = combDependencies; policy.enabled &= ! random && value("mts.mode") >= .5f; }
+            if (suffix == "comb.count") { policy.dependencies = countDependencies; policy.enabled &= ! random; policy.visible = ! random; }
+            if (suffix == "comb.mix")
+            {
+                policy.dependencies = combDependencies;
+                policy.visible = ! random && value("mts.mode") >= .5f;
+                policy.enabled &= policy.visible;
+            }
             // SHIFT serves both static modes; only the comb needs BANDS first.
             if (suffix == "comb.shift")
             {
                 policy.dependencies = combDependencies;
+                policy.visible = ! random;
                 policy.enabled = ! random && (value("mts.mode") < .5f || value("comb.count") > 0.0f);
             }
             if (suffix == "mts.amount" || suffix == "mts.period" || suffix == "mts.window" || suffix == "mts.overlap")
             {
                 policy.dependencies = typeDependencies;
                 policy.enabled &= random;
+                policy.visible = random;
             }
-            if (suffix == "mts.width") { policy.dependencies = widthDependencies; policy.enabled = random && value("mts.mode") >= .5f; }
-            if (suffix == "mts.seed") { policy.dependencies = seedDependencies; policy.enabled = random && value("mts.move") < .5f; }
+            if (suffix == "mts.width") { policy.dependencies = widthDependencies; policy.visible = policy.enabled = random && value("mts.mode") >= .5f; }
+            if (suffix == "mts.seed") { policy.dependencies = seedDependencies; policy.visible = policy.enabled = random && value("mts.move") < .5f; }
         }
         return policy;
     };
@@ -448,6 +455,8 @@ CrossoverModuleComponent::Config makeBlockChainCrossoverConfig(BlockChainProcess
     config.showCrossoverSolo = false;
     config.rangeControls = makeBlockRangeControls();
     config.getGainOrder = [&processor](size_t range) { return processor.getGainOrder(range); };
+    config.setGainOrder = [&processor](size_t range, const ava::modules::chain::gain::Order& order)
+        { processor.setGainOrder(range, order); };
     return config;
 }
 

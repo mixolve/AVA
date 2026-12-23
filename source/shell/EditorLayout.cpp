@@ -609,7 +609,16 @@ void HeaderControlRow::attach(const juce::String& name, bool withScrollControl)
     viewport.setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::never);
     viewport.setWantsKeyboardFocus(false);
     block.addAndMakeVisible(viewport);
-    viewport.onViewChanged = [this] { syncScrollControl(); };
+    viewport.onViewChanged = [this]
+    {
+        // Wherever the view was sent, it settles on the page holding that spot.
+        if (scrollControl != nullptr)
+        {
+            const auto start = pageStarts[size_t(getPage())];
+            if (viewport.getViewPositionX() != start) { viewport.setViewPosition(start, 0); return; }
+        }
+        syncScrollControl();
+    };
     if (!withScrollControl) return;
 
     // A permanently pinned, non-wrapping continuous scroll tile (00–99).
@@ -619,7 +628,7 @@ void HeaderControlRow::attach(const juce::String& name, bool withScrollControl)
     scrollControl->setComponentID(name + "-scroll");
     scrollControl->getProperties().set("disableDockSelection", true);
     scrollControl->onValueChanged = [this] { scrollToPosition(); };
-    viewport_scroll::enableClickSteps(*scrollControl, viewport, viewport_scroll::Axis::horizontal);
+    scrollControl->onStepRequested = [this] (int direction) { showPage(getPage() + direction); };
     block.addAndMakeVisible(*scrollControl);
 }
 
@@ -771,6 +780,17 @@ void HeaderControlRow::layoutRow(juce::Rectangle<int> bounds,
     int contentWidth = controls.empty() ? 0 : -gap;
     for (size_t index = 0; index < controls.size(); ++index)
         contentWidth += cellWidth(index) + gap;
+    // Pages hold whole tiles only, and the last one is filled out with empty ones.
+    pageStarts.assign(1, 0);
+    const auto viewWidth = bounds.getWidth() - (scrollControl != nullptr ? step : 0);
+    const auto usedWidth = contentWidth;
+    if (scrollControl != nullptr)
+    {
+        for (int index = 0, x = 0; index < int(controls.size()); x += cellWidth(size_t(index)) + gap, ++index)
+            if (x > pageStarts.back() && x + cellWidth(size_t(index)) > pageStarts.back() + viewWidth)
+                pageStarts.push_back(x);
+        if (pageStarts.size() > 1) contentWidth = pageStarts.back() + viewWidth;
+    }
     content.setSize(juce::jmax(0, contentWidth), side);
     for (int index = content.getNumChildComponents(); --index >= 0;)
         if (std::find(controls.begin(), controls.end(), content.getChildComponent(index)) == controls.end())
@@ -789,6 +809,9 @@ void HeaderControlRow::layoutRow(juce::Rectangle<int> bounds,
         }
         x += cell.getWidth() + gap;
     }
+    if (pageStarts.size() > 1)
+        for (int fill = usedWidth + gap; fill + side <= contentWidth; fill += step)
+            emptySlots.push_back({fill, 0, side, side});
     content.setEmptySlots(std::move(emptySlots));
     // Rows with a scroll tile reserve the first cell; fixed rows (NST
     // prompts) use the full width for their controls.
@@ -802,6 +825,7 @@ void HeaderControlRow::layoutRow(juce::Rectangle<int> bounds,
         juce::jmax(0, bounds.getWidth() - inset), side);
     viewport.setVisible(visible);
     if (content.getWidth() <= viewport.getWidth()) viewport.setViewPosition(0, 0);
+    else if (scrollControl != nullptr) viewport.setViewPosition(pageStarts[size_t(getPage())], 0);
     syncScrollControl();
     if (visible)
     {
@@ -813,17 +837,34 @@ void HeaderControlRow::layoutRow(juce::Rectangle<int> bounds,
 void HeaderControlRow::scrollToPosition()
 {
     if (scrollControl == nullptr) return;
-    const auto maximum = juce::jmax(0, content.getWidth() - viewport.getWidth());
-    viewport.setViewPosition(juce::roundToInt(scrollControl->getValue() * double(maximum)), 0);
+    showPage(juce::roundToInt(scrollControl->getValue() * double(pageStarts.size() - 1)));
+}
+
+int HeaderControlRow::getPage() const noexcept
+{
+    const auto x = viewport.getViewPositionX();
+    int page = 0;
+    while (page + 1 < int(pageStarts.size()) && pageStarts[size_t(page + 1)] <= x) ++page;
+    return page;
+}
+
+void HeaderControlRow::showPage(int page)
+{
+    page = juce::jlimit(0, int(pageStarts.size()) - 1, page);
+    viewport.setViewPosition(pageStarts[size_t(page)], 0);
 }
 
 void HeaderControlRow::syncScrollControl()
 {
     if (scrollControl == nullptr) return;
-    const auto maximum = juce::jmax(0, content.getWidth() - viewport.getWidth());
-    const auto position = juce::jlimit(0, maximum, viewport.getViewPositionX());
-    scrollControl->setValue(maximum > 0 ? double(position) / double(maximum) : 0.0, false);
-    scrollControl->setInteractionEnabled(scrollControl->isVisible() && maximum > 0);
+    const auto last = int(pageStarts.size()) - 1;
+    const auto page = getPage();
+    // A drag inside one page keeps its own position, or it could never leave it.
+    if (juce::roundToInt(scrollControl->getValue() * last) != page)
+        scrollControl->setValue(last > 0 ? double(page) / double(last) : 0.0, false);
+    scrollControl->setInteractionEnabled(scrollControl->isVisible() && last > 0);
+    scrollControl->setValueText(last > 0 ? juce::String(page + 1) + "/" + juce::String(last + 1)
+                                         : juce::String("SCRL"));
 }
 
 bool AvaAudioProcessorEditor::isDockOnly() const

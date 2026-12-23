@@ -102,6 +102,8 @@ public:
     ~LocalContinuousControl() override;
     juce::String getTitleText() const override { return titleText; }
     void setTitleText(const juce::String& text);
+    // What the third line reads instead of SCRL.
+    void setValueText(const juce::String& text);
     double getValue() const noexcept { return slider.getValue(); }
     void setValue(double normalized, bool sendNotification = false);
     void setInteractionEnabled(bool enabled);
@@ -130,6 +132,7 @@ private:
     bool scrollPending = false;
     unsigned scrollGeneration = 0;
     juce::String titleText;
+    juce::String valueText { "SCRL" };
     juce::Slider slider;
     std::unique_ptr<ValueBoxComponent> valueBox;
 };

@@ -123,6 +123,56 @@ CrossoverRangePage::ParameterRow::ParameterRow(CrossoverRangePage& pageIn,
             page.listenToParameter(directionId);
         }
     }
+    const bool harmonic = suffix.length() == 6 && suffix.startsWith("sat.h") && suffix.getLastCharacter() >= '2';
+    if (suffix == "sat.even" || suffix == "sat.odd" || harmonic)
+    {
+        const auto soloId = owner.config.makeRangeParameterId(page.rangeIndex, (suffix + "-solo").toRawUTF8());
+        if (auto* solo = owner.valueTreeState.getParameter(soloId))
+        {
+            const auto toggle = [solo]
+            {
+                solo->beginChangeGesture();
+                solo->setValueNotifyingHost(solo->getValue() >= .5f ? 0.0f : 1.0f);
+                solo->endChangeGesture();
+            };
+            // EVEN and ODD keep SOLO in their MENU, under CURVE.
+            if (!harmonic)
+                control->setBottomActions({
+                    {"SOLO", toggle, [solo] { return solo->getValue() >= .5f; }, -1, false, soloId,
+                        false, "Hear only what this knob adds"},
+                });
+            else
+            {
+                control->setBypassIndicatorVisible(true);
+                control->setPermanentFooterActions(true);
+                control->setBottomActions({
+                    {"S", toggle, [solo] { return solo->getValue() >= .5f; }, -1, false, soloId,
+                        false, "Hear only what this knob adds"},
+                });
+            }
+            page.listenToParameter(soloId);
+        }
+    }
+    if (suffix == "mts.odd")
+    {
+        const auto turnId = owner.config.makeRangeParameterId(page.rangeIndex, "mts.odd-turn");
+        if (auto* turn = owner.valueTreeState.getParameter(turnId))
+        {
+            const auto toggle = [turn]
+            {
+                turn->beginChangeGesture();
+                turn->setValueNotifyingHost(turn->getValue() >= .5f ? 0.0f : 1.0f);
+                turn->endChangeGesture();
+            };
+            control->setBypassIndicatorVisible(true);
+            control->setPermanentFooterActions(true);
+            control->setBottomActions({
+                {"90", toggle, [turn] { return turn->getValue() >= .5f; }, -1, false, turnId,
+                    false, "Turns this Side 90 degrees so no channel gets louder"},
+            });
+            page.listenToParameter(turnId);
+        }
+    }
     if (suffix == "mts.side" || suffix == "mts.asym")
     {
         const auto balanceId = owner.config.makeRangeParameterId(page.rangeIndex,
@@ -167,6 +217,7 @@ void CrossoverRangePage::ParameterRow::refreshExternalState()
 void CrossoverRangePage::ParameterRow::refreshInteractionState()
 {
     const auto policy = owner.config.getControlPolicy(page.rangeIndex, controlSpec.suffix);
+    hiddenForMode = !policy.visible;
     if (control != nullptr) {
         control->setInteractionEnabled(policy.enabled);
         control->setValuePresentation(policy.presentation);
@@ -232,6 +283,7 @@ CrossoverRangePage::ChoiceRow::ChoiceRow(CrossoverModuleComponent& ownerIn, cons
 void CrossoverRangePage::ChoiceRow::refreshExternalState()
 {
     const auto policy = owner.config.getControlPolicy(rangeIndex, suffix);
+    hiddenForMode = !policy.visible;
     if (policy.title != nullptr) control->setTitleText(policy.title);
     // MODE uses the same control for TIME and SPECTRAL: keep its hover
     // value choices in sync when DOMAIN changes, without rebuilding it.
@@ -311,7 +363,9 @@ int CrossoverRangePage::ToggleRow::getPreferredHeight() const
 
 void CrossoverRangePage::ToggleRow::refreshExternalState()
 {
-    const auto enabled = owner.config.getControlPolicy(page.rangeIndex, suffix).enabled;
+    const auto policy = owner.config.getControlPolicy(page.rangeIndex, suffix);
+    hiddenForMode = !policy.visible;
+    const auto enabled = policy.enabled;
     control->setInteractionEnabled(enabled);
     if (suffix == "true-peak")
     {
@@ -472,7 +526,9 @@ void CrossoverRangePage::TimeRow::updateModeControl()
         }
     }
     {
-        const auto enabled = owner.config.getControlPolicy(rangeIndex, controlSpec.suffix).enabled;
+        const auto policy = owner.config.getControlPolicy(rangeIndex, controlSpec.suffix);
+        hiddenForMode = !policy.visible;
+        const auto enabled = policy.enabled;
         control->setInteractionEnabled(enabled);
         noteControl->setInteractionEnabled(enabled);
         if (modeIndicator != nullptr) modeIndicator->setEnabled(enabled);
