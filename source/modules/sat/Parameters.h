@@ -18,9 +18,9 @@ struct Parameters
     std::array<float, 8> harmonicsDb { 0.0f, harmonicOffDb, harmonicOffDb, harmonicOffDb,
                                        harmonicOffDb, harmonicOffDb, harmonicOffDb, harmonicOffDb };
     std::array<bool, 8> harmonicPhaseInverted {};
-    float makeSideMs = 0.0f, makeSideLr = 0.0f; // makeSideLr is the MIX of SIDE LR
-    float makeSideMsDriveDb = 0.0f; // input gain of SIDE MS alone
-    float makeSideLrBias = 12.0f; // dB: the most either channel is raised or lowered
+    float sideDb = 0.0f; // SIDE: the most a pass is raised or lowered
+    float sideMid = 0.0f; // percent: how much of the passes reaches the Mid
+    bool sideBalance = true; // keep SIDE from making one channel louder
     float dynamics = 0.0f, mix = 100.0f, outputDb = 0.0f;
     // IMPACT detector defaults: instantaneous attack, 40 ms release,
     // -18 dBFS threshold and 12 dB knee.

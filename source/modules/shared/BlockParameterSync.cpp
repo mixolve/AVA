@@ -202,10 +202,6 @@ ava::modules::chain::dsp::DspCore::Parameters BlockChainProcessor::readCrossover
                                   loadBool(ParameterSlot::satH3Phase), loadBool(ParameterSlot::satH4Phase),
                                   loadBool(ParameterSlot::satH5Phase), loadBool(ParameterSlot::satH6Phase),
                                   loadBool(ParameterSlot::satH7Phase), loadBool(ParameterSlot::satH8Phase) };
-    sat.makeSideLr = bypassable(ParameterSlot::satMakeSideLr, ParameterSlot::satMakeSideLrBypass, 0.0f);
-    sat.makeSideLrBias = loadFloat(ParameterSlot::satSideLrBias);
-    sat.makeSideMsDriveDb = loadFloat(ParameterSlot::satSideMsDrive);
-    sat.makeSideMs = bypassable(ParameterSlot::satMakeSideMs, ParameterSlot::satMakeSideMsBypass, 0.0f);
     sat.dynamics = bypassable(ParameterSlot::satDynamics, ParameterSlot::satDynamicsBypass, 0.0f);
     sat.dynamicsAttackMs = loadFloat(ParameterSlot::satDynamicsAttack);
     sat.dynamicsReleaseMs = loadFloat(ParameterSlot::satDynamicsRelease);
@@ -217,6 +213,14 @@ ava::modules::chain::dsp::DspCore::Parameters BlockChainProcessor::readCrossover
     sat.delta = loadBool(ParameterSlot::satDelta);
     sat.dc = loadBool(ParameterSlot::satDc);
     sat.autoGain = loadBool(ParameterSlot::satAutoGain);
+
+    // SIDE LR / SIDE MS live in MTS: a SAT engine with nothing else switched on.
+    auto& side = parameters.mtsSide;
+    side.sideDb = bypassable(ParameterSlot::mtsSide, ParameterSlot::mtsSideBypass, 0.0f);
+    side.sideMid = loadFloat(ParameterSlot::mtsSideMid);
+    side.sideBalance = loadBool(ParameterSlot::mtsSideBalance);
+    side.oversample = juce::roundToInt(loadFloat(ParameterSlot::mtsOversample));
+    side.active = active(Id::mts) && side.sideDb > 0.0f;
     return parameters;
 }
 

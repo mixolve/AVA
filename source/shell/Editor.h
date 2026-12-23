@@ -149,6 +149,8 @@ public:
     // `pinned` stays beside MENU; the others are on the MENU page.
     void setScrollMenu(ScrollAction pinned, std::array<ScrollAction, 4> menu);
     void setNameAction(std::function<void()> action);
+    // A second setting in the third line of the scroll tile.
+    void setFooterField(std::unique_ptr<ParameterField> field);
     // Buttons that fill the name row of the scroll tile.
     void setNameTabs(std::initializer_list<ParameterField::BottomAction> tabs);
     bool containsTarget(const juce::Component* target) const;

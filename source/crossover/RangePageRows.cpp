@@ -123,6 +123,24 @@ CrossoverRangePage::ParameterRow::ParameterRow(CrossoverRangePage& pageIn,
             page.listenToParameter(directionId);
         }
     }
+    if (suffix == "mts.side")
+    {
+        const auto balanceId = owner.config.makeRangeParameterId(page.rangeIndex, "mts.side-balance");
+        if (auto* balance = owner.valueTreeState.getParameter(balanceId))
+        {
+            const auto toggle = [balance]
+            {
+                balance->beginChangeGesture();
+                balance->setValueNotifyingHost(balance->getValue() >= .5f ? 0.0f : 1.0f);
+                balance->endChangeGesture();
+            };
+            control->setBottomActions({
+                {"BALANCE", toggle, [balance] { return balance->getValue() >= .5f; }, -1, false, balanceId,
+                    false, "Keeps SIDE from making one channel louder"},
+            });
+            page.listenToParameter(balanceId);
+        }
+    }
     if (ava::modules::nst_drop::isSeedParameter(suffix))
         ava::modules::nst_drop::configureSeed(*control, owner.valueTreeState);
     if (auxiliaryIndicator != nullptr) auxiliaryIndicator->onValueChanged = [this] { refreshInteractionState(); };

@@ -129,6 +129,15 @@ void CrossoverRangePage::ParameterGroup::enableHorizontalLayout()
         secondaryRow = std::make_unique<HeaderControlRow>(*this);
         secondaryRow->attach("sat-harmonics", true);
         secondaryRow->setScrollLabel("HARMNCS");
+        tertiaryRow = std::make_unique<HeaderControlRow>(*this);
+        tertiaryRow->attach("sat-dynamics", true);
+        tertiaryRow->setScrollLabel("DYNAMIC");
+    }
+    else if (blockIndex == int(ava::modules::chain::blocks::Id::mts))
+    {
+        secondaryRow = std::make_unique<HeaderControlRow>(*this);
+        secondaryRow->attach("mts-side", true);
+        secondaryRow->setScrollLabel("SATURN");
     }
 }
 
@@ -233,6 +242,10 @@ void CrossoverRangePage::groupBlockControls()
         // Every independent CHAIN module gets the same pinned first SCROLL
         // control; wide or repeated parameter rows remain horizontally usable.
         group->enableHorizontalLayout();
+        // SATURN carries the oversampling of its row in its own third line.
+        if (block.id == ava::modules::chain::blocks::Id::mts)
+            group->secondaryRow->setFooterField(std::make_unique<ChoiceControl>(owner.valueTreeState,
+                owner.config.makeRangeParameterId(rangeIndex, "mts.oversample"), "OVERSMP"));
         rows.insert(rows.begin() + std::ptrdiff_t(insertIndex), std::move(group));
     }
 }

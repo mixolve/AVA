@@ -267,11 +267,10 @@ LocalContinuousControl::LocalContinuousControl(const juce::String& title)
     valueBox = std::make_unique<ValueBoxComponent>(slider);
     // Preserve the existing macOS cursor-hide/deferred-reveal path on scroll drags.
     valueBox->setHideCursorOnDrag(true);
-    // The name and the existing 00–99 scroll position occupy separate rows.
+    // The name and the SCRL label occupy separate rows; the position is shown
+    // by the rail alone.
     valueBox->setIdleTextProvider([this] { return titleText; });
-    valueBox->displayTextProvider = [this] {
-        return juce::String(juce::roundToInt(valueBox->getDisplayedValue() * 99.0)).paddedLeft('0', 2);
-    };
+    valueBox->displayTextProvider = [] { return juce::String("SCRL"); };
     valueBox->setTextInputEnabled(false);
     // Dedicated scroll tiles use the same disabled caption colour when
     // their viewport has no overflow. Named content rows keep their caption.

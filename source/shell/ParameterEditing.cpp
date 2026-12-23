@@ -438,6 +438,7 @@ void ParameterField::mirrorBottomActions(const ParameterField& source)
             button->setButtonText(original->getButtonText());
             button->setComponentID(original->getComponentID());
             button->getProperties().set("actionSlot", original->getProperties()["actionSlot"]);
+            button->getProperties().set("controlHelp", original->getProperties()["controlHelp"]);
             addAndMakeVisible(*button);
             bottomActions.push_back(std::move(button));
         }
@@ -657,8 +658,9 @@ void ParameterField::layoutBottomAccessory(juce::Rectangle<int> bounds)
     }
 
     const auto strip = getInternalControlStrip(*this, bounds);
-    const auto total = juce::jmax(1, getQuickActionCount());
-    int slot = 0;
+    // Under a MENU value the buttons take the second row.
+    const auto total = menuValue != nullptr ? 2 : juce::jmax(1, getQuickActionCount());
+    int slot = menuValue != nullptr ? 1 : 0;
     if (bottomAccessory != nullptr)
     {
         bottomAccessory->setBounds(quickActionCell(bounds, slot++, total));

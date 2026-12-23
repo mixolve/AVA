@@ -65,7 +65,7 @@ private:
     ShiftProcessor shift;
     VarispeedProcessor varispeed;
     SibilProcessor sibil;
-    sat::Processor saturation;
+    sat::Processor saturation, mtsSide;
     declick::Processor declick;
     lcr::Processor centre;
     mts::Processor blur;

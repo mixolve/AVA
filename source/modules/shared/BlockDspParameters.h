@@ -41,6 +41,7 @@ struct BlockParameters final {
     ava::modules::comb::Parameters staticComb; // MTS, STATIC + LEVEL
     ava::modules::delay::Parameters haas; // MTS, STATIC + PHASE
     ava::modules::phase::Parameters haasShift;
+    ava::modules::sat::Parameters mtsSide; // MTS: SIDE
     gain::Order gainOrder = gain::defaultOrder;
 };
 }

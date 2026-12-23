@@ -96,18 +96,18 @@ CrossoverControlSpec timeControl(const char* suffix,
 
 // One tile, two settings: the shared name, then a value per row.
 // The tile shows one setting; MENU swaps its rows for a second one and BP.
-CrossoverControlSpec withMenu(CrossoverControlSpec spec, const char* suffix, const char* label)
-{
-    spec.menuSuffix = suffix;
-    spec.menuLabel = label;
-    return spec;
-}
-
 CrossoverControlSpec paired(CrossoverControlSpec spec, const char* suffix, const char* label, int decimals = 2)
 {
     spec.secondDecimals = decimals;
     spec.secondSuffix = suffix;
     spec.secondLabel = label;
+    return spec;
+}
+
+CrossoverControlSpec withMenu(CrossoverControlSpec spec, const char* suffix, const char* label)
+{
+    spec.menuSuffix = suffix;
+    spec.menuLabel = label;
     return spec;
 }
 
@@ -276,12 +276,6 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
         parameterControl("sat.drive", "IN-GAIN", 2),
         parameterControl("sat.even", "EVEN", 2),
         parameterControl("sat.odd", "ODD", 2),
-        withMenu(parameterControl("sat.make-side-lr", "SIDE-LR", 2), "sat.side-lr-bias", "BIAS"),
-        withMenu(parameterControl("sat.make-side-ms", "SIDE-MS", 2), "sat.side-ms-drive", "IN-GAIN"),
-        // Level dynamics of the saturation.
-        parameterControl("sat.dynamics", "DYN-AMT", 2),
-        paired(parameterControl("sat.dynamics-sensitivity", "DYN-CRV", 2), "sat.dynamics-knee", "KNEE"),
-        paired(parameterControl("sat.dynamics-attack", "TIMING", 2), "sat.dynamics-release", "RELEASE"),
         choiceControl("sat.oversample", "OVERSMP"),
         parameterControl("sat.mix", "MIX", 2),
         parameterControl("sat.output", "OUTPUT", 2),
@@ -293,6 +287,10 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
         parameterControl("sat.h6", "H6", 2),
         parameterControl("sat.h7", "H7", 2),
         parameterControl("sat.h8", "H8", 2),
+        // Level dynamics of the saturation.
+        startControlRow(parameterControl("sat.dynamics", "AMOUNT", 2)),
+        paired(parameterControl("sat.dynamics-sensitivity", "THRESH", 2), "sat.dynamics-knee", "KNEE"),
+        paired(parameterControl("sat.dynamics-attack", "TIMING", 2), "sat.dynamics-release", "RELEASE"),
     });
     addBlock(Id::declick, {
         parameterControl("dcl.sensitivity", "SENS", 1),
@@ -311,12 +309,13 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
     addBlock(Id::mts, {
         paired(choiceControl("mts.type", "TYPE"), "mts.mode", "MODE"),
         paired(parameterControl("mts.protect", "PROTECT", 0), "mts.protect-top", "TOP", 0),
-        startControlRow(paired(parameterControl("comb.count", "BANDS", 0), "comb.mix", "MIX")),
+        paired(parameterControl("comb.count", "BANDS", 0), "comb.mix", "MIX"),
         parameterControl("comb.shift", "SHIFT", 0),
-        startControlRow(paired(parameterControl("mts.amount", "AMOUNT", 2), "mts.width", "WIDTH", 0)),
+        paired(parameterControl("mts.amount", "AMOUNT", 2), "mts.width", "WIDTH", 0),
         parameterControl("mts.seed", "SEED", 0),
         parameterControl("mts.period", "MOVE", 0),
         paired(choiceControl("mts.window", "WINDOW"), "mts.overlap", "OVERLAP"),
+        startControlRow(withMenu(parameterControl("mts.side", "SIDE", 2), "mts.side-mid", "MID")),
     });
     const auto nstControl = [](const char* suffix, const char* label)
     {

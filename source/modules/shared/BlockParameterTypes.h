@@ -97,8 +97,7 @@ enum class ParameterSlot : size_t
     satDelta,
     satDc,
     satAutoGain,
-    satMakeSideMs,
-    satMakeSideLr,
+    mtsSide,
     satH2Phase,
     satH3Phase,
     satH4Phase,
@@ -120,13 +119,12 @@ enum class ParameterSlot : size_t
     dclSensitivity, dclMaxWidth,
     dclDelta,
     nstSourceGain,
-    satEvenBypass, satOddBypass, satMakeSideLrBypass, satMakeSideMsBypass, satDynamicsBypass, satOversampleBypass,
+    satEvenBypass, satOddBypass, mtsSideBypass, satDynamicsBypass, satOversampleBypass,
     satH1Bypass, satH2Bypass, satH3Bypass, satH4Bypass, satH5Bypass, satH6Bypass, satH7Bypass, satH8Bypass,
-    satSideLrBias,
-    satSideMsDrive,
+    mtsSideBalance, mtsSideMid,
     lcrMethod, lcrWindow, lcrOverlap, lcrSmooth, lcrMaskSmooth,
     lcrCenter, lcrCenterMute, lcrSides, lcrSidesMute, lcrLeft, lcrRight,
-    mtsAmount, mtsSeed, mtsWindow, mtsOverlap, mtsProtect, mtsPeriod, mtsMove, mtsMode, mtsWidth, mtsType, mtsHaasLeft, mtsHaasRight, mtsProtectTop,
+    mtsAmount, mtsSeed, mtsWindow, mtsOverlap, mtsProtect, mtsPeriod, mtsMove, mtsMode, mtsWidth, mtsType, mtsHaasLeft, mtsHaasRight, mtsProtectTop, mtsOversample,
     count
 };
 

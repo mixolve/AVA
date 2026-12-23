@@ -680,6 +680,16 @@ void HeaderControlRow::setScrollActions(ScrollAction first, ScrollAction second,
         }
 }
 
+void HeaderControlRow::setFooterField(std::unique_ptr<ParameterField> field)
+{
+    if (scrollControl == nullptr) return;
+    scrollControl->setBypassIndicatorVisible(false);
+    scrollControl->getProperties().set("footerValue", true);
+    // The third line has room for the value alone: the tile keeps one name.
+    scrollControl->getProperties().set("sharedValueTitle", true);
+    scrollControl->setBottomValue(std::move(field));
+}
+
 void HeaderControlRow::setNameTabs(std::initializer_list<ParameterField::BottomAction> tabs)
 {
     if (scrollControl == nullptr) return;

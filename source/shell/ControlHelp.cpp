@@ -102,15 +102,15 @@ constexpr Hint parameters[] {
     {"sat.dynamics-release", "Dynamics release time, in ms"},
     {"sat.dynamics-sensitivity", "Dynamics threshold: level of half effect, in dB"},
     {"sat.dynamics-knee", "Dynamics knee: transition width, in dB"},
-    {"sat.make-side-lr", "Side from left/right: mix of the effect"},
-    {"sat.side-ms-drive", "Side from mid/side: extra input gain on top of IN-GAIN, Mid unchanged"},
-    {"sat.side-lr-bias", "Side from left/right: largest level shift of each channel, in dB"},
-    {"sat.make-side-ms", "Side from mid/side: width from half-wave differences"},
+    {"mts.side", "Side width: how far the two passes bend apart, in dB"},
+    {"mts.side-mid", "How far SIDE reaches into the Mid: 0 leaves it alone"},
+    {"mts.side-balance", "Keeps SIDE from making one channel louder"},
     {"dcl.sensitivity", "Sensitivity of click detection"},
     {"dcl.width", "Longest click to repair, in ms"},
     {"dcl.delta", "Delta: plays only the removed clicks"},
     {"mts.amount", "RANDOM strength"},
     {"mts.seed", "Which fixed random pattern"},
+    {"mts.oversample", "Oversampling of SIDE: less aliasing, more CPU and latency"},
     {"mts.mode", "Channels differ by PHASE or by LEVEL across frequency"},
     {"mts.type", "STATIC: regular comb. RANDOM: random pattern"},
     {"mts.width", "LEVEL: width of a band going to one side"},
@@ -399,6 +399,8 @@ juce::String scrollHint(const juce::String& id, const juce::String& title)
     if (id == "host-slots-scroll") return "Automation slots";
     if (id == "pinned-instance-vertical-scroll") return "Vertical scroll";
     if (title == "HARMNCS") return "Harmonics";
+    if (title == "DYNAMIC") return "Saturation dynamics";
+    if (title == "SATURN") return "Stereo from saturation";
     if (title == "ACTIONS") return "Generation actions";
     if (title == "MODULES") return "Modules";
     if (title == "INSTS") return "Scrolls the instances. I, U, P switch this row";
