@@ -31,7 +31,14 @@ void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
     reverseStepClickPending = false;
     sortNamePointerDown = false;
     nameClickDown = false;
-    if ((onNameClick || onNameDrag) && isEnabled() && !textInputActive && !quickActionsOpen()
+    // Where the press on the name already acts, the menu opens alongside it.
+    if (opensControlMenu() && selectsByName() && event.originalComponent == this
+        && event.mods.isLeftButtonDown() && !event.mods.isAnyModifierKeyDown()
+        && !event.mods.isPopupMenu() && getSelectionNameBounds().contains(point))
+        showControlMenu();
+    const bool opensMenu = opensControlMenu() && !selectsByName();
+    // A control that is off can still be picked into the menu cell.
+    if ((opensMenu || ((onNameClick || onNameDrag) && isEnabled())) && !textInputActive && !quickActionsOpen()
         && event.originalComponent == this && event.mods.isLeftButtonDown()
         && !event.mods.isAnyModifierKeyDown() && !event.mods.isPopupMenu()
         && getSelectionNameBounds().contains(point))
@@ -87,6 +94,8 @@ void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
     const auto emptyStrip = !hasBottomInternalControls()
         && (fieldForStrip == nullptr || fieldForStrip->getBottomComponentCount() == 0);
     const bool inFooter = !valueInFooter() && reservesInternalControlRow(*this, getValueBounds())
+        && !(getParentComponent() != nullptr
+             && bool(getParentComponent()->getProperties().getWithDefault("menuOnlyFooter", false)))
         && getInternalControlStrip(*this, getValueBounds()).contains(point);
     if (inFooter && (emptyStrip || (fieldForStrip != nullptr && fieldForStrip->hasQuickButton()))
         && !isBypassIndicatorAt(point)) return;
@@ -264,6 +273,19 @@ void ValueBoxComponent::mouseDrag(const juce::MouseEvent& event)
 
 }
 
+bool ValueBoxComponent::opensControlMenu() const
+{
+    return findParentComponentOfClass<ParameterField>() != nullptr
+        && !bool(getProperties().getWithDefault("embeddedValueRow", false));
+}
+
+void ValueBoxComponent::showControlMenu()
+{
+    if (auto* field = findParentComponentOfClass<ParameterField>())
+        if (auto* editor = field->findParentComponentOfClass<AvaAudioProcessorEditor>())
+            editor->showControlMenu(*field);
+}
+
 void ValueBoxComponent::mouseUp(const juce::MouseEvent& event)
 {
     if (slotGesture.finish(*this, event)) return;
@@ -279,11 +301,13 @@ void ValueBoxComponent::mouseUp(const juce::MouseEvent& event)
             return;
         }
         const auto action = onNameClick;
-        const bool clicked = isEnabled() && !event.mouseWasDraggedSinceMouseDown()
+        const bool clicked = !event.mouseWasDraggedSinceMouseDown()
             && !event.mods.isPopupMenu() && !event.mods.isAnyModifierKeyDown()
             && getSelectionNameBounds().contains(event.getEventRelativeTo(this).getPosition());
         repaintValueOverlay(*this);
-        if (clicked && action) action();
+        if (!clicked) return;
+        if (opensControlMenu()) showControlMenu();
+        if (action && isEnabled()) action();
         return;
     }
     if (selectionGesture.finish(event)) return;

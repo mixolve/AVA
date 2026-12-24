@@ -1,7 +1,7 @@
 #pragma once
 
-#include "../dl/Processor.h"
-#include "../phs/Processor.h"
+#include "../delay/Processor.h"
+#include "../phase/Processor.h"
 #include <juce_dsp/juce_dsp.h>
 #include <array>
 #include <vector>

@@ -10,6 +10,8 @@ public:
     ~ParameterField() override;
     virtual juce::String getTitleText() const = 0;
     void setBottomAccessory(AccessoryButton* accessory);
+    // A button that is shown in the menu cell and not on the tile.
+    void addMenuButton(juce::Button& button);
     void enableQuickActions(ValueBoxComponent& value);
     bool hasQuickButton() const noexcept;
     bool hasQuickActions() const noexcept;
@@ -35,6 +37,15 @@ public:
     // With a menu value, MENU shares the footer with BP instead of hiding it.
     bool keepsIndicatorsInFooter() const noexcept { return menuValue != nullptr; }
     void mirrorBottomActions(const ParameterField& source);
+    // What the MENU page holds, for the MENU cell in the top left corner.
+    struct MenuItem
+    {
+        juce::String caption, help;
+        std::function<void()> click;
+        std::function<bool()> active, enabled;
+    };
+    std::vector<MenuItem> getMenuItems();
+    ParameterField* getMenuField() const noexcept { return menuValue.get(); }
     struct BottomAction { juce::String label; std::function<void()> action; std::function<bool()> isActive = {}; int slot = -1; bool passive = false; juce::String slotTarget {}; bool pinned = false; juce::String help {}; };
     void setBottomActions(std::initializer_list<BottomAction> actions);
     void setPermanentFooterActions(bool enabled);
@@ -108,6 +119,7 @@ private:
     bool rangeIndicatorsVisible = true;
     int bottomIndicatorSize = 8;
     AccessoryButton* bottomAccessory = nullptr;
+    std::vector<juce::Component::SafePointer<juce::Button>> menuButtons;
     juce::Component::SafePointer<juce::Component> bottomComponent;
     std::unique_ptr<ParameterField> ownedBottomValue, secondBottomValue;
     std::vector<std::unique_ptr<juce::Button>> bottomActions;

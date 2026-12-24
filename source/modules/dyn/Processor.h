@@ -14,7 +14,7 @@
 class DynModuleProcessor final : private juce::AudioProcessorValueTreeState::Listener
 {
 public:
-    explicit DynModuleProcessor(juce::AudioProcessor& ownerProcessor);
+    DynModuleProcessor(juce::AudioProcessor& ownerProcessor, bool spectral);
     ~DynModuleProcessor() override;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock);
@@ -38,6 +38,7 @@ public:
             return juce::jlimit(1.0, 1000.0, double(bpmParameter->load()));
         return hostTempoBpm.load();
     }
+    bool isSpectral() const noexcept { return spectralDomain; }
     bool isSpectralRange(size_t rangeIndex) const noexcept;
     bool isCorrelationRange(size_t rangeIndex) const noexcept;
     bool isTransientSustainRange(size_t rangeIndex) const noexcept;
@@ -59,6 +60,7 @@ private:
     std::atomic<float>* syncTypeParameter = nullptr;
     std::atomic<float>* bpmParameter = nullptr;
     juce::AudioProcessor& ownerProcessor;
+    const bool spectralDomain;
     ava::ModuleParameterHost moduleParameterHost;
     juce::AudioProcessorValueTreeState valueTreeState;
     dyn::dsp::ProcessorBank processorBank;

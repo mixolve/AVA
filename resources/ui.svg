@@ -306,17 +306,8 @@
       </g>
     </g>
   </g>
-  <rect id="palette-unit-accent" class="st36" x="112" y="108" width="20" height="20"/>
-  <rect id="palette-instance-accent" class="st30" x="140" y="108" width="20" height="20"/>
-  <rect id="palette-catalog-accent" class="st41" x="168" y="108" width="20" height="20"/>
   <rect id="palette-disabled-control" class="st39" x="224" y="108" width="20" height="20"/>
   <rect id="palette-routing-signal-line" class="st31" x="252" y="108" width="20" height="20"/>
-  <rect id="palette-module-cycle-1" class="st37" x="112" y="136" width="20" height="20"/>
-  <rect id="palette-module-cycle-2" class="st28" x="140" y="136" width="20" height="20"/>
-  <rect id="palette-module-cycle-3" class="st35" x="168" y="136" width="20" height="20"/>
-  <rect id="palette-module-cycle-4" class="st40" x="196" y="136" width="20" height="20"/>
-  <rect id="palette-module-cycle-5" class="st33" x="224" y="136" width="20" height="20"/>
-  <rect id="palette-module-cycle-6" class="st38" x="252" y="136" width="20" height="20"/>
   <path id="routing-petal" class="st34" d="M8,176h80v8H8v-8Z"/>
   <g id="routing-petal-raised-profile">
     <path class="st21" d="M8,192h80v2H8v-2Z"/>

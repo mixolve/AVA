@@ -2,169 +2,239 @@
 
 #include "Editor.h"
 #include "EditorStateSchema.h"
+#include "ChoiceControl.h"
 
-// MODULES: the header row that adds modules to the chain.
+// M: fixed cells in signal order, and the module picker displayed in the main viewport.
 class ModuleCatalog final : public juce::Component
 {
 public:
     struct Actions
     {
+        std::function<void(int cell)> openCell;
         std::function<void(int type)> insert;
-        // Puts the M / U / I / X tabs on the MODULES tile.
+        std::function<void(int uid, int cell)> move;
         std::function<void(HeaderControlRow&)> addHeaderTabs;
     };
 
-    ModuleCatalog(Actions actionsIn, juce::AudioProcessorValueTreeState& state)
-        : actions(std::move(actionsIn)), viewState(state.state),
-          catalogOrder(shell_editor_ui::moduleCatalogOrder(viewState))
+    explicit ModuleCatalog(Actions actionsIn)
+        : actions(std::move(actionsIn))
     {
         getProperties().set("disableDockSelection", true);
+        picker.getProperties().set("disableDockSelection", true);
+        picker.getProperties().set("modulePicker", true);
         addAndMakeVisible(block);
         row.attach("modules-catalog");
         row.setScrollLabel("MODULES");
         actions.addHeaderTabs(row);
-        for (const auto typeId : module_order::defaultCatalogOrder)
+        for (const auto& description : module_order::descriptions)
         {
-            const auto& type = module_order::descriptions[size_t(typeId)];
-            auto& tile = catalogTiles[size_t(type.id)];
-            tile = makeTile(type.id, type.name);
-            catalogGrid.addAndMakeVisible(*tile);
-            tile->setVisible(type.id != module_order::retired);
+            if (description.id == module_order::retired) continue;
+            auto tile = makeButton(description.name);
+            tile->setComponentID("module-type-" + juce::String(description.id));
+            tile->getProperties().set("controlHelp", "Add this module to the selected empty cell");
+            tile->onClick = [this, type = description.id] { actions.insert(type); };
+            picker.addAndMakeVisible(*tile);
+            pickerTiles[size_t(description.id)] = std::move(tile);
         }
-    }
-
-    ~ModuleCatalog() override
-    {
-        if (dragging) juce::Component::beginDragAutoRepeat(0);
     }
 
     bool containsTarget(const juce::Component* target) const { return row.containsTarget(target); }
-
-    void refreshIfChanged()
+    juce::Component& getPicker() noexcept { return picker; }
+    LocalContinuousControl* getHeader() const noexcept { return row.getScrollControl(); }
+    LocalContinuousControl* getModuleHeader(int uid) const
     {
-        if (dragging) return;
-        const auto saved = shell_editor_ui::moduleCatalogOrder(viewState);
-        if (saved == catalogOrder) return;
-        catalogOrder = saved;
-        layoutCatalog();
+        const auto found = headers.find(uid);
+        return found != headers.end() ? found->second.getComponent() : nullptr;
     }
 
-    void setNameAccent(juce::Colour accent) { ControlAppearance::setGroupNameAccent(block, accent); }
 
-    void resized() override { layoutCatalog(); }
-
-private:
-    std::unique_ptr<BoxTextButton> makeTile(int id, const juce::String& name)
+    void updateSlots(const ava::module_stack::Order& order, int selectedUid, int pendingCell,
+                     const std::map<int, LocalContinuousControl*>& moduleHeaders)
     {
-        auto tile = std::make_unique<BoxTextButton>();
-        tile->setButtonText(name);
-        tile->setTextJustification(juce::Justification::centred);
-        tile->setDragRequiresControl(false);
-        tile->setDragFromNameOnly(true);
-        tile->setComponentID("module-type-" + juce::String(id));
-        tile->getProperties().set("moduleCatalogTile", true);
-        tile->getProperties().set("singleLineText", true);
-        tile->getProperties().set("embeddedValueRow", true);
-        ControlAppearance::setGroupNameAccent(*tile, juce::Colours::transparentBlack);
-        tile->setClickOnRelease(BoxTextButton::ClickOnRelease::withoutFlash);
-        tile->onClick = [this, id, button = tile.get()]
-        {
-            if (dragging) return;
-            button->flashConfirmation();
-            const auto insert = actions.insert;
-            insert(id);
-        };
-        tile->onControlDragStarted = [this, button = tile.get()]
-        {
-            dragging = true;
-            catalogBeforeDrag = catalogOrder;
-            button->getProperties().set("routing.instance.dragging", true);
-            button->repaint();
-            juce::Component::beginDragAutoRepeat(40);
-        };
-        tile->onControlDrag = [this, id, button = tile.get()](const juce::MouseEvent& event, bool released)
-        {
-            handleDrag(id, *button, event, released);
-        };
-        return tile;
+        slots = order;
+        selected = selectedUid;
+        pending = pendingCell;
+        headers.clear();
+        for (const auto& [uid, header] : moduleHeaders)
+            if (header != nullptr) headers.emplace(uid, header);
+        layoutCells();
     }
 
-    void layoutCatalog()
+    int layoutPicker(int width, int visibleHeight)
     {
         const auto square = getSquareControlSize(*this);
         const auto gap = getUiGap(*this);
-        const auto step = square + gap;
-        const std::array<juce::Component*, 1> grid { &catalogGrid };
-        // Four catalog tiles share a horizontal row.
-        constexpr int columns = module_order::catalogColumns;
-        const std::array<int, 1> spans { columns };
-        block.setBounds(0, 0, getWidth(), square);
-        row.layoutInline(block.getLocalBounds(), grid, true, spans);
-        const int catalogRowHeight = controlContentRowHeight(square);
-        const int width = (square - 2 * controlEdgeInset - controlInnerGap) / 2;
-        std::vector<juce::Rectangle<int>> frames;
-        // Each block of six sits on an ordinary control tile.
-        for (size_t index = 0; index < catalogOrder.size(); index += 6)
-            frames.emplace_back(int(index / 6) * step, 0, square, square);
-        for (size_t index = 0; index < catalogOrder.size(); ++index)
+        const auto horizontalStep = square + gap;
+        const auto height = controlContentRowHeight(square) + 2 * controlEdgeInset;
+        const auto verticalStep = height + gap;
+        int rows = 0;
+        for (size_t column = 0; column < module_order::pickerColumns.size(); ++column)
         {
-            const juce::Rectangle<int> cell(int(index / 6) * step + controlEdgeInset
-                + int(index % 6 / 3) * (width + controlInnerGap),
-                controlEdgeInset + int(index % 3) * (catalogRowHeight + controlInnerGap), width, catalogRowHeight);
-            const int type = catalogOrder[index];
-            if (type < 0 || type == module_order::retired) frames.push_back(cell);
-            else catalogTiles[size_t(type)]->setBounds(cell);
+            int used = 0;
+            for (const auto type : module_order::pickerColumns[column])
+                if (type >= 0)
+                    if (auto* tile = pickerTiles[size_t(type)].get())
+                        tile->setBounds(int(column) * horizontalStep, used++ * verticalStep, square, height);
+            rows = juce::jmax(rows, used);
         }
-        catalogGrid.setEmptySlots(std::move(frames));
+        const int bottom = juce::jmax(visibleHeight - height, rows * verticalStep);
+        const auto lastColumn = juce::jmax(int(module_order::pickerColumns.size()),
+                                           (width + gap) / horizontalStep - 1);
+        if (auto* tile = pickerTiles[size_t(module_order::ana)].get())
+            tile->setBounds(0, bottom, square, height);
+        if (auto* tile = pickerTiles[size_t(module_order::declick)].get())
+            tile->setBounds(lastColumn * horizontalStep, 0, square, height);
+        return bottom + height;
     }
 
-    void previewCatalogMove(int id, juce::Point<int> point)
+    void revealModule(int uid)
     {
-        const int step = getSquareControlSize(*this) + getUiGap(*this);
-        const int catalogRowHeight = controlContentRowHeight(getSquareControlSize(*this));
-        const int gridRow = juce::jlimit(0, 2, (point.y - controlEdgeInset) / (catalogRowHeight + controlInnerGap));
-        const int x = juce::jmax(0, point.x);
-        const int column = (x % step >= getSquareControlSize(*this) / 2) ? 1 : 0;
-        const int target = 6 * (x / step) + 3 * column + gridRow;
-        if (!juce::isPositiveAndBelow(target, int(catalogOrder.size()))) return;
-
-        // Preview against the original cell placement.
-        auto next = catalogBeforeDrag;
-        const auto source = std::find(next.begin(), next.end(), id);
-        if (source == next.end()) return;
-        std::swap(*source, next[size_t(target)]);
-        if (next == catalogOrder) return;
-        catalogOrder = next;
-        layoutCatalog();
+        if (const auto* slot = ava::module_stack::find(slots, uid); slot != nullptr && slot->shown)
+        {
+            // Show the page that holds the module.
+            const auto stride = tileHeightForRows(1) + getUiGap(*this);
+            const auto page = juce::jmax(1, (row.viewport.getHeight() + getUiGap(*this)) / stride) * stride;
+            row.viewport.setViewPosition(0, slot->cell * stride / page * page);
+        }
     }
 
-    void handleDrag(int id, BoxTextButton& button, const juce::MouseEvent& event, bool released)
+    void dragToCell(int uid, const juce::MouseEvent& event, bool released)
     {
-        if (!dragging) return;
         const auto point = row.viewport.getLocalPoint(event.eventComponent, event.getPosition());
         const bool inside = row.viewport.isShowing() && row.viewport.getLocalBounds().contains(point);
         const auto gap = getUiGap(*this);
         if (inside && !released) row.viewport.autoScroll(point.x, point.y, 2 * gap, gap);
-        if (inside) previewCatalogMove(id, catalogGrid.getLocalPoint(&row.viewport, point));
+        const auto local = row.content.getLocalPoint(&row.viewport, point);
+        const auto target = inside ? local.y / (tileHeightForRows(1) + gap) : -1;
+        for (int index = 0; index < int(cells.size()); ++index)
+        {
+            const bool highlight = !released && target == index && cells[size_t(index)].uid != uid;
+            auto& cell = cells[size_t(index)];
+            if (cell.module != nullptr) cell.module->setDropHighlighted(highlight);
+            if (cell.empty != nullptr) cell.empty->setHighlighted(highlight || pending == index);
+        }
         if (!released) return;
+        if (juce::isPositiveAndBelow(target, int(cells.size()))
+            && cells[size_t(target)].empty != nullptr
+            && cells[size_t(target)].uid != uid)
+            actions.move(uid, target);
+    }
 
-        button.getProperties().set("routing.instance.dragging", false);
-        button.repaint();
-        juce::Component::beginDragAutoRepeat(0);
-        dragging = false;
-        if (!inside) catalogOrder = catalogBeforeDrag;
-        layoutCatalog();
-        if (catalogOrder != catalogBeforeDrag)
-            viewState.setProperty(shell_editor_ui::moduleCatalogOrderKey,
-                                  shell_editor_ui::serialiseCatalogLayout(catalogOrder), nullptr);
+    void resized() override { layoutCells(); }
+
+private:
+    class EmptyCell final : public juce::Button
+    {
+    public:
+        EmptyCell() : juce::Button("empty-module-cell")
+        {
+            setWantsKeyboardFocus(false);
+            setMouseClickGrabsKeyboardFocus(false);
+            setMouseCursor(juce::MouseCursor::PointingHandCursor);
+            getProperties().set("emptyModuleCell", true);
+            getProperties().set("controlHelp", "Click to choose a module for this cell");
+        }
+        void setHighlighted(bool next)
+        {
+            if (highlighted == next) return;
+            highlighted = next;
+            repaint();
+        }
+        void paintButton(juce::Graphics& graphics, bool hovered, bool pressed) override
+        {
+            ControlAppearance style;
+            if (highlighted || hovered || pressed) style.frameColour = uiWhite;
+            style.paint(graphics, getLocalBounds(), this);
+        }
+    private:
+        bool highlighted = false;
+    };
+
+    struct Cell
+    {
+        std::unique_ptr<EmptyCell> empty;
+        juce::Component::SafePointer<LocalContinuousControl> module;
+        int uid = -1;
+    };
+
+    static std::unique_ptr<BoxTextButton> makeButton(const juce::String& name)
+    {
+        auto tile = std::make_unique<BoxTextButton>();
+        tile->setButtonText(name);
+        tile->setTextJustification(juce::Justification::centred);
+        tile->setClickOnRelease(BoxTextButton::ClickOnRelease::withoutFlash);
+        tile->getProperties().set("pushPicksItem", true);
+        tile->getProperties().set("singleLineText", true);
+        return tile;
+    }
+
+    void ensureCell(int index)
+    {
+        auto& cell = cells[size_t(index)];
+        if (cell.empty != nullptr) return;
+        cell.empty = std::make_unique<EmptyCell>();
+        cell.empty->onClick = [this, index] { actions.openCell(index); };
+    }
+
+    void layoutCells()
+    {
+        const auto gap = getUiGap(*this);
+        const auto height = tileHeightForRows(1);
+        // Under the two-row M/U/I tile.
+        int count = juce::jmax(1, (getHeight() - tileHeightForRows(2)) / (height + gap));
+        for (const auto& slot : slots)
+            if (slot.shown) count = juce::jmax(count, slot.cell + 2);
+        count = juce::jlimit(1, ava::module_stack::maximumSlotsPerBand, count);
+        std::vector<juce::Component*> controls(size_t(count), nullptr);
+        std::array<const ava::module_stack::Slot*, ava::module_stack::maximumSlotsPerBand> filled {};
+        std::array<int, ava::module_stack::maximumSlotsPerBand> orderIndices {};
+        size_t chainIndex = 0;
+        for (const auto& slot : slots)
+            if (slot.shown && juce::isPositiveAndBelow(slot.cell, int(filled.size())))
+            {
+                filled[size_t(slot.cell)] = &slot;
+                orderIndices[size_t(slot.cell)] = int(chainIndex++);
+            }
+        for (int index = 0; index < count; ++index)
+        {
+            ensureCell(index);
+            auto& cell = cells[size_t(index)];
+            const auto* slot = filled[size_t(index)];
+            cell.uid = slot != nullptr ? slot->uid : -1;
+            const auto found = headers.find(cell.uid);
+            cell.module = found != headers.end() ? found->second.getComponent() : nullptr;
+            cell.empty->setVisible(cell.module == nullptr);
+            if (cell.module == nullptr)
+            {
+                cell.empty->setEnabled(slot == nullptr);
+                cell.empty->setHighlighted(pending == index);
+                controls[size_t(index)] = cell.empty.get();
+                continue;
+            }
+            auto* header = cell.module.getComponent();
+            header->setVisible(true);
+            header->setSelectionHighlighted(slot->uid == selected && pending < 0);
+            controls[size_t(index)] = header;
+        }
+        for (int index = count; index < int(cells.size()); ++index)
+        {
+            auto& cell = cells[size_t(index)];
+            cell.uid = -1;
+            cell.module = nullptr;
+            if (cell.empty != nullptr) cell.empty->setVisible(false);
+        }
+        block.setBounds(getLocalBounds());
+        const std::vector<int> heights(controls.size(), height);
+        row.layoutInline(block.getLocalBounds(), controls, true, {}, heights);
     }
 
     const Actions actions;
-    juce::ValueTree& viewState;
-    shell_editor_ui::CatalogLayout catalogOrder, catalogBeforeDrag {};
     BackgroundClickComponent block;
-    HeaderControlRow row {block};
-    DockSlotContent catalogGrid;
-    std::array<std::unique_ptr<BoxTextButton>, module_order::descriptions.size()> catalogTiles;
-    bool dragging = false;
+    HeaderControlRow row {block, true};
+    juce::Component picker;
+    std::array<std::unique_ptr<BoxTextButton>, module_order::descriptions.size()> pickerTiles;
+    std::array<Cell, ava::module_stack::maximumSlotsPerBand> cells;
+    ava::module_stack::Order slots;
+    std::map<int, juce::Component::SafePointer<LocalContinuousControl>> headers;
+    int selected = -1, pending = -1;
 };

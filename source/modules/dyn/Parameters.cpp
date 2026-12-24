@@ -112,7 +112,7 @@ juce::String formatParameterValue(const float value)
 
 }
 
-juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
+juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout(const bool spectral)
 {
     using Layout = juce::AudioProcessorValueTreeState::ParameterLayout;
     using ava::modules::parameters::makeBoolParameter;
@@ -145,7 +145,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
                                                          : entry.slot == ParameterSlot::truePeakRate ? juce::StringArray { "04", "08", "16" }
                                                          : juce::String(spec.suffix).endsWith("-mode") ? juce::StringArray { "MS", "NOTE" }
                                                          : ava::modules::parameters::getTimeNoteChoices(),
-                                                     juce::roundToInt(spec.defaultValue)));
+                                                     entry.slot == ParameterSlot::domain ? int(spectral) : juce::roundToInt(spec.defaultValue)));
             else
                 group->addChild(makeFloatParameter(
                     parameterId, parameterName,
@@ -249,13 +249,10 @@ ControlPolicy getControlPolicy(const juce::AudioProcessorValueTreeState& state, 
     const auto spectralOnly = suffix == "fft-size" || suffix == "fft-overlap" || suffix == "spectral-slope";
     const auto timeOnly = suffix == "morph" || suffix == "clip-knee" || suffix == "feedback";
     const auto transientSustainOnly = suffix == "trans-gain" || suffix == "sust-gain" || suffix == "retrigger";
-    result.visible = (!spectralOnly || spectral) && (!timeOnly || (!spectral && !transientSustain))
-        && (!transientSustainOnly || transientSustain) && (!suffix.startsWith("corr-") || correlation);
     // TENSION is also available in TRANS/SUST. Only COMP/CLIP-specific
     // processing controls remain disabled in TRANS/SUST.
     static const juce::StringArray compClipParameters { "morph", "clip-knee", "ratio", "feedback", "range", "range-curve" };
     const auto compClipOnly = compClipParameters.contains(suffix);
-    result.visible = result.visible && (!transientSustain || !compClipOnly);
     result.enabled = (!spectralOnly || spectral) && (!timeOnly || !spectral)
         && (!transientSustainOnly || transientSustain) && (!transientSustain || !compClipOnly)
         && (!suffix.startsWith("corr-") || correlation);

@@ -1,5 +1,6 @@
 #include "Editor.h"
 #include "FilterSection.h"
+#include "FilterOrderState.h"
 #include "../modules/eql/Processor.h"
 
 #include <algorithm>
@@ -200,34 +201,32 @@ void AvaAudioProcessorEditor::handleFilterDrag(const int filterIndex, juce::Poin
     if (!released) filterViewport.autoScroll(juce::roundToInt(viewportPoint.x), juce::roundToInt(viewportPoint.y),
         2 * getUiGap(*this), getUiGap(*this));
     const auto inViewport = filterViewport.getLocalBounds().toFloat().contains(viewportPoint);
-    // EQL filter headers are now children of their own horizontal viewport.
-    // Hit-test in screen coordinates (not the former filterContent parent),
-    // and auto-scroll that row while dragging a header near either edge.
-    auto* headerRow = eqlScrollRows[1].get();
-    bool inRow = false;
-    if (headerRow != nullptr)
-    {
-        auto rowPoint = headerRow->viewport.getLocalPoint(nullptr, screenPosition);
-        inRow = headerRow->viewport.getLocalBounds().toFloat().contains(rowPoint);
-        if (!released && inRow)
-            headerRow->viewport.autoScroll(juce::roundToInt(rowPoint.x), juce::roundToInt(rowPoint.y),
-                2 * getUiGap(*this), getUiGap(*this));
-    }
-    int destination = -1;
+    // Filter headers share the wrapped module grid. Only the outer module
+    // viewport scrolls, so hit-test the actual header bounds on screen.
     for (int index = 0; index < activeCount; ++index) {
         auto& header = *filterSections[size_t(index)]->header;
-        const auto over = inViewport && inRow && header.getScreenBounds().toFloat().contains(screenPosition);
+        const auto over = inViewport && header.isShowing() && header.getScreenBounds().toFloat().contains(screenPosition);
         header.setDragTargetHighlighted(over && index != filterDragSourceIndex);
-        if (over) destination = index;
     }
     if (!released) return;
     const auto source = filterDragSourceIndex;
     cancelFilterDrag();
-    if (destination < 0 || destination == source) return;
-    const auto from = getFilterOrderPositionForIndex(source), to = getFilterOrderPositionForIndex(destination);
-    if (from < 0 || to < 0) return;
-    std::vector<int> order(filterDisplayOrder.begin(), filterDisplayOrder.begin() + activeCount);
-    order.erase(order.begin() + from);
-    order.insert(order.begin() + to, source);
-    applyFilterSortOrder(order);
+    // Onto a free cell the filter moves; onto another filter the two change places.
+    if (inViewport)
+        if (const auto cell = eqlEmptyCells.cellAt(screenPosition); cell >= 0)
+            moveFilterToCell(source, cell);
+}
+
+void AvaAudioProcessorEditor::moveFilterToCell(const int filterIndex, const int cell)
+{
+    const auto position = getFilterOrderPositionForIndex(filterIndex);
+    if (position < 0 || cell < 0) return;
+    filterCells = shell_filter_order_state::fitCells(filterCells, getActiveFilterCount());
+    shell_filter_order_state::moveToCell(filterDisplayOrder, filterCells, position, cell);
+    storeEditorUiState();
+    storeFilterDisplayOrderToValueTree();
+    updateSectionStates();
+    resized();
+    scheduleHistorySnapshot();
+    audioProcessor.notifyHostOfStateChange();
 }

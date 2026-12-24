@@ -16,7 +16,7 @@ int editorPropertyPolicy(const juce::Identifier& property)
             AvaAudioProcessor::oscEnabledStateKey, AvaAudioProcessor::oscInputPortStateKey,
             AvaAudioProcessor::oscOutputHostStateKey, AvaAudioProcessor::oscOutputPortStateKey })
         if (property == juce::Identifier(name)) { policy = preservedPreference; break; }
-    for (const auto* name : { "zoom_step", "editor_rows", "dock_hidden", "scroll.routing.x", "scroll.routing.y", "control_help_enabled" })
+    for (const auto* name : { "zoom_step", "dock_hidden", "scroll.routing.x", "scroll.routing.y", "control_help_enabled" })
         if (property == shell_editor_ui::key(name)) { policy = preservedPreference; break; }
     if (property == shell_editor_ui::controlTextureSeedKey) policy = preservedPreference;
     const auto name = property.toString();
@@ -34,7 +34,7 @@ int editorPropertyPolicy(const juce::Identifier& property)
         || property == juce::Identifier(AvaAudioProcessor::abCompareSnapshotBStateKey)
         || property == juce::Identifier(AvaAudioProcessor::abCompareActiveSlotStateKey)
         || name.startsWith("ava.editor.ui.")
-        || (name.startsWith("ava.editor.eql.band_") && name.endsWith(".filter_display_order"))
+        || (name.startsWith("ava.editor.eql.band_") && (name.endsWith(".filter_display_order") || name.endsWith(".filter_display_order.cells")))
         || (name.startsWith("ava.crossover.")
             && (name.endsWith(".visible_band_index")
                 || name.endsWith(".page_scroll_y") || name.endsWith(".has_ui_state"))))

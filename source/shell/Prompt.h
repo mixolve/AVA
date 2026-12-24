@@ -65,6 +65,3 @@ std::unique_ptr<PromptComponent> makeClipboardPrompt(juce::Rectangle<int> anchor
                                                       std::function<void()> onClose);
 
 std::unique_ptr<juce::Component> makeAboutPanel(juce::String markdownText, std::function<void()> onBack);
-
-std::unique_ptr<juce::Component> makeModuleColoursPanel(std::function<juce::ValueTree&()> getState,
-                                                       std::function<void()> onClose);

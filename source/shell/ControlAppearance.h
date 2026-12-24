@@ -8,9 +8,6 @@ void paintControlFill(juce::Graphics&, juce::Rectangle<int>, juce::Colour,
 
 struct ControlAppearance
 {
-    static constexpr int nameAccentColourId = 0x200a010;
-    static juce::Colour inheritedNameAccent(const juce::Component&);
-    static void setGroupNameAccent(juce::Component&, juce::Colour);
 
     bool frameVisible = true;
     juce::Colour fillColour = juce::Colour(0xff444444);

@@ -137,7 +137,7 @@ constexpr Hint parameters[] {
     {"mts.protect-top", "Above this frequency nothing is widened; 20000: off"},
     {"lcr.center", "Volume of what left and right share"},
     {"lcr.sides", "Volume of what is left over on both sides"},
-    {"lcr.left", "Leftover volume apart: top is left, bottom is right"},
+    {"lcr.left", "Volume of the leftover on the left"},
     {"lcr.right", "Volume of the leftover on the right"},
     {"lcr.method", "CENTRE: middle only. PRIMARY: all shared sound, in place"},
     {"lcr.window", "Window in samples (= added delay); below: overlap"},
@@ -221,12 +221,10 @@ constexpr Hint parameters[] {
 };
 
 constexpr Hint controls[] {
-    {"COLORS", "Opens the page where control and module colours are chosen"},
     {"CONNECT", "Opens unit linking and OSC settings"},
     {"ROUTING", "Opens the editor for serial and parallel signal routing"},
     {"SLOTS", "Opens the list of DAW automation slots and OSC addresses"},
     {"ABOUT", "Opens version and licence information"},
-    {"AT", "About: version and licences"},
     {"HISTORY", "Undoes or redoes your last changes"},
     {"UNDO", "Takes back the last change"},
     {"REDO", "Restores the change you just undid"},
@@ -234,14 +232,11 @@ constexpr Hint controls[] {
     {"BYPASS", "Turns all processing of this unit off, to compare with the raw input"},
     {"COPY", "Copies the routing and settings of the whole unit"},
     {"PASTE", "Replaces this unit with the copied setup"},
-    {"CA", "Folds all modules, or unfolds them all"},
     {"ZOOM", "Makes the whole interface larger or smaller. 100 is normal"},
     {"WINDOW", "Window height"},
-    {"WIN-S", "Window height in rows"},
     {"HEIGHT", "Plugin window height in rows"},
     {"DOCK", "Dock slot count when the dock is collapsed"},
     {"OSC", "Open Sound Control remote on or off"},
-    {"HOST&PORTS", "OSC network address and ports"},
     {"INPORT", "Input port for OSC"},
     {"OUTPORT", "Output port for OSC"},
     {"HOST", "Computer name or IP address that receives OSC messages"},
@@ -251,16 +246,15 @@ constexpr Hint controls[] {
     {"LINKING", "Shows which units send to and receive from this one"},
     {"SENT", "Sent to: unit and track"},
     {"RCVED", "Received from: unit and track"},
-    {"INSLINK", "Instance link partner"},
     {"CH-IN", "Input channels of this instance"},
     {"MUT", "Mute: silences the output"},
     {"SOL", "Solo of this instance"},
-    {"NOTE-S", "Note sync: DAW tempo or your own"},
+    {"TMSYNC", "Note sync: DAW tempo or your own"},
     {"BPM", "Beats per minute: your own tempo"},
     {"XOVERS", "Crossover split point count"},
     {"AUTO-S", "Auto solo of the selected band"},
-    {"MODE-S", "Solo mode: exclusive or inclusive"},
-    {"PRESETS", "Loads a saved state of the whole unit"},
+    {"BSMODE", "Solo mode: exclusive or inclusive"},
+    {"PRESETS", "Saved states of the whole unit"},
     {"FILTER TYPE", "Filter type"},
     {"FILTER ORDER", "Filter order. Higher gives a steeper slope"},
     {"FILTER FREQ", "Filter frequency"},
@@ -268,7 +262,7 @@ constexpr Hint controls[] {
     {"FILTER GAIN", "Filter gain in dB, or phase angle with PH on"},
     {"SORT", "Reorders the filters by frequency and type"},
     {"POS", "Shows the current stereo rotation angle and right-channel flip"},
-    {"SYNC", "Shares the detection settings with another SBL, so both find S sounds the same way"},
+    {"SYNC", "Shares the detection settings with another SIBIL, so both find S sounds the same way"},
     {"BP", "Skips this module without losing its settings"},
     {"DROP", "Drop an audio file here, or click to load one, as the NST source"},
     {"ACTIONS", "Starts or stops generating audio"},
@@ -303,23 +297,24 @@ constexpr Hint controls[] {
 
 constexpr Hint modules[] {
     {"EQL", "Equalizer: editable filters"},
-    {"DYN", "Dynamics: compressor, clipper, transient shaper"},
+    {"DYN-T", "Dynamics on the waveform: compressor, clipper, transient shaper"},
+    {"DYN-S", "Dynamics on the spectrum, by frequency or correlation"},
     {"NST", "NST generator: new audio from a file and a prompt"},
     {"SAT", "Saturation: distortion by harmonics"},
-    {"SBL", "Sibilance: separates S sounds"},
-    {"LSN", "Listen: left, right, mid or side monitoring"},
-    {"GN", "Gain: stereo, left, right, mid, side volume"},
-    {"DL", "Delay: moves channels in time"},
-    {"PHS", "Phase: rotates channel phase"},
+    {"SIBIL", "Sibilance: separates S sounds"},
+    {"LISTEN", "Listen: left, right, mid or side monitoring"},
+    {"GAINS", "Gain: stereo, left, right, mid, side volume"},
+    {"DELAY", "Delay: moves channels in time"},
+    {"PHASE", "Phase: rotates channel phase"},
     {"PAN", "Panorama: places left and right inputs"},
-    {"MSB", "Mid/side balance: pans mid and side"},
+    {"MSBAL", "Mid/side balance: pans mid and side"},
     {"ORT", "Orthogonal rotation of the stereo image"},
-    {"SHR", "Shear: adds one channel into the other"},
-    {"RCT", "Rectifier: half-wave or full-wave"},
+    {"SHEAR", "Shear: adds one channel into the other"},
+    {"RECT", "Rectifier: half-wave or full-wave"},
     {"CMB", "Comb widener: two complementary comb filters"},
-    {"SFT", "Pitch shifter above a split frequency"},
-    {"VSD", "Varispeed: speed of each note or hit"},
-    {"DCL", "Declicker: repairs short clicks"},
+    {"FSHIFT", "Pitch shifter above a split frequency"},
+    {"VSPEED", "Varispeed: speed of each note or hit"},
+    {"DECLICK", "Declicker: repairs short clicks"},
     {"LCR", "Splits stereo into centre and sides, sets each volume"},
     {"MTS", "Mono to stereo: regular comb or random pattern"},
     {"ANA", "Analyzer: meters, waveform, spectrum, correlation"},
@@ -328,19 +323,15 @@ constexpr Hint modules[] {
 constexpr Hint identities[] {
     {"dock-sort-overlay", "Drag a pinned tile to a new place in the dock"},
     {"position-readout", "Shows the current stereo rotation angle and right-channel flip"},
-    {"sample-rate", "Sample rate of the DAW and the delay the plugin adds"},
-    {"status", "FREE: the OSC input port is available. BUSY: something else is using it"},
-    {"preset-list", "Click a preset to load the unit settings"},
     {"unit-preset-add", "Add: saves the unit as a new preset"},
     {"unit-preset-save", "Save: overwrites the selected preset"},
     {"unit-preset-rename", "Rename the selected preset"},
     {"unit-preset-default", "Preset that new plugin instances start with"},
     {"unit-preset-delete", "Delete the selected preset"},
     {"unit-preset-folder", "Set folder: where this unit reads and saves presets"},
-    {"eql-filter-add", "Adds a new filter and selects it"},
-    {"eql-filter-delete", "Delete the selected filter"},
-    {"eql-filter-copy", "Copy the selected filter"},
-    {"eql-filter-paste", "Paste onto the selected filter"},
+    {"sample-rate", "Sample rate of the DAW and the delay the plugin adds"},
+    {"status", "FREE: the OSC input port is available. BUSY: something else is using it"},
+    {"preset-list", "Click a preset to load the unit settings"},
     {"ALL\nCOPY", "Copy all filters"},
     {"ALL\nPASTE", "Paste all filters"},
     {"module-copy-settings", "Copies the settings of this module"},
@@ -366,10 +357,8 @@ constexpr Hint identities[] {
     {"dock-vertical", "Turns the small dock window between horizontal and vertical"},
     {"routing-back", "Goes back from ROUTING to the main page"},
     {"about-back", "Goes back from ABOUT to the main page"},
-    {"colors-back", "Goes back from COLORS to the main page"},
     {"routing-vertical-scroll", "Scrolls the routing graph up and down"},
     {"routing-horizontal-scroll", "Scrolls the routing graph left and right"},
-    {"colors-vertical-scroll", "Scrolls the colour list up and down"},
 };
 
 template <size_t N>
@@ -413,10 +402,6 @@ juce::String scrollHint(const juce::String& id, const juce::String& title)
 {
     if (id == "quick-access-scroll") return "Dock";
     if (id == "host-slots-scroll") return "Automation slots";
-    if (id == "pinned-instance-vertical-scroll") return "Vertical scroll";
-    if (title == "HARMNCS") return "Harmonics";
-    if (title == "DYNAMIC") return "Saturation dynamics";
-    if (title == "SATURN") return "Stereo from saturation";
     if (title == "ACTIONS") return "Generation actions";
     if (title == "MODULES") return "Modules";
     if (title == "INSTS") return "Scrolls the instances. I, U, P switch this row";
@@ -462,11 +447,13 @@ juce::String embeddedActionHint(juce::Button& button)
     if (button.getComponentID() == "module-up") return "Up: earlier in the signal chain";
     if (button.getComponentID() == "module-down") return "Down: later in the signal chain";
     if (button.getComponentID() == "module-delete") return "Delete the module";
+    if (label == "C" || label == "P")
+        if (auto hint = lookup(button.getComponentID(), identities); hint.isNotEmpty()) return hint;
     if (label == "CP" || label == "PT")
     {
         const bool copy = label == "CP";
-        if (owner == "PARAMS" || button.getComponentID() == "eql-filter-copy" || button.getComponentID() == "eql-filter-paste")
-            return copy ? lookup("eql-filter-copy", identities) : lookup("eql-filter-paste", identities);
+        if (owner == "PARAMS")
+            return copy ? "Copy the selected filter" : "Paste onto the selected filter";
         if (owner.contains("EQL"))
             return copy ? lookup("ALL\nCOPY", identities) : lookup("ALL\nPASTE", identities);
         if (owner.contains("UNIT"))
@@ -569,7 +556,7 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
             if (auto hint = parameterHint(choice->getParameterId()); hint.isNotEmpty()) return hint;
         if (auto hint = lookup(title, controls); hint.isNotEmpty()) return hint;
         if (title.startsWith("SPLIT-") || title.startsWith("SPLIT "))
-            return "Frequency where two bands meet. Click the name to show the next split point";
+            return "Frequency where two bands meet";
         if (title.isEmpty()) return {};
         if (dynamic_cast<PushControl*>(field) != nullptr)
             return bool(properties.getWithDefault("pushPicksItem", false))

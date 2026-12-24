@@ -1,5 +1,5 @@
 #include "../modules/shared/TimeUnits.h"
-#include "../modules/sbl/Synchronization.h"
+#include "../modules/sibil/Synchronization.h"
 #include "ModuleBindings.h"
 #include "Page.h"
 #include "../shell/EditorSetup.h"
@@ -8,7 +8,7 @@
 #include "../shell/Editor.h"
 #include "../shell/Style.h"
 #include "../modules/shared/BlockChainProcessor.h"
-#include "../modules/dcl/RepairCountControl.h"
+#include "../modules/declick/RepairCountControl.h"
 #include "../shell/ToggleGridControl.h"
 #include "../modules/dyn/Processor.h"
 #include "../modules/shared/DspUtilities.h"
@@ -168,8 +168,8 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
         return spec;
     };
     addBlock(Id::listen, {
-        toggleGroup("lsn.center", "CENTER"),
-        toggleGroup("lsn.place", "PLACE"),
+        toggleGroup("listen.center", "CENTER"),
+        toggleGroup("listen.place", "PLACE"),
         toggleControl("ms+3", "MS+3"),
     });
     addBlock(Id::gain, {
@@ -215,7 +215,8 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
         readoutControl("degree", "INFO", "flip-right", false),
     });
     addBlock(Id::rect, {
-        toggleGroup("rct.impact", "IMPACT"),
+        toggleGroup("rect.half", "HALF"),
+        toggleGroup("rect.full", "FULL"),
     });
     addBlock(Id::comb, {
         [] {
@@ -232,16 +233,9 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
     addBlock(Id::shift, {
         parameterControl("shift.pitch", "PITCH", 2, -1, true),
         parameterControl("shift.freq", "FREQ", 1),
-        choiceControl("shift.order", "ORDER"),
-        parameterControl("shift.q", "Q", 2),
-        [] {
-            auto spec = parameterControl("shift.gain-orig", "ORIG-G", 2);
-            spec.startNewControlRow = true;
-            return spec;
-        }(),
-        parameterControl("shift.gain-pitched", "PITCH-G", 2),
-        toggleControl("shift.solo-orig", "ORIG-S"),
-        toggleControl("shift.solo-pitched", "PITCH-S"),
+        withMenu(parameterControl("shift.q", "Q", 2), "shift.order", "ORDER"),
+        parameterControl("shift.gain-orig", "ORIG", 2),
+        parameterControl("shift.gain-pitched", "PITCHED", 2),
         [] {
             auto spec = choiceControl("shift.window", "WINDOW");
             spec.startNewControlRow = true;
@@ -254,19 +248,16 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
     });
     addBlock(Id::varispeed, {
         parameterControl("varispeed.rate", "RATE", 3),
-        toggleControl("varispeed.preserve", "PRESERV"),
-        choiceControl("varispeed.quality", "QUALITY"),
+        withMenu(toggleControl("varispeed.preserve", "PRESERV"), "varispeed.quality", "QUALITY"),
         parameterControl("varispeed.threshold", "THRESH", 2),
         parameterControl("varispeed.retrigger", "RETRIG", 2),
         parameterControl("varispeed.crossfade", "FADE", 2),
     });
     addBlock(Id::sibil, {
-        toggleControl("sibil.solo-rest", "TONAL-S"),
-        parameterControl("sibil.gain-rest", "TONAL-G", 2),
-        toggleControl("sibil.solo-s", "SOLO-S"),
-        parameterControl("sibil.gain-s", "GAIN-S", 2),
-        []{CrossoverControlSpec spec;spec.kind=ControlKind::custom;spec.suffix="sibil.sync";spec.label="SYNC";return spec;}(),
-        startControlRow(parameterControl("sibil.level", "DET-LVL", 2)),
+        parameterControl("sibil.gain-rest", "TONAL", 2),
+        parameterControl("sibil.gain-s", "SIB", 2),
+        startControlRow([]{CrossoverControlSpec spec;spec.kind=ControlKind::custom;spec.suffix="sibil.sync";spec.label="SYNC";return spec;}()),
+        parameterControl("sibil.level", "DET-LVL", 2),
         parameterControl("sibil.brightness", "SENS", 2),
         parameterControl("sibil.lookahead", "LA", 2),
         parameterControl("sibil.hold", "HOLD", 2),
@@ -300,23 +291,27 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
     });
     addBlock(Id::lcr, {
         choiceControl("lcr.method", "METHOD"),
-        parameterControl("lcr.center", "CENTER", 2),
-        parameterControl("lcr.sides", "L+R", 2),
-        paired(parameterControl("lcr.left", "L/R", 2), "lcr.right", "RIGHT"),
-        startControlRow(paired(choiceControl("lcr.window", "WINDOW"), "lcr.overlap", "OVERLAP")),
+        paired(choiceControl("lcr.window", "WINDOW"), "lcr.overlap", "OVERLAP"),
         paired(parameterControl("lcr.smooth", "SMOOTH", 0), "lcr.mask-smooth", "M-SMTH"),
+        startControlRow(parameterControl("lcr.center", "CENTER", 2)),
+        parameterControl("lcr.sides", "L&R", 2),
+        parameterControl("lcr.left", "LEFT", 2),
+        parameterControl("lcr.right", "RIGHT", 2),
     });
     addBlock(Id::mts, {
+        // First row: what every TYPE and MODE uses.
         paired(choiceControl("mts.type", "TYPE"), "mts.mode", "MODE"),
         paired(parameterControl("mts.protect", "PROTECT", 0), "mts.protect-top", "TOP", 0),
-        paired(parameterControl("comb.count", "BANDS", 0), "comb.mix", "MIX"),
+        startControlRow(paired(parameterControl("comb.count", "BANDS", 0), "comb.mix", "MIX")),
         parameterControl("comb.shift", "SHIFT", 0),
-        paired(parameterControl("mts.amount", "AMOUNT", 2), "mts.width", "WIDTH", 0),
+        paired(parameterControl("mts.haas-left", "D-LEFT", 2), "mts.haas-right", "D-RIGHT"),
+        startControlRow(paired(parameterControl("mts.amount", "AMOUNT", 2), "mts.width", "WIDTH", 0)),
         parameterControl("mts.seed", "SEED", 0),
         parameterControl("mts.period", "MOVE", 0),
         paired(choiceControl("mts.window", "WINDOW"), "mts.overlap", "OVERLAP"),
         startControlRow(withMenu(parameterControl("mts.side", "BIAS", 2), "mts.side-mid", "MID")),
         withMenu(parameterControl("mts.asym", "ASYM", 2), "mts.asym-floor", "FLOOR"), parameterControl("mts.odd", "ODD", 2),
+        choiceControl("mts.oversample", "OVERSMP"),
     });
     const auto nstControl = [](const char* suffix, const char* label)
     {
@@ -329,11 +324,13 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
     addBlock(Id::nst, {
         nstControl("nst.mode", "MODE"),
         nstControl("nst.engine", "ENGINE"),
-        nstControl("nst.source", "SOURCE"),
         parameterControl("nst.strength", "POWER", 0),
-        parameterControl("nst.seed-left", "SEED-1", 0),
+        parameterControl("nst.steps", "STEPS", 0),
+        nstControl("nst.source", "SOURCE"),
+        startControlRow(parameterControl("nst.seed-left", "SEED-1", 0)),
         parameterControl("nst.seed-right", "SEED-2", 0),
         parameterControl("nst.cfg", "GUIDE", 2),
+        parameterControl("nst.apg", "APG", 2),
         choiceControl("nst.chunks", "CHUNKS"),
         startControlRow(nstControl("nst.file", "DROP")),
         nstControl("nst.start", "ACTIONS"),
@@ -359,6 +356,9 @@ CrossoverModuleComponent::Config makeBlockChainCrossoverConfig(BlockChainProcess
             const auto id = [band](const char* local) { return ava::crossover::parameters::makeRangeParameterId(band, local); };
             auto& state = processor.getValueTreeState();
             const auto* item = items.begin();
+            if (items.size() == 2)
+                return std::make_unique<ToggleGridControl>(state, title, help, std::initializer_list<ToggleGridControl::Item> {
+                    { item[0].first, id(item[0].second) }, { item[1].first, id(item[1].second) } });
             if (items.size() == 3)
                 return std::make_unique<ToggleGridControl>(state, title, help, std::initializer_list<ToggleGridControl::Item> {
                     { item[0].first, id(item[0].second) }, { item[1].first, id(item[1].second) }, { item[2].first, id(item[2].second) } });
@@ -367,15 +367,18 @@ CrossoverModuleComponent::Config makeBlockChainCrossoverConfig(BlockChainProcess
                 { item[0].first, id(item[0].second) }, { item[1].first, id(item[1].second) },
                 { item[2].first, id(item[2].second) }, { item[3].first, id(item[3].second) } });
         };
-        if (suffix == "lsn.center")
+        if (suffix == "listen.center")
             return toggleGrid("CENTER", "Listen to left, right, mid or side alone through both speakers",
                               { {"L", "lc"}, {"R", "rc"}, {"M", "mc"}, {"S", "sc"} });
-        if (suffix == "lsn.place")
+        if (suffix == "listen.place")
             return toggleGrid("PLACE", "Listen to left, right or side alone, where it normally sits",
                               { {"L", "ll"}, {"R", "rr"}, {"S", "ss"} });
-        if (suffix == "rct.impact")
-            return toggleGrid("IMPACT", "Half-wave removes one side of the waveform; full-wave folds it over. Positive or negative",
-                              { {"HUP", "hpos"}, {"HDW", "hneg"}, {"FUP", "fpos"}, {"FDW", "fneg"} });
+        if (suffix == "rect.half")
+            return toggleGrid("HALF", "Half-wave: removes one side of the waveform, up or down",
+                              { {"UP", "hpos"}, {"DW", "hneg"} });
+        if (suffix == "rect.full")
+            return toggleGrid("FULL", "Full-wave: folds one side of the waveform over, up or down",
+                              { {"UP", "fpos"}, {"DW", "fneg"} });
         if (suffix == "dcl.clicks")
             return ava::modules::declick::makeRepairCountControl(processor, band);
         if (suffix == "nst.file")
@@ -406,8 +409,8 @@ CrossoverModuleComponent::Config makeBlockChainCrossoverConfig(BlockChainProcess
         if (suffix == "nst.cfg" || suffix == "nst.apg")
             if (const auto session = processor.getNstSession(range);
                 session != nullptr && ava::modules::nst_drop::usesAceStep(*session))
-                policy.visible = policy.enabled = false;
-        // MTS: controls of the other TYPE are off; WIDTH needs RANDOM + LEVEL.
+                policy.enabled = false;
+        // MTS shows every control; the ones the TYPE and MODE do not use are off.
         {
             const auto value = [&](const char* id)
             {
@@ -416,33 +419,22 @@ CrossoverModuleComponent::Config makeBlockChainCrossoverConfig(BlockChainProcess
                 return raw != nullptr ? raw->load() : 0.0f;
             };
             const bool random = value("mts.type") >= .5f;
-            static constexpr const char* countDependencies[] { "mts.type", "mts.mode" };
-            static constexpr const char* combDependencies[] { "comb.count", "mts.type", "mts.mode" };
+            const bool level = value("mts.mode") >= .5f;
             static constexpr const char* typeDependencies[] { "mts.type" };
-            static constexpr const char* widthDependencies[] { "mts.type", "mts.mode" };
+            static constexpr const char* modeDependencies[] { "mts.type", "mts.mode" };
+            static constexpr const char* combDependencies[] { "comb.count", "mts.type", "mts.mode" };
             static constexpr const char* seedDependencies[] { "mts.type", "mts.move" };
-            if (suffix == "comb.count") { policy.dependencies = countDependencies; policy.enabled &= ! random; policy.visible = ! random; }
-            if (suffix == "comb.mix")
-            {
-                policy.dependencies = combDependencies;
-                policy.visible = ! random && value("mts.mode") >= .5f;
-                policy.enabled &= policy.visible;
-            }
+            if (suffix == "comb.count" || suffix == "comb.mix")
+            { policy.dependencies = modeDependencies; policy.enabled &= ! random && level; }
+            if (suffix == "mts.haas-left" || suffix == "mts.haas-right")
+            { policy.dependencies = modeDependencies; policy.enabled &= ! random && ! level; }
             // SHIFT serves both static modes; only the comb needs BANDS first.
             if (suffix == "comb.shift")
-            {
-                policy.dependencies = combDependencies;
-                policy.visible = ! random;
-                policy.enabled = ! random && (value("mts.mode") < .5f || value("comb.count") > 0.0f);
-            }
+            { policy.dependencies = combDependencies; policy.enabled = ! random && (! level || value("comb.count") > 0.0f); }
             if (suffix == "mts.amount" || suffix == "mts.period" || suffix == "mts.window" || suffix == "mts.overlap")
-            {
-                policy.dependencies = typeDependencies;
-                policy.enabled &= random;
-                policy.visible = random;
-            }
-            if (suffix == "mts.width") { policy.dependencies = widthDependencies; policy.visible = policy.enabled = random && value("mts.mode") >= .5f; }
-            if (suffix == "mts.seed") { policy.dependencies = seedDependencies; policy.visible = policy.enabled = random && value("mts.move") < .5f; }
+            { policy.dependencies = typeDependencies; policy.enabled &= random; }
+            if (suffix == "mts.width") { policy.dependencies = modeDependencies; policy.enabled = random && level; }
+            if (suffix == "mts.seed") { policy.dependencies = seedDependencies; policy.enabled = random && value("mts.move") < .5f; }
         }
         return policy;
     };
@@ -465,15 +457,15 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeDynRangeControls
 {
     const auto correlationMode = processor.isCorrelationRange(rangeIndex);
     std::vector<CrossoverControlSpec> controls {
-        parameterControl("input", "INPUT", 2, -1, false),
-        paired(choiceControl("domain", "PROCESS", -1, true), "mode", "MODE"),
-        paired(parameterControl("ratio", "CURVE", 2, 0, true),
-               correlationMode ? "corr-knee" : "comp-knee", "CP-KNEE"),
         choiceControl("sc-channel", "SC-CH", -1, false),
+        parameterControl("input", "INPUT", 2, -1, false),
+        choiceControl("mode", "MODE", -1, true),
+        paired(parameterControl("ratio", "RATIO", 2, 0, true),
+               correlationMode ? "corr-knee" : "comp-knee", "CP-KNEE"),
 
         startControlRow(paired(parameterControl("morph", "STYLE", 2, 0, true), "feedback", "FWD/FB")),
         parameterControl("clip-knee", "CL-KNEE", 2, 0, true),
-        startControlRow(paired(choiceControl("fft-size", "FFT"), "fft-overlap", "OVERLAP")),
+        startControlRow(withMenu(choiceControl("fft-size", "FFT"), "fft-overlap", "OVERLAP")),
         parameterControl(correlationMode ? "corr-slope" : "spectral-slope", "SLOPE", 2),
         startControlRow(parameterControl("trans-gain", "TRANS-G", 2)),
         parameterControl("sust-gain", "SUST-G", 2),
@@ -506,46 +498,37 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeDynRangeControls
         startControlRow(parameterControl("auto-rel", "REL-AT", 2, 1)),
         parameterControl("rel-memory", "REL-MEM", 2, 0),
         parameterControl("rel-depth", "REL-DEP", 2, 0),
+        toggleControl("true-peak", "TRUE-P"),
         parameterControl("make-up", "MAKE-UP", 2, -1, true),
         parameterControl("mix", "MIX", 2),
         parameterControl("output", "OUTPUT", 2),
     };
-    std::erase_if(controls, [&] (const auto& control)
+    // Each module has only the controls of its own domain.
+    std::erase_if(controls, [spectral = processor.isSpectral()] (const auto& control)
     {
-        return !dyn::parameters::getControlPolicy(processor.getValueTreeState(), rangeIndex, control.suffix).visible;
+        const juce::String suffix(control.suffix);
+        return spectral
+            ? suffix == "morph" || suffix == "clip-knee" || suffix == "trans-gain" || suffix == "sust-gain" || suffix == "retrigger"
+            : suffix == "fft-size" || suffix == "spectral-slope" || suffix.startsWith("corr-");
     });
-    {
-        const auto rowEnd = processor.isSpectralRange(rangeIndex) ? (correlationMode ? "corr-slope" : "spectral-slope")
-            : processor.isTransientSustainRange(rangeIndex) ? "retrigger" : "clip-knee";
-        const auto position = std::find_if(controls.begin(), controls.end(), [rowEnd](const auto& control)
-        {
-            return juce::String(control.suffix) == rowEnd;
-        });
-        if (position != controls.end())
-            controls.insert(std::next(position), toggleControl("true-peak", "TRUE-P"));
-    }
-    // DYN: arrange the three horizontal rows by function, not by the old
-    // nine-group presentation. Keep mode-specific parameters in the main row,
-    // detector parameters in DETECT and envelopes/ballistics in TIME.
-    // The ordering also covers CORR, spectral and TRANS/SUST variants.
+    // DYN: one list, ordered by function; MIX and OUTPUT close it.
     static constexpr const char* dynRowOrder[] {
-        // DYN: processing and output
-        "input", "domain", "mode", "morph", "ratio", "comp-knee", "corr-knee",
-        "feedback", "clip-knee", "fft-size", "fft-overlap", "spectral-slope",
-        "corr-slope", "trans-gain", "sust-gain", "retrigger", "corr-smoothing",
-        "corr-impact", "true-peak", "make-up", "mix", "output",
-        // DETECT: channel, thresholds and detector shape
-        "sc-channel", "threshold", "corr-threshold", "thresh-hyst", "corr-thresh-hyst",
+        // processing
+        "sc-channel", "input", "mode", "ratio", "comp-knee", "corr-knee", "morph",
+        "clip-knee", "fft-size", "spectral-slope", "corr-slope", "trans-gain",
+        "sust-gain", "retrigger", "corr-smoothing", "corr-impact",
+        // detector
+        "threshold", "corr-threshold", "thresh-hyst", "corr-thresh-hyst",
         "range", "adaptive", "adap-time", "offset", "corr-offset", "peak-rms",
         "peak-crest", "corr-peak-crest", "rms-time", "tension", "tension-floor",
         "corr-tension-floor", "tension-hyst",
-        // TIME: lookahead, attack, hold and release
+        // time
         "lookahead", "lookahead-curve", "processor-attack", "attack-curve",
         "processor-hold", "processor-release-peak", "processor-release-rms",
-        "release-curve", "auto-rel", "rel-memory", "rel-depth"
+        "release-curve", "auto-rel", "rel-memory", "rel-depth",
+        // pinned to the bottom right corner
+        "true-peak", "make-up", "mix", "output"
     };
-    constexpr int detectorStart = 22;
-    constexpr int timeStart = 40;
     const auto orderedIndex = [] (const CrossoverControlSpec& spec)
     {
         for (int i = 0; i < int(std::size(dynRowOrder)); ++i)
@@ -557,18 +540,13 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeDynRangeControls
     {
         return orderedIndex(a) < orderedIndex(b);
     });
-    int previousRow = 0;
+    // The tiles that start a new line.
     for (auto& control : controls)
     {
-        const auto index = orderedIndex(control);
-        const int currentRow = index < detectorStart ? 0 : index < timeStart ? 1 : 2;
-        control.startNewControlRow = currentRow != previousRow;
-        previousRow = currentRow;
+        const juce::String suffix(control.suffix);
+        control.startNewControlRow = suffix == "fft-size" || suffix == "threshold" || suffix == "corr-threshold"
+            || suffix == "lookahead" || suffix == "processor-release-peak";
     }
-    const auto modeControl = std::find_if(controls.begin(), controls.end(),
-        [] (const auto& control) { return juce::String(control.suffix) == "domain"; });
-    if (modeControl != controls.end() && std::next(modeControl) != controls.end())
-        std::next(modeControl)->hasTopGap = true;
     return controls;
 }
 

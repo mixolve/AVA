@@ -140,12 +140,14 @@ public:
     static juce::String getCrossoverSoloParameterId(size_t rangeIndex);
     ava::crossover::Settings getCrossoverSettings() const noexcept;
     std::vector<ava::module_stack::Slot> getModuleStackForRange(size_t rangeIndex) const;
-    int addModuleCopy(size_t rangeIndex, int type, std::optional<size_t> shownIndex = std::nullopt);
-    int insertModuleAt(size_t rangeIndex, int type, size_t shownIndex);
+    int addModuleCopy(size_t rangeIndex, int type, std::optional<size_t> shownIndex = std::nullopt,
+                      int cell = -1);
+    int insertModuleAt(size_t rangeIndex, int type, int cell);
     bool deleteModuleSlot(size_t rangeIndex, int uid);
     bool setModuleSlotEnabled(size_t rangeIndex, int uid, bool enabled);
     bool isModuleSlotBypassed(size_t rangeIndex, int uid) const;
     bool moveModuleSlots(size_t rangeIndex, const std::vector<int>& order);
+    bool moveModuleToCell(size_t rangeIndex, int uid, int cell);
     BlockChainProcessor* getCopiedBlockChainProcessor(int uid) noexcept;
     DynModuleProcessor* getCopiedDynProcessor(int uid) noexcept;
     std::shared_ptr<ava::modules::ana_module::Processor> getAnaProcessor(size_t band, int uid) const;
@@ -298,7 +300,7 @@ private:
     ava::crossover::BufferRouter::RangeLatencies getModuleChainRangeLatencies() const noexcept;
     void registerModuleSlotBypassTarget(size_t band, int uid, int type);
     FilterParameterDomain getFilterParameterDomain(const juce::String& id) const;
-    void remapEqlFilterTargets(size_t band, const std::array<int, 64>& mapping, int copyUid = -1);
+    void remapEqlFilterTargets(size_t band, const std::array<int, 36>& mapping, int copyUid = -1);
     int getModuleChainLatencySamples() const noexcept;
     void requestLatencySamples(int latencySamples) noexcept;
     void updateShellLatency() noexcept;

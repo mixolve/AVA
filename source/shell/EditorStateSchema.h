@@ -1,7 +1,7 @@
 #pragma once
 #include "../crossover/UiStateSchema.h"
 #include "Metrics.h"
-#include "ModuleColourSettings.h"
+#include "ModuleStackCore.h"
 #include <optional>
 #include <array>
 #include <algorithm>
@@ -10,7 +10,7 @@ namespace shell_editor_ui
 {
 inline juce::Identifier key(const juce::String& name) { return juce::Identifier("ava.editor.ui." + name); }
 
-inline const juce::Identifier moduleCatalogOrderKey = key("module_catalog_order");
+inline juce::Identifier moduleSelectionKey(size_t band) { return key("module.selected." + juce::String(int(band))); }
 inline const juce::Identifier pinnedUnitOrderKey = key("pinned_unit_order");
 inline bool validPinnedUnitIdentity(const juce::String& id)
 {
@@ -26,41 +26,6 @@ inline int newControlTextureSeed()
 inline bool validControlTextureSeed(const juce::var& value)
 {
     return crossover_ui::hasExactIntegerValue(value, 1, std::numeric_limits<int>::max());
-}
-
-// Six independent cells per catalog tile; preserve vacant positions.
-inline constexpr int catalogCells = module_order::catalogColumns * 6;
-using CatalogLayout = std::array<int, catalogCells>;
-
-inline CatalogLayout moduleCatalogOrder(const juce::ValueTree& state)
-{
-    const auto text = state.getProperty(moduleCatalogOrderKey).toString();
-    if (text.length() != catalogCells) return module_order::defaultCatalogCells;
-
-    const juce::String symbols("0123456789ABCDEFGHIJK");
-    CatalogLayout layout;
-    layout.fill(-1);
-    std::array<bool, module_order::descriptions.size()> seen {};
-    for (int cell = 0; cell < catalogCells; ++cell)
-    {
-        if (text[cell] == '.') continue;
-        const auto type = symbols.indexOfChar(text[cell]);
-        if (!juce::isPositiveAndBelow(type, int(seen.size())) || seen[size_t(type)])
-            return module_order::defaultCatalogCells;
-        layout[size_t(cell)] = type;
-        seen[size_t(type)] = true;
-    }
-    if (std::find(seen.begin(), seen.end(), false) != seen.end())
-        return module_order::defaultCatalogCells;
-    return layout;
-}
-
-inline juce::String serialiseCatalogLayout(const CatalogLayout& layout)
-{
-    juce::String result;
-    const juce::String symbols("0123456789ABCDEFGHIJK");
-    for (const int type : layout) result += type < 0 ? juce::juce_wchar('.') : symbols[type];
-    return result;
 }
 
 // Persist eighths of the base size: controls and gaps stay whole pixels.
@@ -90,19 +55,6 @@ inline juce::StringArray zoomChoices()
 }
 
 // Height is persisted as a row count, independently of width and zoom.
-inline int editorRows(const juce::ValueTree& state)
-{
-    return juce::jlimit(minEditorRows, maxEditorRows,
-        int(state.getProperty(key("editor_rows"), defaultEditorRows)));
-}
-inline juce::StringArray windowHeightChoices()
-{
-    juce::StringArray choices;
-    for (int rows = minEditorRows; rows <= maxEditorRows; ++rows)
-        choices.add(juce::String(rows));
-    return choices;
-}
-
 inline int dockControlCount(const juce::ValueTree& state)
 {
     return juce::jlimit(1, 12, int(state.getProperty(key("dock_count"), 6)));
@@ -150,7 +102,6 @@ inline std::optional<bool> validate(const juce::Identifier& property, const juce
         return true;
     }
     if (property == controlTextureSeedKey) return validControlTextureSeed(value);
-    if (property == module_colours::stateKey) return module_colours::decode(value).has_value();
     if (property == pinnedUnitOrderKey)
     {
         if (!value.isString() || value.toString().length() > 32768) return false;
@@ -189,8 +140,6 @@ inline std::optional<bool> validate(const juce::Identifier& property, const juce
         return value.isString() && value.toString().length() <= 32768;
     if (property == key("control_help_enabled"))
         return crossover_ui::hasExactBooleanValue(value);
-    if (property == key("editor_rows"))
-        return crossover_ui::hasExactIntegerValue(value, minEditorRows, maxEditorRows);
     if (property == key("dock_count")) return crossover_ui::hasExactIntegerValue(value, 1, 12);
     if (property == key("zoom_step"))
     {
@@ -203,8 +152,12 @@ inline std::optional<bool> validate(const juce::Identifier& property, const juce
     for (const auto* name : { "active_instance", "scroll.eql", "scroll.routing.x", "scroll.routing.y" })
         if (property == key(name)) return crossover_ui::hasExactIntegerValue(value, 0, std::numeric_limits<int>::max());
     for (size_t i = 0; i < ava::crossover::Splitter::numRanges; ++i)
+    {
         if (property == key("eql.expanded." + juce::String(static_cast<int>(i))))
             return crossover_ui::hasExactIntegerValue(value, -1, 63);
+        if (property == moduleSelectionKey(i))
+            return crossover_ui::hasExactIntegerValue(value, -ava::module_stack::typeCount, 1000000);
+    }
     return std::nullopt;
 }
 }

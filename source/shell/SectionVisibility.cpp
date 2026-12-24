@@ -1,9 +1,9 @@
 #include "ModuleCatalog.h"
 #include "ChoiceControl.h"
 #include "Editor.h"
+#include "PresetSection.h"
 #include "OscPanel.h"
 #include "FilterSection.h"
-#include "PresetSection.h"
 #include "../crossover/Editor.h"
 #include "../modules/eql/Processor.h"
 #include "../modules/eql/FilterSupport.h"
@@ -55,8 +55,11 @@ void AvaAudioProcessorEditor::updateEqlSectionStates(const int activeFilterCount
 
         section->header->setVisible(isActive);
         section->setSelected(sectionExpanded);
-        section->header->setBottomActionEnabled("TOL", isActive && orderPosition > 0);
-        section->header->setBottomActionEnabled("TOR", isActive && orderPosition + 1 < activeFilterCount);
+        section->deleteButton->setEnabled(isActive && activeFilterCount > 1);
+        section->header->setBottomActionEnabled("TOL", isActive && (orderPosition >= int(filterCells.size())
+            || filterCells[size_t(juce::jmax(0, orderPosition))] > 0));
+        section->header->setBottomActionEnabled("TOR", isActive && (orderPosition >= int(filterCells.size())
+            || filterCells[size_t(juce::jmax(0, orderPosition))] + 1 < EqlModuleProcessor::maxFilterCount));
         section->typeControl->setVisible(sectionExpanded);
         section->orderControl->setVisible(sectionExpanded);
         section->orderControl->setInteractionEnabled(! orderInactive);
@@ -91,35 +94,65 @@ void AvaAudioProcessorEditor::updateEqlSectionStates(const int activeFilterCount
     }
 
     const bool hasEql = audioProcessor.getEqlModuleProcessor() != nullptr;
-    if (eqlScrollRows[1] != nullptr)
-    {
-        eqlScrollRows[1]->setScrollActionEnabled("AD", hasEql && activeFilterCount < EqlModuleProcessor::maxFilterCount);
-        eqlScrollRows[1]->setScrollActionEnabled("DL", hasEql && activeFilterCount > 1);
-        eqlScrollRows[1]->setScrollActionEnabled("SR", hasEql && activeFilterCount > 1);
-    }
+    if (sortFiltersButton != nullptr) sortFiltersButton->setEnabled(hasEql && activeFilterCount > 1);
     if (filterDragSourceIndex >= activeFilterCount) cancelFilterDrag();
 }
 
 void AvaAudioProcessorEditor::showMainHeaderPage(MainHeaderPage page)
 {
     mainHeaderPage = page;
+    if (page != MainHeaderPage::modules && pendingModuleCell >= 0) closeModulePicker();
+    if (page != MainHeaderPage::unit && presetsOpen)
+    {
+        presetsOpen = false;
+        filterViewport.setViewPosition(0, 0);
+        resized();
+    }
+    if (page != MainHeaderPage::instance && splitsOpen)
+    {
+        splitsOpen = false;
+        filterViewport.setViewPosition(0, 0);
+        resized();
+    }
     updateMainHeaderVisibility();
     repaint();
 }
 
-void AvaAudioProcessorEditor::addMainHeaderTabs(HeaderControlRow& row)
+void AvaAudioProcessorEditor::addMainHeaderTabs(HeaderControlRow& row,
+    const std::vector<ParameterField::BottomAction>& clipboard,
+    const juce::String& copyId, const juce::String& pasteId)
 {
     const auto tab = [this](const char* label, MainHeaderPage page, const char* help)
     {
-        ParameterField::BottomAction action {label, [this, page] { showMainHeaderPage(page); },
+        ParameterField::BottomAction action {label, [this, page]
+            {
+                showMainHeaderPage(page);
+                auto* header = page == MainHeaderPage::unit ? unitMainRow.getScrollControl()
+                    : page == MainHeaderPage::instance ? instanceMainRow.getScrollControl()
+                    : moduleCatalog != nullptr ? moduleCatalog->getHeader() : nullptr;
+                if (header != nullptr) showControlMenu(*header);
+            },
                                              [this, page] { return mainHeaderPage == page; }};
         action.help = help;
         return action;
     };
-    row.setNameTabs({tab("M", MainHeaderPage::modules, "Shows the MODULES row"),
-                     tab("U", MainHeaderPage::unit, "Shows the UNIT row"),
-                     tab("I", MainHeaderPage::instance, "Shows the INST row"),
-                     tab("X", MainHeaderPage::xover, "Shows the XOVER row")});
+    row.setNameTabs({tab("M", MainHeaderPage::modules, "Shows the MODULES column"),
+                     tab("U", MainHeaderPage::unit, "Shows the UNIT column"),
+                     tab("I", MainHeaderPage::instance, "Shows the INST column")});
+
+    ParameterField::BottomAction about {"A", [this]
+        { getNavigationHost()->getVisibleEditor()->showUnitPage(UnitPage::about); }};
+    about.help = "About: version and licences";
+    ParameterField::BottomAction help {"?", [this]
+        {
+            const auto id = shell_editor_ui::key("control_help_enabled");
+            auto& state = getNavigationHost()->getWindowGeometryState();
+            state.setProperty(id, !bool(state.getProperty(id, false)), nullptr);
+        },
+        [this] { return bool(getNavigationHost()->getWindowGeometryState().getProperty(
+                     shell_editor_ui::key("control_help_enabled"), false)); }};
+    help.help = "Turns these hover hints on or off";
+    row.setHeaderActions(clipboard, copyId, pasteId, about, help);
 }
 
 void AvaAudioProcessorEditor::updateMainHeaderVisibility()
@@ -128,7 +161,6 @@ void AvaAudioProcessorEditor::updateMainHeaderVisibility()
     if (moduleCatalog != nullptr) moduleCatalog->setVisible(shown && mainHeaderPage == MainHeaderPage::modules);
     unitMainContent.setVisible(shown && mainHeaderPage == MainHeaderPage::unit);
     mainContent.setVisible(shown && mainHeaderPage == MainHeaderPage::instance);
-    xoverMainContent.setVisible(shown && mainHeaderPage == MainHeaderPage::xover);
 }
 
 void AvaAudioProcessorEditor::updateInstanceScrollLabel()
@@ -145,7 +177,6 @@ void AvaAudioProcessorEditor::updateSectionStates()
 
     const auto showPage = !isDockOnly();
     setComponentVisible(aboutPanel.get(), showPage && unitPage == UnitPage::about);
-    setComponentVisible(coloursPanel.get(), showPage && unitPage == UnitPage::colours);
     setComponentVisible(anaSnapshotsPanel.getComponent(), showPage && unitPage == UnitPage::anaSnapshots);
     setComponentVisible(routingPanel.get(), showPage && unitPage == UnitPage::routing);
     const auto showLinking = showPage && unitPage == UnitPage::linking;
@@ -161,7 +192,7 @@ void AvaAudioProcessorEditor::updateSectionStates()
     setComponentVisible(crossoverEditor.get(), modulePageVisible);
     const auto moduleContentVisible = modulePageVisible && crossoverEditor != nullptr;
 
-    // The UNIT row and module stack share the main viewport.
+    // The left column and module stack share the main page visibility.
     if (!moduleContentVisible)
     {
         filterViewport.setVisible(false);

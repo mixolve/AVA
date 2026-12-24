@@ -102,7 +102,7 @@ AvaAudioProcessor::AvaAudioProcessor(const bool routingInstanceIn)
     blockChainModuleProcessor->ensureRangeCount(rangeCount);
     eqlProcessorBank = std::make_shared<EqlProcessorBank>();
     eqlProcessorBank->ensureRangeCount(rangeCount);
-    dynModuleProcessor = std::make_shared<DynModuleProcessor>(*this);
+    dynModuleProcessor = std::make_shared<DynModuleProcessor>(*this, false);
     dynModuleProcessor->ensureRangeCount(rangeCount);
     // Initialise both the original slots and their creation counters.  A
     // zero counter makes ADD generate serial 1, which insertCopy rejects.
@@ -270,11 +270,6 @@ void AvaAudioProcessor::synchronizeRouting()
                     else
                         promotedState.removeProperty(key, nullptr);
                 }
-                const auto& paletteKey = module_colours::stateKey;
-                if (currentState.hasProperty(paletteKey))
-                    promotedState.setProperty(paletteKey, currentState.getProperty(paletteKey), nullptr);
-                else
-                    promotedState.removeProperty(paletteKey, nullptr);
                 // Promoting another routing node to root must not discard
                 // directed LINK INSTANCE selections stored on the owner.
                 for (int propertyIndex = 0; propertyIndex < currentState.getNumProperties(); ++propertyIndex)

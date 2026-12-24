@@ -163,16 +163,10 @@ juce::String nextPresetName(const juce::StringArray& existing)
 }
 }
 
-void AvaAudioProcessorEditor::showPinnedTab(bool presets, bool units)
+void AvaAudioProcessorEditor::showPinnedTab(bool units)
 {
     if (getNavigationHost() != this || pinnedRoutingDragSourceId != 0) return;
-    if (!presets && units != unitNavigation) toggleUnitNavigation();
-    presetNavigation = presets;
-    if (presets)
-    {
-        ensureUnitPresets();
-        refreshUnitPresetList();
-    }
+    if (units != unitNavigation) toggleUnitNavigation();
     updatePinnedSearchPosition();
     repaint();
 }
@@ -183,9 +177,8 @@ void AvaAudioProcessorEditor::ensureUnitPresets()
     unitPresets = std::make_unique<PresetsSection>("unit-preset-");
     auto& tile = unitPresets->presetChoice;
     tile.getProperties().set("disableDockSelection", true);
-    tile.getProperties().set("foregroundOccluder", true);
     tile.getProperties().set("controlHelp", "Loads a saved state of the whole unit");
-    addChildComponent(tile);
+    presetContent.addAndMakeVisible(tile);
 
     unitPresets->addButton->onClick = [this] { storeUnitPreset(nextPresetName(ava::unit_presets::names(presetFolder()))); };
     unitPresets->saveButton->onClick = [this]
@@ -230,12 +223,49 @@ void AvaAudioProcessorEditor::ensureUnitPresets()
     };
     unitPresets->onPresetSelected = [this]
     {
+        if (presetLoadPending) return;
+        presetLoadPending = true;
         // Loading rebinds the editors, so it runs after the control's callback.
         juce::MessageManager::callAsync(
-            [safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this),
-             name = unitPresets->getSelectedPresetName()]
-            { if (safe != nullptr) safe->loadUnitPreset(name); });
+            [safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this)]
+            { if (safe != nullptr) safe->loadChosenPreset(); });
     };
+}
+
+void AvaAudioProcessorEditor::togglePresets()
+{
+    presetsOpen = !presetsOpen;
+    if (presetsOpen)
+    {
+        splitsOpen = false;
+        pendingModuleCell = -1;
+        mainHeaderPage = MainHeaderPage::unit;
+    }
+    filterViewport.setViewPosition(0, 0);
+    resized();
+}
+
+// A drag passes over many presets; only the one it ends on is loaded.
+void AvaAudioProcessorEditor::loadChosenPreset()
+{
+    if (juce::Desktop::getInstance().getMainMouseSource().isDragging())
+    {
+        juce::Timer::callAfterDelay(30, [safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this)]
+            { if (safe != nullptr) safe->loadChosenPreset(); });
+        return;
+    }
+    presetLoadPending = false;
+    if (unitPresets != nullptr) loadUnitPreset(unitPresets->getSelectedPresetName());
+}
+
+// The preset control: name and value, six cells wide.
+int AvaAudioProcessorEditor::layoutPresets(int width)
+{
+    ensureUnitPresets();
+    refreshUnitPresetList();
+    const auto side = getSquareControlSize(*this);
+    unitPresets->presetChoice.setBounds(0, 0, juce::jmin(width, 6 * side + 5 * getUiGap(*this)), tileHeightForRows(2));
+    return tileHeightForRows(2);
 }
 
 juce::File AvaAudioProcessorEditor::presetFolder()
@@ -245,7 +275,8 @@ juce::File AvaAudioProcessorEditor::presetFolder()
 
 void AvaAudioProcessorEditor::refreshUnitPresetList()
 {
-    if (unitPresets == nullptr) return;
+    // A choice still being dragged is not to be overwritten.
+    if (unitPresets == nullptr || presetLoadPending) return;
     const auto presetNames = ava::unit_presets::names(presetFolder());
     auto selected = getDisplayedUnitView()->audioProcessor.getValueTreeState().state
         .getProperty(shell_editor_ui::key("unit_preset")).toString();

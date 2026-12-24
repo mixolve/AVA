@@ -61,18 +61,9 @@ CrossoverRangePage::ParameterRow::ParameterRow(CrossoverRangePage& pageIn,
     refreshInteractionState();
 
     // COMB is bypassed from the module menu only.
-    if (juce::String(spec.suffix) != "comb.count")
+    if (juce::String(spec.suffix) != "comb.count" && juce::String(spec.suffix) != "varispeed.rate")
         bindAuxiliary(*control, owner.valueTreeState, auxiliaryToggleParameterId, policy, control.get());
     const juce::String suffix(spec.suffix);
-    if (suffix == "comb.count" && owner.valueTreeState.getParameter(owner.config.makeRangeParameterId(page.rangeIndex, "mts.haas-left")) != nullptr)
-    {
-        const auto id = [&](const char* name) { return owner.config.makeRangeParameterId(page.rangeIndex, name); };
-        haasControl = std::make_unique<ParameterControl>(owner.valueTreeState, id("mts.haas-left"), "HAAS", 2);
-        auto right = std::make_unique<ParameterControl>(owner.valueTreeState, id("mts.haas-right"), "RIGHT", 2);
-        right->setRangeIndicatorsVisible(false);
-        addSecondValue(*haasControl, std::move(right));
-        addChildComponent(*haasControl);
-    }
     if (spec.secondSuffix != nullptr)
     {
         auto secondary = std::make_unique<ParameterControl>(owner.valueTreeState,
@@ -80,26 +71,34 @@ CrossoverRangePage::ParameterRow::ParameterRow(CrossoverRangePage& pageIn,
         secondary->setRangeIndicatorsVisible(false);
         addSecondValue(*control, std::move(secondary));
         page.listenToParameter(parameterId);
+        if (juce::String(spec.suffix) == "mts.haas-left") control->getProperties().set("pairBypass", true);
     }
-    if (spec.menuSuffix != nullptr)
+    if (juce::String(spec.suffix) == "varispeed.rate")
+        if (auto* units = owner.valueTreeState.getParameter(auxiliaryToggleParameterId))
+        {
+            auto list = std::make_unique<LocalChoiceControl>("UNITS", juce::StringArray{"TIME", "NOTE"},
+                                                             units->getValue() >= .5f ? 1 : 0);
+            list->onValueChanged = [units, choice = list.get()]
+            {
+                units->beginChangeGesture();
+                units->setValueNotifyingHost(choice->getSelectedChoiceIndex() == 1 ? 1.0f : 0.0f);
+                units->endChangeGesture();
+            };
+            unitsList = list.get();
+            control->setMenuValue(std::move(list));
+        }
+    if (juce::String(spec.suffix) == "shift.q")
+    {
+        // ORDER is a list: the menu cell shows it above the buttons of Q.
+        control->setMenuValue(std::make_unique<ChoiceControl>(owner.valueTreeState,
+            owner.config.makeRangeParameterId(page.rangeIndex, spec.menuSuffix), spec.menuLabel));
+    }
+    else if (spec.menuSuffix != nullptr)
     {
         auto hidden = std::make_unique<ParameterControl>(owner.valueTreeState,
             owner.config.makeRangeParameterId(page.rangeIndex, spec.menuSuffix), spec.menuLabel, 2);
         hidden->setRangeIndicatorsVisible(false);
         control->setMenuValue(std::move(hidden));
-    }
-    if (suffix == "nst.cfg" || suffix == "nst.strength")
-    {
-        const bool guidance = suffix == "nst.cfg";
-        auto secondary = std::make_unique<ParameterControl>(owner.valueTreeState,
-            owner.config.makeRangeParameterId(page.rangeIndex, guidance ? "nst.apg" : "nst.steps"),
-            guidance ? "APG" : "STEPS", guidance ? 2 : 0);
-        secondary->setRangeIndicatorsVisible(false);
-        control->setBypassIndicatorVisible(false);
-        control->getProperties().set("sharedValueTitle", true);
-        control->getProperties().set("footerValue", true);
-        control->setBottomValue(std::move(secondary));
-        if (guidance) page.listenToParameter(parameterId);
     }
     if (suffix == "impact")
     {
@@ -137,16 +136,20 @@ CrossoverRangePage::ParameterRow::ParameterRow(CrossoverRangePage& pageIn,
             };
             // EVEN and ODD keep SOLO in their MENU, under CURVE.
             if (!harmonic)
+            {
+                control->getProperties().set("menuWideFirst", true);
                 control->setBottomActions({
                     {"SOLO", toggle, [solo] { return solo->getValue() >= .5f; }, -1, false, soloId,
                         false, "Hear only what this knob adds"},
                 });
+            }
             else
             {
                 control->setBypassIndicatorVisible(true);
                 control->setPermanentFooterActions(true);
+                control->getProperties().set("menuWideSecond", true);
                 control->setBottomActions({
-                    {"S", toggle, [solo] { return solo->getValue() >= .5f; }, -1, false, soloId,
+                    {"SOLO", toggle, [solo] { return solo->getValue() >= .5f; }, -1, false, soloId,
                         false, "Hear only what this knob adds"},
                 });
             }
@@ -186,7 +189,7 @@ CrossoverRangePage::ParameterRow::ParameterRow(CrossoverRangePage& pageIn,
                 balance->endChangeGesture();
             };
             control->setBottomActions({
-                {"BALANCE", toggle, [balance] { return balance->getValue() >= .5f; }, -1, false, balanceId,
+                {"BAL", toggle, [balance] { return balance->getValue() >= .5f; }, -1, false, balanceId,
                     false, "Keeps this Side from making one channel louder"},
             });
             page.listenToParameter(balanceId);
@@ -206,7 +209,6 @@ int CrossoverRangePage::ParameterRow::getPreferredHeight() const
 void CrossoverRangePage::ParameterRow::resized()
 {
     if (control != nullptr) control->setBounds(getLocalBounds());
-    if (haasControl != nullptr) haasControl->setBounds(getLocalBounds());
 }
 
 void CrossoverRangePage::ParameterRow::refreshExternalState()
@@ -221,6 +223,10 @@ void CrossoverRangePage::ParameterRow::refreshInteractionState()
     if (control != nullptr) {
         control->setInteractionEnabled(policy.enabled);
         control->setValuePresentation(policy.presentation);
+        if (unitsList != nullptr)
+            if (auto* units = owner.valueTreeState.getRawParameterValue(
+                    owner.config.makeRangeParameterId(page.rangeIndex, "varispeed.units")))
+                unitsList->setSelectedChoiceIndex(units->load() >= .5f ? 1 : 0, false);
         control->setTitleText(policy.title != nullptr ? policy.title : controlSpec.label);
         if (juce::String(controlSpec.suffix) == "impact") control->repaint();
         if (controlSpec.secondSuffix != nullptr)
@@ -230,23 +236,10 @@ void CrossoverRangePage::ParameterRow::refreshInteractionState()
                 second->setInteractionEnabled(other.enabled);
                 second->setValuePresentation(other.presentation);
             }
-        if (juce::String(controlSpec.suffix) == "nst.cfg")
-            if (auto* apg = dynamic_cast<ParameterControl*>(control->getBottomValue()))
-                apg->setInteractionEnabled(owner.config.getControlPolicy(page.rangeIndex, "nst.apg").enabled);
         if (ava::modules::nst_drop::isSeedParameter(controlSpec.suffix))
             ava::modules::nst_drop::refreshSeed(*control, policy.enabled);
     }
     if (auxiliaryIndicator != nullptr) auxiliaryIndicator->setEnabled(policy.enabled);
-    if (haasControl != nullptr)
-    {
-        const auto* mode = owner.valueTreeState.getRawParameterValue(owner.config.makeRangeParameterId(page.rangeIndex, "mts.mode"));
-        const bool phase = mode != nullptr && mode->load() < .5f && owner.config.getControlPolicy(page.rangeIndex, "mts.mode").visible;
-        control->setVisible(!phase);
-        haasControl->setVisible(phase);
-        haasControl->setInteractionEnabled(policy.enabled);
-        if (auto* right = dynamic_cast<ParameterControl*>(haasControl->getBottomValue()))
-            right->setInteractionEnabled(policy.enabled);
-    }
 }
 
 CrossoverRangePage::ChoiceRow::ChoiceRow(CrossoverModuleComponent& ownerIn, const size_t rangeIndexIn,
@@ -331,6 +324,11 @@ CrossoverRangePage::ToggleRow::ToggleRow(CrossoverRangePage& pageIn,
     const auto auxiliaryId = policy.metadata.auxiliarySuffix[0] != '\0'
         ? owner.config.makeRangeParameterId(page.rangeIndex, policy.metadata.auxiliarySuffix) : juce::String {};
     bindAuxiliary(*control, owner.valueTreeState, auxiliaryId, policy);
+    // A list that belongs to the toggle is in the menu cell.
+    if (spec.menuSuffix != nullptr)
+        control->setMenuValue(std::make_unique<ChoiceControl>(owner.valueTreeState,
+            owner.config.makeRangeParameterId(page.rangeIndex, spec.menuSuffix), spec.menuLabel));
+    if (suffix == "varispeed.preserve") page.listenToParameter(parameterIdToToggle);
     if (suffix == "true-peak")
     {
         control->setBypassIndicatorVisible(false);
@@ -367,6 +365,9 @@ void CrossoverRangePage::ToggleRow::refreshExternalState()
     hiddenForMode = !policy.visible;
     const auto enabled = policy.enabled;
     control->setInteractionEnabled(enabled);
+    if (suffix == "varispeed.preserve")
+        if (auto* quality = dynamic_cast<ChoiceControl*>(control->getMenuField()))
+            quality->setInteractionEnabled(owner.config.getControlPolicy(page.rangeIndex, "varispeed.quality").enabled);
     if (suffix == "true-peak")
     {
         for (const auto* label : {"04", "08", "16"}) control->setBottomActionEnabled(label, enabled);

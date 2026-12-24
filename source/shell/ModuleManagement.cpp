@@ -500,7 +500,7 @@ size_t AvaAudioProcessor::getSelectedCrossoverRange() const noexcept
     return selectedCrossoverRange.load(std::memory_order_relaxed);
 }
 
-void AvaAudioProcessor::remapEqlFilterTargets(size_t band, const std::array<int, 64>& mapping, int copyUid)
+void AvaAudioProcessor::remapEqlFilterTargets(size_t band, const std::array<int, 36>& mapping, int copyUid)
 {
     auto& owner = getRoutingOwner();
     const juce::ScopedLock lock(owner.processingLock);

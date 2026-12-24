@@ -26,7 +26,7 @@ public:
 
     inline static constexpr auto activeFilterCountStateKey = "active_filter_count";
     inline static constexpr float fixedSlopeDbPerOct = 12.0f;
-    static constexpr int maxFilterCount = 64;
+    static constexpr int maxFilterCount = 36;
 
     static juce::String getFilterTypeParamId(int filterIndex);
     static juce::String getFilterPhaseParamId(int filterIndex);

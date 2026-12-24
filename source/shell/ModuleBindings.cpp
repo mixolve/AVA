@@ -15,6 +15,7 @@ void AvaAudioProcessorEditor::rebindModuleEditors()
     if (crossoverEditor == nullptr)
     {
         auto config = makeCrossoverConfig(audioProcessor);
+        config.onSplitsRequested = [this] { toggleSplits(); };
         config.onPageChanged = [this]
         {
             // A band selection can reach the fixed left sidebar

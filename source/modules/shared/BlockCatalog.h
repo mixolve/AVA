@@ -1,22 +1,22 @@
 #pragma once
 
 #include "BlockTypes.h"
-#include "../lsn/Descriptor.h"
-#include "../gn/Descriptor.h"
-#include "../dl/Descriptor.h"
-#include "../phs/Descriptor.h"
+#include "../listen/Descriptor.h"
+#include "../gains/Descriptor.h"
+#include "../delay/Descriptor.h"
+#include "../phase/Descriptor.h"
 #include "../pan/Descriptor.h"
-#include "../shr/Descriptor.h"
-#include "../msb/Descriptor.h"
+#include "../shear/Descriptor.h"
+#include "../msbal/Descriptor.h"
 #include "../ort/Descriptor.h"
-#include "../rct/Descriptor.h"
+#include "../rect/Descriptor.h"
 #include "../cmb/Descriptor.h"
-#include "../sft/Descriptor.h"
-#include "../vsd/Descriptor.h"
-#include "../sbl/Descriptor.h"
+#include "../fshift/Descriptor.h"
+#include "../vspeed/Descriptor.h"
+#include "../sibil/Descriptor.h"
 #include "../sat/Descriptor.h"
 #include "../nst/Descriptor.h"
-#include "../dcl/Descriptor.h"
+#include "../declick/Descriptor.h"
 #include "../lcr/Descriptor.h"
 #include "../mts/Descriptor.h"
 #include <array>
@@ -30,7 +30,7 @@ inline constexpr std::array<Description, count> descriptions {{
     ava::modules::phase::description,
     ava::modules::panorama::description,
     ava::modules::shear::description,
-    ava::modules::msb::description,
+    ava::modules::msbal::description,
     ava::modules::ortho::description,
     ava::modules::rect::description,
     ava::modules::comb::description,

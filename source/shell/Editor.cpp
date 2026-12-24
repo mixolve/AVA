@@ -1,3 +1,5 @@
+#include "ControlMenu.h"
+#include "PresetSection.h"
 #include "EqlCopyEditor.h"
 #include "ViewportScrollControl.h"
 #include "Editor.h"
@@ -9,7 +11,6 @@
 #include "WindowMoveGesture.h"
 #include "LookAndFeel.h"
 #include "FilterSection.h"
-#include "PresetSection.h"
 #include "EditorSetup.h"
 #include "../routing/Panel.h"
 #include "../crossover/Editor.h"
@@ -211,25 +212,15 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
             getLocalArea(&anchor, anchor.getLocalBounds()), {}, {}, true);
         if (auto* prompt = dynamic_cast<PromptComponent*>(textPromptOverlay.get())) prompt->followAnchor(anchor);
     });
-    // A single permanent UNIT row, without nested frames or collapse state.
+    // A single permanent UNIT strip, without nested frames or collapse state.
     unitMainContent.setOpaque(false);
     addAndMakeVisible(unitMainContent);
     unitMainRow.attach("unit-main");
     unitMainRow.setScrollLabel("UNIT");
-    unitMainRow.setScrollActions(
-        {"CP", "unit-copy-settings", [this]
-            { ava::clipboard::copyPlugin(audioProcessor.getRoutingOwner()); }},
-        {"PT", "unit-paste-settings", [safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this)]
-            {
-                // A paste can replace the editor: defer until the button callback exits.
-                juce::MessageManager::callAsync([safe]
-                    { if (safe != nullptr) ava::clipboard::pastePlugin(safe->audioProcessor.getRoutingOwner()); });
-            }});
     routingPanel->setName("unit-routing");
     routingPanel->setOnBack([this] { showUnitPage(UnitPage::main); });
     addChildComponent(*routingPanel);
 
-    ControlAppearance::setGroupNameAccent(linkingContent, juce::Colours::transparentBlack);
     linkingRow.attach("unit-links");
     linkingRow.setScrollLabel("LINKING");
     slotsRow.attach("host-slots");
@@ -298,27 +289,30 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     unitMainContent.onBackgroundClick = eqlContent.onBackgroundClick;
     instanceContent.onBackgroundClick = eqlContent.onBackgroundClick;
     moduleContent.addAndMakeVisible(instanceContent);
+    moduleContent.addChildComponent(splitContent);
+    moduleContent.addChildComponent(presetContent);
+    presetContent.onBackgroundClick = eqlContent.onBackgroundClick;
+    splitContent.onBackgroundClick = eqlContent.onBackgroundClick;
     mainContent.setOpaque(false);
-    xoverMainContent.setOpaque(false);
     addChildComponent(mainContent);
-    addChildComponent(xoverMainContent);
-    xoverMainContent.onBackgroundClick = eqlContent.onBackgroundClick;
-    xoverMainRow.attach("xover-main");
-    xoverMainRow.setScrollLabel("XOVER");
     instanceMainRow.attach("instance-main");
     instanceMainRow.setScrollLabel("INST");
-    addMainHeaderTabs(unitMainRow);
-    addMainHeaderTabs(instanceMainRow);
-    addMainHeaderTabs(xoverMainRow);
-    instanceMainRow.setScrollActions(
-        {"CP", "instance-copy-all", [this]
-            { ava::clipboard::copyInstanceAll(audioProcessor); }},
-        {"PT", "instance-paste-all", [safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this)]
+    addMainHeaderTabs(unitMainRow,
+        {{"C", [this] { ava::clipboard::copyPlugin(audioProcessor.getRoutingOwner()); }},
+         {"P", [safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this)]
             {
-                // Clipboard state restoration may reconstruct the active instance.
-                juce::MessageManager::callAsync([safe]
-                    { if (safe != nullptr) ava::clipboard::pasteInstanceAll(safe->audioProcessor); });
-            }});
+                // A paste can replace the editor: defer until the button callback exits.
+                juce::MessageManager::callAsync([safe] { if (safe != nullptr) ava::clipboard::pastePlugin(safe->audioProcessor.getRoutingOwner()); });
+            }}},
+        "unit-copy-settings", "unit-paste-settings");
+    addMainHeaderTabs(instanceMainRow,
+        {{"C", [this] { ava::clipboard::copyInstanceAll(audioProcessor); }},
+         {"P", [safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this)]
+            {
+                // A paste can replace the editor: defer until the button callback exits.
+                juce::MessageManager::callAsync([safe] { if (safe != nullptr) ava::clipboard::pasteInstanceAll(safe->audioProcessor); });
+            }}},
+        "instance-copy-all", "instance-paste-all");
     instanceContent.addAndMakeVisible(eqlContent);
     if (routingInstanceId == 0 && foreignViewHost == nullptr)
     {
@@ -347,103 +341,56 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     pinnedRoutingScrollControl->setComponentID("pinned-routing-scroll");
     pinnedRoutingScrollControl->getProperties().set("disableDockSelection", true);
     pinnedRoutingScrollControl->getProperties().set("foregroundOccluder", true);
+    pinnedRoutingScrollControl->getProperties().set("tileRows", 2);
+    pinnedRoutingScrollControl->getProperties().set("menuOnlyFooter", true);
     pinnedRoutingScrollControl->onValueChanged = [this]
     {
-        const auto maximum = juce::jmax(0, pinnedRoutingContent.getWidth() - pinnedRoutingViewport.getWidth());
-        pinnedRoutingViewport.setViewPosition(
-            juce::roundToInt(pinnedRoutingScrollControl->getValue() * double(maximum)), 0);
+        viewport_scroll::scroll(pinnedRoutingViewport, *pinnedRoutingScrollControl,
+                                viewport_scroll::Axis::horizontal);
     };
     viewport_scroll::enableClickSteps(*pinnedRoutingScrollControl, pinnedRoutingViewport,
                                      viewport_scroll::Axis::horizontal);
     pinnedRoutingViewport.onViewChanged = [this] { syncPinnedRoutingScrollControl(); };
     addChildComponent(*pinnedRoutingScrollControl);
-    // The vertical page controller is fixed at the right edge of the pinned
-    // INSTANCE strip. Its target is the currently displayed editor/instance.
-    pinnedVerticalScrollControl = std::make_unique<LocalContinuousControl>("VSCR");
-    pinnedVerticalScrollControl->setName("VSCR");
-    pinnedVerticalScrollControl->setComponentID("pinned-instance-vertical-scroll");
-    pinnedVerticalScrollControl->getProperties().set("disableDockSelection", true);
-    pinnedVerticalScrollControl->getProperties().set("foregroundOccluder", true);
+    pinnedCorner.getProperties().set("foregroundOccluder", true);
+    addChildComponent(pinnedCorner);
+    controlMenu = std::make_unique<ControlMenu>();
+    pinnedCorner.addAndMakeVisible(*controlMenu);
+    static_cast<ControlMenu*>(controlMenu.get())->onChanged = [this] { placeSearch(); };
     if (controlSearchPanel != nullptr)
     {
-        controlSearchPanel->setClipboardActionHost(pinnedVerticalScrollControl.get());
+        controlSearchPanel->setClipboardActionHost(&pinnedCorner);
         const auto safeSearch = juce::Component::SafePointer<ControlSearchPanel>(controlSearchPanel.get());
-        const auto safeScroll = juce::Component::SafePointer<LocalContinuousControl>(pinnedVerticalScrollControl.get());
-        controlSearchPanel->onClipboardActionsChanged = [safeSearch, safeScroll](bool open, bool canCopy, bool canPaste)
+        for (size_t index = 0; index < searchClipboardButtons.size(); ++index)
         {
-            if (safeScroll == nullptr) return;
-            if (!open)
+            const bool paste = index == 1;
+            auto& button = searchClipboardButtons[index];
+            button = std::make_unique<BoxTextButton>();
+            button->setButtonText(paste ? "P" : "C");
+            button->setTextJustification(juce::Justification::centred);
+            button->setComponentID(paste ? "search-clipboard-P" : "search-clipboard-C");
+            button->getProperties().set("controlHelp", paste ? "Pastes clipboard text into SEARCH"
+                                                             : "Copies the selected SEARCH text");
+            button->onClick = [safeSearch, paste]
             {
-                safeScroll->clearTemporaryBottomActions();
-                return;
-            }
-            // Perform actions on the following message-loop turn, after button
-            // mouseUp/onClick returns. Closing the menu destroys its temporary
-            // buttons, which must not be deleted during their own callback.
-            safeScroll->setTemporaryBottomActions({
-                {"CP", [safeSearch]
-                    {
-                        juce::MessageManager::callAsync([safeSearch]
-                        {
-                            if (safeSearch != nullptr) safeSearch->performClipboardAction(false);
-                        });
-                    }},
-                {"PT", [safeSearch]
-                    {
-                        juce::MessageManager::callAsync([safeSearch]
-                        {
-                            if (safeSearch != nullptr) safeSearch->performClipboardAction(true);
-                        });
-                    }}
-            });
-            safeScroll->setBottomActionEnabled("CP", canCopy);
-            safeScroll->setBottomActionEnabled("PT", canPaste);
+                // Closing the menu hides the button: act after its callback.
+                juce::MessageManager::callAsync([safeSearch, paste]
+                    { if (safeSearch != nullptr) safeSearch->performClipboardAction(paste); });
+            };
+            pinnedCorner.addChildComponent(*button);
+        }
+        controlSearchPanel->onClipboardActionsChanged =
+            [safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this)](bool open, bool canCopy, bool canPaste)
+        {
+            if (safe == nullptr) return;
+            for (auto& button : safe->searchClipboardButtons) button->setVisible(open);
+            safe->controlMenu->setVisible(!open);
+            safe->searchClipboardOpen = open;
+            safe->placeSearch();
+            safe->searchClipboardButtons[0]->setEnabled(canCopy);
+            safe->searchClipboardButtons[1]->setEnabled(canPaste);
         };
     }
-    pinnedVerticalScrollControl->setPermanentFooterActions(true);
-    pinnedVerticalScrollControl->setBottomActions({
-        {"CA", [this]
-                  {
-                      juce::MessageManager::callAsync([safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this)]
-                      {
-                          if (safe == nullptr) return;
-                          auto* shown = safe->getVisibleEditor();
-                          shown->toggleAllModulesCollapsed(shown->audioProcessor.getSelectedCrossoverRange());
-                      });
-                  },
-              [this]
-                  {
-                      auto* shown = getVisibleEditor();
-                      return shown->areAllModulesCollapsed(shown->audioProcessor.getSelectedCrossoverRange());
-                  }},
-        {"AT", [this]
-                  {
-                      auto* visibleEditor = getVisibleEditor();
-                      visibleEditor->showUnitPage(UnitPage::about);
-                  }},
-        {"?", [this]
-                  {
-                      const auto id = shell_editor_ui::key("control_help_enabled");
-                      auto& state = getWindowGeometryState();
-                      state.setProperty(id, !bool(state.getProperty(id, false)), nullptr);
-                  },
-              [this] { return bool(getWindowGeometryState().getProperty(
-                           shell_editor_ui::key("control_help_enabled"), false)); }}
-    });
-    pinnedVerticalScrollControl->onValueChanged = [this]
-    {
-        auto* visibleEditor = getVisibleEditor();
-        const int maximum = visibleEditor->getVerticalScrollMaximum();
-        visibleEditor->filterViewport.setViewPosition(0,
-            juce::roundToInt(pinnedVerticalScrollControl->getValue() * double(maximum)));
-    };
-    pinnedVerticalScrollControl->onStepRequested = [this] (int direction)
-    {
-        auto* visibleEditor = getVisibleEditor();
-        viewport_scroll::step(visibleEditor->filterViewport, viewport_scroll::Axis::vertical,
-                              direction, *pinnedVerticalScrollControl);
-    };
-    addChildComponent(*pinnedVerticalScrollControl);
     // The selected dock tiles are native controls bound to the source parameters.
     addAndMakeVisible(quickAccessStrip);
     quickAccessStrip.addAndMakeVisible(quickAccessViewport);
@@ -459,12 +406,8 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
         const bool vertical = isDockOnly()
             && bool(getWindowGeometryState().getProperty(shell_editor_ui::key("dock_vertical"), false));
         auto& shown = activeDockViewport();
-        const auto& content = activeDockContent();
-        const auto maximum = juce::jmax(0, vertical
-            ? content.getHeight() - shown.getHeight()
-            : content.getWidth() - shown.getWidth());
-        const auto offset = juce::roundToInt(quickAccessScrollControl->getValue() * double(maximum));
-        shown.setViewPosition(vertical ? 0 : offset, vertical ? offset : 0);
+        viewport_scroll::scroll(shown, *quickAccessScrollControl,
+            vertical ? viewport_scroll::Axis::vertical : viewport_scroll::Axis::horizontal);
     };
     quickAccessScrollControl->onStepRequested = [this] (int direction)
     {
@@ -508,12 +451,10 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     };
     pinnedRoutingScrollControl->getProperties().set("middleActionsInName", true);
     pinnedRoutingScrollControl->setMiddleActions({
-        {"I", [this] { showPinnedTab(false, false); }, [this] { return !presetNavigation && !unitNavigation; },
+        {"INS", [this] { showPinnedTab(false); }, [this] { return !unitNavigation; },
          -1, false, {}, false, "Shows the instances column"},
-        {"U", [this] { showPinnedTab(false, true); }, [this] { return !presetNavigation && unitNavigation; },
-         -1, false, {}, false, "Shows the units column"},
-        {"P", [this] { showPinnedTab(true, unitNavigation); }, [this] { return presetNavigation; },
-         -1, false, {}, false, "Shows the unit presets"}});
+        {"UNS", [this] { showPinnedTab(true); }, [this] { return unitNavigation; },
+         -1, false, {}, false, "Shows the units column"}});
     // The search is a fixed overlay, not a child of the scrolling canvas.
     // Its space is still reserved by layoutUnifiedBlocks().
     if (controlSearchPanel != nullptr)
@@ -527,7 +468,6 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
         // The pinned strip is independent of the scrolling canvas. Its geometry
         // is updated by layout/search/visibility events, not by offset changes.
         // Nested INSTANCE editors use the root's fixed vertical controller.
-        getNavigationHost()->syncVerticalScrollControl();
         // Skip the temporary scroll reset while DAW Undo rebuilds the page.
         if (canStoreEditorUiState() && !layingOutEditor)
         {
@@ -579,15 +519,6 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
         control->setVisible(false);
     }
 
-    // Internal ROUTING nodes are different from host UNITs. This independent
-    // selector always addresses other INSTANCEs inside the same root AVA.
-    linkInstanceControl = std::make_unique<LocalChoiceControl>(
-        "INSLINK", juce::StringArray { "NONE" }, 0);
-    linkInstanceControl->setComponentID("INSTANCE\nLINK");
-    linkInstanceControl->setBypassIndicatorVisible(false);
-    linkInstanceControl->setAlwaysUseChoiceList(true);
-    linkInstanceControl->onValueChanged = [this] { changeRoutingLinkDestination(); };
-    instanceMainRow.content.addAndMakeVisible(*linkInstanceControl);
     refreshInstanceLinkControls();
 
     setupShellControls();
@@ -603,15 +534,9 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     for (size_t index = 0; index < eqlScrollRows.size(); ++index)
     {
         eqlScrollRows[index] = std::make_unique<HeaderControlRow>(eqlContent);
-        eqlScrollRows[index]->attach("eql-row-" + juce::String(index == 0 ? 1 : 3));
+        eqlScrollRows[index]->attach("eql-row-" + juce::String(index == 0 ? 1 : 3), true, index == 0);
         eqlScrollRows[index]->setScrollLabel(eqlScrollLabels[index]);
     }
-    eqlScrollRows[1]->setScrollMenu(
-        {"AD", "eql-filter-add", [this] { if (addFilterButton && addFilterButton->onTrigger) addFilterButton->onTrigger(); }},
-        {{{"SR", "eql-sort-filters", [this] { sortFilterSections(); clearKeyboardFocus(*this); }},
-          {"DL", "eql-filter-delete", [this] { if (deleteFilterButton && deleteFilterButton->onTrigger) deleteFilterButton->onTrigger(); }},
-          {"CP", "eql-filter-copy", [this] { if (copyFilterButton && copyFilterButton->onTrigger) copyFilterButton->onTrigger(); }},
-          {"PT", "eql-filter-paste", [this] { if (pasteFilterButton && pasteFilterButton->onTrigger) pasteFilterButton->onTrigger(); }}}});
 
     restoreEditorStateFromValueTree();
 
@@ -619,9 +544,6 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
         [this] { showUnitPage(UnitPage::main); });
     aboutPanel->setName("about");
     addChildComponent(*aboutPanel);
-    coloursPanel = makeModuleColoursPanel([this]() -> juce::ValueTree& { return getRootWindowState(); },
-        [this] { showUnitPage(UnitPage::main); });
-    addChildComponent(*coloursPanel);
     windowDragHandle = std::make_unique<SidebarFocusHandle>();
     windowDragHandle->setName("window-drag-handle");
     windowDragHandle->setWantsKeyboardFocus(false);
@@ -636,17 +558,30 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
             showUnitPage(page);
         };
     };
-    opens1Control = std::make_unique<PushControl>("ROUTING", false);
-    opens1Control->setName("opens-1");
-    opens1Control->getProperties().set("unitWideDockControl", true);
-    opens1Control->getProperties().set("plainActionRows", true);
-    opens1Control->getProperties().set("controlHelp", "Opens the ROUTING, CONNECT or COLORS page");
-    opens1Control->getProperties().set("pushActionLabel", "CONNECT");
-    opens1Control->setBypassIndicatorVisible(false);
-    opens1Control->setNameAction(makeOpen(UnitPage::routing));
-    opens1Control->onTrigger = makeOpen(UnitPage::linking);
-    opens1Control->setBottomActions({{"COLORS", makeOpen(UnitPage::colours)}});
-    unitMainRow.content.addAndMakeVisible(*opens1Control);
+    // Two page tiles: the name opens the page.
+    const auto makePageTile = [this, makeOpen](const char* title, const char* name, UnitPage page, const char* help)
+    {
+        auto tile = std::make_unique<PushControl>(title, false);
+        tile->setName(name);
+        tile->getProperties().set("unitWideDockControl", true);
+        tile->getProperties().set("controlHelp", help);
+        tile->setBypassIndicatorVisible(false);
+        tile->setNameAction(makeOpen(page));
+        tile->onTrigger = makeOpen(page);
+        unitMainRow.content.addAndMakeVisible(*tile);
+        return tile;
+    };
+    presetsControl = std::make_unique<PushControl>("PRESETS", false);
+    presetsControl->setName("unit-presets");
+    presetsControl->getProperties().set("unitWideDockControl", true);
+    presetsControl->getProperties().set("disableDockSelection", true);
+    presetsControl->getProperties().set("controlHelp", "Opens the preset control");
+    presetsControl->setBypassIndicatorVisible(false);
+    presetsControl->setNameAction([this] { togglePresets(); });
+    unitMainRow.content.addAndMakeVisible(*presetsControl);
+
+    opens1Control = makePageTile("ROUTING", "opens-1", UnitPage::routing, "Opens the ROUTING page");
+    connectControl = makePageTile("CONNECT", "opens-connect", UnitPage::linking, "Opens the CONNECT page");
 
     // Native UNIT MAIN controls use the same Ctrl-click quick-access marking
     // as all module controls (no special treatment for action/toggle controls).
@@ -666,7 +601,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     setResizeLimits(getEditorWidth(*this), getMinimumEditorHeight(),
                     getEditorWidth(*this), getMaximumEditorHeight());
     getConstrainer()->setFixedAspectRatio(0.0);
-    const auto expandedHeight = expandedHeightForRows(shell_editor_ui::editorRows(getWindowGeometryState()));
+    const auto expandedHeight = expandedHeightForRows(editorRows);
     const juce::Point<int> editorSize { getEditorWidth(*this),
         isDockOnly() ? getMinimumEditorHeight() : expandedHeight };
     setSize(editorSize.x, editorSize.y);
@@ -879,71 +814,30 @@ void AvaAudioProcessorEditor::refreshInstanceLinkControls()
             control.setText(text, juce::dontSendNotification);
     }
     if (changed && !restoringEditorUiState && unitPage == UnitPage::linking) resized();
-    refreshRoutingLinkControl();
 }
 
-void AvaAudioProcessorEditor::refreshRoutingLinkControl()
+void AvaAudioProcessorEditor::showControlMenu(ParameterField& field)
 {
-    if (linkInstanceControl == nullptr) return;
-    auto& registry = InstanceLinkRegistry::instance();
-    auto& root = audioProcessor.getRoutingOwner();
-    const auto sourceId = audioProcessor.getRoutingInstanceId();
-    const auto peers = registry.routingPeers(root, sourceId);
-    juce::StringArray names { "NONE" };
-    std::vector<uint64_t> ids;
-    ids.reserve(peers.size());
-    for (const auto& peer : peers)
-    {
-        names.add(peer.name);
-        ids.push_back(peer.id);
-    }
-    if (peers.size() > 1) names.add("LINK-A");
-    if (names != routingPeerNames || ids != routingPeerIds)
-    {
-        routingPeerNames = names;
-        routingPeerIds = std::move(ids);
-        linkInstanceControl->setChoices(routingPeerNames);
-    }
-    linkInstanceControl->setInteractionEnabled(!peers.empty());
-    int selected = 0;
-    if (focusedRoutingAll && peers.size() > 1)
-        selected = int(peers.size()) + 1;
-    else if (focusedRoutingPeerId != 0)
-        for (size_t i = 0; i < peers.size(); ++i)
-            if (peers[i].id == focusedRoutingPeerId) { selected = int(i) + 1; break; }
-    linkInstanceControl->setSelectedChoiceIndex(selected, false);
-    const bool selectedIsLinked = selected == int(peers.size()) + 1 && peers.size() > 1
-        ? std::all_of(peers.begin(), peers.end(), [](const auto& peer) { return peer.linked; })
-        : selected > 0 && selected <= int(peers.size())
-            ? peers[size_t(selected - 1)].linked
-            : std::any_of(peers.begin(), peers.end(), [](const auto& peer) { return peer.linked; });
-    linkInstanceControl->setSelectionHighlighted(selectedIsLinked);
+    if (auto* menu = dynamic_cast<ControlMenu*>(getNavigationHost()->controlMenu.get()))
+        menu->show(field);
 }
 
-void AvaAudioProcessorEditor::changeRoutingLinkDestination()
+void AvaAudioProcessorEditor::showControlMenu(juce::Component& tile)
 {
-    if (linkInstanceControl == nullptr) return;
-    const auto selected = linkInstanceControl->getSelectedChoiceIndex();
-    if (selected <= 0) { focusedRoutingPeerId = 0; focusedRoutingAll = false; return; }
-    auto& registry = InstanceLinkRegistry::instance();
-    auto& root = audioProcessor.getRoutingOwner();
-    const auto sourceId = audioProcessor.getRoutingInstanceId();
-    const auto peers = registry.routingPeers(root, sourceId);
-    if (selected == int(peers.size()) + 1 && peers.size() > 1)
-    {
-        const bool allLinked = std::all_of(peers.begin(), peers.end(),
-            [](const auto& peer) { return peer.linked; });
-        for (const auto& peer : peers)
-            registry.setRoutingLinked(root, sourceId, int(peer.id), !allLinked);
-        focusedRoutingPeerId = 0;
-        focusedRoutingAll = true;
-    }
-    else if (selected > 0 && selected <= int(peers.size()))
-    {
-        const auto& peer = peers[size_t(selected - 1)];
-        registry.setRoutingLinked(root, sourceId, int(peer.id), !peer.linked);
-        focusedRoutingPeerId = peer.id;
-        focusedRoutingAll = false;
-    }
-    refreshRoutingLinkControl();
+    auto* host = getNavigationHost();
+    auto* menu = dynamic_cast<ControlMenu*>(host->controlMenu.get());
+    if (menu == nullptr) return;
+    // The INS and UNITS tiles are rebuilt when the choice changes: find the new one.
+    std::function<juce::Component*()> again;
+    for (size_t index = 0; index < host->pinnedRoutingButtons.size(); ++index)
+        if (host->pinnedRoutingButtons[index].get() == &tile)
+            again = [safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(host),
+                     id = host->pinnedRoutingButtonIds[index]]() -> juce::Component*
+            {
+                if (safe == nullptr) return nullptr;
+                for (size_t i = 0; i < safe->pinnedRoutingButtons.size(); ++i)
+                    if (safe->pinnedRoutingButtonIds[i] == id) return safe->pinnedRoutingButtons[i].get();
+                return nullptr;
+            };
+    menu->show(tile, std::move(again));
 }

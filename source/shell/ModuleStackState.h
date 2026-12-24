@@ -94,12 +94,14 @@ inline std::optional<Decoded> decode(const juce::String& serialized, size_t expe
                 return std::nullopt;
 
             const Slot slot {uid, type, created, bool(slotData->getProperty("enabled")),
-                             bool(slotData->getProperty("shown"))};
+                             bool(slotData->getProperty("shown")), exactInteger(entry, "cell")};
             order.push_back(slot);
             if (uid >= originalCount
                 && !result.copies.emplace(uid, Copy{int(band), slot, {}}).second)
                 return std::nullopt;
         }
+
+        normaliseCells(order);
 
         juce::MemoryBlock anaState;
         const auto savedAna = object->getProperty("anaState");

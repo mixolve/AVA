@@ -1,10 +1,10 @@
 #include "EqlCopyEditor.h"
 #include "Editor.h"
+#include "PresetSection.h"
 #include "EditorPreferences.h"
 #include "EditorStateSchema.h"
 #include "ChoiceControl.h"
 #include "FilterSection.h"
-#include "PresetSection.h"
 #include "EditorSetup.h"
 #include "../modules/shared/BlockChainProcessor.h"
 #include "../modules/dyn/Processor.h"
@@ -60,7 +60,7 @@ void AvaAudioProcessorEditor::resyncEditorFromProcessorState()
     const auto restoredInstance = static_cast<int>(valueTreeState.state.getProperty(shell_editor_ui::key("active_instance"), 0));
     if (getNavigationHost() == this)
     {
-        const auto expandedHeight = expandedHeightForRows(shell_editor_ui::editorRows(getWindowGeometryState()));
+        const auto expandedHeight = expandedHeightForRows(editorRows);
         applyDockWindowSize(getEditorWidth(*this),
             isDockOnly() ? getMinimumEditorHeight() : expandedHeight);
     }
@@ -69,7 +69,6 @@ void AvaAudioProcessorEditor::resyncEditorFromProcessorState()
     refreshModuleStateListeners();
     updateSectionStates();
     resized();
-    if (coloursPanel != nullptr && coloursPanel->isVisible()) coloursPanel->resized();
     repaint();
     if (routingInstanceId == 0)
     {
@@ -108,9 +107,11 @@ void AvaAudioProcessorEditor::valueTreePropertyChanged(juce::ValueTree& treeWhos
     // Actual value edits arrive through parameterChanged. APVTS flushing its
     // PARAM nodes during serialization must not create another undo snapshot.
     if (treeWhosePropertyHasChanged.hasType("PARAM")) return;
+    const auto orderKey = AvaAudioProcessor::getEditorFilterDisplayOrderStateKey(
+        audioProcessor.getSelectedCrossoverRange());
     if (treeWhosePropertyHasChanged == valueTreeState.state
-        && property == juce::Identifier(AvaAudioProcessor::getEditorFilterDisplayOrderStateKey(
-            audioProcessor.getSelectedCrossoverRange())) && !suppressProcessorStateResync)
+        && (property == juce::Identifier(orderKey) || property == juce::Identifier(orderKey + ".cells"))
+        && !suppressProcessorStateResync)
         scheduleModuleControlsRefresh(true);
 
     if (treeWhosePropertyHasChanged == valueTreeState.state
@@ -133,14 +134,16 @@ void AvaAudioProcessorEditor::valueTreePropertyChanged(juce::ValueTree& treeWhos
         && property == shell_editor_ui::key("control_help_enabled"))
     {
         // Reflect help mode in the ? button even after a state restore.
-        if (pinnedVerticalScrollControl != nullptr)
-            for (auto* child : pinnedVerticalScrollControl->getChildren())
-                child->repaint();
+        for (auto* view : {this, getVisibleEditor()})
+        {
+            view->unitMainRow.repaintScrollAction("?");
+            view->instanceMainRow.repaintScrollAction("?");
+            view->repaint();
+        }
         updateControlHelp();
     }
     // Zoom and dock layout are presentation settings, not DAW undo events.
-    if (property == shell_editor_ui::key("dock_count") || property == shell_editor_ui::key("dock_hidden")
-        || property == module_colours::stateKey)
+    if (property == shell_editor_ui::key("dock_count") || property == shell_editor_ui::key("dock_hidden"))
     {
         juce::MessageManager::callAsync([safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this)]
         {

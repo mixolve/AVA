@@ -26,6 +26,7 @@ struct AvaAudioProcessorEditor::FilterSection
 
     BackgroundClickComponent body;
     std::unique_ptr<PushControl> header;
+    std::unique_ptr<juce::Button> deleteButton;
     std::unique_ptr<ChoiceControl> typeControl;
     std::unique_ptr<AccessoryButton> phaseIndicator;
     std::unique_ptr<ChoiceControl> orderControl;

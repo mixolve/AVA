@@ -93,9 +93,9 @@ int getEditorHeight(const juce::Component& component) noexcept
     if (const auto* editor = dynamic_cast<const AvaAudioProcessorEditor*>(&component))
     {
         if (editor->isDockOnly()) return editor->getMinimumEditorHeight();
-        return expandedHeightForRows(shell_editor_ui::editorRows(editor->getWindowGeometryState()));
+        return expandedHeightForRows(editorRows);
     }
-    return expandedHeightForRows(defaultEditorRows);
+    return expandedHeightForRows(editorRows);
 }
 
 int resolveControlTextureIndex(juce::Rectangle<int> bounds, juce::Component* owner)
@@ -136,20 +136,12 @@ void paintControlFill(juce::Graphics& graphics, juce::Rectangle<int> bounds,
     ava::ui_svg::paintControlTextureTile(graphics, bounds, colour, resolveControlTextureIndex(bounds, owner));
 }
 
-juce::Colour ControlAppearance::inheritedNameAccent(const juce::Component& component)
-{
-    for (auto* current = &component; current != nullptr; current = current->getParentComponent())
-        if (current->isColourSpecified(nameAccentColourId))
-            return current->findColour(nameAccentColourId);
-    return juce::Colours::transparentBlack;
-}
-
 juce::Colour controlNameAccent(const juce::Component& component)
 {
-    if (isManualControlSelected(component))
-        if (const auto* editor = component.findParentComponentOfClass<AvaAudioProcessorEditor>())
-            return juce::Colour(module_colours::read(editor->getRootWindowState()).dockColour);
-    return ControlAppearance::inheritedNameAccent(component);
+    if (isManualControlSelected(component)
+        && component.findParentComponentOfClass<AvaAudioProcessorEditor>() != nullptr)
+        return uiWhite;
+    return juce::Colours::transparentBlack;
 }
 
 int controlLinkDirection(const juce::Component& component)
@@ -157,13 +149,6 @@ int controlLinkDirection(const juce::Component& component)
     const auto* editor = component.findParentComponentOfClass<AvaAudioProcessorEditor>();
     if (editor == nullptr || !editor->isControlLinkMember(component)) return 0;
     return editor->isControlLinkInverted(component) ? -1 : 1;
-}
-
-void ControlAppearance::setGroupNameAccent(juce::Component& component, juce::Colour colour)
-{
-    if (component.isColourSpecified(nameAccentColourId) && component.findColour(nameAccentColourId) == colour) return;
-    component.setColour(nameAccentColourId, colour);
-    component.repaint();
 }
 
 void paintInternalControlShape(juce::Graphics& graphics, juce::Rectangle<float> bounds,
@@ -274,7 +259,10 @@ bool reservesInternalControlRow(const juce::Component& component, juce::Rectangl
 {
     // Compact catalog cells and dedicated three-line status displays are
     // not standard parameter/action tiles.
-    if (bounds.getHeight() < getSquareControlSize(component) - 1
+    const auto twoRows = [](const juce::Component* item)
+    { return item != nullptr && int(item->getProperties().getWithDefault("tileRows", 3)) == 2; };
+    if ((bounds.getHeight() < getSquareControlSize(component) - 1
+            && !twoRows(&component) && !twoRows(component.getParentComponent()))
         || bounds.getWidth() <= getCompactControlSize(component) + 2
         || bool(component.getProperties().getWithDefault("threeLineStatusText", false))
         || component.getProperties().contains("hostSlotTileTitle")) return false;
@@ -313,7 +301,12 @@ juce::Rectangle<int> getControlTextBounds(const juce::Component& component, juce
     const auto compact = bounds.getHeight() <= getCompactControlSize(component) + 2
         && bounds.getWidth() <= getCompactControlSize(component) + 2;
     if (compact && !known) top = bottom = false;
-    if (reservesInternalControlRow(component, bounds))
+    // A two row tile has no footer to keep free: both rows belong to the text.
+    const auto noFooter = [](const juce::Component* item)
+    { return item != nullptr && bool(item->getProperties().getWithDefault("menuOnlyFooter", false)); };
+    if (noFooter(&component)) bottom = false;
+    if (reservesInternalControlRow(component, bounds)
+        && !noFooter(&component) && !noFooter(component.getParentComponent()))
     {
         top = false;
         bottom = true;

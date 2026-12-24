@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Splitter.h"
-#include "../modules/gn/Order.h"
+#include "../modules/gains/Order.h"
 #include "../modules/shared/StateValidation.h"
 
 #include <JuceHeader.h>

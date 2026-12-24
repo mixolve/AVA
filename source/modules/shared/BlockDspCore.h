@@ -2,21 +2,21 @@
 
 #include "BlockDspParameters.h"
 #include "SampleRangeBank.h"
-#include "../lsn/Processor.h"
-#include "../gn/Processor.h"
-#include "../dl/Processor.h"
-#include "../phs/Processor.h"
+#include "../listen/Processor.h"
+#include "../gains/Processor.h"
+#include "../delay/Processor.h"
+#include "../phase/Processor.h"
 #include "../pan/Processor.h"
-#include "../shr/Processor.h"
-#include "../msb/Processor.h"
+#include "../shear/Processor.h"
+#include "../msbal/Processor.h"
 #include "../ort/Processor.h"
-#include "../rct/Processor.h"
+#include "../rect/Processor.h"
 #include "../cmb/Processor.h"
-#include "../sft/Processor.h"
-#include "../vsd/Processor.h"
-#include "../sbl/Processor.h"
+#include "../fshift/Processor.h"
+#include "../vspeed/Processor.h"
+#include "../sibil/Processor.h"
 #include "../sat/Processor.h"
-#include "../dcl/Processor.h"
+#include "../declick/Processor.h"
 #include "../lcr/Processor.h"
 #include "../mts/Processor.h"
 #include "../mts/LowKeeper.h"
@@ -50,8 +50,8 @@ public:
     }
 private:
     void processStage(blocks::Id id,double& left,double& right, bool stereo) noexcept;
-    // MTS: its first row and SATURN both hear the module input, and SATURN's
-    // change to it is added to what the first row made.
+    // MTS: the comb and the Side path (BIAS, ASYM, ODD) both hear the module
+    // input, and what the Side path changes is added to what the comb made.
     void processMts(double& left,double& right,bool stereo) noexcept;
     int getMtsRowLatency() const noexcept;
     struct MtsFrame { double inputL=0.,inputR=0.,rowL=0.,rowR=0.,addedL=0.,addedR=0.; };
@@ -64,7 +64,7 @@ private:
     PhaseProcessor phase;
     PanoramaProcessor panorama;
     ShearProcessor shear;
-    MsbProcessor msb;
+    MsbalProcessor msbal;
     OrthoProcessor ortho;
     RectProcessor rect;
     CombProcessor comb, staticComb;

@@ -84,8 +84,8 @@ std::shared_ptr<AvaAudioProcessor::ModuleCopy> AvaAudioProcessor::makeModuleCopy
         result->blocks=std::make_shared<BlockChainProcessor>(*this);
         result->blocks->ensureRangeCount(requiredCount);
         result->blocks->syncParameters(true);
-    } else if(type==module_order::dyn) {
-        result->dyn=std::make_shared<DynModuleProcessor>(*this);
+    } else if(module_order::isDyn(type)) {
+        result->dyn=std::make_shared<DynModuleProcessor>(*this, type==module_order::dynSpectral);
         result->dyn->ensureRangeCount(requiredCount);
         result->dyn->syncParameters(true);
     } else if(type==module_order::ana) {
@@ -110,12 +110,15 @@ bool AvaAudioProcessor::isModuleSlotBypassed(const size_t band, const int uid) c
     return slot == nullptr || !slot->enabled;
 }
 
-int AvaAudioProcessor::insertModuleAt(size_t band, int type, size_t shownIndex)
+int AvaAudioProcessor::insertModuleAt(size_t band, int type, int cell)
 {
     const juce::ScopedLock ownerLock(getRoutingOwner().processingLock);
     const juce::ScopedLock lock(processingLock);
-    if (band >= moduleStacks.size()) return -1;
+    if (band >= moduleStacks.size() || !juce::isPositiveAndBelow(cell, ava::module_stack::maximumSlotsPerBand)) return -1;
     auto& stack = moduleStacks[band];
+    if (std::any_of(stack.begin(), stack.end(), [cell](const Slot& slot) { return slot.shown && slot.cell == cell; })) return -1;
+    const auto shownIndex = size_t(std::count_if(stack.begin(), stack.end(),
+        [cell](const Slot& slot) { return slot.shown && slot.cell < cell; }));
     const auto inactive = std::find_if(stack.begin(), stack.end(), [type](const Slot& slot)
     {
         return slot.type == type && !slot.shown;
@@ -123,13 +126,14 @@ int AvaAudioProcessor::insertModuleAt(size_t band, int type, size_t shownIndex)
     if (inactive != stack.end())
     {
         const auto uid = inactive->uid;
+        inactive->cell = cell;
         moveSlotToShownIndex(stack, uid, shownIndex);
         return setModuleSlotShown(band, uid, true) ? uid : -1;
     }
-    return addModuleCopy(band, type, shownIndex);
+    return addModuleCopy(band, type, shownIndex, cell);
 }
 
-int AvaAudioProcessor::addModuleCopy(size_t band, int sourceType, std::optional<size_t> shownIndex)
+int AvaAudioProcessor::addModuleCopy(size_t band, int sourceType, std::optional<size_t> shownIndex, int cell)
 {
     const juce::ScopedLock ownerLock(getRoutingOwner().processingLock);
     const juce::ScopedLock lock(processingLock);
@@ -147,6 +151,8 @@ int AvaAudioProcessor::addModuleCopy(size_t band, int sourceType, std::optional<
     auto copy=makeModuleCopy(sourceType, int(band));
     if(copy==nullptr||!ava::module_stack::insertCopy(moduleStacks[band],sourceType,id,serial))return -1;
     if (shownIndex) moveSlotToShownIndex(moduleStacks[band], id, *shownIndex);
+    if (auto* slot = ava::module_stack::find(moduleStacks[band], id)) slot->cell = cell;
+    ava::module_stack::normaliseCells(moduleStacks[band]);
     nextModuleCopyUid++;
     lastCreatedModuleNumbers[band][size_t(sourceType)]=serial;
     moduleCopies.emplace(id,std::move(copy));
@@ -235,6 +241,7 @@ bool AvaAudioProcessor::setModuleSlotShown(size_t band, int uid, bool shown)
         refreshHostSlotTargets();
     }
     slot->shown = shown;
+    ava::module_stack::normaliseCells(moduleStacks[band]);
     publishRenderGraph();
     updateShellLatency();
     notifyHostOfStateChange();
@@ -264,6 +271,35 @@ bool AvaAudioProcessor::moveModuleSlots(size_t band,const std::vector<int>& orde
     const juce::ScopedLock ownerLock(getRoutingOwner().processingLock);
     const juce::ScopedLock lock(processingLock);
     if(band>=moduleStacks.size()||!ava::module_stack::reorder(moduleStacks[band],order))return false;
+    ava::module_stack::normaliseCells(moduleStacks[band]);
+    publishRenderGraph();
+    updateShellLatency();
+    notifyHostOfStateChange();
+    return true;
+}
+
+bool AvaAudioProcessor::moveModuleToCell(size_t band, int uid, int cell)
+{
+    const juce::ScopedLock ownerLock(getRoutingOwner().processingLock);
+    const juce::ScopedLock lock(processingLock);
+    if (band >= moduleStacks.size() || !juce::isPositiveAndBelow(cell, ava::module_stack::maximumSlotsPerBand)) return false;
+    auto& stack = moduleStacks[band];
+    auto* source = ava::module_stack::find(stack, uid);
+    if (source == nullptr || !source->shown || source->cell == cell) return false;
+    for (auto& slot : stack)
+        if (slot.shown && slot.cell == cell)
+        {
+            slot.cell = source->cell;
+            break;
+        }
+    source->cell = cell;
+    std::vector<Slot> visible;
+    for (const auto& slot : stack)
+        if (slot.shown) visible.push_back(slot);
+    std::sort(visible.begin(), visible.end(), [](const Slot& a, const Slot& b) { return a.cell < b.cell; });
+    size_t index = 0;
+    for (auto& slot : stack)
+        if (slot.shown) slot = visible[index++];
     publishRenderGraph();
     updateShellLatency();
     notifyHostOfStateChange();
@@ -320,6 +356,7 @@ void AvaAudioProcessor::saveModuleCopies(juce::ValueTree& state) const
             juce::var value=asObject();
             put(value,"id",slot.uid);put(value,"type",slot.type);
             put(value,"created",slot.created);put(value,"enabled",slot.enabled);put(value,"shown",slot.shown);
+            if (slot.shown) put(value, "cell", slot.cell);
             slots.add(value);
         }
         juce::Array<juce::var> serials;

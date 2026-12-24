@@ -8,12 +8,14 @@ AvaAudioProcessorEditor::PresetsSection::PresetsSection(const juce::String& iden
     presetChoice.setName("preset-list");
     presetChoice.getProperties().set("captionWeightedMenu", true);
     presetChoice.setIdleLabelVisible(true);
-    // Five cells wide: the buttons stay in the third row instead of behind MENU.
-    presetChoice.getProperties().set("layoutCellSpan", 5);
-    presetChoice.setBottomActions({{"ADD", {}}, {"SAV", {}}, {"REN", {}}, {"DEF", {}}, {"DEL", {}}, {"FLD", {}}});
+    // Name and value on the tile; the buttons are in the menu.
+    presetChoice.getProperties().set("layoutCellSpan", 6);
+    presetChoice.getProperties().set("tileRows", 2);
+    presetChoice.getProperties().set("menuOnlyFooter", true);
+    presetChoice.setBottomActions({{"AD", {}}, {"SV", {}}, {"RN", {}}, {"DF", {}}, {"DL", {}}, {"FD", {}}});
 
     // ParameterField owns and lays out these six standard internal buttons.
-    // Keep non-owning references so both EQL editors can bind their existing actions.
+    // Keep non-owning references so the editor can bind their actions.
     const auto bind = [this](const juce::String& label, const juce::String& identity)
     {
         for (auto* child : presetChoice.getChildren())
@@ -26,12 +28,20 @@ AvaAudioProcessorEditor::PresetsSection::PresetsSection(const juce::String& iden
         jassertfalse;
         return static_cast<InternalControlButton*>(nullptr);
     };
-    addButton = bind("ADD", identityPrefix + "add");
-    saveButton = bind("SAV", identityPrefix + "save");
-    renameButton = bind("REN", identityPrefix + "rename");
-    defaultButton = bind("DEF", identityPrefix + "default");
-    deleteButton = bind("DEL", identityPrefix + "delete");
-    folderButton = bind("FLD", identityPrefix + "folder");
+    addButton = bind("AD", identityPrefix + "add");
+    const auto describe = [](InternalControlButton* button, const char* help)
+    { if (button != nullptr) button->getProperties().set("controlHelp", help); };
+    saveButton = bind("SV", identityPrefix + "save");
+    renameButton = bind("RN", identityPrefix + "rename");
+    defaultButton = bind("DF", identityPrefix + "default");
+    deleteButton = bind("DL", identityPrefix + "delete");
+    folderButton = bind("FD", identityPrefix + "folder");
+    describe(addButton, "Add: saves the unit as a new preset");
+    describe(saveButton, "Save: overwrites the selected preset");
+    describe(renameButton, "Rename the selected preset");
+    describe(defaultButton, "Preset that new plugin instances start with");
+    describe(deleteButton, "Delete the selected preset");
+    describe(folderButton, "Set folder: where this unit reads and saves presets");
 
     presetChoice.onValueChanged = [this]
     {

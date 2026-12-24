@@ -30,13 +30,13 @@ public:
     void resized() override;
     void mouseDown(const juce::MouseEvent&) override;
     void hideIndependentBlocks();
-    static void configureModuleScrollTile(juce::Component& block, const juce::String& caption,
+    static LocalContinuousControl* configureModuleScrollTile(juce::Component& block, const juce::String& caption,
                                           ModuleActions actions);
     std::vector<std::pair<int, juce::Component*>> independentBlocks(juce::Component& parent, int width);
 private:
     void applyGainOrder(const ava::modules::chain::gain::Order& order);
     std::vector<bool> laidOutHidden;
-    // GN: a control dragged by its name takes the place it is dropped on,
+    // GAINS: a control dragged by its name takes the place it is dropped on,
     // in the layout and in the processing order.
     void bindGainNameDrag();
     void dragGainControl(int gainIndex, const juce::MouseEvent& event, bool released);
@@ -70,7 +70,9 @@ private:
             auxiliaryIndicator->setEnabled(policy.enabled);
             if (metadata.gainWithMute && gain != nullptr)
                 auxiliaryIndicator->bindLowerMuteThreshold(*gain, ava::modules::dsp::gainMuteThresholdDb);
-            field.setBottomAccessory(auxiliaryIndicator.get());
+            // The SOLO of the pitch shifter's two levels is in the menu cell only.
+            if (id.contains("shift.solo-")) field.addMenuButton(*auxiliaryIndicator);
+            else field.setBottomAccessory(auxiliaryIndicator.get());
         }
         std::unique_ptr<AccessoryButton> auxiliaryIndicator;
 
@@ -96,14 +98,13 @@ private:
         ~ParameterGroup() override;
         void enableHorizontalLayout();
         int getPreferredHeight() const override;
+        int getLayoutHeight(int width) const override;
         int getTopGap() const noexcept override;
         int getPreferredWidth() const override;
         void refreshExternalState() override;
         void resized() override;
         std::vector<std::unique_ptr<RowBase>> members;
         std::unique_ptr<HeaderControlRow> horizontalRow;
-        std::unique_ptr<HeaderControlRow> secondaryRow;
-        std::unique_ptr<HeaderControlRow> tertiaryRow;
     };
 
     struct ParameterRow final : public RowBase
@@ -122,8 +123,8 @@ private:
         CrossoverRangePage& page;
         CrossoverModuleComponent& owner;
         CrossoverControlSpec controlSpec;
+        LocalChoiceControl* unitsList = nullptr;
         std::unique_ptr<ParameterControl> control;
-        std::unique_ptr<ParameterControl> haasControl; // MTS: takes the BANDS tile in PHASE
         bool isValueField() const noexcept override { return true; }
         int getCellSpan() const noexcept override { return control != nullptr ? control->getLayoutCellSpan() : 1; }
     };
@@ -227,7 +228,5 @@ private:
     std::vector<std::unique_ptr<RowBase>> rows;
     ava::modules::chain::gain::Order displayedGainOrder = ava::modules::chain::gain::defaultOrder;
     std::unique_ptr<HeaderControlRow> dynRow;
-    std::unique_ptr<HeaderControlRow> dynDetectRow;
-    std::unique_ptr<HeaderControlRow> dynTimeRow;
     std::vector<juce::String> listenedParameterIds;
 };

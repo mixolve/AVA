@@ -10,6 +10,8 @@
 #include <vector>
 
 class HeaderControlRow;
+struct ModuleControlItem;
+class LocalContinuousControl;
 class ParameterField;
 class LocalChoiceControl;
 class ChoiceControl;
@@ -60,7 +62,7 @@ public:
     explicit View(std::shared_ptr<WindowSession>);
     ~View() override;
     Processor* identity() const noexcept { return session->isRetired() ? nullptr : processor.get(); }
-    void configure(juce::String caption, const ModuleActions& actions);
+    LocalContinuousControl* configure(juce::String caption, const ModuleActions& actions);
     void resized() override;
     int preferredHeight(int width) const;
     // Turns this view into a single DOCK tile; returns it, or null if unknown.
@@ -79,6 +81,7 @@ private:
     LocalChoiceControl* addLocalChoice(Row, const juce::String&, const juce::StringArray&,
                                       std::function<void(int)>, Predicate enabled = {});
     void buildControls();
+    std::vector<ModuleControlItem> collectModuleControls() const;
     void refreshControls();
     void timerCallback() override;
     void ensureAnalyzer();

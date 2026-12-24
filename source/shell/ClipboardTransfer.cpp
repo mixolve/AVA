@@ -45,7 +45,7 @@ ModuleSettingsTarget getModuleSettingsTarget(AvaAudioProcessor& processor, size_
     if (slot->type == module_order::ana)
         if (auto ana = processor.getAnaProcessor(band, uid))
             return {&ana->getValueTreeState(), nullptr, slot->type, {}};
-    if (slot->type == module_order::dyn)
+    if (module_order::isDyn(slot->type))
     {
         auto* dyn = isCopy ? processor.getCopiedDynProcessor(uid) : processor.getDynModuleProcessor();
         if (dyn != nullptr) return {&dyn->getValueTreeState(), nullptr, slot->type, {}};

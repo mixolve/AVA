@@ -20,6 +20,8 @@ public:
     void setIdleLabelVisible(bool visible);
     juce::String getTitleText() const override { return titleText; }
     const juce::StringArray& getChoiceItems() const noexcept { return items; }
+    bool isChoiceEnabled(int index) const
+    { return !juce::isPositiveAndBelow(index, int(itemEnabled.size())) || itemEnabled[size_t(index)]; }
     void bindParameterIndicators(juce::AudioProcessorValueTreeState* state, const juce::String& parameterId = {});
     void setTitleText(const juce::String& text);
     std::function<juce::String(int, const juce::String&)> displayFormatter;
@@ -116,6 +118,7 @@ public:
     void setNameDragAction(std::function<void(const juce::MouseEvent&, bool)> action)
     { valueBox->onNameDrag = std::move(action); valueBox->repaint(); }
     void setDropHighlighted(bool highlighted) { valueBox->setDragTargetHighlighted(highlighted); }
+    void setSelectionHighlighted(bool selected) { valueBox->setSelectionHighlighted(selected); }
     void setNameAction(std::function<void()> action) { valueBox->onNameClick = std::move(action); valueBox->repaint(); }
     void finishScrollGesture() { flushPendingScroll(); }
     void stepByClick(int direction)
@@ -148,5 +151,6 @@ public:
     { valueBox->onMomentaryDrag = std::move(action); valueBox->onMomentaryDragCancelled = std::move(cancelled); }
     void setDragTargetHighlighted(bool highlighted) { valueBox->setDragTargetHighlighted(highlighted); }
     void setNameAction(std::function<void()> action) { valueBox->onNameClick = std::move(action); valueBox->repaint(); }
+    bool hasNameAction() const noexcept { return valueBox->onNameClick != nullptr; }
     std::function<void()> onTrigger;
 };

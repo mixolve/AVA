@@ -20,16 +20,16 @@ void AvaAudioProcessorEditor::setupShellControls()
         AvaAudioProcessor::paramGlobalBypassId, "BYPASS", 0);
     globalBypassButton->getProperties().set(juce::Identifier("oscParameterId"), AvaAudioProcessor::paramGlobalBypassId);
     globalBypassButton->setBypassIndicatorVisible(false);
-    auto globalCompensationControl = std::make_unique<ParameterControl>(
+    // COMPENS lives in the menu of BYPASS, under its value.
+    auto compensation = std::make_unique<ParameterControl>(
         audioProcessor.getRoutingOwner().getValueTreeState(),
         AvaAudioProcessor::paramBypassCompensationId, "COMPENS", 2);
-    globalCompensationControl->getProperties().set(juce::Identifier("oscParameterId"),
+    compensation->getProperties().set(juce::Identifier("oscParameterId"),
         AvaAudioProcessor::paramBypassCompensationId);
-    globalCompensationControl->setBypassIndicatorVisible(false);
-    globalBypassButton->getProperties().set("sharedValueTitle", true);
-    globalBypassButton->getProperties().set("footerValue", true);
-    globalCompensationControl->setRangeIndicatorsVisible(false);
-    globalBypassButton->setBottomValue(std::move(globalCompensationControl));
+    compensation->setBypassIndicatorVisible(false);
+    compensation->setRangeIndicatorsVisible(false);
+    globalCompensationControl = compensation.get();
+    globalBypassButton->setMenuValue(std::move(compensation));
 
     globalBypassButton->onValueChanged = [this] {
         const auto bypassActive = globalBypassButton->getValue() >= 0.5;
@@ -41,6 +41,7 @@ void AvaAudioProcessorEditor::setupShellControls()
     historyControl = std::make_unique<PushControl>("HISTORY", false);
     historyControl->getProperties().set("unitWideDockControl", true);
     historyControl->setName("HISTORY");
+    historyControl->getProperties().set("menuStackedRows", true);
     historyControl->getProperties().set("pushActionLabel", "UNDO");
     historyControl->setBypassIndicatorVisible(false);
     historyControl->onTrigger = [this]
@@ -70,31 +71,15 @@ void AvaAudioProcessorEditor::setupShellControls()
 
     refreshABCompareCopyAction(*abControl);
 
-    auto zoomControl = std::make_unique<LocalChoiceControl>("ZOOM", shell_editor_ui::zoomChoices(),
+    unitZoomControl = std::make_unique<LocalChoiceControl>("ZOOM", shell_editor_ui::zoomChoices(),
         shell_editor_ui::zoomChoiceIndex(shell_editor_ui::zoomStep(getWindowGeometryState())));
-    unitZoomControl = zoomControl.get();
     unitZoomControl->setBypassIndicatorVisible(false);
     unitZoomControl->onValueChanged = [this]
     {
         getWindowGeometryState().setProperty(shell_editor_ui::key("zoom_step"),
             shell_editor_ui::zoomStepForChoice(unitZoomControl->getSelectedChoiceIndex()), nullptr);
     };
-    unitHeightControl = std::make_unique<LocalChoiceControl>("WIN-S",
-        shell_editor_ui::windowHeightChoices(), defaultEditorRows - minEditorRows);
-    unitHeightControl->setSelectedChoiceIndex(
-        shell_editor_ui::editorRows(getWindowGeometryState()) - minEditorRows, false);
-    unitHeightControl->getProperties().set("unitWideDockControl", true);
-    unitHeightControl->setName("WINDOW\nHEIGHT"); // Preserve existing dock pins.
-    unitHeightControl->setBypassIndicatorVisible(false);
-    unitHeightControl->onValueChanged = [this]
-    {
-        setExpandedWindowRows(unitHeightControl->getSelectedChoiceIndex() + minEditorRows);
-    };
-    // WIN-S owns ZOOM as its footer value: window rows above, interface scale below.
-    unitHeightControl->getProperties().set("sharedValueTitle", true);
-    unitHeightControl->getProperties().set("footerValue", true);
-    unitHeightControl->setBottomValue(std::move(zoomControl));
-    unitMainRow.content.addAndMakeVisible(*unitHeightControl);
+    unitMainRow.content.addAndMakeVisible(*unitZoomControl);
 
     juce::StringArray dockSizes;
     for (int size = 1; size <= 12; ++size) dockSizes.add(juce::String(size));
@@ -129,6 +114,7 @@ void AvaAudioProcessorEditor::setupShellControls()
 
     unitSampleRateLabel = std::make_unique<SquareTextLabel>();
     unitSampleRateLabel->setName("sample-rate");
+    unitSampleRateLabel->setStatusTitle("INFO");
     unitSampleRateLabel->getProperties().set("unitWideDockControl", true);
     unitSampleRateLabel->setColour(juce::Label::outlineColourId, uiGreyLight);
     unitSampleRateLabel->getProperties().set("multilineStatusText", true);

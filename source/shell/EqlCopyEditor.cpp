@@ -17,7 +17,6 @@ constexpr std::array<ParameterId, 7> filterParameterIds {
     &EqlModuleProcessor::getFilterGainParamId,
     &EqlModuleProcessor::getFilterBypassParamId
 };
-constexpr auto singleFilterClipboard = "AVA-EQL-FILTER-V1\n";
 constexpr auto allFiltersClipboard = "AVA-EQL-FILTERS-V1\n";
 
 }
@@ -36,15 +35,14 @@ AvaAudioProcessorEditor::EqlCopyEditor::EqlCopyEditor(
     {
         scrollRows[index] = std::make_unique<HeaderControlRow>(*this);
         scrollRows[index]->attach("eql-copy-" + juce::String(uid)
-            + "-row-" + juce::String(index == 0 ? 1 : 3));
+            + "-row-" + juce::String(index == 0 ? 1 : 3), true, index == 0);
         scrollRows[index]->setScrollLabel(eqlScrollLabels[index]);
     }
-    scrollRows[1]->setScrollMenu(
-        {"AD", "eql-filter-add", [this] { addFilter(); }},
-        {{{"SR", "eql-sort-all-filters", [this] { sortFilters(); }},
-          {"DL", "eql-filter-delete", [this] { deleteFilter(); }},
-          {"CP", "eql-filter-copy", [this] { copyFilter(); }},
-          {"PT", "eql-filter-paste", [this] { pasteFilter(); }}}});
+    sortButton = std::make_unique<BoxTextButton>();
+    sortButton->setButtonText("SORT");
+    sortButton->setComponentID("eql-sort-all-filters");
+    sortButton->getProperties().set("controlHelp", "Sorts the filters by frequency");
+    sortButton->onClick = [this] { sortFilters(); };
 }
 
 AvaAudioProcessorEditor::EqlCopyEditor::~EqlCopyEditor() = default;
@@ -59,23 +57,24 @@ void AvaAudioProcessorEditor::EqlCopyEditor::initializeControls()
         const auto moveFilter = [this, i](int delta)
         {
             const auto count = processor.getActiveFilterCount();
-            auto first = displayOrder.begin();
-            auto last = first + count;
-            const auto found = std::find(first, last, i);
-            if (found == last) return;
-            const auto from = int(found - first), to = from + delta;
-            if (!juce::isPositiveAndBelow(to, count)) return;
-            std::swap(displayOrder[size_t(from)], displayOrder[size_t(to)]);
-            rememberOrder();
-            notifyChange();
+            const auto found = std::find(displayOrder.begin(), displayOrder.begin() + count, i);
+            if (found == displayOrder.begin() + count) return;
+            const auto position = size_t(found - displayOrder.begin());
+            cells = shell_filter_order_state::fitCells(cells, count);
+            moveFilterToCell(i, cells[position] + delta);
         };
         section->header->setBottomActions({{"TOL", [moveFilter] { moveFilter(-1); }},
                                            {"TOR", [moveFilter] { moveFilter(1); }}});
+        section->deleteButton->onClick = [this, i] {
+            currentFilter = i;
+            deleteFilter();
+            if (auto* next = filters[size_t(currentFilter)].get())
+                owner.showControlMenu(static_cast<ParameterField&>(*next->header));
+        };
         section->header->setDragAction(
             [this, i](const juce::MouseEvent& event, bool released)
             {
-                if (scrollRows[1] == nullptr) return;
-                auto& rowViewport = scrollRows[1]->viewport;
+                auto& rowViewport = owner.filterViewport;
                 const auto screen = event.getScreenPosition().toFloat();
                 const auto rowPoint = rowViewport.getLocalPoint(nullptr, screen);
                 const bool inRow = rowViewport.getLocalBounds().toFloat().contains(rowPoint);
@@ -85,27 +84,11 @@ void AvaAudioProcessorEditor::EqlCopyEditor::initializeControls()
                 for (int j = 0; j < processor.getActiveFilterCount(); ++j)
                     if (filters[size_t(j)] != nullptr)
                         filters[size_t(j)]->header->setDragTargetHighlighted(!released && inRow && j != i
+                            && filters[size_t(j)]->header->isShowing()
                             && filters[size_t(j)]->header->getScreenBounds().toFloat().contains(screen));
-                if (released && inRow) {
-                    int destination = -1;
-                    for (int j = 0; j < processor.getActiveFilterCount(); ++j)
-                        if (filters[size_t(j)] != nullptr
-                            && filters[size_t(j)]->header->getScreenBounds().toFloat().contains(screen))
-                        { destination = j; break; }
-                    if (destination >= 0 && destination != i) {
-                        const auto count = processor.getActiveFilterCount();
-                        auto first = displayOrder.begin();
-                        const auto from = std::find(first, first + count, i);
-                        const auto to = std::find(first, first + count, destination);
-                        if (from != first + count && to != first + count) {
-                            const auto position = int(to - first);
-                            displayOrder.erase(from);
-                            displayOrder.insert(displayOrder.begin() + position, i);
-                            rememberOrder();
-                            notifyChange();
-                        }
-                    }
-                }
+                if (released && inRow)
+                    if (const auto cell = emptyCells.cellAt(screen); cell >= 0)
+                        moveFilterToCell(i, cell);
             }, [this] {
                 for (auto& filter : filters)
                     if (filter != nullptr) filter->header->setDragTargetHighlighted(false);
@@ -190,12 +173,7 @@ void AvaAudioProcessorEditor::EqlCopyEditor::refreshFilterControls()
         else f->gainControl->setOverrideText("OFF");
         f->setGainDisplaysDegrees(f->isPhaseEnabled() && availability.gain);
     }
-    if (scrollRows[1] != nullptr)
-    {
-        scrollRows[1]->setScrollActionEnabled("AD", count < EqlModuleProcessor::maxFilterCount);
-        scrollRows[1]->setScrollActionEnabled("DL", count > 1);
-        scrollRows[1]->setScrollActionEnabled("SR", count > 1);
-    }
+    sortButton->setEnabled(count > 1);
     if (lastActiveCount != count)
     {
         lastActiveCount = count;
@@ -209,12 +187,13 @@ void AvaAudioProcessorEditor::EqlCopyEditor::refreshFilterControls()
 void AvaAudioProcessorEditor::EqlCopyEditor::updateLayout(int width)
 {
     refreshFilterControls();
-    std::array<std::vector<juce::Component*>, eqlScrollLabels.size()> rows;
+    std::vector<juce::Component*> controls, headers;
     if (auto* selected = filters[size_t(currentFilter)].get())
-        rows[0] = {selected->typeControl.get(), selected->orderControl.get(), selected->frequencyControl.get(),
+        controls = {selected->typeControl.get(), selected->orderControl.get(), selected->frequencyControl.get(),
             selected->bandwidthControl.get(), selected->gainControl.get()};
 
     const int count = processor.getActiveFilterCount();
+    cells = shell_filter_order_state::fitCells(cells, count);
     for (int position = 0; position < count; ++position)
     {
         const int i = displayOrder[size_t(position)];
@@ -223,13 +202,14 @@ void AvaAudioProcessorEditor::EqlCopyEditor::updateLayout(int width)
         f->header->setTitleText(processor.getFilterHeaderText(i, position));
         const bool selected = i == currentFilter;
         f->setSelected(selected);
-        f->header->setBottomActionEnabled("TOL", position > 0);
-        f->header->setBottomActionEnabled("TOR", position + 1 < count);
+        f->deleteButton->setEnabled(count > 1);
+        f->header->setBottomActionEnabled("TOL", cells[size_t(position)] > 0);
+        f->header->setBottomActionEnabled("TOR", cells[size_t(position)] + 1 < shell_filter_order_state::cellCount);
         for (auto* control : std::array<juce::Component*, 5> {
                 f->typeControl.get(), f->orderControl.get(), f->frequencyControl.get(),
                 f->bandwidthControl.get(), f->gainControl.get()})
             control->setVisible(selected);
-        rows[1].push_back(f->header.get());
+        headers.push_back(f->header.get());
     }
     for (int i = count; i < EqlModuleProcessor::maxFilterCount; ++i)
     {
@@ -242,20 +222,24 @@ void AvaAudioProcessorEditor::EqlCopyEditor::updateLayout(int width)
             control->setVisible(false);
     }
     const juce::Rectangle<int> grid {0, 0, width, getSquareControlSize(*this)};
-    setSize(width, layoutEqlControlRows(scrollRows, rows, grid));
+    emptyCells.available = EqlModuleProcessor::maxFilterCount - count;
+    emptyCells.add = [this](int cell) { addFilter(cell); };
+    setSize(width, layoutEqlControlRows(scrollRows, controls, headers, cells, *sortButton, grid,
+                                        emptyCells));
 }
 
 void AvaAudioProcessorEditor::EqlCopyEditor::revealTarget(const juce::Component*)
 {
 }
 
-void AvaAudioProcessorEditor::EqlCopyEditor::configureScrollTile(const juce::String& caption,
+LocalContinuousControl* AvaAudioProcessorEditor::EqlCopyEditor::configureScrollTile(const juce::String& caption,
     ModuleActions actions)
 {
     scrollRows.front()->setScrollLabel(caption);
     actions.copy = [this] { copyAllFilters(); };
     actions.paste = [this] { pasteAllFilters(); };
     scrollRows.front()->setModuleActions(actions, "ALL\nCOPY", "ALL\nPASTE");
+    return scrollRows.front()->getScrollControl();
 }
 
 void AvaAudioProcessorEditor::EqlCopyEditor::selectFilter(int filterIndex)
@@ -265,22 +249,47 @@ void AvaAudioProcessorEditor::EqlCopyEditor::selectFilter(int filterIndex)
     owner.resized();
 }
 
-void AvaAudioProcessorEditor::EqlCopyEditor::addFilter()
+void AvaAudioProcessorEditor::EqlCopyEditor::addFilter(int cell)
 {
+    cells = shell_filter_order_state::fitCells(cells, processor.getActiveFilterCount());
     if (!processor.addFilter()) return;
-    displayOrder = shell_filter_order_state::makeIdentity(EqlModuleProcessor::maxFilterCount);
-    currentFilter = processor.getActiveFilterCount() - 1;
+    const int count = processor.getActiveFilterCount();
+    currentFilter = count - 1;
+    displayOrder[size_t(count - 1)] = currentFilter;
+    shell_filter_order_state::placeNewFilter(displayOrder, cells, count, cell);
+    rememberOrder();
+    notifyChange();
+}
+
+void AvaAudioProcessorEditor::EqlCopyEditor::moveFilterToCell(int filterIndex, int cell)
+{
+    const auto count = processor.getActiveFilterCount();
+    const auto found = std::find(displayOrder.begin(), displayOrder.begin() + count, filterIndex);
+    if (cell < 0 || found == displayOrder.begin() + count) return;
+    cells = shell_filter_order_state::fitCells(cells, count);
+    shell_filter_order_state::moveToCell(displayOrder, cells, int(found - displayOrder.begin()), cell);
     rememberOrder();
     notifyChange();
 }
 
 void AvaAudioProcessorEditor::EqlCopyEditor::deleteFilter()
 {
-    if (processor.getActiveFilterCount() <= 1) return;
-    const auto removed = processor.removeFilter(currentFilter);
-    if (!removed) return;
-    displayOrder = shell_filter_order_state::makeIdentity(EqlModuleProcessor::maxFilterCount);
-    currentFilter = juce::jmin(currentFilter, processor.getActiveFilterCount() - 1);
+    const auto count = processor.getActiveFilterCount();
+    if (count <= 1) return;
+    const auto found = std::find(displayOrder.begin(), displayOrder.begin() + count, currentFilter);
+    const int position = found == displayOrder.begin() + count ? 0 : int(found - displayOrder.begin());
+    cells = shell_filter_order_state::fitCells(cells, count);
+    const auto mapping = processor.removeFilter(currentFilter);
+    if (!mapping) return;
+    // The other filters keep their cells.
+    cells.erase(cells.begin() + position);
+    displayOrder.erase(std::remove_if(displayOrder.begin(), displayOrder.end(),
+        [&](int index) { return (*mapping)[size_t(index)] < 0; }), displayOrder.end());
+    for (auto& index : displayOrder) index = (*mapping)[size_t(index)];
+    displayOrder.push_back(EqlModuleProcessor::maxFilterCount - 1);
+    for (auto& section : filters)
+        if (section != nullptr) section->refreshTypeDependentControls();
+    currentFilter = displayOrder[size_t(juce::jmin(position, processor.getActiveFilterCount() - 1))];
     rememberOrder();
     notifyChange();
 }
@@ -308,65 +317,24 @@ void AvaAudioProcessorEditor::EqlCopyEditor::sortFilters()
 void AvaAudioProcessorEditor::EqlCopyEditor::rememberOrder()
 {
     const auto count = processor.getActiveFilterCount();
+    const auto key = "ava.editor.ui.eql.copy.order.band-" + juce::String(band + 1) + ".uid-" + juce::String(uid);
+    cells = shell_filter_order_state::fitCells(cells, count);
+    owner.valueTreeState.state.setProperty(juce::Identifier(key + ".cells"),
+                                           shell_filter_order_state::encodeCells(cells), nullptr);
     const auto encoded = shell_filter_order_state::encode(displayOrder, count);
     if (encoded.isNotEmpty())
-        owner.valueTreeState.state.setProperty(
-            juce::Identifier("ava.editor.ui.eql.copy.order.band-" + juce::String(band + 1)
-                + ".uid-" + juce::String(uid)), encoded, nullptr);
+        owner.valueTreeState.state.setProperty(juce::Identifier(key), encoded, nullptr);
 }
 
 void AvaAudioProcessorEditor::EqlCopyEditor::restoreOrder()
 {
     const auto count = processor.getActiveFilterCount();
-    const auto encoded = owner.valueTreeState.state.getProperty(
-        juce::Identifier("ava.editor.ui.eql.copy.order.band-" + juce::String(band + 1)
-            + ".uid-" + juce::String(uid))).toString();
+    const auto key = "ava.editor.ui.eql.copy.order.band-" + juce::String(band + 1) + ".uid-" + juce::String(uid);
+    cells = shell_filter_order_state::fitCells(shell_filter_order_state::decodeCells(
+        owner.valueTreeState.state.getProperty(juce::Identifier(key + ".cells")).toString()), count);
+    const auto encoded = owner.valueTreeState.state.getProperty(juce::Identifier(key)).toString();
     if (const auto decoded = shell_filter_order_state::decode(encoded, count, EqlModuleProcessor::maxFilterCount))
         displayOrder = *decoded;
-}
-
-void AvaAudioProcessorEditor::EqlCopyEditor::copyFilter()
-{
-    auto& state = processor.getValueTreeState();
-    juce::Array<juce::var> values;
-    for (auto id : filterParameterIds)
-    {
-        auto* parameter = state.getParameter(id(currentFilter));
-        if (parameter == nullptr) return;
-        values.add(double(parameter->convertFrom0to1(parameter->getValue())));
-    }
-    juce::SystemClipboard::copyTextToClipboard(juce::String(singleFilterClipboard)
-        + juce::JSON::toString(juce::var(values), true));
-}
-
-void AvaAudioProcessorEditor::EqlCopyEditor::pasteFilter()
-{
-    const auto text = juce::SystemClipboard::getTextFromClipboard();
-    if (!text.startsWith(singleFilterClipboard)) return;
-    const auto parsed = juce::JSON::parse(text.substring(juce::String(singleFilterClipboard).length()));
-    const auto* values = parsed.getArray();
-    if (values == nullptr || values->size() != int(filterParameterIds.size())) return;
-    auto& state = processor.getValueTreeState();
-    std::array<juce::RangedAudioParameter*, filterParameterIds.size()> params {};
-    std::array<float, filterParameterIds.size()> normalized {};
-    for (size_t i = 0; i < params.size(); ++i)
-    {
-        const auto& v = values->getReference(int(i));
-        if (!(v.isInt() || v.isInt64() || v.isDouble())) return;
-        params[i] = state.getParameter(filterParameterIds[i](currentFilter));
-        if (params[i] == nullptr || !std::isfinite(double(v))) return;
-        normalized[i] = params[i]->convertTo0to1(float(double(v)));
-        if (!std::isfinite(normalized[i])) return;
-    }
-    const juce::ScopedValueSetter<bool> guard(updating, true);
-    for (size_t i = 0; i < params.size(); ++i)
-    {
-        params[i]->beginChangeGesture();
-        params[i]->setValueNotifyingHost(juce::jlimit(0.0f, 1.0f, normalized[i]));
-        params[i]->endChangeGesture();
-    }
-    filters[size_t(currentFilter)]->refreshTypeDependentControls(false);
-    notifyChange();
 }
 
 void AvaAudioProcessorEditor::EqlCopyEditor::copyAllFilters()

@@ -34,12 +34,13 @@ std::vector<ControlSearchEntry> AvaAudioProcessorEditor::findControls(const juce
     std::function<void(juce::Component&, juce::StringArray)> visit;
     visit = [&](juce::Component& component, juce::StringArray ancestors)
     {
-        if (&component == controlSearchPanel.get() || &component == coloursPanel.get()) return;
+        if (&component == controlSearchPanel.get()) return;
         if (bool(component.getProperties().getWithDefault("inactiveCrossoverBand", false))) return;
-        // An inactive BAND's stale block rows can still be children of ALL with
-        // zero/invisible bounds. They must not pollute the current band's search.
-        if (component.getParentComponent() == &instanceContent && !component.isVisible()) return;
-        if (&component == dynModuleEditor.get() && !component.isVisible()) return;
+        // Search every active module in this band, including those currently
+        // hidden by the single-module viewport. Exclude inactive processors.
+        if (component.getParentComponent() == &instanceContent
+            && !bool(component.getProperties().getWithDefault("moduleSlotShown", component.isVisible()))) return;
+        if (bool(component.getProperties().getWithDefault("modulePicker", false)) && !component.isVisible()) return;
         // Filter objects are allocated at maximum capacity but only the active
         // ones have a position in the EQL page.
         for (size_t index = static_cast<size_t>(getActiveFilterCount());
@@ -57,9 +58,7 @@ std::vector<ControlSearchEntry> AvaAudioProcessorEditor::findControls(const juce
             auto path = ancestors;
             path.add(title);
             append(title, path.joinIntoString(" / "), component);
-            if (bool(control->getProperties().getWithDefault("plainActionRows", false)))
-                for (auto alias : {"CONNECT", "COLORS"})
-                    append(alias, path.joinIntoString(" / ") + " / " + alias, component);
+            if (title == "BSPLITS") append("XOVERS", path.joinIntoString(" / "), component);
             if (title == "OSC")
                 append("FREE/BUSY", path.joinIntoString(" / ") + " / FREE/BUSY", component);
             if (title == "UNIT-N")
@@ -67,32 +66,15 @@ std::vector<ControlSearchEntry> AvaAudioProcessorEditor::findControls(const juce
                 append("RCV", path.joinIntoString(" / ") + " / RCV", component);
                 append("SND", path.joinIntoString(" / ") + " / SND", component);
             }
-            if (title == "WIN-S")
-            {
-                for (auto alias : {"WINDOW", "HEIGHT"}) append(alias, path.joinIntoString(" / "), component);
-                append("ZOOM", path.joinIntoString(" / ") + " / ZOOM", component);
-            }
-            if (title == "NOTE-S" && control->getBottomValue() != nullptr)
-                append("BPM", path.joinIntoString(" / ") + " / BPM", component);
-            if (title == "BYPASS" && control->getBottomValue() != nullptr)
-                append("COMPENS", path.joinIntoString(" / ") + " / COMPENS", component);
             if (auto* parameter = dynamic_cast<ParameterControl*>(control);
                 parameter != nullptr && parameter->getParameterId().endsWith("_impact"))
                 append("DIRECT", path.joinIntoString(" / ") + " / DIRECT", component);
-            if (title == "GUIDE" && control->getBottomValue() != nullptr)
-            {
-                append("CFG", path.joinIntoString(" / ") + " / CFG", component);
-                append("APG", path.joinIntoString(" / ") + " / APG", *control->getBottomValue());
-            }
-            if (title == "POWER" && control->getBottomValue() != nullptr)
-                append("STEPS", path.joinIntoString(" / ") + " / STEPS", *control->getBottomValue());
             if (title == "HISTORY")
                 for (auto alias : {"UNDO", "REDO"}) append(alias, path.joinIntoString(" / ") + " / " + alias, component);
-            if (title == "HOST&PORTS")
-                for (auto alias : {"HOST", "PORTS", "INPORT", "OUTPORT"}) append(alias, path.joinIntoString(" / "), component);
             if (title == "CH-IN")
                 for (auto alias : {"MUT", "SOL"}) append(alias, path.joinIntoString(" / ") + " / " + alias, component);
-            if (title == "MODE-S") append("AUTO-S", path.joinIntoString(" / ") + " / AUTO S", component);
+            if (title == "TMSYNC") append("BPM", path.joinIntoString(" / ") + " / BPM", component);
+            if (title == "BSMODE") append("AUTO-S", path.joinIntoString(" / ") + " / AUTO S", component);
             return;
         }
         if (auto* button = dynamic_cast<BoxTextButton*>(&component))
@@ -158,8 +140,8 @@ std::vector<ControlSearchEntry> AvaAudioProcessorEditor::findControls(const juce
         }
         return false;
     };
-    if (commandMatches({"AT", "ABOUT"}))
-        matches.insert(matches.begin(), {"AT", "VSCR / AT", {}, ControlSearchEntry::Action::about});
+    if (commandMatches({"A", "ABOUT"}))
+        matches.insert(matches.begin(), {"A", "M/U/I / A", {}, ControlSearchEntry::Action::about});
     if (commandMatches({"UP", "TOP"}))
         matches.insert(matches.begin(), {"UP", "ACTION / TOP", {},
             ControlSearchEntry::Action::scrollTop});
@@ -212,9 +194,30 @@ void AvaAudioProcessorEditor::navigateToSearchResult(ControlSearchEntry result)
     }
     if (hasUnitPage()) showUnitPage(UnitPage::main);
 
+    // Reveal the module owning the result before exposing its own internal controls.
+    int moduleUid = -1;
+    for (auto* item = target; item != nullptr && item != this; item = item->getParentComponent())
+    {
+        if (item->getProperties().contains("moduleSelectionUid"))
+        {
+            moduleUid = int(item->getProperties()["moduleSelectionUid"]);
+            break;
+        }
+        if (bool(item->getProperties().getWithDefault("moduleSlotShown", false)))
+        {
+            moduleUid = int(item->getProperties()["moduleSlotUid"]);
+            break;
+        }
+    }
+    if (moduleUid != -1)
+    {
+        mainHeaderPage = MainHeaderPage::modules;
+        pendingModuleCell = -1;
+        splitsOpen = false;
+        valueTreeState.state.setProperty(shell_editor_ui::moduleSelectionKey(audioProcessor.getSelectedCrossoverRange()), moduleUid, nullptr);
+    }
     bool changed = false;
-    // EQL filter parameters can additionally be hidden behind the selection
-    // of a different filter, independently of the block collapse state.
+    // EQL filter parameters can additionally be hidden behind selection of a different filter.
     for (int i = 0; i < getActiveFilterCount(); ++i)
             if (auto* section = filterSections[static_cast<size_t>(i)].get(); section != nullptr
                 && (&section->body == target || section->body.isParentOf(target))
@@ -229,24 +232,40 @@ void AvaAudioProcessorEditor::navigateToSearchResult(ControlSearchEntry result)
     if (moduleCatalog != nullptr && moduleCatalog->containsTarget(target)) mainHeaderPage = MainHeaderPage::modules;
     else if (unitMainRow.containsTarget(target)) mainHeaderPage = MainHeaderPage::unit;
     else if (instanceMainRow.containsTarget(target)) mainHeaderPage = MainHeaderPage::instance;
-    else if (xoverMainRow.containsTarget(target)) mainHeaderPage = MainHeaderPage::xover;
+    if (mainHeaderPage != MainHeaderPage::modules) pendingModuleCell = -1;
     updateMainHeaderVisibility();
-    if (auto* editor = dynamic_cast<CrossoverModuleComponent*>(crossoverEditor.get()))
-        editor->revealCrossoverTarget(target);
+    if (auto* editor = dynamic_cast<CrossoverModuleComponent*>(crossoverEditor.get());
+        editor != nullptr && editor->revealCrossoverTarget(target))
+    {
+        splitsOpen = true;
+        pendingModuleCell = -1;
+        mainHeaderPage = MainHeaderPage::instance;
+    }
+    else if (mainHeaderPage != MainHeaderPage::instance) splitsOpen = false;
+    presetsOpen = false;
     if (changed) updateSectionStates();
     resized();
+    target = result.target.getComponent();
+    if (target == nullptr) return;
+    if (moduleUid != -1 && moduleCatalog != nullptr) moduleCatalog->revealModule(moduleUid);
 
     auto& content = static_cast<juce::Component&>(moduleContent);
     auto& viewport = static_cast<juce::Viewport&>(filterViewport);
     juce::Rectangle<int> targetRect = target->getLocalBounds();
     if (targetRect.isEmpty()) return;
-    if (auto* row = target->findParentComponentOfClass<HorizontalControlViewport>())
+    if (auto* row = target->findParentComponentOfClass<ControlStripViewport>())
         if (auto* rowContent = row->getViewedComponent())
         {
             const auto item = rowContent->getLocalArea(target, targetRect);
             const auto visible = row->getViewArea();
-            // Its left edge: paged rows then turn to the page that holds it.
-            if (item.getX() < visible.getX() || item.getRight() > visible.getRight())
+            if (row->isVertical())
+            {
+                if (item.getY() < visible.getY()) row->setViewPosition(0, item.getY());
+                else if (item.getBottom() > visible.getBottom())
+                    row->setViewPosition(0, item.getBottom() - visible.getHeight());
+            }
+            // Horizontal rows turn to the page containing the requested control.
+            else if (item.getX() < visible.getX() || item.getRight() > visible.getRight())
                 row->setViewPosition(item.getX(), 0);
         }
 

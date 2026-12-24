@@ -37,21 +37,17 @@ OscPanel::OscPanel(Actions actionsIn) : actions(std::move(actionsIn))
         };
         return control;
     };
-    auto input = makePortControl("INPORT", true, OscSettings::defaultInputPort);
-    auto output = makePortControl("OUTPORT", false, OscSettings::defaultOutputPort);
-    inputPortControl = input.get();
-    outputPortControl = output.get();
+    inputPortControl = makePortControl("INPORT", true, OscSettings::defaultInputPort);
+    outputPortControl = makePortControl("OUTPORT", false, OscSettings::defaultOutputPort);
     inputPortControl->setName("IN-PORT");
     outputPortControl->setName("OUT-PORT");
+    addAndMakeVisible(*inputPortControl);
+    addAndMakeVisible(*outputPortControl);
 
-    outputHostControl = std::make_unique<TextControl>("HOST&PORTS", OscSettings().outputHost);
+    outputHostControl = std::make_unique<TextControl>("HOST", OscSettings().outputHost);
     outputHostControl->setName("HOST");
     outputHostControl->getProperties().set("unitWideDockControl", true);
-    outputHostControl->getProperties().set("sharedValueTitle", true);
-    outputHostControl->getProperties().set("footerValue", true);
     outputHostControl->getProperties().set("layoutCellSpan", 5);
-    outputHostControl->setBottomValue(std::move(input));
-    outputHostControl->setSecondBottomValue(std::move(output));
     outputHostControl->setFittedText();
     outputHostControl->setBypassIndicatorVisible(false);
     outputHostControl->onValueChanged = [this](const juce::String& text)
@@ -66,9 +62,9 @@ OscPanel::OscPanel(Actions actionsIn) : actions(std::move(actionsIn))
     refresh();
 }
 
-std::array<juce::Component*, 2> OscPanel::getControls() const noexcept
+std::array<juce::Component*, 4> OscPanel::getControls() const noexcept
 {
-    return { enableControl.get(), outputHostControl.get() };
+    return { enableControl.get(), outputHostControl.get(), inputPortControl.get(), outputPortControl.get() };
 }
 
 void OscPanel::refresh()

@@ -1,22 +1,22 @@
 #pragma once
 
 #include "BlockParameterTypes.h"
-#include "../lsn/ParameterCatalog.h"
-#include "../gn/ParameterCatalog.h"
-#include "../dl/ParameterCatalog.h"
-#include "../phs/ParameterCatalog.h"
+#include "../listen/ParameterCatalog.h"
+#include "../gains/ParameterCatalog.h"
+#include "../delay/ParameterCatalog.h"
+#include "../phase/ParameterCatalog.h"
 #include "../pan/ParameterCatalog.h"
-#include "../shr/ParameterCatalog.h"
-#include "../msb/ParameterCatalog.h"
+#include "../shear/ParameterCatalog.h"
+#include "../msbal/ParameterCatalog.h"
 #include "../ort/ParameterCatalog.h"
-#include "../rct/ParameterCatalog.h"
+#include "../rect/ParameterCatalog.h"
 #include "../cmb/ParameterCatalog.h"
-#include "../sft/ParameterCatalog.h"
-#include "../vsd/ParameterCatalog.h"
-#include "../sbl/ParameterCatalog.h"
+#include "../fshift/ParameterCatalog.h"
+#include "../vspeed/ParameterCatalog.h"
+#include "../sibil/ParameterCatalog.h"
 #include "../sat/ParameterCatalog.h"
 #include "../nst/ParameterCatalog.h"
-#include "../dcl/ParameterCatalog.h"
+#include "../declick/ParameterCatalog.h"
 #include "../lcr/ParameterCatalog.h"
 #include "../mts/ParameterCatalog.h"
 
@@ -42,7 +42,7 @@ inline constexpr auto parameterCatalog = []
     assign(ava::modules::phase::parameterCatalog);
     assign(ava::modules::panorama::parameterCatalog);
     assign(ava::modules::shear::parameterCatalog);
-    assign(ava::modules::msb::parameterCatalog);
+    assign(ava::modules::msbal::parameterCatalog);
     assign(ava::modules::ortho::parameterCatalog);
     assign(ava::modules::rect::parameterCatalog);
     assign(ava::modules::comb::parameterCatalog);

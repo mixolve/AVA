@@ -48,7 +48,7 @@ ava::modules::chain::dsp::DspCore::Parameters BlockChainProcessor::readCrossover
     parameters.phase.active = active(Id::phase);
     parameters.panorama.active = active(Id::panorama);
     parameters.shear.active = active(Id::shear);
-    parameters.msb.active = active(Id::balance);
+    parameters.msbal.active = active(Id::balance);
     parameters.ortho.active = active(Id::ortho);
     parameters.rect.active = active(Id::rect);
     parameters.comb.active = active(Id::comb);
@@ -74,11 +74,11 @@ ava::modules::chain::dsp::DspCore::Parameters BlockChainProcessor::readCrossover
     parameters.panorama.left = loadFloat(ParameterSlot::left);
     parameters.panorama.right = loadFloat(ParameterSlot::right);
     parameters.panorama.law = loadFloat(ParameterSlot::law);
-    parameters.shear.impact = loadFloat(ParameterSlot::impact);
+    parameters.shear.impact = loadBool(ParameterSlot::impactBypass) ? 0.0f : loadFloat(ParameterSlot::impact);
     parameters.shear.impactToRight = loadBool(ParameterSlot::impactDirection);
-    parameters.msb.mid = loadFloat(ParameterSlot::mid);
-    parameters.msb.side = loadFloat(ParameterSlot::side);
-    parameters.ortho.degree = loadFloat(ParameterSlot::degree);
+    parameters.msbal.mid = loadBool(ParameterSlot::midBypass) ? 0.0f : loadFloat(ParameterSlot::mid);
+    parameters.msbal.side = loadBool(ParameterSlot::sideBypass) ? 0.0f : loadFloat(ParameterSlot::side);
+    parameters.ortho.degree = loadBool(ParameterSlot::degreeBypass) ? 0.0f : loadFloat(ParameterSlot::degree);
     parameters.ortho.flipRight = loadBool(ParameterSlot::flipRight);
     parameters.listen.listenLc = loadBool(ParameterSlot::listenLc);
     parameters.listen.listenRc = loadBool(ParameterSlot::listenRc);
@@ -88,17 +88,17 @@ ava::modules::chain::dsp::DspCore::Parameters BlockChainProcessor::readCrossover
     parameters.listen.listenRr = loadBool(ParameterSlot::listenRr);
     parameters.listen.listenMsPlus3 = loadBool(ParameterSlot::listenMsPlus3);
     parameters.listen.listenSs = loadBool(ParameterSlot::listenSs);
-    parameters.delay.stereoDelayMs = loadFloat(ParameterSlot::stereoDelay);
-    parameters.delay.leftDelayMs = loadFloat(ParameterSlot::leftDelay);
-    parameters.delay.rightDelayMs = loadFloat(ParameterSlot::rightDelay);
-    parameters.phase.stereoPhase = loadFloat(ParameterSlot::stereoPhase);
-    parameters.phase.leftPhase = loadFloat(ParameterSlot::leftPhase);
-    parameters.phase.rightPhase = loadFloat(ParameterSlot::rightPhase);
+    parameters.delay.stereoDelayMs = loadBool(ParameterSlot::stereoDelayBypass) ? 0.0f : loadFloat(ParameterSlot::stereoDelay);
+    parameters.delay.leftDelayMs = loadBool(ParameterSlot::leftDelayBypass) ? 0.0f : loadFloat(ParameterSlot::leftDelay);
+    parameters.delay.rightDelayMs = loadBool(ParameterSlot::rightDelayBypass) ? 0.0f : loadFloat(ParameterSlot::rightDelay);
+    parameters.phase.stereoPhase = loadBool(ParameterSlot::stereoPhaseBypass) ? 0.0f : loadFloat(ParameterSlot::stereoPhase);
+    parameters.phase.leftPhase = loadBool(ParameterSlot::leftPhaseBypass) ? 0.0f : loadFloat(ParameterSlot::leftPhase);
+    parameters.phase.rightPhase = loadBool(ParameterSlot::rightPhaseBypass) ? 0.0f : loadFloat(ParameterSlot::rightPhase);
     parameters.comb.combCount = juce::roundToInt(loadFloat(ParameterSlot::combCount));
     parameters.comb.combShift = loadFloat(ParameterSlot::combShift);
     parameters.comb.combShiftBypass = loadBool(ParameterSlot::combShiftBypass);
     parameters.comb.combMix = loadFloat(ParameterSlot::combMix);
-    parameters.shift.shiftPitch = loadFloat(ParameterSlot::shiftPitch);
+    parameters.shift.shiftPitch = loadBool(ParameterSlot::shiftPitchBypass) ? 0.0f : loadFloat(ParameterSlot::shiftPitch);
     parameters.shift.shiftFrequency = loadFloat(ParameterSlot::shiftFrequency);
     parameters.shift.shiftOptions.soloOrig = loadBool(ParameterSlot::shiftSoloOrig);
     parameters.shift.shiftOptions.soloPitched = loadBool(ParameterSlot::shiftSoloPitched);
@@ -109,13 +109,13 @@ ava::modules::chain::dsp::DspCore::Parameters BlockChainProcessor::readCrossover
     parameters.shift.shiftOptions.independentPhase = loadBool(ParameterSlot::shiftIndependentPhase);
     constexpr std::array<int, 5> shiftOrders {1, 2, 4, 6, 8};
     parameters.shift.shiftOptions.order = shiftOrders[size_t(juce::jlimit(0, 4, juce::roundToInt(loadFloat(ParameterSlot::shiftOrder))))];
-    parameters.shift.shiftOptions.q = loadFloat(ParameterSlot::shiftQ);
+    parameters.shift.shiftOptions.q = loadBool(ParameterSlot::shiftQBypass) ? 0.0f : loadFloat(ParameterSlot::shiftQ);
     parameters.shift.shiftOptions.origGainDb = loadFloat(ParameterSlot::shiftGainOrig);
     parameters.shift.shiftOptions.pitchedGainDb = loadFloat(ParameterSlot::shiftGainPitched);
     parameters.shift.shiftOptions.origGainBypassed = loadBool(ParameterSlot::shiftGainOrigBypass);
     parameters.shift.shiftOptions.pitchedGainBypassed = loadBool(ParameterSlot::shiftGainPitchedBypass);
 
-    parameters.varispeed.varispeed.rate = loadFloat(ParameterSlot::varispeedRate);
+    parameters.varispeed.varispeed.rate = loadBool(ParameterSlot::varispeedRateBypass) ? 1.0f : loadFloat(ParameterSlot::varispeedRate);
     parameters.varispeed.varispeed.thresholdDb = loadFloat(ParameterSlot::varispeedThreshold);
     parameters.varispeed.varispeed.retriggerMs = loadFloat(ParameterSlot::varispeedRetrigger);
     parameters.varispeed.varispeed.crossfadeMs = loadFloat(ParameterSlot::varispeedCrossfade);
@@ -147,12 +147,14 @@ ava::modules::chain::dsp::DspCore::Parameters BlockChainProcessor::readCrossover
     lcr.overlap = juce::roundToInt(loadFloat(ParameterSlot::lcrOverlap));
     lcr.smoothMs = loadFloat(ParameterSlot::lcrSmooth);
     lcr.maskSmoothMs = loadFloat(ParameterSlot::lcrMaskSmooth);
-    lcr.centerDb = loadFloat(ParameterSlot::lcrCenter);
+    lcr.centerDb = loadBool(ParameterSlot::lcrCenterBypass) ? 0.0f : loadFloat(ParameterSlot::lcrCenter);
     lcr.centerMute = loadBool(ParameterSlot::lcrCenterMute);
-    lcr.sidesDb = loadFloat(ParameterSlot::lcrSides);
-    lcr.leftDb = loadFloat(ParameterSlot::lcrLeft);
-    lcr.rightDb = loadFloat(ParameterSlot::lcrRight);
+    lcr.sidesDb = loadBool(ParameterSlot::lcrSidesBypass) ? 0.0f : loadFloat(ParameterSlot::lcrSides);
+    lcr.leftDb = loadBool(ParameterSlot::lcrLeftBypass) ? 0.0f : loadFloat(ParameterSlot::lcrLeft);
+    lcr.rightDb = loadBool(ParameterSlot::lcrRightBypass) ? 0.0f : loadFloat(ParameterSlot::lcrRight);
     lcr.sidesMute = loadBool(ParameterSlot::lcrSidesMute);
+    lcr.leftMute = loadBool(ParameterSlot::lcrLeftMute);
+    lcr.rightMute = loadBool(ParameterSlot::lcrRightMute);
 
     auto& mts = parameters.mts;
     mts.type = juce::roundToInt(loadFloat(ParameterSlot::mtsType));
@@ -172,10 +174,10 @@ ava::modules::chain::dsp::DspCore::Parameters BlockChainProcessor::readCrossover
     parameters.staticComb.active = active(Id::mts) && mts.type == 0 && mts.mode == 1;
     parameters.staticComb.protectHz = loadFloat(ParameterSlot::mtsProtect);
     parameters.staticComb.protectTopHz = loadFloat(ParameterSlot::mtsProtectTop);
-    // STATIC + PHASE is Haas: the DL delays without their common knob.
+    // STATIC + PHASE is Haas: the DELAY delays without their common knob.
     parameters.haas.active = active(Id::mts) && mts.type == 0 && mts.mode == 0;
-    parameters.haas.leftDelayMs = loadFloat(ParameterSlot::mtsHaasLeft);
-    parameters.haas.rightDelayMs = loadFloat(ParameterSlot::mtsHaasRight);
+    parameters.haas.leftDelayMs = loadBool(ParameterSlot::mtsHaasLeftBypass) ? 0.0f : loadFloat(ParameterSlot::mtsHaasLeft);
+    parameters.haas.rightDelayMs = loadBool(ParameterSlot::mtsHaasRightBypass) ? 0.0f : loadFloat(ParameterSlot::mtsHaasRight);
     // SHIFT for Haas turns the right channel; 100 % of the comb period is 360 degrees.
     parameters.haasShift.active = parameters.haas.active && ! parameters.comb.combShiftBypass;
     parameters.haasShift.rightPhase = 3.6f * parameters.comb.combShift;
@@ -187,7 +189,7 @@ ava::modules::chain::dsp::DspCore::Parameters BlockChainProcessor::readCrossover
     {
         return loadBool(bypass) ? neutral : loadFloat(slot);
     };
-    sat.inGainDb = loadFloat(ParameterSlot::satInGain);
+    sat.inGainDb = bypassable(ParameterSlot::satInGain, ParameterSlot::satInGainBypass, 0.0f);
     sat.even = bypassable(ParameterSlot::satEven, ParameterSlot::satEvenBypass, 0.0f);
     sat.odd = bypassable(ParameterSlot::satOdd, ParameterSlot::satOddBypass, 0.0f);
     sat.evenSolo = loadBool(ParameterSlot::satEvenSolo);
@@ -212,8 +214,8 @@ ava::modules::chain::dsp::DspCore::Parameters BlockChainProcessor::readCrossover
     sat.dynamicsReleaseMs = loadFloat(ParameterSlot::satDynamicsRelease);
     sat.dynamicsSensitivityDb = loadFloat(ParameterSlot::satDynamicsSensitivity);
     sat.dynamicsKneeDb = loadFloat(ParameterSlot::satDynamicsKnee);
-    sat.mix = loadFloat(ParameterSlot::satMix);
-    sat.outputDb = loadFloat(ParameterSlot::satOutput);
+    sat.mix = bypassable(ParameterSlot::satMix, ParameterSlot::satMixBypass, 100.0f);
+    sat.outputDb = bypassable(ParameterSlot::satOutput, ParameterSlot::satOutputBypass, 0.0f);
     sat.oversample = juce::roundToInt(bypassable(ParameterSlot::satOversample, ParameterSlot::satOversampleBypass, 0.0f));
     sat.delta = loadBool(ParameterSlot::satDelta);
     sat.dc = loadBool(ParameterSlot::satDc);
@@ -229,8 +231,9 @@ ava::modules::chain::dsp::DspCore::Parameters BlockChainProcessor::readCrossover
     side.asymFloorDb = loadFloat(ParameterSlot::mtsAsymFloor);
     side.asymBalance = loadBool(ParameterSlot::mtsAsymBalance);
     side.sideBalance = loadBool(ParameterSlot::mtsSideBalance);
-    side.oversample = juce::roundToInt(loadFloat(ParameterSlot::mtsOversample));
+    side.oversample = juce::roundToInt(bypassable(ParameterSlot::mtsOversample, ParameterSlot::mtsOversampleBypass, 0.0f));
     side.active = active(Id::mts) && (side.sideDb > 0.0f || side.asym > 0.0f || side.oddDb > 0.0f);
+
     return parameters;
 }
 

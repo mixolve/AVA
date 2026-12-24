@@ -172,6 +172,8 @@ bool ValueBoxComponent::quickActionsOpen() const
 
 bool ValueBoxComponent::quickActionsHidden() const
 {
+    if (const auto* owner = getParentComponent(); owner != nullptr
+        && bool(owner->getProperties().getWithDefault("menuOnlyFooter", false))) return true;
     const auto* field = findParentComponentOfClass<ParameterField>();
     return field != nullptr && field->hasQuickActions() && !field->quickActionsOpen()
         && !field->keepsIndicatorsInFooter();
@@ -253,6 +255,8 @@ bool ValueBoxComponent::selectsByName() const
 juce::Rectangle<int> ValueBoxComponent::getSelectionNameBounds() const
 {
     auto name = getControlTextBounds(*this, getValueBounds());
+    if (const auto* owner = getParentComponent(); owner != nullptr
+        && int(owner->getProperties().getWithDefault("tileRows", 3)) == 1) return name;
     name.setBottom(getMiddleRowBounds().getY() - controlInnerGap);
     if (const auto readout = getLeadingReadoutBounds(); !readout.isEmpty())
         name.setRight(readout.getX() - controlInnerGap);
@@ -262,6 +266,8 @@ juce::Rectangle<int> ValueBoxComponent::getSelectionNameBounds() const
 bool ValueBoxComponent::isValueInteractionAt(juce::Point<int> point) const
 {
     if (quickActionsOpen()) return false;
+    if (const auto* owner = getParentComponent(); owner != nullptr
+        && int(owner->getProperties().getWithDefault("tileRows", 3)) == 1) return false;
     if (selectsByName()) return getSelectionNameBounds().contains(point);
     if (hasSeparateValueZone() || reservesInternalControlRow(*this, getValueBounds()))
         return getValueEditBounds().contains(point);
@@ -610,7 +616,11 @@ void ValueBoxComponent::paintRangeActivity(juce::Graphics& g, juce::Rectangle<in
         : end > start ? start : start - fillWidth / 2;
     const auto left = juce::jlimit(0, width - fillWidth, anchor);
     g.setColour(uiWhite);
-    g.fillRect(edge.withX(edge.getX() + left).withWidth(fillWidth));
+    // Two positions: the half of the strip that is chosen.
+    if (source->choiceCount() == 2)
+        g.fillRect(position < 0.5 ? edge.withWidth(width / 2) : edge.withTrimmedLeft(width - width / 2));
+    else
+        g.fillRect(edge.withX(edge.getX() + left).withWidth(fillWidth));
 }
 
 void ValueBoxComponent::paintRangeActivityOverlays(juce::Graphics& g, juce::Component& root,
@@ -723,7 +733,7 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
         if (!tabbed && !bool(getProperties().getWithDefault("embeddedValueOnly", false)))
         {
             const auto nameFace = paintControlTextButton(g, nameBounds,
-                enabled && (onNameClick || onNameDrag) && isMouseHovering(*this, nameBounds), false,
+                enabled && (onNameClick || onNameDrag || opensControlMenu()) && isMouseHovering(*this, nameBounds), false,
                 enabled && nameClickDown,
                 enabled ? uiGreyLight : uiIndicatorDisabled, false, false, &nameInk, controlNameAccent(*this));
             const auto name = idleTextProvider ? singleLineCaption(idleTextProvider()) : juce::String();
@@ -774,7 +784,10 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
         && bool(getParentComponent()->getProperties().getWithDefault("arrangementDragging", false));
     const bool arrangementHover = getParentComponent() != nullptr
         && bool(getParentComponent()->getProperties().getWithDefault("arrangementHover", false));
-    const bool captionActive = isEnabled() && (interactionEnabled
+    // A name only tile stays lit: its values are in the menu.
+    const bool nameOnlyTile = getParentComponent() != nullptr
+        && int(getParentComponent()->getProperties().getWithDefault("tileRows", 3)) == 1;
+    const bool captionActive = isEnabled() && (interactionEnabled || nameOnlyTile
         || bool(getProperties().getWithDefault("keepScrollCaptionActive", false)));
     // Scroll tiles with nothing to scroll look like an idle VSCR, even when
     // their name still accepts clicks and drags.
@@ -788,13 +801,14 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
     const auto* owningField = findParentComponentOfClass<ParameterField>();
     const bool informationalReadout = owningField != nullptr
         && bool(owningField->getProperties().getWithDefault("readOnlyControl", false));
-    const bool captionHovered = !informationalReadout && interactionEnabled && captionActive
-        && (valueVisible || dragTargetHighlighted);
+    const bool captionHovered = !informationalReadout && (interactionEnabled || nameOnlyTile) && captionActive
+        && (valueVisible || dragTargetHighlighted || (nameOnlyTile && isMouseHovering(*this, getValueBounds())));
     // Editing replaces only the editable face, not the surrounding tile.
     // Keep the underlying face in the SAME selected/recessed state as the
     // mouse-down preview. The floating editor draws this exact face as well;
     // there is no grey/raised frame flash when the pointer is released.
-    const bool sortableCaption = onMomentaryDrag != nullptr || selectsByName() || onNameClick || onNameDrag;
+    const bool sortableCaption = onMomentaryDrag != nullptr || selectsByName() || onNameClick || onNameDrag
+        || opensControlMenu();
     const bool sortNameHover = captionActive && sortableCaption && !momentaryDragging
         && (isMouseHovering(*this, captionBounds) || dragTargetHighlighted);
     const bool sortNamePressed = captionActive && sortableCaption
@@ -810,8 +824,9 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
     const bool pickRow = selectsByName();
     // Selection is still visible when the only available item cannot be changed.
     // In particular BAND-1 stays selected at XOVERS=0 without enabling SOLO/SL.
-    const bool selectedName = selectionHighlighted && isEnabled() && (pickRow
-        || (actionOwner != nullptr && bool(actionOwner->getProperties().getWithDefault("namePicked", false))));
+    const bool menuSource = actionOwner != nullptr && bool(actionOwner->getProperties().getWithDefault("menuSource", false));
+    const bool selectedName = menuSource || (selectionHighlighted && isEnabled() && (pickRow
+        || (actionOwner != nullptr && bool(actionOwner->getProperties().getWithDefault("namePicked", false)))));
     const bool opensWindow = pushRow && actionOwner != nullptr
         && bool(actionOwner->getProperties().getWithDefault("pushOpensWindow", false));
     const bool windowOpen = opensWindow && momentaryRestingState;
@@ -826,7 +841,8 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
             + valueText.replaceCharacters("\r\n", "  ").trim() : juce::String();
     const auto binaryStateText = (isBinaryToggle() || momentaryAction != nullptr)
         && (valueText.equalsIgnoreCase("OFF") || valueText.equalsIgnoreCase("ON"));
-    const auto showIdleContent = (!valueVisible || binaryStateText)
+    const bool nameOnly = actionOwner != nullptr && int(actionOwner->getProperties().getWithDefault("tileRows", 3)) == 1;
+    const auto showIdleContent = (!valueVisible || binaryStateText || nameOnly)
         && !textInputActive;
     auto text = splitValue ? singleLineCaption(idleTextProvider())
         : editingNumeric ? juce::String() : idleTextProvider != nullptr && showIdleContent ? idleTextProvider() : valueText;

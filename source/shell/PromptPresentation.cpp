@@ -140,29 +140,115 @@ std::function<void()> AvaAudioProcessorEditor::makeScrollPreservingPromptClose(A
 
 void AvaAudioProcessorEditor::ensureModuleCatalog()
 {
-    const auto band = int(audioProcessor.getSelectedCrossoverRange());
-    if (moduleCatalog != nullptr && moduleCatalogBand == band) return;
-    moduleCatalog.reset();
-    moduleCatalogBand = band;
-    const auto range = audioProcessor.getSelectedCrossoverRange();
-    auto safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this);
+    if (moduleCatalog != nullptr) return;
+    const auto safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this);
     ModuleCatalog::Actions actions;
-    actions.insert = [safe, range](int type)
+    actions.openCell = [safe](int cell)
+    {
+        juce::MessageManager::callAsync([safe, cell] { if (safe != nullptr) safe->openModuleCell(cell); });
+    };
+    actions.insert = [safe](int type)
+    {
+        juce::MessageManager::callAsync([safe, type] { if (safe != nullptr) safe->insertModuleInCell(type); });
+    };
+    actions.move = [safe](int uid, int cell)
     {
         if (safe == nullptr) return;
-        const auto stack = safe->audioProcessor.getModuleStackForRange(range);
-        const auto shown = std::count_if(stack.begin(), stack.end(), [](const auto& slot) { return slot.shown; });
-        if (safe->audioProcessor.insertModuleAt(range, type, size_t(shown)) == -1) return;
-        safe->rebindModuleEditors();
-        safe->updateSectionStates();
-        safe->resized();
-        safe->refreshSharedSearchMatches();
-        safe->scheduleHistorySnapshot();
+        const auto band = safe->audioProcessor.getSelectedCrossoverRange();
+        juce::MessageManager::callAsync([safe, band, uid, cell]
+            { if (safe != nullptr) safe->moveModuleToCell(band, uid, cell); });
     };
     actions.addHeaderTabs = [this](HeaderControlRow& row) { addMainHeaderTabs(row); };
-    moduleCatalog = std::make_unique<ModuleCatalog>(std::move(actions), valueTreeState);
+    moduleCatalog = std::make_unique<ModuleCatalog>(std::move(actions));
     addChildComponent(*moduleCatalog, 0);
+    moduleContent.addChildComponent(moduleCatalog->getPicker());
     updateMainHeaderVisibility();
+}
+
+int AvaAudioProcessorEditor::getSelectedModuleUid(const ava::module_stack::Order& slots) const
+{
+    const auto key = shell_editor_ui::moduleSelectionKey(audioProcessor.getSelectedCrossoverRange());
+    if (valueTreeState.state.hasProperty(key))
+    {
+        const auto uid = int(valueTreeState.state.getProperty(key));
+        if (uid == -1) return -1;
+        if (const auto* slot = ava::module_stack::find(slots, uid); slot != nullptr && slot->shown) return uid;
+    }
+    for (const auto& slot : slots)
+        if (slot.shown) return slot.uid;
+    return -1;
+}
+
+void AvaAudioProcessorEditor::selectModule(int uid)
+{
+    const auto band = audioProcessor.getSelectedCrossoverRange();
+    if (uid != -1)
+    {
+        const auto slots = audioProcessor.getModuleStackForRange(band);
+        const auto* slot = ava::module_stack::find(slots, uid);
+        if (slot == nullptr || !slot->shown) return;
+    }
+    pendingModuleCell = -1;
+    splitsOpen = false;
+    presetsOpen = false;
+    valueTreeState.state.setProperty(shell_editor_ui::moduleSelectionKey(band), uid, nullptr);
+    filterViewport.setViewPosition(0, 0);
+    resized();
+    if (moduleCatalog != nullptr && uid != -1) moduleCatalog->revealModule(uid);
+    refreshSharedSearchMatches();
+}
+
+void AvaAudioProcessorEditor::openModuleCell(int cell)
+{
+    const auto band = audioProcessor.getSelectedCrossoverRange();
+    if (pendingModuleBand == band && pendingModuleCell == cell)
+    {
+        closeModulePicker();
+        return;
+    }
+    const auto slots = audioProcessor.getModuleStackForRange(band);
+    if (std::any_of(slots.begin(), slots.end(), [cell](const auto& slot) { return slot.shown && slot.cell == cell; })) return;
+    splitsOpen = false;
+    presetsOpen = false;
+    pendingModuleBand = band;
+    pendingModuleCell = cell;
+    filterViewport.setViewPosition(0, 0);
+    resized();
+    refreshSharedSearchMatches();
+}
+
+void AvaAudioProcessorEditor::toggleSplits()
+{
+    pendingModuleCell = -1;
+    splitsOpen = !splitsOpen;
+    presetsOpen = false;
+    if (splitsOpen) mainHeaderPage = MainHeaderPage::instance;
+    filterViewport.setViewPosition(0, 0);
+    resized();
+    refreshSharedSearchMatches();
+}
+
+void AvaAudioProcessorEditor::closeModulePicker()
+{
+    if (pendingModuleCell < 0) return;
+    pendingModuleCell = -1;
+    filterViewport.setViewPosition(0, 0);
+    resized();
+    refreshSharedSearchMatches();
+}
+
+void AvaAudioProcessorEditor::insertModuleInCell(int type)
+{
+    const auto band = audioProcessor.getSelectedCrossoverRange();
+    if (pendingModuleCell < 0 || pendingModuleBand != band) return;
+    const auto uid = audioProcessor.insertModuleAt(band, type, pendingModuleCell);
+    if (uid == -1) return;
+    rebindModuleEditors();
+    updateSectionStates();
+    selectModule(uid);
+    if (auto* header = moduleCatalog != nullptr ? moduleCatalog->getModuleHeader(uid) : nullptr)
+        showControlMenu(*header);
+    scheduleHistorySnapshot();
 }
 
 bool AvaAudioProcessorEditor::canMoveModule(size_t range, int uid, int direction) const
@@ -191,60 +277,15 @@ void AvaAudioProcessorEditor::moveModule(size_t range, int uid, int direction)
     scheduleHistorySnapshot();
 }
 
-namespace
-{
-LocalContinuousControl* findModuleHeader(juce::Component& component)
-{
-    if (!component.isVisible()) return nullptr;
-    if (auto* header = dynamic_cast<LocalContinuousControl*>(&component);
-        header != nullptr && bool(header->getProperties().getWithDefault("moduleHeader", false)))
-        return header;
-    for (auto* child : component.getChildren())
-        if (auto* header = findModuleHeader(*child)) return header;
-    return nullptr;
-}
-}
-
 void AvaAudioProcessorEditor::dragModule(size_t range, int uid, const juce::MouseEvent& event, bool released)
 {
-    const auto viewPoint = filterViewport.getLocalPoint(event.eventComponent, event.getPosition());
-    const auto gap = getUiGap(*this);
-    if (!released) filterViewport.autoScroll(viewPoint.x, viewPoint.y, 3 * gap, gap);
-
-    const auto point = instanceContent.getLocalPoint(event.eventComponent, event.getPosition());
-    int target = -1;
-    for (const auto& [blockUid, block] : moduleBlocks)
-        if (block != nullptr && blockUid != uid && filterViewport.getLocalBounds().contains(viewPoint)
-            && instanceContent.getLocalArea(block, block->getLocalBounds()).contains(point))
-            target = blockUid;
-
-    for (const auto& [blockUid, block] : moduleBlocks)
-        if (block != nullptr)
-        {
-            const bool highlighted = !released && blockUid == target;
-            // A folded module is its own name tile; an open one has a header.
-            if (auto* tile = dynamic_cast<BoxTextButton*>(block.getComponent()))
-                tile->setDragTargetHighlighted(highlighted);
-            else if (auto* header = findModuleHeader(*block))
-                header->setDropHighlighted(highlighted);
-        }
-
-    if (!released || target == -1) return;
-    // The move relayouts the tile being dragged, so it runs after mouseUp returns.
-    juce::MessageManager::callAsync([safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this), range, uid, target]
-        { if (safe != nullptr) safe->moveModuleTo(range, uid, target); });
+    if (moduleCatalog != nullptr && range == audioProcessor.getSelectedCrossoverRange())
+        moduleCatalog->dragToCell(uid, event, released);
 }
 
-void AvaAudioProcessorEditor::moveModuleTo(size_t range, int uid, int targetUid)
+void AvaAudioProcessorEditor::moveModuleToCell(size_t range, int uid, int cell)
 {
-    std::vector<int> order;
-    for (const auto& slot : audioProcessor.getModuleStackForRange(range)) order.push_back(slot.uid);
-    const auto from = std::find(order.begin(), order.end(), uid);
-    const auto to = std::find(order.begin(), order.end(), targetUid);
-    if (from == order.end() || to == order.end()) return;
-    const auto fromIndex = int(from - order.begin()), toIndex = int(to - order.begin());
-    if (!ava::pinned_routing::moveToIndex(order, fromIndex, toIndex)) return;
-    if (!audioProcessor.moveModuleSlots(range, order)) return;
+    if (!audioProcessor.moveModuleToCell(range, uid, cell)) return;
     resized();
     scheduleHistorySnapshot();
 }
@@ -254,9 +295,7 @@ void AvaAudioProcessorEditor::removeModule(size_t range, int uid)
     const auto stack = audioProcessor.getModuleStackForRange(range);
     const auto* slot = ava::module_stack::find(stack, uid);
     if (slot == nullptr || !slot->shown) return;
-    const auto created = slot->created;
     if (!audioProcessor.deleteModuleSlot(range, uid)) return;
-    if (isModuleCollapsed(range, uid, created)) setModuleCollapsed(range, uid, created, false);
     rebindModuleEditors();
     resized();
     refreshSharedSearchMatches();

@@ -84,6 +84,13 @@ private:
    #endif
 };
 
+// A tile's owner that puts its own buttons in the menu cell.
+struct MenuSource
+{
+    virtual ~MenuSource() = default;
+    virtual std::vector<juce::Button*> getMenuButtons() = 0;
+};
+
 class InternalControlButton final : public juce::Button
 {
 public:
@@ -165,6 +172,28 @@ public:
         repaint();
     }
     juce::String getStatusTitle() const { return statusTitle; }
+    juce::Button* getClearButton() const noexcept;
+    bool isNameOnly() const { return int(getProperties().getWithDefault("tileRows", 3)) == 1; }
+    // The name row and the value of a status tile.
+    juce::String getStatusName() const
+    { return statusTitle.isNotEmpty() ? statusTitle : juce::StringArray::fromLines(getText())[0]; }
+    juce::String getStatusValue() const
+    {
+        auto lines = juce::StringArray::fromLines(getText());
+        if (statusTitle.isEmpty()) lines.remove(0);
+        return lines.joinIntoString("\n");
+    }
+    // The name row of a status tile; empty on a plain label.
+    juce::Rectangle<int> getStatusNameBounds() const
+    {
+        if (!bool(getProperties().getWithDefault("multilineStatusText", false))) return {};
+        auto name = getControlTextBounds(*this, getLocalBounds());
+        name.setHeight(controlContentRowHeight(getHeight()));
+        return name;
+    }
+    void mouseEnter(const juce::MouseEvent&) override { repaint(); }
+    void mouseMove(const juce::MouseEvent&) override { repaint(); }
+    void mouseExit(const juce::MouseEvent&) override { repaint(); }
     void setStatusActivity(bool middle, bool bottom = false)
     {
         if (statusActivity[0] == middle && statusActivity[1] == bottom) return;
@@ -184,6 +213,7 @@ public:
     void resized() override
     {
         juce::Label::resized();
+        if (clearButton != nullptr) clearButton->setVisible(!isNameOnly());
         if (clearButton != nullptr)
             clearButton->setBounds(getInternalControlStrip(*this, getLocalBounds()));
     }
@@ -197,9 +227,10 @@ public:
         }
         else if (reservesInternalControlRow(*this, getLocalBounds())
             && getInternalControlStrip(*this, getLocalBounds()).contains(event.getPosition())) return;
+        repaint();
         selectionGesture.begin(*this, event);
     }
-    void mouseUp(const juce::MouseEvent& event) override { selectionGesture.finish(event); }
+    void mouseUp(const juce::MouseEvent& event) override;
     void paint(juce::Graphics& g) override
     {
         ava::manual_text::Scope manualText(*this, {}, false, ava::manual_text::isSingleCell(*this));
@@ -210,6 +241,16 @@ public:
         style.paint(g, getLocalBounds(), this);
         const auto bounds = getControlTextBounds(*this, getLocalBounds());
         const auto text = getText();
+        if (isNameOnly())
+        {
+            const bool hover = isEnabled() && bounds.contains(getMouseXYRelative());
+            const bool chosen = bool(getProperties().getWithDefault("menuSource", false));
+            juce::Colour ink;
+            const auto face = paintControlTextButton(g, bounds, hover, chosen, hover && isMouseButtonDown(),
+                uiGreyLight, chosen, false, &ink, controlNameAccent(*this), isManualControlSelected(*this));
+            drawScrollableText(g, getStatusName(), face, makeUiFont(), juce::Justification::centred, 0.0f, ink);
+            return;
+        }
         const auto compact = getWidth() <= getCompactControlSize(*this) + 2
             && getHeight() <= getCompactControlSize(*this) + 2;
         if (bool(getProperties().getWithDefault("multilineStatusText", false)))
@@ -227,9 +268,11 @@ public:
             {
                 juce::Colour ink;
                 const bool active = i != 0 && statusActivity[static_cast<size_t>(i - 1)];
+                const bool nameHover = i == 0 && isEnabled() && getStatusNameBounds().contains(getMouseXYRelative());
+                const bool chosen = i == 0 && bool(getProperties().getWithDefault("menuSource", false));
                 const auto face = paintControlTextButton(g, rows[static_cast<size_t>(i)],
-                    false, active, false, i == 0 ? uiGreyLight : uiIndicatorDisabled,
-                    false, i != 0, &ink,
+                    nameHover, active || chosen, nameHover && isMouseButtonDown(), i == 0 ? uiGreyLight : uiIndicatorDisabled,
+                    chosen, i != 0, &ink,
                     i == 0 ? controlNameAccent(*this) : juce::Colours::transparentBlack,
                     i == 0 && isManualControlSelected(*this));
                 const auto line = i == 0 ? (statusTitle.isEmpty() ? juce::String("INFO") : statusTitle)
@@ -338,6 +381,9 @@ public:
     void setHideCursorOnDrag(bool enabled) noexcept { hideCursorOnDrag = enabled; }
     std::function<void()> onResetRequested;
     std::function<void()> onNameClick;
+    // Every control's name shows the control in the MENU cell.
+    bool opensControlMenu() const;
+    void showControlMenu();
     // Dragging the name; the click action fires only when no drag started.
     std::function<void(const juce::MouseEvent&, bool released)> onNameDrag;
     bool nameDragging = false;
@@ -477,6 +523,17 @@ public:
     void setBottomIndicator(int index, ValueBoxComponent::BottomIndicator indicator, juce::String label = {});
     juce::Rectangle<int> getBottomIndicatorBounds(int index) const;
     int bottomIndicatorAt(juce::Point<int> point) const;
+    // The labelled buttons of the tile, for the menu cell. State -1: unavailable.
+    juce::String getMenuCaption(int index) const
+    {
+        return bottomIndicatorVisible[size_t(index)] && bottomIndicators[size_t(index)].write != nullptr
+            ? bottomIndicatorLabels[size_t(index)] : juce::String();
+    }
+    int getMenuState(int index) const
+    { return bottomIndicators[size_t(index)].state(); }
+    void toggleMenuEntry(int index) { if (getMenuState(index) >= 0) bottomIndicators[size_t(index)].toggle(); }
+    bool hasMenuEntries() const
+    { return getMenuCaption(0).isNotEmpty() || getMenuCaption(1).isNotEmpty() || getMenuCaption(2).isNotEmpty(); }
     void refreshBottomIndicatorStates();
     void mirrorReadoutIndicators(BoxTextButton& source);
     // Optional independent push buttons in the second row of a readout tile.

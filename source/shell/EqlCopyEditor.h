@@ -15,7 +15,7 @@ public:
 
     void updateLayout(int width);
     void revealTarget(const juce::Component* target);
-    void configureScrollTile(const juce::String& caption, ModuleActions actions);
+    LocalContinuousControl* configureScrollTile(const juce::String& caption, ModuleActions actions);
     EqlModuleProcessor* getProcessorIdentity() const noexcept { return &processor; }
     int getBand() const noexcept { return band; }
 
@@ -23,11 +23,10 @@ private:
     void initializeControls();
     void refreshFilterControls();
     void selectFilter(int filterIndex);
-    void addFilter();
+    void addFilter(int cell);
+    void moveFilterToCell(int filterIndex, int cell);
     void deleteFilter();
     void sortFilters();
-    void copyFilter();
-    void pasteFilter();
     void copyAllFilters();
     void pasteAllFilters();
     void rememberOrder();
@@ -42,6 +41,9 @@ private:
     int lastActiveCount = -1;
     bool updating = false;
     std::vector<int> displayOrder;
+    std::vector<int> cells;
+    std::unique_ptr<BoxTextButton> sortButton;
     std::array<std::unique_ptr<FilterSection>, EqlModuleProcessor::maxFilterCount> filters;
     EqlScrollRows scrollRows;
+    EqlEmptyCells emptyCells;
 };

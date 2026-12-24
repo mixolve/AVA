@@ -22,12 +22,6 @@ bool TextControl::setValue(const juce::String& text, bool notify)
     return true;
 }
 
-void TextControl::setColourAccent(juce::Colour colour)
-{
-    ControlAppearance::setGroupNameAccent(*this, colour);
-    model.setRange(0.0, 1.0, 0.0);
-}
-
 void TextControl::resized()
 {
     field.setBounds(getLocalBounds());

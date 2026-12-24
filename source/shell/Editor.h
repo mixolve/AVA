@@ -5,7 +5,7 @@
 
 #include "Processor.h"
 #include "../modules/shared/BlockCatalog.h"
-#include "../modules/gn/Order.h"
+#include "../modules/gains/Order.h"
 #include "Style.h"
 #include "Controls.h"
 #include "ControlSearch.h"
@@ -59,6 +59,52 @@ public:
     std::function<void(const juce::MouseEvent&)> onBackgroundClick;
 };
 
+// A free cell of FILTERS: a click adds a filter in this very cell.
+class EqlEmptyCell final : public juce::Component
+{
+public:
+    explicit EqlEmptyCell(std::function<void(int)> actionIn) : action(std::move(actionIn))
+    {
+        getProperties().set("emptyModuleCell", true);
+    }
+    void setCell(int index, bool canAdd)
+    {
+        cell = index;
+        getProperties().set("controlHelp", canAdd ? "Click to add a filter" : "");
+        setMouseCursor(canAdd ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+    }
+    void paint(juce::Graphics& graphics) override
+    {
+        const ControlAppearance style;
+        style.paintBackground(graphics, getLocalBounds(), this);
+        style.paintFrame(graphics, getLocalBounds());
+    }
+    void mouseUp(const juce::MouseEvent& event) override
+    {
+        if (action && !event.mods.isPopupMenu() && getLocalBounds().contains(event.getPosition())) action(cell);
+    }
+
+private:
+    std::function<void(int)> action;
+    int cell = 0;
+};
+
+struct EqlEmptyCells
+{
+    std::vector<std::unique_ptr<EqlEmptyCell>> cells;
+    std::vector<juce::Component*> field; // what stands in every cell of FILTERS
+    std::function<void(int)> add;
+    int available = 0; // how many filters can still be added
+
+    int cellAt(juce::Point<float> screen) const
+    {
+        for (size_t index = 0; index < field.size(); ++index)
+            if (field[index]->isShowing() && field[index]->getScreenBounds().toFloat().contains(screen))
+                return int(index);
+        return -1;
+    }
+};
+
 class DockSlotContent final : public juce::Component
 {
 public:
@@ -68,20 +114,22 @@ public:
         return (length + gap) / (getSquareControlSize(*this) + gap);
     }
 
-    void layoutTrailingSlots(int occupied, int visibleLength, int minimumSlots = 0, bool vertical = false)
+    void layoutTrailingSlots(int occupied, int visibleLength, int minimumSlots = 0, bool vertical = false,
+                             int cellHeight = 0)
     {
         const auto side = getSquareControlSize(*this);
         const auto gap = getUiGap(*this);
         const auto step = side + gap;
+        const auto height = cellHeight > 0 ? cellHeight : side;
         const auto count = juce::jmax(occupied, minimumSlots, countFittingSlots(visibleLength));
         std::vector<juce::Rectangle<int>> slots;
         slots.reserve(size_t(count - occupied));
         for (int index = occupied; index < count; ++index)
             slots.push_back(vertical ? juce::Rectangle<int>(0, index * step, side, side)
-                                     : juce::Rectangle<int>(index * step, 0, side, side));
+                                     : juce::Rectangle<int>(index * step, 0, side, height));
         setEmptySlots(std::move(slots));
         const auto length = juce::jmax(visibleLength, count * step - gap);
-        setSize(vertical ? side : length, vertical ? length : side);
+        setSize(vertical ? side : length, vertical ? length : height);
     }
 
     const std::vector<juce::Rectangle<int>>& getEmptySlots() const noexcept { return emptySlots; }
@@ -117,23 +165,35 @@ public:
     void paintOverChildren(juce::Graphics&) override;
 };
 
-class HorizontalControlViewport final : public UiScrollViewport
+class ControlStripViewport final : public UiScrollViewport
 {
 public:
-    HorizontalControlViewport() { setOpaque(false); }
-    // Transparent on purpose: horizontal row gaps show the same root wallpaper,
-    // including while the child controls scroll independently.
+    explicit ControlStripViewport(bool verticalIn = false) : vertical(verticalIn) { setOpaque(false); }
+    bool isVertical() const noexcept { return vertical; }
+private:
+    const bool vertical;
+};
+
+struct ModuleControlItem
+{
+    juce::Component* control = nullptr;
+    int span = 1;
+    bool newRow = false;
+    bool lastColumn = false; // stands at the right edge of its line
+    int height = 0; // 0: the full square
 };
 
 class HeaderControlRow final
 {
 public:
-    explicit HeaderControlRow(ControlBlockComponent& blockIn);
+    explicit HeaderControlRow(ControlBlockComponent& blockIn, bool vertical = false);
     ~HeaderControlRow();
 
-    void attach(const juce::String& name, bool withScrollControl = true);
+    void attach(const juce::String& name, bool withScrollControl = true, bool externalScrollControl = false);
+    LocalContinuousControl* getScrollControl() const noexcept { return scrollControl.get(); }
     void layoutInline(juce::Rectangle<int> bounds, std::span<juce::Component* const> controls,
-                      bool visible = true, std::span<const int> columnSpans = {});
+                      bool visible = true, std::span<const int> columnSpans = {},
+                      std::span<const int> cellHeights = {});
     void setScrollLabel(const juce::String& label);
     void setModuleActions(const ModuleActions& actions,
                           const juce::String& copyId = "module-copy-settings",
@@ -147,27 +207,31 @@ public:
     };
     void setScrollActions(ScrollAction first, ScrollAction second, bool permanentFooter = false);
     // `pinned` stays beside MENU; the others are on the MENU page.
-    void setScrollMenu(ScrollAction pinned, std::array<ScrollAction, 4> menu);
     void setNameAction(std::function<void()> action);
     // A second setting in the third line of the scroll tile.
-    void setFooterField(std::unique_ptr<ParameterField> field);
     // Buttons that fill the name row of the scroll tile.
     void setNameTabs(std::initializer_list<ParameterField::BottomAction> tabs);
+    // The M/U/I tile keeps its short buttons side by side, without a MENU page.
+    void setHeaderActions(const std::vector<ParameterField::BottomAction>& clipboard,
+                          const juce::String& copyId, const juce::String& pasteId,
+                          ParameterField::BottomAction about, ParameterField::BottomAction help);
     bool containsTarget(const juce::Component* target) const;
     void setScrollActionEnabled(const juce::String& label, bool enabled);
     void repaintScrollAction(const juce::String& label);
-    void layoutModuleControls(juce::Rectangle<int> bounds, std::vector<juce::Component*>& controls,
-                              std::span<const int> columnSpans = {},
-                              std::span<const int> cellWidths = {});
+    int measureModuleControls(int width, std::span<const ModuleControlItem> controls) const;
+    int layoutModuleControls(juce::Rectangle<int> bounds, std::span<const ModuleControlItem> controls);
+    void disableModuleScroll();
     void syncScrollControl();
 
     DockSlotContent content;
-    HorizontalControlViewport viewport;
+    ControlStripViewport viewport;
 
 private:
     void scrollToPosition();
     // A row with a scroll tile turns by whole pages: these are their left edges.
     std::vector<int> pageStarts { 0 };
+    // Cell height and gap of a sidebar column.
+    int columnStride = 0, columnGap = 0;
     int getPage() const noexcept;
     void showPage(int page);
     void layoutRow(juce::Rectangle<int> bounds, std::span<juce::Component* const> controls,
@@ -176,6 +240,8 @@ private:
 
     ControlBlockComponent& block;
     std::unique_ptr<LocalContinuousControl> scrollControl;
+    bool scrollControlExternal = false;
+    bool moduleGridLayout = false;
 };
 
 class AvaAudioProcessorEditor final : public juce::AudioProcessorEditor,
@@ -209,7 +275,6 @@ public:
     void setDockOnly(bool dockOnly);
     void applyDockWindowSize(int width, int height);
     // Select a whole number of rows without enabling host resizing.
-    void setExpandedWindowRows(int rows);
     bool shouldShowDock() const;
     void applyDockVisibility();
     bool isControlManuallySelected(const juce::Component& component) const;
@@ -238,12 +303,12 @@ public:
 private:
     using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
     class AvaLookAndFeel;
-    struct PresetsSection;
     struct FilterSection;
     class EqlCopyEditor;
 
     juce::Identifier controlSelectionStateKey(const juce::Component& component) const;
-    enum class UnitPage { main, about, routing, colours, anaSnapshots, linking };
+    struct PresetsSection;
+    enum class UnitPage { main, about, routing, anaSnapshots, linking };
     bool hasUnitPage() const noexcept { return unitPage != UnitPage::main; }
     void showUnitPage(UnitPage page);
     void layoutUnitPage(juce::Rectangle<int> bounds);
@@ -274,27 +339,22 @@ private:
     void prepareChildPrompt();
     void closeTextPrompt();
     void ensureModuleCatalog();
+    int getSelectedModuleUid(const ava::module_stack::Order& slots) const;
+    void selectModule(int uid);
+    void openModuleCell(int cell);
+    void insertModuleInCell(int type);
+    void moveModuleToCell(size_t range, int uid, int cell);
+    void closeModulePicker();
     void moveModule(size_t range, int uid, int direction);
     bool canMoveModule(size_t range, int uid, int direction) const;
     void removeModule(size_t range, int uid);
     void dragModule(size_t range, int uid, const juce::MouseEvent& event, bool released);
-    void moveModuleTo(size_t range, int uid, int targetUid);
-    // Shown module tiles in chain order, rebuilt by every layout.
-    std::vector<std::pair<int, juce::Component::SafePointer<juce::Component>>> moduleBlocks;
-    // Folded modules show only a name tile, keyed by slot uid.
-    std::map<int, std::unique_ptr<BoxTextButton>> collapsedModuleTiles;
-    bool isModuleCollapsed(size_t range, int uid, int created) const;
-    void setModuleCollapsed(size_t range, int uid, int created, bool collapsed);
-    bool areAllModulesCollapsed(size_t range) const;
-    void toggleAllModulesCollapsed(size_t range);
     void refreshInstanceLinkControls();
     void configureUnitLinkActions(ChoiceField& field);
     void refreshReaperSidechainControls();
     std::vector<juce::Component::SafePointer<ChoiceControl>> reaperSidechainControls;
     juce::StringArray reaperSidechainLabels;
     uint32_t lastReaperSidechainRefresh = 0;
-    void refreshRoutingLinkControl();
-    void changeRoutingLinkDestination();
     static std::function<void()> makeScrollPreservingPromptClose(AvaAudioProcessorEditor& editor,
                                                                  std::function<void()> closeHandler);
     void timerCallback() override;
@@ -348,15 +408,15 @@ private:
     int getActiveFilterCount() const noexcept;
     void layoutQuickAccessStrip();
     int getDockStripHeight() const noexcept;
-    int getMainViewportTop() const noexcept;
     int getHeaderRowTop() const noexcept;
-    std::array<juce::Component*, 4> getHeaderRows() noexcept;
+    juce::Rectangle<int> getMainContentBounds() const noexcept;
+    std::array<juce::Component*, 3> getHeaderRows() noexcept;
     int getExpandedMinimumEditorHeight() const;
     void syncQuickAccessControls();
     void layoutCrossoverSection(juce::Rectangle<int>& bounds);
     void finalizeLayout() noexcept;
     void applyPromptVisibility();
-    void layoutUnifiedBlocks(juce::Rectangle<int>& bounds);
+    void layoutUnifiedBlocks();
     std::vector<ControlSearchEntry> findControls(const juce::String& query);
     void navigateToSearchResult(ControlSearchEntry result);
     void updateSearchFlash();
@@ -369,8 +429,11 @@ private:
     void selectUnit(uint64_t session);
     void toggleUnitNavigation();
     // I / U / P tabs of the pinned strip.
-    void showPinnedTab(bool presets, bool units);
+    void showPinnedTab(bool units);
     void ensureUnitPresets();
+    void togglePresets();
+    int layoutPresets(int width);
+    void loadChosenPreset();
     juce::File presetFolder();
     void refreshUnitPresetList();
     void setUnitPresetName(const juce::String& name);
@@ -389,7 +452,7 @@ private:
     void movePinnedUnitByStep(uint64_t id, int delta);
     void movePinnedInstanceByStep(uint64_t id, int delta);
     void persistPinnedInstanceOrder(const std::vector<uint64_t>& ids);
-    void layoutEqlModuleSections(juce::Rectangle<int>& bounds);
+    void layoutEqlModuleSections();
     juce::Rectangle<int> getModuleViewportBounds() const;
     void clearHostSlot(int slotIndex);
     void moveHostSlotAssignment(int slotIndex, int direction);
@@ -420,23 +483,17 @@ private:
     juce::StringArray incomingLinkNames;
     std::vector<int> visibleOutgoingLinks;
     std::array<std::unique_ptr<SquareTextLabel>, 12> linkToControls;
-    std::unique_ptr<LocalChoiceControl> linkInstanceControl;
-    std::vector<uint64_t> routingPeerIds;
-    juce::StringArray routingPeerNames;
-    uint64_t focusedRoutingPeerId = 0;
-    bool focusedRoutingAll = false;
     std::unique_ptr<juce::Component> crossoverEditor;
     std::unique_ptr<PushControl> addFilterButton;
     std::unique_ptr<PushControl> deleteFilterButton;
-    std::unique_ptr<PushControl> copyFilterButton;
-    std::unique_ptr<PushControl> pasteFilterButton;
+    EqlEmptyCells eqlEmptyCells;
     bool restoringEditorUiState = true;
     bool layingOutEditor = false;
     std::unique_ptr<ParameterControl> globalBypassButton;
+    ParameterControl* globalCompensationControl = nullptr; // owned by BYPASS
     std::unique_ptr<PushControl> historyControl;
     std::unique_ptr<LocalChoiceControl> abControl;
-    LocalChoiceControl* unitZoomControl = nullptr; // Owned by unitHeightControl as its footer value.
-    std::unique_ptr<LocalChoiceControl> unitHeightControl;
+    std::unique_ptr<LocalChoiceControl> unitZoomControl;
     std::unique_ptr<LocalChoiceControl> unitDockSizeControl;
     std::unique_ptr<SquareTextLabel> unitSampleRateLabel, clipCountControl, instanceClipCountControl, linkStatusControl;
     std::array<std::unique_ptr<BoxTextButton>, AvaAudioProcessor::hostAutomationSlotCount> hostSlotButtons;
@@ -449,7 +506,6 @@ private:
     std::unique_ptr<PushControl> linkingBackControl;
     std::unique_ptr<LocalContinuousControl> linkingVerticalScrollControl;
     void syncLinkingVerticalScrollControl();
-    void syncVerticalScrollControl();
     int getVerticalScrollMaximum() const;
     UiScrollViewport filterViewport;
     BackgroundClickComponent moduleContent;
@@ -501,14 +557,16 @@ private:
     juce::Rectangle<int> getControlHelpBounds() const;
     juce::String controlHelpText;
     bool controlHelpOverlayVisible = false;
-    bool controlHelpInDock = false;
-    juce::Rectangle<int> getControlHelpTopBounds() const;
     void paintControlHelpOverlay(juce::Graphics&);
     void updateControlHelp();
     std::unique_ptr<ControlSearchPanel> controlSearchPanel;
-    HorizontalControlViewport pinnedRoutingViewport;
+    ControlStripViewport pinnedRoutingViewport;
     std::unique_ptr<LocalContinuousControl> pinnedRoutingScrollControl;
-    std::unique_ptr<LocalContinuousControl> pinnedVerticalScrollControl;
+    // The top left cell stays empty; SEARCH borrows it for its C and P.
+    DockSlotContent pinnedCorner;
+    std::unique_ptr<juce::Component> controlMenu;
+    std::array<std::unique_ptr<BoxTextButton>, 2> searchClipboardButtons;
+    bool searchClipboardOpen = false;
     DockSlotContent pinnedRoutingContent;
     std::vector<std::unique_ptr<BoxTextButton>> pinnedRoutingButtons;
     std::vector<uint64_t> pinnedRoutingButtonIds;
@@ -520,34 +578,46 @@ private:
     uint32_t searchFlashStarted = 0;
     ava::ui_frame::Task searchFlashFrame{*this, [this] { updateSearchFlash(); }};
     bool searchFlashOn = false;
-    // Three switchable pages in one horizontally scrolling header row.
+    // Three switchable pages in the fixed left-hand strip.
     BackgroundClickComponent unitMainContent;
-    HeaderControlRow unitMainRow {unitMainContent};
+    HeaderControlRow unitMainRow {unitMainContent, true};
     BackgroundClickComponent mainContent;
-    HeaderControlRow instanceMainRow {mainContent};
-    BackgroundClickComponent xoverMainContent;
-    HeaderControlRow xoverMainRow {xoverMainContent};
-    enum class MainHeaderPage { modules, unit, instance, xover };
+    HeaderControlRow instanceMainRow {mainContent, true};
+    enum class MainHeaderPage { modules, unit, instance };
     MainHeaderPage mainHeaderPage = MainHeaderPage::modules;
     void showMainHeaderPage(MainHeaderPage page);
-    void addMainHeaderTabs(HeaderControlRow& row);
+public:
+    // MENU: shows the extra buttons of the clicked control in the top left cell.
+    void showControlMenu(ParameterField& field);
+    void showControlMenu(juce::Component& tile);
+    // The SEARCH field sits in the menu cell while no menu is shown there.
+    void placeSearch();
+private:
+    void addMainHeaderTabs(HeaderControlRow& row, const std::vector<ParameterField::BottomAction>& clipboard = {},
+                           const juce::String& copyId = {}, const juce::String& pasteId = {});
     void updateMainHeaderVisibility();
     std::unique_ptr<ModuleCatalog> moduleCatalog;
-    int moduleCatalogBand = -1;
+    int pendingModuleCell = -1;
+    size_t pendingModuleBand = 0;
+    BackgroundClickComponent splitContent;
+    bool splitsOpen = false;
+    void toggleSplits();
     BackgroundClickComponent instanceContent;
     BackgroundClickComponent eqlContent;
-    inline static constexpr std::array eqlScrollLabels {"EQL", "FILTERS"};
+    inline static constexpr std::array eqlScrollLabels {"EQL"};
     using EqlScrollRows = std::array<std::unique_ptr<HeaderControlRow>, eqlScrollLabels.size()>;
     static int layoutEqlControlRows(const EqlScrollRows& scrollRows,
-                                    std::array<std::vector<juce::Component*>, eqlScrollLabels.size()>& rows,
-                                    juce::Rectangle<int> grid);
+                                    const std::vector<juce::Component*>& controls,
+                                    const std::vector<juce::Component*>& filters,
+                                    const std::vector<int>& cells, juce::Component& sort,
+                                    juce::Rectangle<int> grid, EqlEmptyCells& empty);
     EqlScrollRows eqlScrollRows;
     BackgroundClickComponent filterContent;
     std::unique_ptr<juce::MouseListener> hostStateActionTracker;
     std::unique_ptr<juce::MouseListener> windowMoveGesture;
     std::unique_ptr<PushControl> opens1Control;
+    std::unique_ptr<PushControl> connectControl;
     std::unique_ptr<juce::Component> aboutPanel;
-    std::unique_ptr<juce::Component> coloursPanel;
     juce::Component::SafePointer<juce::Component> anaSnapshotsPanel;
     std::vector<std::unique_ptr<juce::Component>> suspendedPromptOverlays;
     std::unique_ptr<juce::Component> textPromptOverlay;
@@ -560,10 +630,13 @@ private:
     AvaAudioProcessorEditor* foreignViewHost = nullptr;
     std::unique_ptr<AvaAudioProcessorEditor> foreignUnitEditor;
     bool unitNavigation = false;
-    bool presetNavigation = false;
     bool linkNavigation = false;
     std::shared_ptr<ParameterLinks> parameterLinks;
+    // PRESETS of the U column opens the preset control in the viewport.
+    std::unique_ptr<PushControl> presetsControl;
+    BackgroundClickComponent presetContent;
     std::unique_ptr<PresetsSection> unitPresets;
+    bool presetsOpen = false, presetLoadPending = false;
     std::shared_ptr<juce::FileChooser> presetFolderChooser;
     int unitNavigationScroll = 0, instanceNavigationScroll = 0;
     std::function<void()> returnToRoutingAction;
@@ -581,6 +654,10 @@ private:
     bool updatingEditorResizeLimits = false;
     // Keep the expanded window height independently of the compact dock size.
     std::vector<int> filterDisplayOrder;
+    std::vector<int> filterCells; // the cell of every filter, in that order
+    int eqlAddCell = -1;
+    std::unique_ptr<BoxTextButton> sortFiltersButton;
+    void moveFilterToCell(int filterIndex, int cell);
     int filterDragSourceIndex = -1;
     bool suppressFilterSectionValueChangeHandlers = false;
     bool initialKeyboardFocusPending = true;

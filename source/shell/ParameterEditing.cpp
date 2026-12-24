@@ -200,6 +200,7 @@ void ParameterField::enableQuickActions(ValueBoxComponent& value)
 
 bool ParameterField::hasQuickButton() const noexcept
 {
+    if (bool(getProperties().getWithDefault("menuOnlyFooter", false))) return false;
     return quickButton != nullptr && quickValue != nullptr
         && reservesInternalControlRow(*this, getLocalBounds())
         && !bool(getProperties().getWithDefault("embeddedValueRow", false));
@@ -228,6 +229,7 @@ int ParameterField::getQuickActionCount() const noexcept
 bool ParameterField::hasQuickActions() const noexcept
 {
     return hasQuickButton() && !(permanentFooterActions && getLayoutCellSpan() >= 4)
+        && !bool(getProperties().getWithDefault("flatFooter", false))
         && temporaryBottomActions.empty() && (menuValue != nullptr || getQuickActionCount() >= 4);
 }
 
@@ -357,6 +359,12 @@ void ParameterField::setBottomAccessory(AccessoryButton* accessory)
     resized();
 }
 
+void ParameterField::addMenuButton(juce::Button& button)
+{
+    addChildComponent(button);
+    menuButtons.push_back(&button);
+}
+
 void ParameterField::setBottomComponent(juce::Component& component)
 {
     if (bottomComponent == &component) return;
@@ -421,6 +429,50 @@ void ParameterField::setSecondBottomValue(std::unique_ptr<ParameterField> compon
     repaint();
 }
 
+std::vector<ParameterField::MenuItem> ParameterField::getMenuItems()
+{
+    std::vector<MenuItem> items;
+    const auto addButton = [&items](juce::Button& button)
+    {
+        const auto safe = juce::Component::SafePointer<juce::Button>(&button);
+        items.push_back({button.getButtonText(), button.getProperties()["controlHelp"].toString(),
+            [safe] { if (safe != nullptr && safe->isEnabled() && safe->onClick) safe->onClick(); },
+            [safe]
+            {
+                auto* internal = dynamic_cast<InternalControlButton*>(safe.getComponent());
+                if (internal != nullptr && internal->readActive) return internal->readActive();
+                return safe != nullptr && safe->getToggleState();
+            },
+            [safe] { return safe != nullptr && safe->isEnabled(); }});
+    };
+    if (bottomAccessory != nullptr && !bool(getProperties().getWithDefault("middleBandSolo", false)))
+        addButton(*bottomAccessory);
+    for (auto& button : bottomActions)
+        if (!bool(button->getProperties().getWithDefault("passiveBottomAction", false)))
+            addButton(*button);
+    for (auto& button : menuButtons)
+        if (button != nullptr) addButton(*button);
+    if (auto* button = dynamic_cast<juce::Button*>(bottomComponent.getComponent())) addButton(*button);
+    const auto addBypass = [&items](ValueBoxComponent* value, const juce::String& caption)
+    {
+        if (value == nullptr || value->bypassIndicator.write == nullptr) return;
+        const auto safe = juce::Component::SafePointer<ValueBoxComponent>(value);
+        items.push_back({caption, "Skips processing but keeps the settings",
+            [safe] { if (safe != nullptr) safe->bypassIndicator.write(safe->bypassIndicator.state() != 1); },
+            [safe] { return safe != nullptr && safe->bypassIndicator.state() == 1; },
+            [safe] { return safe != nullptr && safe->bypassIndicator.state() >= 0; }});
+    };
+    // A pair with a BP for each value has no footer room: both are here.
+    if (ownedBottomValue != nullptr && bool(getProperties().getWithDefault("pairBypass", false)))
+    {
+        addBypass(quickValue, "BP-L");
+        addBypass(ownedBottomValue->quickValue, "BP-R");
+    }
+    else if (hasQuickBypass())
+        addBypass(quickValue, "BP");
+    return items;
+}
+
 void ParameterField::mirrorBottomActions(const ParameterField& source)
 {
     // Copy the existing callbacks and active-state readers, not a new action.
@@ -479,6 +531,7 @@ void ParameterField::mirrorBottomActions(const ParameterField& source)
 
 bool ParameterField::hasBottomInternalControls() const noexcept
 {
+    if (bool(getProperties().getWithDefault("menuOnlyFooter", false))) return false;
     if (hasQuickButton() || bottomAccessory != nullptr || bottomComponent != nullptr
         || !bottomActions.empty() || !temporaryBottomActions.empty()) return true;
     for (auto* child : getChildren())
@@ -584,6 +637,15 @@ void ParameterField::layoutBottomAccessory(juce::Rectangle<int> bounds)
             button.setVisible(!quickActionsOpen());
             button.toFront(false);
         }
+    }
+    // Every extra button of such a tile lives in the menu cell only.
+    if (bool(getProperties().getWithDefault("menuOnlyFooter", false)))
+    {
+        quickOpen = false;
+        if (quickButton != nullptr) quickButton->setVisible(false);
+        if (bottomAccessory != nullptr) bottomAccessory->setVisible(false);
+        for (auto& button : bottomActions) button->setVisible(false);
+        return;
     }
     const bool showQ = hasQuickButton();
     const bool canOpen = hasQuickActions();

@@ -9,7 +9,7 @@ using ava::modules::chain::parameters::ParameterType;
 using ava::modules::chain::parameters::SlotDefinition;
 
 inline constexpr auto parameterCatalog = std::to_array<SlotDefinition>({
-    {ParameterSlot::satInGain, {"sat.drive", ParameterType::floating, -48, 48, 0.01f, 0, "dB"}, {"SAT", "IN GAIN"}},
+    {ParameterSlot::satInGain, {"sat.drive", ParameterType::floating, -48, 48, 0.01f, 0, "dB", 2, "sat.drive.bypass"}, {"SAT", "IN GAIN"}},
     {ParameterSlot::satEven, {"sat.even", ParameterType::floating, 0, 100, 0.01f, 0, "%", 2, "sat.even.bypass"}, {"SAT", "EVEN"}},
     {ParameterSlot::satOdd, {"sat.odd", ParameterType::floating, 0, 100, 0.01f, 0, "%", 2, "sat.odd.bypass"}, {"SAT", "ODD"}},
     {ParameterSlot::satEvenSolo, {"sat.even-solo", ParameterType::boolean, 0, 1, 1, 0, ""}, {"SAT / EVEN", "SOLO"}},
@@ -36,8 +36,8 @@ inline constexpr auto parameterCatalog = std::to_array<SlotDefinition>({
     {ParameterSlot::satDynamicsRelease, {"sat.dynamics-release", ParameterType::floating, 1, 1000, 0.01f, 40, "ms"}, {"SAT / IMPACT", "RELEASE"}},
     {ParameterSlot::satDynamicsSensitivity, {"sat.dynamics-sensitivity", ParameterType::floating, -60, 0, 0.01f, -18.0f, "dB"}, {"SAT / IMPACT", "THRESH"}},
     {ParameterSlot::satDynamicsKnee, {"sat.dynamics-knee", ParameterType::floating, 0, 60, 0.01f, dynamicsKneeDefaultDb, "dB"}, {"SAT / IMPACT", "KNEE"}},
-    {ParameterSlot::satMix, {"sat.mix", ParameterType::floating, 0, 100, 0.01f, 100, "%", 2, "", {"sat.delta", "DELTA"}}, {"SAT", "MIX"}},
-    {ParameterSlot::satOutput, {"sat.output", ParameterType::floating, -48, 48, 0.01f, 0, "dB", 2, "", {.auxiliarySuffix = "sat.ag", .auxiliaryLabel = "AG", .secondAuxiliarySuffix = "sat.dc", .secondAuxiliaryLabel = "DC"}}, {"SAT", "OUTPUT"}},
+    {ParameterSlot::satMix, {"sat.mix", ParameterType::floating, 0, 100, 0.01f, 100, "%", 2, "sat.mix.bypass", {"sat.delta", "DELTA"}}, {"SAT", "MIX"}},
+    {ParameterSlot::satOutput, {"sat.output", ParameterType::floating, -48, 48, 0.01f, 0, "dB", 2, "sat.output.bypass", {.auxiliarySuffix = "sat.ag", .auxiliaryLabel = "AG", .secondAuxiliarySuffix = "sat.dc", .secondAuxiliaryLabel = "DC"}}, {"SAT", "OUTPUT"}},
     {ParameterSlot::satOversample, {"sat.oversample", ParameterType::choice, 0, 4, 1, 0, "", 2, "sat.oversample.bypass"}, {"SAT", "OVERSMP"}},
     {ParameterSlot::satDelta, {"sat.delta", ParameterType::boolean, 0, 1, 1, 0, ""}, {"SAT", "DELTA"}},
     {ParameterSlot::satDc, {"sat.dc", ParameterType::boolean, 0, 1, 1, 0, ""}, {"SAT", "DC BLOCK"}},
@@ -61,6 +61,9 @@ inline constexpr auto parameterCatalog = std::to_array<SlotDefinition>({
     {ParameterSlot::satH5Bypass, {"sat.h5.bypass", ParameterType::boolean, 0, 1, 1, 0, ""}, {"SAT / H5", "BYPASS"}},
     {ParameterSlot::satH6Bypass, {"sat.h6.bypass", ParameterType::boolean, 0, 1, 1, 0, ""}, {"SAT / H6", "BYPASS"}},
     {ParameterSlot::satH7Bypass, {"sat.h7.bypass", ParameterType::boolean, 0, 1, 1, 0, ""}, {"SAT / H7", "BYPASS"}},
-    {ParameterSlot::satH8Bypass, {"sat.h8.bypass", ParameterType::boolean, 0, 1, 1, 0, ""}, {"SAT / H8", "BYPASS"}}
+    {ParameterSlot::satH8Bypass, {"sat.h8.bypass", ParameterType::boolean, 0, 1, 1, 0, ""}, {"SAT / H8", "BYPASS"}},
+    {ParameterSlot::satInGainBypass, {"sat.drive.bypass", ParameterType::boolean, 0, 1, 1, 0, ""}, {"SAT / IN GAIN", "BYPASS"}},
+    {ParameterSlot::satMixBypass, {"sat.mix.bypass", ParameterType::boolean, 0, 1, 1, 0, ""}, {"SAT / MIX", "BYPASS"}},
+    {ParameterSlot::satOutputBypass, {"sat.output.bypass", ParameterType::boolean, 0, 1, 1, 0, ""}, {"SAT / OUTPUT", "BYPASS"}}
 });
 }

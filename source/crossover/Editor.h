@@ -3,7 +3,7 @@
 #include "../shell/Controls.h"
 
 #include "../modules/shared/BlockCatalog.h"
-#include "../modules/gn/Order.h"
+#include "../modules/gains/Order.h"
 
 #include "Splitter.h"
 #include "Page.h"
@@ -85,6 +85,7 @@ public:
         bool showCrossoverNavigation = true;
         bool showCrossoverSolo = true;
         std::function<void()> onPageChanged;
+        std::function<void()> onSplitsRequested;
         std::function<juce::StringArray()> getNoteChoices;
         std::function<double()> getTempoBpm;
 
@@ -100,10 +101,11 @@ public:
     void mouseDown(const juce::MouseEvent& event) override;
     void refreshExternalState();
     void refreshRangeControls();
-    void configureModuleScrollTile(const juce::String& title, const ModuleActions& actions);
+    LocalContinuousControl* configureModuleScrollTile(const juce::String& title, const ModuleActions& actions);
     std::vector<juce::Component*> getMainControls();
     std::array<juce::Component*, 2> getMainSyncControls() const;
     InstanceMainRows getInstanceMainRows() const;
+    std::vector<juce::Component*> getSplitControls() const;
     std::vector<std::pair<int, juce::Component*>> independentBlocks(juce::Component& parent, int width);
     int getPreferredHeight() const noexcept;
     size_t getVisibleCrossoverRange() const noexcept { return visibleRangeIndex; }

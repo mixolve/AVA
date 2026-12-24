@@ -24,6 +24,31 @@ CrossoverModuleComponent::CrossoverModuleComponent(Config configIn)
     jassert(config.rangeControls.empty()
             || (config.makeRangeParameterId != nullptr && config.getControlPolicy != nullptr));
 
+    // One tile holds one setting, whichever module listed them: a paired second
+    // one follows in its own tile.
+    std::vector<CrossoverControlSpec> single;
+    single.reserve(config.rangeControls.size());
+    for (auto spec : config.rangeControls)
+    {
+        const auto* second = std::exchange(spec.secondSuffix, nullptr);
+        single.push_back(spec);
+        if (second == nullptr) continue;
+        const bool isChoice = spec.kind == ControlKind::choice
+            && dynamic_cast<juce::AudioParameterChoice*>(
+                   valueTreeState.getParameter(config.makeRangeParameterId(0, second))) != nullptr;
+        CrossoverControlSpec other;
+        other.kind = isChoice ? ControlKind::choice : ControlKind::parameter;
+        other.suffix = second;
+        other.label = spec.secondLabel;
+        other.decimals = spec.secondDecimals;
+        other.hasTopGap = false;
+        other.sourceRangeIndex = spec.sourceRangeIndex;
+        other.controlsInRow = spec.controlsInRow;
+        other.blockIndex = spec.blockIndex;
+        single.push_back(other);
+    }
+    config.rangeControls = std::move(single);
+
     if (config.moduleKey.isNotEmpty())
         setName("module-" + config.moduleKey);
     // MODULES' thumbs belong to their scrolling controls rather than the
@@ -74,7 +99,7 @@ CrossoverModuleComponent::CrossoverModuleComponent(Config configIn)
 
     if (config.showCrossoverNavigation)
     {
-        bandChoiceControl = std::make_unique<ToggleGridControl>("BAND-CH", "Chooses which frequency band the modules below belong to", 3);
+        bandChoiceControl = std::make_unique<ToggleGridControl>("BCHOOSE", "Chooses which frequency band the modules below belong to", 3);
         for (size_t range = 0; range < numRanges; ++range)
         {
             auto button = std::make_unique<AccessoryButton>(juce::String(int(range + 1)));
@@ -86,7 +111,7 @@ CrossoverModuleComponent::CrossoverModuleComponent(Config configIn)
         addAndMakeVisible(*bandChoiceControl);
         if (config.showCrossoverSolo)
         {
-            bandSoloControl = std::make_unique<ToggleGridControl>("BAND-SS", "Plays only the chosen frequency bands", 3);
+            bandSoloControl = std::make_unique<ToggleGridControl>("BSOLOS", "Plays only the chosen frequency bands", 3);
             for (size_t range = 0; range < numRanges; ++range)
             {
                 auto button = std::make_unique<AccessoryButton>(juce::String(int(range + 1)));
@@ -156,10 +181,11 @@ CrossoverModuleComponent::CrossoverModuleComponent(Config configIn)
         }
 }
 
-void CrossoverModuleComponent::configureModuleScrollTile(const juce::String& title, const ModuleActions& actions)
+LocalContinuousControl* CrossoverModuleComponent::configureModuleScrollTile(const juce::String& title, const ModuleActions& actions)
 {
-    for (const auto& page : rangePages)
-        if (page != nullptr) CrossoverRangePage::configureModuleScrollTile(*page, title, actions);
+    if (auto* page = getCurrentPageComponent())
+        return CrossoverRangePage::configureModuleScrollTile(*page, title, actions);
+    return nullptr;
 }
 
 std::vector<juce::Component*> CrossoverModuleComponent::getMainControls()
@@ -183,6 +209,12 @@ InstanceMainRows CrossoverModuleComponent::getInstanceMainRows() const
 {
     return crossoverSettingsControls != nullptr
         ? crossoverSettingsControls->getInstanceMainRows() : InstanceMainRows{};
+}
+
+std::vector<juce::Component*> CrossoverModuleComponent::getSplitControls() const
+{
+    return crossoverSettingsControls != nullptr ? crossoverSettingsControls->getSplitControls()
+                                                 : std::vector<juce::Component*>{};
 }
 
 void CrossoverModuleComponent::updateSoloState()

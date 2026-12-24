@@ -1,3 +1,4 @@
+#include "ViewportScrollControl.h"
 #include "Editor.h"
 #include "ParameterLinkResolve.h"
 #include "InstanceLink.h"
@@ -21,7 +22,6 @@
 #include "../modules/ana/Processor.h"
 #include "../modules/ana/View.h"
 #include "../routing/Panel.h"
-#include "PresetSection.h"
 #include "ParameterControl.h"
 #include "TextControl.h"
 #include "OscPanel.h"
@@ -821,14 +821,8 @@ void AvaAudioProcessorEditor::syncQuickAccessScrollControl()
     const bool vertical = isDockOnly()
         && bool(getWindowGeometryState().getProperty(shell_editor_ui::key("dock_vertical"), false));
     const auto& shown = activeDockViewport();
-    const auto& content = activeDockContent();
-    const auto maximum = juce::jmax(0, vertical
-        ? content.getHeight() - shown.getHeight()
-        : content.getWidth() - shown.getWidth());
-    const auto position = juce::jlimit(0, maximum, vertical
-        ? shown.getViewPositionY() : shown.getViewPositionX());
-    quickAccessScrollControl->setValue(maximum > 0 ? double(position) / double(maximum) : 0.0, false);
-    quickAccessScrollControl->setInteractionEnabled(quickAccessScrollControl->isVisible() && maximum > 0);
+    viewport_scroll::sync(*quickAccessScrollControl, shown,
+        vertical ? viewport_scroll::Axis::vertical : viewport_scroll::Axis::horizontal);
 }
 
 AvaAudioProcessorEditor::DockControls::DockControls()
@@ -883,6 +877,7 @@ void AvaAudioProcessorEditor::layoutQuickAccessStrip()
     };
     // Reserve the configured slots in a collapsed dock, even when fewer are pinned.
     const auto count = isDockOnly() ? configuredCount : viewportControlColumns;
+    // The DCK tile, then the pinned controls.
     const auto visibleSlots = count + (isDockOnly() ? 1 : 0);
     const auto visibleLength = visibleSlots * side + (visibleSlots - 1) * gap;
     const juce::Rectangle<int> strip(0, layoutHeight - height,
@@ -1345,29 +1340,8 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
         // A combined UNIT tile keeps its independently editable footer in DOCK.
         if (auto* mirror = dynamic_cast<ParameterField*>(copy.get()))
         {
-            if (auto* bypass = dynamic_cast<ParameterControl*>(mirror);
-                bypass != nullptr && bypass->getParameterId() == AvaAudioProcessor::paramGlobalBypassId)
-            {
-                auto compensation = std::make_unique<ParameterControl>(*bypass->getBoundState(),
-                    AvaAudioProcessor::paramBypassCompensationId, "COMPENS", 2);
-                compensation->setRangeIndicatorsVisible(false);
-                mirror->getProperties().set("sharedValueTitle", true);
-                mirror->getProperties().set("footerValue", true);
-                mirror->setBottomValue(std::move(compensation));
-            }
-            else if (auto* sync = dynamic_cast<ChoiceControl*>(mirror);
-                     sync != nullptr && sync->getParameterId() == AvaAudioProcessor::paramSyncTypeId)
-            {
-                auto bpm = std::make_unique<ParameterControl>(*sync->getBoundState(),
-                    AvaAudioProcessor::paramBpmId, "BPM", 2);
-                bpm->setRangeIndicatorsVisible(false);
-                bpm->setInteractionEnabled(sync->getSelectedChoiceIndex() == 1);
-                mirror->getProperties().set("sharedValueTitle", true);
-                mirror->getProperties().set("footerValue", true);
-                mirror->setBottomValue(std::move(bpm));
-            }
-            else if (auto* original = dynamic_cast<ParameterField*>(source);
-                     original != nullptr && original->getBottomValue() != nullptr)
+            if (auto* original = dynamic_cast<ParameterField*>(source);
+                original != nullptr && original->getBottomValue() != nullptr)
             {
                 auto* footer = original->getBottomValue();
                 std::unique_ptr<ParameterField> footerCopy;
@@ -1538,7 +1512,7 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
             }
         }
         if (auto* field = dynamic_cast<LocalChoiceControl*>(copy.get()); field != nullptr
-            && (field->getTitleText() == "MODE-S" || field->getTitleText() == "DOCK"))
+            && (field->getTitleText() == "BSMODE" || field->getTitleText() == "DOCK"))
             if (auto* original = dynamic_cast<ParameterField*>(source)) field->mirrorBottomActions(*original);
         std::unique_ptr<AccessoryButton> accessoryCopy;
         if (auto* mirror = dynamic_cast<ParameterField*>(copy.get()))
@@ -1668,7 +1642,6 @@ void AvaAudioProcessorEditor::syncQuickAccessControls()
         return;
     }
     if (quickAccessItems.empty()) return;
-    const auto palette = module_colours::read(rootState);
     for (auto& item : quickAccessItems)
     {
         const auto metadata = juce::JSON::parse(rootState.getProperty(dockMetadataKey(item.key)).toString());
@@ -1716,10 +1689,6 @@ void AvaAudioProcessorEditor::syncQuickAccessControls()
         }
         if (copy == nullptr) continue;
         const auto module = dockModuleStatus(*processor, metadata);
-        const auto sourceAccent = unitWide ? palette.groupAccent(module_colours::Group::unit)
-            : source != nullptr ? ControlAppearance::inheritedNameAccent(*source) : palette.groupAccent(module_colours::Group::instance);
-        ControlAppearance::setGroupNameAccent(*copy, module.type >= 0
-            ? palette.accent(module.type, module.position) : sourceAccent);
         // OFF is a DSP bypass, not a removal from the dock. Both visible
         // source controls and controls of unopened routing instances use the
         // same per-band module stack state to disable their mirrored tile.
@@ -1871,7 +1840,7 @@ void AvaAudioProcessorEditor::syncQuickAccessControls()
             if (auto* mirror = dynamic_cast<LocalChoiceControl*>(copy))
             {
                 if (original == abControl.get()) refreshABCompareCopyAction(*mirror);
-                if (original->getTitleText() == "MODE-S" || original->getTitleText() == "DOCK")
+                if (original->getTitleText() == "BSMODE" || original->getTitleText() == "DOCK")
                     mirror->mirrorBottomActions(*original);
                 if (original->getTitleText() == "OSC" && oscPanel != nullptr) oscPanel->refreshStatusRow(*mirror);
                 if (original == unitNumberControl.get())
@@ -2015,26 +1984,6 @@ void AvaAudioProcessorEditor::applyDockWindowSize(const int width, const int hei
     setResizeLimits(width, getMinimumEditorHeight(), width, getMaximumEditorHeight());
 }
 
-void AvaAudioProcessorEditor::setExpandedWindowRows(int rows)
-{
-    auto* root = this;
-    while (auto* parent = root->findParentComponentOfClass<AvaAudioProcessorEditor>()) root = parent;
-    // UNIT pages belonging to a nested INSTANCE use the routing owner's window.
-    if (root == this && routingInstanceId != 0)
-        if (auto* owner = getUnitView()) root = owner;
-
-    rows = juce::jlimit(minEditorRows, maxEditorRows, rows);
-    const auto chosenHeight = expandedHeightForRows(rows);
-    auto& windowState = root->getWindowGeometryState();
-    windowState.setProperty(shell_editor_ui::key("editor_rows"), rows, nullptr);
-    if (!root->isDockOnly())
-    {
-        if (root->getHeight() != chosenHeight)
-            root->applyDockWindowSize(getEditorWidth(*root), chosenHeight);
-    }
-    root->storeEditorUiState();
-}
-
 void AvaAudioProcessorEditor::setDockOnly(bool dockOnly)
 {
     auto* root = this;
@@ -2043,10 +1992,10 @@ void AvaAudioProcessorEditor::setDockOnly(bool dockOnly)
     if (root->isDockOnly() == dockOnly) return;
 
     // Compact DOCK has its own dimensions; never infer the expanded row count
-    // from its size. Reopen using the saved WINDOW HEIGHT selection.
+    // from its size. The full window has a fixed height.
     if (dockOnly) root->storeEditorUiState();
     const auto expandedHeight = expandedHeightForRows(
-        shell_editor_ui::editorRows(root->getWindowGeometryState()));
+        editorRows);
 
     dismissTextPrompt();
     if (root != this) root->dismissTextPrompt();

@@ -556,7 +556,6 @@ private:
                 textEditor.setBorder(juce::BorderSize<int>(top, left + margin, bottom, right + margin));
             }
             anchorBounds = getLocalArea(anchorComponent, area);
-            ControlAppearance::setGroupNameAccent(textEditor, ControlAppearance::inheritedNameAccent(*anchorComponent));
             resized();
             repaint(previous.getUnion(editorClip.getBounds()).expanded(2));
         }

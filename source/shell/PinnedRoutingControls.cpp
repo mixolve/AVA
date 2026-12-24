@@ -2,6 +2,7 @@
 #include "InstanceLink.h"
 #include "../routing/Panel.h"
 #include "ChoiceControl.h"
+#include "ViewportScrollControl.h"
 #include "ParameterControl.h"
 #include "ClipboardTransfer.h"
 #include "EditorStateSchema.h"
@@ -123,7 +124,7 @@ void AvaAudioProcessorEditor::handlePinnedRoutingDrag(const uint64_t sourceId,
             ava::pinned_routing::moveToIndex(pinnedRoutingButtons, sourceIndex, targetIndex);
             ava::pinned_routing::moveToIndex(pinnedRoutingButtonIds, sourceIndex, targetIndex);
             for (int i = 0, x = firstX; i < count; ++i, x += step)
-                pinnedRoutingButtons[size_t(i)]->setBounds(x, 0, side, side);
+                pinnedRoutingButtons[size_t(i)]->setBounds(x, 0, side, tileHeightForRows(2));
         }
     }
 
@@ -234,7 +235,6 @@ void AvaAudioProcessorEditor::refreshPinnedRoutingStrip()
         // Geometry and stacking are owned by actual layout/visibility changes.
         // Polling a stable routing topology must not invalidate the editor.
         // Keep the value-only sync for external changes in scroll extent.
-        syncVerticalScrollControl();
         syncPinnedRoutingScrollControl();
         return;
     }
@@ -312,7 +312,9 @@ void AvaAudioProcessorEditor::refreshPinnedRoutingStrip()
         };
         bindMove(1, -1, "TOL");
         bindMove(2, 1, "TOR");
-        button->setBounds(x, 0, side, side);
+        button->getProperties().set("tileRows", 2);
+        button->getProperties().set("menuOnlyFooter", true);
+        button->setBounds(x, 0, side, tileHeightForRows(2));
         pinnedRoutingContent.addAndMakeVisible(*button);
         pinnedRoutingButtons.push_back(std::move(button));
         pinnedRoutingButtonIds.push_back(static_cast<uint64_t>(id));
@@ -327,11 +329,8 @@ void AvaAudioProcessorEditor::syncPinnedRoutingScrollControl()
 {
     if (pinnedRoutingScrollControl == nullptr) return;
     pinnedRoutingScrollControl->setTitleText(unitNavigation ? "UNITS" : "INSTS");
-    const auto maximum = juce::jmax(0, pinnedRoutingContent.getWidth() - pinnedRoutingViewport.getWidth());
-    const auto position = juce::jlimit(0, maximum, pinnedRoutingViewport.getViewPositionX());
-    pinnedRoutingScrollControl->setValue(maximum > 0 ? double(position) / double(maximum) : 0.0, false);
-    pinnedRoutingScrollControl->setInteractionEnabled(pinnedRoutingScrollControl->isVisible()
-                                                      && !presetNavigation && maximum > 0);
+    viewport_scroll::sync(*pinnedRoutingScrollControl, pinnedRoutingViewport,
+                          viewport_scroll::Axis::horizontal);
 }
 
 void AvaAudioProcessorEditor::toggleUnitNavigation()
@@ -404,7 +403,6 @@ void AvaAudioProcessorEditor::refreshPinnedUnitStrip()
             tile.setSelectionHighlighted(!units[i].offline && units[i].id == selected);
             tile.refreshBottomIndicatorStates();
         }
-        syncVerticalScrollControl();
         syncPinnedRoutingScrollControl();
         return;
     }
@@ -469,7 +467,9 @@ void AvaAudioProcessorEditor::refreshPinnedUnitStrip()
         {
             juce::MessageManager::callAsync([safe, id] { if (safe != nullptr && safe->unitNavigation) safe->selectUnit(id); });
         };
-        tile->setBounds(x, 0, side, side);
+        tile->getProperties().set("tileRows", 2);
+        tile->getProperties().set("menuOnlyFooter", true);
+        tile->setBounds(x, 0, side, tileHeightForRows(2));
         pinnedRoutingContent.addAndMakeVisible(*tile);
         pinnedRoutingButtons.push_back(std::move(tile));
         pinnedRoutingButtonIds.push_back(item.id);
@@ -485,7 +485,6 @@ void AvaAudioProcessorEditor::refreshNavigationView()
     if (getNavigationHost() != this) return;
     refreshPinnedRoutingStrip();
     updatePinnedSearchPosition();
-    syncVerticalScrollControl();
     if (controlSearchPanel != nullptr)
     {
         controlSearchPanel->refreshMatches(true);

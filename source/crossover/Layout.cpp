@@ -130,7 +130,10 @@ void CrossoverModuleComponent::updatePageViewport()
 
     currentPage->getProperties().set("contentRightInset", getProperties().getWithDefault("contentRightInset", 0));
     currentPage->setSize(viewportBounds.getWidth(), currentPage->getHeight());
-    const bool overflow = getCurrentPagePreferredHeight() > viewportBounds.getHeight();
+    // The shell owns vertical scrolling for a stacked DYN module. Measure
+    // its wrapped grid at the full available width without a nested scroll tile.
+    const bool stacked = bool(getProperties().getWithDefault("stackedModule", false));
+    const bool overflow = !stacked && getCurrentPagePreferredHeight() > viewportBounds.getHeight();
     pageScroll->setVisible(overflow);
     if (overflow)
     {
@@ -142,7 +145,7 @@ void CrossoverModuleComponent::updatePageViewport()
     pageViewport.setBounds(viewportBounds);
     const auto pageHeight = juce::jmax(viewportBounds.getHeight(), getCurrentPagePreferredHeight());
     currentPage->setSize(viewportBounds.getWidth(), pageHeight);
-    pageViewport.setViewPosition(0, juce::jlimit(0, pageHeight - viewportBounds.getHeight(), previousScrollY));
+    pageViewport.setViewPosition(0, stacked ? 0 : juce::jlimit(0, pageHeight - viewportBounds.getHeight(), previousScrollY));
     viewport_scroll::sync(*pageScroll, pageViewport, viewport_scroll::Axis::vertical);
     pageScrollRestored = true;
 }

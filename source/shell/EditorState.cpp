@@ -1,4 +1,5 @@
 #include "Editor.h"
+#include "PresetSection.h"
 #include "ValueEditor.h"
 #include "EditorStateSchema.h"
 #include "../routing/State.h"
@@ -15,7 +16,6 @@
 #include "../crossover/ModuleBindings.h"
 #include "../modules/dyn/Processor.h"
 #include "../routing/Panel.h"
-#include "PresetSection.h"
 #include "ParameterControl.h"
 #include "TextControl.h"
 #include <map>
@@ -70,6 +70,8 @@ void AvaAudioProcessorEditor::restoreFilterDisplayOrderFromValueTree()
                                                                 activeCount,
                                                                 EqlModuleProcessor::maxFilterCount))
         filterDisplayOrder = *restored;
+    filterCells = shell_filter_order_state::fitCells(shell_filter_order_state::decodeCells(
+        valueTreeState.state.getProperty(key + ".cells").toString()), activeCount);
 }
 
 void AvaAudioProcessorEditor::storeFilterDisplayOrderToValueTree() noexcept
@@ -82,6 +84,8 @@ void AvaAudioProcessorEditor::storeFilterDisplayOrderToValueTree() noexcept
         audioProcessor.getSelectedCrossoverRange());
     const auto activeCount = getActiveFilterCount();
     const auto encodedOrder = shell_filter_order_state::encode(filterDisplayOrder, activeCount);
+    filterCells = shell_filter_order_state::fitCells(filterCells, activeCount);
+    state.setProperty(key + ".cells", shell_filter_order_state::encodeCells(filterCells), nullptr);
 
     if (encodedOrder.isEmpty())
         state.removeProperty(key, nullptr);

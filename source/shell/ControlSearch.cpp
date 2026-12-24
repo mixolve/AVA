@@ -42,16 +42,18 @@ ControlSearchPanel::ControlSearchPanel() : input(*this), resultsCanvas(*this)
     resultsScroll.setName("results");
     resultsScroll.setComponentID("control-search-scroll");
     resultsScroll.getProperties().set("disableDockSelection", true);
+    resultsScroll.getProperties().set("tileRows", 2);
+    resultsScroll.getProperties().set("menuOnlyFooter", true);
     resultsZone.addAndMakeVisible(resultsScroll);
-    // One click moves exactly one result row.
+    resultsScroll.onValueChanged = [this]
+    {
+        viewport_scroll::scroll(listViewport, resultsScroll, viewport_scroll::Axis::vertical);
+    };
+    // One click turns one page of result rows.
     resultsScroll.onStepRequested = [this](int direction)
     {
-        const auto stride = rowHeight + rowGap;
-        const auto end = viewport_scroll::extent(listViewport, viewport_scroll::Axis::vertical);
-        const auto current = listViewport.getViewPositionY();
-        const auto target = direction > 0 ? (current / stride + 1) * stride
-                                          : ((current + stride - 1) / stride - 1) * stride;
-        listViewport.setViewPosition(0, juce::jlimit(0, end, target));
+        viewport_scroll::step(listViewport, viewport_scroll::Axis::vertical, direction, resultsScroll,
+                              {rowHeight + rowGap, rowGap});
     };
     listViewport.onViewChanged = [this] { syncResultsScroll(); };
 }
@@ -429,20 +431,20 @@ void ControlSearchPanel::resized()
 
 juce::Rectangle<int> ControlSearchPanel::ResultsZone::listFrame() const
 {
-    return getLocalBounds().withTrimmedLeft(getHeight() + getUiGap(*this));
+    return getLocalBounds().withTrimmedLeft(getSquareControlSize(*this) + getUiGap(*this));
 }
 
 void ControlSearchPanel::ResultsZone::resized()
 {
-    owner.resultsScroll.setBounds(0, 0, getHeight(), getHeight());
-    // Three rows, placed like the three rows of a control tile.
+    owner.resultsScroll.setBounds(0, 0, getSquareControlSize(*this), getHeight());
+    // Two rows, placed like the two rows of a strip tile.
     owner.rowHeight = juce::jmax(1, controlContentRowHeight(getHeight()));
     const auto area = listFrame().reduced(controlEdgeInset)
-        .withHeight(3 * owner.rowHeight + 2 * rowGap);
+        .withHeight(2 * owner.rowHeight + rowGap);
     owner.listViewport.setBounds(area);
     owner.resultCells->setBounds(getLocalBounds());
     std::vector<juce::Rectangle<int>> cells;
-    for (int i = 0; i < 3; ++i)
+    for (int i = 0; i < 2; ++i)
         cells.push_back({area.getX(), area.getY() + i * (owner.rowHeight + rowGap), area.getWidth(), owner.rowHeight});
     owner.resultCells->setEmptySlots(std::move(cells));
     owner.resultsCanvas.setSize(area.getWidth(), owner.resultsCanvas.getContentHeight());
@@ -451,7 +453,8 @@ void ControlSearchPanel::ResultsZone::resized()
 
 void ControlSearchPanel::syncResultsScroll()
 {
-    viewport_scroll::sync(resultsScroll, listViewport, viewport_scroll::Axis::vertical);
+    viewport_scroll::sync(resultsScroll, listViewport, viewport_scroll::Axis::vertical,
+                          {rowHeight + rowGap, rowGap});
 }
 
 int ControlSearchPanel::ResultCanvas::getContentHeight() const noexcept

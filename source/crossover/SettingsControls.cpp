@@ -24,7 +24,10 @@ public:
             control->setBypassIndicatorVisible(false);
             return control;
         };
-        splitCountControl = makeParameter(owner.config.makeCrossoverSplitCountParameterId(), "XOVERS");
+        splitCountControl = makeParameter(owner.config.makeCrossoverSplitCountParameterId(), "BSPLITS");
+        splitCountControl->getProperties().set("namePicked", true);
+        splitCountControl->getProperties().set("controlHelp", "Click the name to open split frequencies; the value is the split count");
+        splitCountControl->setNameAction([this] { if (owner.config.onSplitsRequested) owner.config.onSplitsRequested(); });
         splitCountControl->setDiscreteChoiceIndicator(static_cast<int>(splitControls.size()) + 1);
         splitCountControl->onValueChanged = [this] { owner.activeSplitCountChanged(); };
         if (owner.config.soloChannelParameterId.isNotEmpty())
@@ -36,7 +39,7 @@ public:
         {
             owner.setAutoSoloEnabled(autoSoloControl->getValue() >= 0.5);
         };
-        soloModeControl = std::make_unique<LocalChoiceControl>("MODE-S",
+        soloModeControl = std::make_unique<LocalChoiceControl>("BSMODE",
             juce::StringArray { "EXCL", "INCL" }, 0);
         soloModeControl->setComponentID("SOLO-MODE");
         soloModeControl->setBypassIndicatorVisible(false);
@@ -50,30 +53,17 @@ public:
                 owner.config.makeCrossoverParameterId(splitParameterSuffixes[index]),
                 splitLabels[index], owner.config.crossoverDecimals);
             control->setBypassIndicatorVisible(false);
-            control->setNameAction([this, index] { showSplit((index + 1) % splitControls.size()); });
-            splitCycle->addChildComponent(*control);
             splitControls[index] = std::move(control);
         }
-        splitCountControl->getProperties().set("embeddedValueRow", true);
-        splitCountControl->getProperties().set("controlHelp", "Number of split points. 0 processes the whole range as one band");
-        for (auto* child : splitCountControl->getChildren())
-            if (auto* box = dynamic_cast<ValueBoxComponent*>(child))
-            {
-                box->getProperties().set("embeddedValueRow", true);
-                box->getProperties().set("embeddedValueOnly", true);
-            }
-        splitCycle->setFooter(*splitCountControl);
-        showSplit(0);
         syncTypeControl = std::make_unique<ChoiceControl>(owner.valueTreeState,
-            owner.config.makeCrossoverParameterId("sync-type"), "NOTE-S");
+            owner.config.makeCrossoverParameterId("sync-type"), "TMSYNC");
         syncTypeControl->setBypassIndicatorVisible(false);
+        // BPM lives in the menu of TMSYNC.
         auto bpm = std::make_unique<ParameterControl>(owner.valueTreeState,
             owner.config.makeCrossoverParameterId("bpm"), "BPM", 2);
-        bpmControl = bpm.get();
         bpm->setRangeIndicatorsVisible(false);
-        syncTypeControl->getProperties().set("sharedValueTitle", true);
-        syncTypeControl->getProperties().set("footerValue", true);
-        syncTypeControl->setBottomValue(std::move(bpm));
+        bpmControl = bpm.get();
+        syncTypeControl->setMenuValue(std::move(bpm));
         if (processingInputControl != nullptr)
         {
             const auto toggle = [](ParameterControl* control) { if (control != nullptr) control->setValue(control->getValue() >= 0.5 ? 0.0 : 1.0, true); };
@@ -101,7 +91,7 @@ public:
     {
         InstanceMainRows rows;
         rows.secondary = {processingInputControl.get(), nullptr, nullptr};
-        rows.split = splitCycle.get();
+        rows.split = splitCountControl.get();
         rows.actions = {soloModeControl.get(), nullptr};
         return rows;
     }
@@ -135,29 +125,25 @@ public:
             splitControls[index]->setInteractionEnabled(index < owner.getActiveSplitCount());
     }
 
+    std::vector<juce::Component*> getSplitControls() const override
+    {
+        std::vector<juce::Component*> result;
+        for (const auto& control : splitControls) result.push_back(control.get());
+        return result;
+    }
+
     bool revealTarget(const juce::Component* target) override
     {
-        for (size_t index = 0; index < splitControls.size(); ++index)
-            if (splitControls[index].get() == target || splitControls[index]->isParentOf(target))
-            {
-                showSplit(index);
-                return true;
-            }
-        return false;
+        return std::any_of(splitControls.begin(), splitControls.end(), [target](const auto& control)
+            { return control.get() == target || control->isParentOf(target); });
     }
 
 private:
-    void showSplit(size_t index)
-    {
-        splitCycle->showOnly(splitControls[index].get());
-    }
-
     CrossoverModuleComponent& owner;
     std::unique_ptr<ChoiceControl> processingInputControl, syncTypeControl;
-    ParameterControl* bpmControl = nullptr; // owned by NOTE-S
+    ParameterControl* bpmControl = nullptr; // owned by TMSYNC
     std::unique_ptr<ParameterControl> splitCountControl, soloChannelControl, outputMuteControl, autoSoloControl;
     std::unique_ptr<LocalChoiceControl> soloModeControl;
-    std::unique_ptr<CrossoverControlCycle> splitCycle = std::make_unique<CrossoverControlCycle>();
     std::array<std::unique_ptr<ParameterControl>, splitControlCount> splitControls;
 };
 

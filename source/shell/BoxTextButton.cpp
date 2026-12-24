@@ -102,6 +102,10 @@ juce::Rectangle<int> BoxTextButton::getBottomIndicatorBounds(int index) const
 {
     if (hasQuickButton())
     {
+        // Two row strip tiles show only their switch; the arrows are in the menu.
+        if (bool(getProperties().getWithDefault("menuOnlyFooter", false)))
+            return bool(getProperties().getWithDefault("routingPinnedTile", false)) && index == 0
+                ? getActionBounds() : juce::Rectangle<int>();
         if (bool(getProperties().getWithDefault("routingPinnedTile", false)))
             return index == 0 ? getActionBounds()
                 : controlStripCell(getInternalControlStrip(*this, getLocalBounds()), index - 1, 2);
@@ -315,6 +319,7 @@ juce::Rectangle<int> BoxTextButton::getDockNameBounds() const
         return area.removeFromTop(juce::jmin(area.getHeight(), controlContentRowHeight(getHeight())));
     }
     auto area = getControlTextBounds(*this, getLocalBounds());
+    if (int(getProperties().getWithDefault("tileRows", 3)) == 1) return area;
     if (hasActionRow() || bool(getProperties().getWithDefault("rowReadout", false)))
         area.setBottom(getActionBounds().getY() - controlInnerGap);
     return area;
@@ -437,12 +442,18 @@ void BoxTextButton::paintButton(juce::Graphics& graphics, const bool shouldDrawB
         const auto strip = getInternalControlStrip(*this, getLocalBounds());
         const auto time = hasQuickActions() ? strip.withLeft(controlStripCell(strip, 1, 3).getX()) : strip;
         const std::array<juce::Rectangle<int>, 3> rows { getDockNameBounds(), middle, time };
-        const int lineCount = readoutActionRow != nullptr ? 1 : hasBottomValue ? 3 : 2;
+        const bool nameOnly = int(getProperties().getWithDefault("tileRows", 3)) == 1;
+        const int lineCount = nameOnly || readoutActionRow != nullptr
+            || bool(getProperties().getWithDefault("nameRowOnly", false)) ? 1 : hasBottomValue ? 3 : 2;
         for (int i = 0; i < lineCount; ++i)
         {
             juce::Colour ink;
-            const auto face = paintControlTextButton(graphics, rows[size_t(i)], false, false, false,
-                i == 0 ? uiGreyLight : uiIndicatorDisabled, false, i != 0, &ink,
+            // The name row answers the pointer like every other tile name.
+            const bool nameHover = i == 0 && isEnabled() && isMouseHovering(*this, rows[0]);
+            const bool chosen = i == 0 && bool(getProperties().getWithDefault("menuSource", false));
+            const auto face = paintControlTextButton(graphics, rows[size_t(i)], nameHover, chosen,
+                nameHover && isMouseButtonDown(),
+                i == 0 ? uiGreyLight : uiIndicatorDisabled, chosen, i != 0, &ink,
                 i == 0 ? controlNameAccent(*this) : juce::Colours::transparentBlack,
                 i == 0 && isManualControlSelected(*this));
             const auto line = i < lines.size() ? lines[i] : juce::String();

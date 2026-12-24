@@ -15,6 +15,8 @@ struct Parameters {
     bool sidesMute = false;
     float leftDb = 0.0f;         // added to sidesDb on the left
     float rightDb = 0.0f;        // and on the right
+    bool leftMute = false;
+    bool rightMute = false;
 };
 
 }

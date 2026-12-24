@@ -178,7 +178,7 @@ ava::crossover::BufferRouter::RangeLatencies AvaAudioProcessor::getModuleChainRa
                 const auto* eql = original ? getEqlProcessorBank() : found->second->eql.get();
                 if (eql != nullptr) result[band] += eql->getRangeLatency(band);
             }
-            else if (id == module_order::dyn)
+            else if (module_order::isDyn(id))
             {
                 const auto* dyn = original ? getDynModuleProcessor() : found->second->dyn.get();
                 if (dyn != nullptr) result[band] += dyn->getRangeLatency(band);
@@ -600,7 +600,7 @@ void AvaAudioProcessor::processOwnBlock(juce::AudioBuffer<float>& buffer,
                 auto* ana = original ? renderingGraph->anaOriginals[rangeIndex].get() : found->second->ana.get();
                 if (ana != nullptr) { ana->setHostTempo(anaTempo); ana->analyse(rangeBuffer, anaTransport); }
             }
-            else if (id == module_order::dyn)
+            else if (module_order::isDyn(id))
             {
                 if (auto* dyn = original ? getDynModuleProcessor() : found->second->dyn.get())
                     dyn->processRange(rangeIndex, rangeBuffer, routingInputs, blockStart);

@@ -44,16 +44,27 @@ AvaAudioProcessorEditor::FilterSection::FilterSection(juce::AudioProcessorValueT
         [this] { return bypassParameter != nullptr && bypassParameter->get(); }, -1, false, EqlModuleProcessor::getFilterBypassParamId(filterIndexIn)});
     header->getProperties().set("controlHelp", "Click to edit this filter. Drag to change its place in the list");
     body.getProperties().set("disableDockSelection", true);
+    // DEL is in the menu cell, under TOL and TOR.
+    deleteButton = std::make_unique<InternalControlButton>("DEL");
+    deleteButton->setButtonText("DEL");
+    deleteButton->getProperties().set("controlHelp", "Deletes this filter");
+    header->addMenuButton(*deleteButton);
+    header->getProperties().set("menuFirstRow", 2);
     for (auto* control : std::array<juce::Component*, 6> {
             header.get(), typeControl.get(), orderControl.get(),
             frequencyControl.get(), bandwidthControl.get(), gainControl.get() })
         control->getProperties().set("disableDockSelection", true);
+    for (auto* control : std::array<juce::Component*, 6> {
+            header.get(), typeControl.get(), orderControl.get(),
+            frequencyControl.get(), bandwidthControl.get(), gainControl.get() })
+    {
+        control->getProperties().set("tileRows", 2);
+        control->getProperties().set("menuOnlyFooter", true);
+    }
     typeControl->setBypassIndicatorVisible(false);
     phaseIndicator = std::make_unique<AccessoryButton>("PH");
     phaseIndicator->getProperties().set("disableDockSelection", true);
     phaseIndicator->bindParameter(state, EqlModuleProcessor::getFilterPhaseParamId(filterIndex));
-    // PH takes the middle row and the filter type moves below it.
-    typeControl->getProperties().set("valueInFooter", true);
     typeControl->setBottomAccessory(phaseIndicator.get());
     cacheParameterPointers(state);
     refreshTypeDependentControls();

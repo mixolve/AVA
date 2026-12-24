@@ -41,7 +41,22 @@ public:
 
     void resized() override
     {
+        // In the name only column the buttons are in the menu cell.
+        const bool nameOnly = int(getProperties().getWithDefault("tileRows", 3)) == 1;
+        const bool twoRows = int(getProperties().getWithDefault("tileRows", 3)) == 2;
+        tile.getProperties().set("tileRows", nameOnly ? 1 : twoRows ? 2 : 3);
+        tile.getProperties().set("nameRowOnly", twoRows);
+        for (auto& button : buttons) button->setVisible(!nameOnly);
         tile.setBounds(getLocalBounds());
+        if (nameOnly) return;
+        if (twoRows)
+        {
+            auto area = getLocalBounds().reduced(controlEdgeInset);
+            const auto row = area.removeFromBottom(controlContentRowHeight(getHeight()));
+            const int total = int(buttons.size());
+            for (int i = 0; i < total; ++i) buttons[size_t(i)]->setBounds(controlStripCell(row, i, total));
+            return;
+        }
         auto text = getControlTextBounds(tile, getLocalBounds());
         const std::array<juce::Rectangle<int>, 2> rows {
             text.removeFromBottom(controlContentRowHeight(getHeight())),
@@ -52,10 +67,12 @@ public:
                                                     : controlStripCell(rows[1], i - upper, count - upper));
     }
 
+    const std::vector<std::unique_ptr<AccessoryButton>>& getButtons() const noexcept { return buttons; }
+
     void paintOverChildren(juce::Graphics& graphics) override
     {
         for (const auto& button : buttons)
-            if (button->isEnabled())
+            if (button->isVisible() && button->isEnabled())
                 RangeIndicator::paintHover(graphics, *button, *this, button->getBounds(), true);
     }
 

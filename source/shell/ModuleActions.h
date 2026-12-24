@@ -6,7 +6,7 @@
 struct ModuleActions
 {
     std::function<bool()> isBypassed;
-    std::function<void()> toggleBypass, copy, paste, remove, collapse;
+    std::function<void()> toggleBypass, copy, paste, remove, select;
     std::function<void(int)> move; // -1 earlier, +1 later in processing order.
     std::function<bool(int)> canMove;
     std::function<void(const juce::MouseEvent&, bool released)> drag;

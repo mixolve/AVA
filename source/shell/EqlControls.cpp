@@ -24,53 +24,7 @@ constexpr std::array<FilterParameterId, 7> filterParameterIds {
     &EqlModuleProcessor::getFilterGainParamId,
     &EqlModuleProcessor::getFilterBypassParamId
 };
-constexpr auto eqlClipboardHeader = "AVA-EQL-FILTER-V1\n";
 constexpr auto eqlAllFiltersClipboardHeader = "AVA-EQL-FILTERS-V1\n";
-
-bool copyEqlFilterToClipboard(juce::AudioProcessorValueTreeState& source, int filter)
-{
-    juce::Array<juce::var> values;
-    for (auto id : filterParameterIds)
-    {
-        auto* parameter = source.getParameter(id(filter));
-        if (parameter == nullptr) return false;
-        values.add(double(parameter->convertFrom0to1(parameter->getValue())));
-    }
-    juce::SystemClipboard::copyTextToClipboard(juce::String(eqlClipboardHeader)
-                                                 + juce::JSON::toString(juce::var(values), true));
-    return true;
-}
-
-bool pasteEqlFilterFromClipboard(juce::AudioProcessorValueTreeState& destination, int filter)
-{
-    const auto text = juce::SystemClipboard::getTextFromClipboard();
-    if (!text.startsWith(eqlClipboardHeader)) return false;
-    const auto parsed = juce::JSON::parse(text.substring(int(juce::String(eqlClipboardHeader).length())));
-    const auto* values = parsed.getArray();
-    if (values == nullptr || values->size() != int(filterParameterIds.size())) return false;
-
-    std::array<juce::RangedAudioParameter*, filterParameterIds.size()> targets {};
-    std::array<float, filterParameterIds.size()> normalised {};
-    for (size_t index = 0; index < filterParameterIds.size(); ++index)
-    {
-        const auto& value = values->getReference(int(index));
-        if (! (value.isInt() || value.isInt64() || value.isDouble() || value.isBool())) return false;
-        const auto realValue = double(value);
-        if (!std::isfinite(realValue)) return false;
-        targets[index] = destination.getParameter(filterParameterIds[index](filter));
-        if (targets[index] == nullptr) return false;
-        const auto scaled = targets[index]->convertTo0to1(float(realValue));
-        if (!std::isfinite(scaled)) return false;
-        normalised[index] = juce::jlimit(0.0f, 1.0f, scaled);
-    }
-    for (size_t index = 0; index < targets.size(); ++index)
-    {
-        targets[index]->beginChangeGesture();
-        targets[index]->setValueNotifyingHost(normalised[index]);
-        targets[index]->endChangeGesture();
-    }
-    return true;
-}
 
 bool isClipboardNumber(const juce::var& value)
 {
@@ -262,16 +216,25 @@ void AvaAudioProcessorEditor::setupEqlControls(juce::AudioProcessorValueTreeStat
         };
         const auto moveFilter = [this, filterIndex](int delta)
         {
-            const auto from = getFilterOrderPositionForIndex(filterIndex);
-            const auto to = from + delta;
-            const auto count = getActiveFilterCount();
-            if (!juce::isPositiveAndBelow(from, count) || !juce::isPositiveAndBelow(to, count)) return;
-            std::vector<int> order(filterDisplayOrder.begin(), filterDisplayOrder.begin() + count);
-            std::swap(order[size_t(from)], order[size_t(to)]);
-            applyFilterSortOrder(order);
+            const auto position = getFilterOrderPositionForIndex(filterIndex);
+            if (position < 0) return;
+            filterCells = shell_filter_order_state::fitCells(filterCells, getActiveFilterCount());
+            moveFilterToCell(filterIndex, filterCells[size_t(position)] + delta);
         };
         section->header->setBottomActions({{"TOL", [moveFilter] { moveFilter(-1); }},
                                            {"TOR", [moveFilter] { moveFilter(1); }}});
+        section->deleteButton->onClick = [this, filterIndex]
+        {
+            enforceSingleExpandedFilterSection(filterIndex);
+            if (!deleteFilterButton || !deleteFilterButton->onTrigger) return;
+            deleteFilterButton->onTrigger();
+            for (auto& other : filterSections)
+                if (other != nullptr && other->expanded)
+                {
+                    showControlMenu(static_cast<ParameterField&>(*other->header));
+                    break;
+                }
+        };
         section->header->setDragAction([this, filterIndex](const juce::MouseEvent& event, bool released)
         {
             handleFilterDrag(filterIndex, event.getScreenPosition().toFloat(), released);
@@ -292,6 +255,13 @@ void AvaAudioProcessorEditor::setupEqlControls(juce::AudioProcessorValueTreeStat
         normalizeOrderForType(filterIndex);
     }
 
+    sortFiltersButton = std::make_unique<BoxTextButton>();
+    sortFiltersButton->setButtonText("SORT");
+    sortFiltersButton->setComponentID("eql-sort-filters");
+    sortFiltersButton->getProperties().set("controlHelp", "Sorts the filters by frequency");
+    sortFiltersButton->getProperties().set("foregroundOccluder", true);
+    sortFiltersButton->onClick = [this] { sortFilterSections(); clearKeyboardFocus(*this); };
+
     addFilterButton = std::make_unique<PushControl>("ADD");
     addFilterButton->setComponentID("eql-filter-add");
     addFilterButton->getProperties().set("foregroundOccluder", true);
@@ -305,6 +275,9 @@ void AvaAudioProcessorEditor::setupEqlControls(juce::AudioProcessorValueTreeStat
         {
             const auto newFilterIndex = getActiveFilterCount() - 1;
             filterDisplayOrder[static_cast<size_t>(newFilterIndex)] = newFilterIndex;
+            filterCells = shell_filter_order_state::fitCells(filterCells, newFilterIndex);
+            shell_filter_order_state::placeNewFilter(filterDisplayOrder, filterCells,
+                                                     newFilterIndex + 1, eqlAddCell);
             resetFilterSectionUiState(getActiveFilterCount() - 1);
             enforceSingleExpandedFilterSection(newFilterIndex);
             storeEditorUiState();
@@ -316,44 +289,6 @@ void AvaAudioProcessorEditor::setupEqlControls(juce::AudioProcessorValueTreeStat
     };
     // Kept as an action delegate; the visible ADD action lives in FILTERS SCROLL.
     filterContent.addChildComponent(*addFilterButton);
-    copyFilterButton = std::make_unique<PushControl>("COPY");
-    copyFilterButton->setComponentID("eql-filter-copy");
-    copyFilterButton->setBypassIndicatorVisible(false);
-    copyFilterButton->onTrigger = [this]
-    {
-        auto* processor = audioProcessor.getEqlModuleProcessor();
-        if (processor == nullptr) return;
-        for (int index = 0; index < getActiveFilterCount(); ++index)
-            if (filterSections[size_t(index)] != nullptr && filterSections[size_t(index)]->expanded)
-            {
-                copyEqlFilterToClipboard(processor->getValueTreeState(), index);
-                return;
-            }
-    };
-    eqlContent.addChildComponent(*copyFilterButton);
-
-    pasteFilterButton = std::make_unique<PushControl>("PASTE");
-    pasteFilterButton->setComponentID("eql-filter-paste");
-    pasteFilterButton->setBypassIndicatorVisible(false);
-    pasteFilterButton->onTrigger = [this]
-    {
-        auto* processor = audioProcessor.getEqlModuleProcessor();
-        if (processor == nullptr) return;
-        for (int index = 0; index < getActiveFilterCount(); ++index)
-            if (filterSections[size_t(index)] != nullptr && filterSections[size_t(index)]->expanded)
-            {
-                const juce::ScopedValueSetter<bool> suppressHandlers(suppressFilterSectionValueChangeHandlers, true);
-                if (!pasteEqlFilterFromClipboard(processor->getValueTreeState(), index)) return;
-                filterSections[size_t(index)]->refreshTypeDependentControls(false);
-                updateSectionStates();
-                resized();
-                scheduleHistorySnapshot();
-                audioProcessor.notifyHostOfStateChange();
-                return;
-            }
-    };
-    eqlContent.addChildComponent(*pasteFilterButton);
-
     deleteFilterButton = std::make_unique<PushControl>("DELETE");
     deleteFilterButton->setComponentID("eql-filter-delete");
     deleteFilterButton->setBypassIndicatorVisible(false);
@@ -369,8 +304,12 @@ void AvaAudioProcessorEditor::setupEqlControls(juce::AudioProcessorValueTreeStat
         dismissTextPrompt();
         const auto orderPosition = getFilterOrderPositionForIndex(selectedIndex);
         const juce::ScopedValueSetter<bool> suppressHandlers(suppressFilterSectionValueChangeHandlers, true);
+        filterCells = shell_filter_order_state::fitCells(filterCells, getActiveFilterCount());
         const auto mapping = processor->removeFilter(selectedIndex);
         if (!mapping) return;
+        // The other filters keep their cells.
+        if (juce::isPositiveAndBelow(orderPosition, int(filterCells.size())))
+            filterCells.erase(filterCells.begin() + orderPosition);
 
         filterDisplayOrder.erase(std::remove_if(filterDisplayOrder.begin(), filterDisplayOrder.end(),
             [&] (int index) { return (*mapping)[size_t(index)] < 0; }), filterDisplayOrder.end());

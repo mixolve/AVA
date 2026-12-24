@@ -215,7 +215,7 @@ constexpr bool hasBypass(ParameterSlot slot) noexcept
         Slot::morph, Slot::ratio, Slot::compKnee, Slot::corrKnee, Slot::feedback, Slot::clipKnee,
         Slot::threshold, Slot::corrThreshold, Slot::adaptiveTime, Slot::adaptiveOffset, Slot::corrOffset,
         Slot::peakRms, Slot::peakCrest, Slot::corrPeakCrest, Slot::lookaheadCurve, Slot::processorAttack,
-        Slot::processorHold, Slot::processorReleasePeak, Slot::processorReleaseRms, Slot::autoRelease
+        Slot::processorHold, Slot::processorReleasePeak, Slot::processorReleaseRms, Slot::autoRelease, Slot::corrImpact
     };
     return std::find(withoutBypass.begin(), withoutBypass.end(), slot) == withoutBypass.end();
 }
@@ -258,5 +258,5 @@ static_assert([]
 
 ControlPolicy getControlPolicy(const juce::AudioProcessorValueTreeState& state, size_t range, const juce::String& suffix);
 
-juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
+juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout(bool spectral);
 }

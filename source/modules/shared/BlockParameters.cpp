@@ -185,7 +185,7 @@ ControlPolicy getControlPolicy(const juce::AudioProcessorValueTreeState& state, 
         static const char* const dependencies[] { "nst.mode" };
         result.dependencies = dependencies;
         const auto* mode = state.getRawParameterValue(ava::crossover::parameters::makeRangeParameterId(range, "nst.mode"));
-        result.visible = result.enabled = mode != nullptr && mode->load() >= .5f;
+        result.enabled = mode != nullptr && mode->load() >= .5f;
     }
     if (suffix == "nst.apg")
     {

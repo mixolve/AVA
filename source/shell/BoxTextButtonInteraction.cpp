@@ -1,6 +1,20 @@
 #include "Controls.h"
+#include "Editor.h"
 
 #include <utility>
+
+juce::Button* SquareTextLabel::getClearButton() const noexcept { return clearButton.get(); }
+
+void SquareTextLabel::mouseUp(const juce::MouseEvent& event)
+{
+    repaint();
+    if (selectionGesture.finish(event)) return;
+    const auto name = getStatusNameBounds();
+    if (!event.mods.isAnyModifierKeyDown() && name.contains(event.getPosition())
+        && name.contains(event.getMouseDownPosition()))
+        if (auto* editor = findParentComponentOfClass<AvaAudioProcessorEditor>())
+            editor->showControlMenu(*this);
+}
 
 void BoxTextButton::enablementChanged()
 {
@@ -17,6 +31,7 @@ void BoxTextButton::enablementChanged()
 
 void BoxTextButton::mouseDown(const juce::MouseEvent& event)
 {
+    repaint();
     if (HostSlotGesture::matches(event.mods))
     {
         juce::Rectangle<int> region;
@@ -194,6 +209,13 @@ void BoxTextButton::mouseUp(const juce::MouseEvent& event)
     dragActive = false;
     repaint();
     if (bool(getProperties().getWithDefault("moduleCatalogTile", false))) updateMouseCursor();
+
+    if ((hasMenuEntries() || bool(getProperties().getWithDefault("rowReadout", false)))
+        && !event.mods.isAnyModifierKeyDown() && !event.mouseWasDraggedSinceMouseDown()
+        && getDockNameBounds().contains(event.getPosition())
+        && getDockNameBounds().contains(event.getMouseDownPosition()))
+        if (auto* editor = findParentComponentOfClass<AvaAudioProcessorEditor>())
+            editor->showControlMenu(*this);
 
     if (! shouldClick)
         return;

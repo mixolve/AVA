@@ -33,10 +33,8 @@ juce::String parameterId(size_t band, const char* suffix)
 
 juce::String formatRenderElapsed(double seconds)
 {
-    const auto wholeSeconds = static_cast<juce::int64>(juce::jmax(0.0, seconds));
-    const auto minutes = wholeSeconds / 60;
-    return juce::String(minutes).paddedLeft('0', 2)
-        + ":" + juce::String(wholeSeconds % 60).paddedLeft('0', 2);
+    const auto wholeSeconds = static_cast<juce::int64>(juce::jlimit(0.0, 9999.0, seconds));
+    return juce::String(wholeSeconds).paddedLeft('0', 4);
 }
 
 struct RenderSettings
@@ -1154,10 +1152,11 @@ std::unique_ptr<juce::Component> makeModeControl(std::shared_ptr<Session> sessio
 {
     auto control = std::make_unique<ChoiceControl>(state, parameterId(band, "nst.mode"), "MODE");
     control->setBottomActions({
-        {"LIV", [session] { session->toggleLive(); }, [session] { return session->live.load(); }},
-        {"KST", [session] { session->toggleKst(); }, [session] { return session->kst.load(); }}
+        {"LIVE", [session] { session->toggleLive(); }, [session] { return session->live.load(); }},
+        {"KEEP2T", [session] { session->toggleKst(); }, [session] { return session->kst.load(); }}
     });
     control->setPermanentFooterActions(true);
+    control->getProperties().set("menuStackedRows", true);
     return control;
 }
 
@@ -1210,21 +1209,21 @@ public:
           choice("SOURCE", juce::StringArray{"MC", "SC", "LC", "RC"}, session->mono.load())
     {
         choice.setBypassIndicatorVisible(false);
-        choice.getProperties().set("sharedValueTitle", true);
-        choice.getProperties().set("footerValue", true);
-        choice.getProperties().set("compactMiddleAction", true);
-        choice.setMiddleActions({
-            {"S", [this] { session->sourceSolo = !session->sourceSolo.load(); session->sourceSettingsChanged(); },
-                  [this] { return session->sourceSolo.load(); }},
-            {"M", [this] { session->sourceMuted = !session->sourceMuted.load(); session->sourceSettingsChanged(); },
-                  [this] { return session->sourceMuted.load(); }}
+        choice.getProperties().set("controlHelp", "Live source: MC mid, SC side, LC left, RC right");
+        choice.getProperties().set("menuOneRow", true);
+        choice.setBottomActions({
+            {"SOL", [this] { session->sourceSolo = !session->sourceSolo.load(); session->sourceSettingsChanged(); },
+                  [this] { return session->sourceSolo.load(); }, -1, false, {}, false, "Plays only the source, without the generated voices"},
+            {"MT", [this] { session->sourceMuted = !session->sourceMuted.load(); session->sourceSettingsChanged(); },
+                  [this] { return session->sourceMuted.load(); }, -1, false, {}, false, "Mutes the source; the generated voices stay"}
         });
         choice.onValueChanged = [this] { session->mono = choice.getSelectedChoiceIndex(); session->sourceSettingsChanged(); };
+        // GAIN, SOL and MUTE are in the menu cell.
+        auto value = std::make_unique<ParameterControl>(state, parameterId(band, "nst.source-gain"), "GAIN", 1);
+        value->setRangeIndicatorsVisible(false);
+        gain = value.get();
+        choice.setMenuValue(std::move(value));
 
-        auto gain = std::make_unique<ParameterControl>(state, parameterId(band, "nst.source-gain"), "GAIN", 1);
-        gain->setRangeIndicatorsVisible(false);
-        gainControl = gain.get();
-        choice.setBottomValue(std::move(gain));
         addAndMakeVisible(choice);
         timerCallback();
         startTimerHz(20);
@@ -1238,16 +1237,16 @@ private:
         const auto selected = session->mono.load();
         if (choice.getSelectedChoiceIndex() != selected) choice.setSelectedChoiceIndex(selected, false);
         const bool enabled = session->live.load();
+        if (gain->isInteractionEnabled() != enabled) gain->setInteractionEnabled(enabled);
         if (enabled == choice.isEnabled()) return;
         choice.setEnabled(enabled);
         choice.setInteractionEnabled(enabled);
-        gainControl->setInteractionEnabled(enabled);
         choice.repaint();
     }
 
     std::shared_ptr<Session> session;
     LocalChoiceControl choice;
-    ParameterControl* gainControl = nullptr;
+    ParameterControl* gain = nullptr;
 };
 
 std::unique_ptr<juce::Component> makeSourceControl(std::shared_ptr<Session> session,
@@ -1337,11 +1336,19 @@ public:
     void resized() override
     {
         const auto count = int(buttons.size());
+        if (oneToTwo && count == 2)
+        {
+            buttons[0]->setBounds(controlStripCell(getLocalBounds(), 0, 3));
+            buttons[1]->setBounds(controlStripCell(getLocalBounds(), 1, 3)
+                                      .getUnion(controlStripCell(getLocalBounds(), 2, 3)));
+            return;
+        }
         for (int index = 0; index < count; ++index)
             buttons[size_t(index)]->setBounds(controlStripCell(getLocalBounds(), index, count));
     }
 
     juce::Button& at(size_t index) { return *buttons[index]; }
+    bool oneToTwo = false;
 
 private:
     std::vector<std::unique_ptr<juce::Button>> buttons;
@@ -1376,17 +1383,17 @@ public:
         getProperties().set("disableDockSelection", true);
         addAndMakeVisible(tile);
         configureActionTile(tile, row, "ACTIONS");
-        addPush(row, "START", "Generates audio from the loaded file or the selected REAPER item", [this]
+        row.oneToTwo = true;
+        addPush(row, "GO", "Generates audio from the loaded file or the selected REAPER item", [this]
         {
             if (session->canStart()) session->start(readSettings(state, band));
             timerCallback();
         });
-        tile.getProperties().set("readoutFooterAction", true);
-        tile.setBottomIndicator(0, { [this] { return session->isBusy() ? 0 : -1; }, [this](bool)
+        addPush(row, "STOP", "Stops the render", [this]
         {
             if (session->isBusy()) session->stop();
             timerCallback();
-        }}, "STOP");
+        });
         timerCallback();
         startTimerHz(8);
     }
@@ -1397,7 +1404,7 @@ private:
     void timerCallback() override
     {
         row.at(0).setEnabled(session->canStart());
-        tile.refreshBottomIndicatorStates();
+        row.at(1).setEnabled(session->isBusy());
     }
 
     std::shared_ptr<Session> session;
@@ -1416,11 +1423,15 @@ public:
     {
         addAndMakeVisible(tile);
         tile.setComponentID("nst-render-progress");
-        tile.getProperties().set("rowReadout", true);
-        tile.getProperties().set("rowReadoutBottomValue", true);
         tile.getProperties().set("informationalReadout", true);
-        tile.setClickOnRelease(BoxTextButton::ClickOnRelease::none);
-        tile.setInteractionOutlineEnabled(false);
+        configureActionTile(tile, row, "INFO");
+        row.oneToTwo = true;
+        for (const auto* help : {"Render progress, percent", "Render time"})
+        {
+            auto value = std::make_unique<InternalControlButton>("value", InternalControlButton::Mode::indicator);
+            value->getProperties().set("controlHelp", help);
+            row.add(std::move(value));
+        }
         timerCallback();
         startTimerHz(8);
     }
@@ -1430,12 +1441,14 @@ public:
 private:
     void timerCallback() override
     {
-        const auto text = getProgressText(*session);
-        if (tile.getButtonText() != text) tile.setButtonText(text);
+        const auto lines = juce::StringArray::fromLines(getProgressText(*session));
+        for (size_t index = 0; index < 2; ++index)
+            row.at(index).setButtonText(lines[int(index) + 1]);
     }
 
     std::shared_ptr<Session> session;
     BoxTextButton tile;
+    ActionRow row;
 };
 
 std::unique_ptr<juce::Component> makeStartControl(std::shared_ptr<Session> session,
@@ -1456,7 +1469,7 @@ std::unique_ptr<juce::Component> makeProgressControl(std::shared_ptr<Session> se
     return std::make_unique<RenderProgress>(std::move(session));
 }
 
-class FileAction final : public juce::Component, private juce::Timer
+class FileAction final : public juce::Component, public MenuSource, private juce::Timer
 {
 public:
     enum class Kind { weights, drags, saves };
@@ -1471,15 +1484,16 @@ public:
         {
             addPush(row, "LOAD", "Load the model weights folder",
                     [this] { chooseFile(std::nullopt); });
-            tile.addAndMakeVisible(footer);
-            addPush(footer, "DSA3", "Opens the download of the Stable Audio 3 weights", []
+            // The downloads are in the menu cell, one above the other.
+            tile.getProperties().set("menuStackedRows", true);
+            addPush(footer, "DWN-SA3", "Opens the download of the Stable Audio 3 weights", []
             {
                #if AVA_NST_RENDERER
                 openDownloads("https://huggingface.co/stabilityai/stable-audio-3-optimized/resolve/main/MLX/",
                               ::nst::modelFiles);
                #endif
             });
-            addPush(footer, "DACE", "Opens the download of the ACE-Step weights", []
+            addPush(footer, "DWN-ACE", "Opens the download of the ACE-Step weights", []
             {
                #if AVA_NST_RENDERER
                 openDownloads("https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/main/",
@@ -1489,8 +1503,7 @@ public:
         }
         else
         {
-            constexpr const char* labels[] {"1", "2", "BOTH"};
-            tile.addAndMakeVisible(footer);
+            constexpr const char* labels[] {"1", "2", "B"};
             constexpr const char* hints[] {
                 "Drag generated voice 1 as mono WAV",
                 "Drag generated voice 2 as mono WAV",
@@ -1498,10 +1511,9 @@ public:
             for (size_t index = 0; index < 3; ++index)
             {
                 const auto result = static_cast<Result>(index);
-                auto& targetRow = index == 2 ? footer : row;
                 if (kind == Kind::saves)
                 {
-                    addPush(targetRow, labels[index], juce::String("SAVE ") + labels[index] + ": exports generated WAV",
+                    addPush(row, labels[index], juce::String("SAVE ") + (index == 2 ? "both voices" : labels[index]) + ": exports generated WAV",
                             [this, result] { chooseFile(result); });
                     continue;
                 }
@@ -1522,7 +1534,7 @@ public:
                             {file.getFullPathName()}, false, source))
                         session->reportImportStatus("DRAG ERROR");
                 };
-                targetRow.add(std::move(button));
+                row.add(std::move(button));
             }
         }
         timerCallback();
@@ -1531,10 +1543,11 @@ public:
        #endif
     }
 
-    void resized() override
+    void resized() override { tile.setBounds(getLocalBounds()); }
+    std::vector<juce::Button*> getMenuButtons() override
     {
-        tile.setBounds(getLocalBounds());
-        footer.setBounds(getInternalControlStrip(tile, tile.getLocalBounds()));
+        if (kind != Kind::weights) return {};
+        return {&footer.at(0), &footer.at(1)};
     }
 
 private:
@@ -1546,7 +1559,7 @@ private:
             if (state != displayedWeightsState)
             {
                 displayedWeightsState = state;
-                tile.getProperties().set("controlHelp", "Weights " + state + "; LOAD/DSA3/DACE");
+                tile.getProperties().set("controlHelp", "Weights " + state + "; LOAD/DWN-SA3/DWN-ACE");
             }
            #if AVA_NST_RENDERER
             const bool available = !session->isBusy();
@@ -1564,9 +1577,7 @@ private:
         else
         {
             for (size_t index = 0; index < 3; ++index)
-                (index == 2 ? footer.at(0) : row.at(index))
-                    .setEnabled(session->result(static_cast<Result>(index)).existsAsFile());
-            tile.refreshBottomIndicatorStates();
+                row.at(index).setEnabled(session->result(static_cast<Result>(index)).existsAsFile());
         }
     }
 
@@ -1647,7 +1658,6 @@ public:
     {
         addAndMakeVisible(field);
         field.setFreeformInput();
-        field.setTwoRowValue();
         field.setBypassIndicatorVisible(false);
         field.getProperties().set("disableDockSelection", true);
         field.onValueChanged = [this](const juce::String& value)

@@ -4,9 +4,10 @@
 #include "../shared/DspUtilities.h"
 #include "TensionTransfer.h"
 
-DynModuleProcessor::DynModuleProcessor(juce::AudioProcessor& owner)
+DynModuleProcessor::DynModuleProcessor(juce::AudioProcessor& owner, const bool spectral)
     : ownerProcessor(owner),
-      valueTreeState(moduleParameterHost, nullptr, "dyn_state", dyn::parameters::createParameterLayout())
+      spectralDomain(spectral),
+      valueTreeState(moduleParameterHost, nullptr, "dyn_state", dyn::parameters::createParameterLayout(spectral))
 {
     if (auto* instance = dynamic_cast<AvaAudioProcessor*>(&ownerProcessor))
     {
@@ -219,9 +220,9 @@ bool DynModuleProcessor::isParameterBypassed(size_t rangeIndex, dyn::parameters:
     return value != nullptr && value->load(std::memory_order_relaxed) >= 0.5f;
 }
 
-bool DynModuleProcessor::isSpectralRange(size_t rangeIndex) const noexcept
+bool DynModuleProcessor::isSpectralRange(size_t) const noexcept
 {
-    return loadParameter(rangeIndex, dyn::parameters::ParameterSlot::domain) >= 0.5f;
+    return spectralDomain;
 }
 
 bool DynModuleProcessor::isCorrelationRange(size_t rangeIndex) const noexcept
@@ -241,7 +242,6 @@ void* DynModuleProcessor::getDomainEditorIdentity(size_t rangeIndex) const noexc
     if (isCorrelationRange(rangeIndex)) return const_cast<bool*>(&processingCorrelation[rangeIndex]);
     if (isSpectralRange(rangeIndex) && rangeIndex < numRanges)
         return spectralProcessors[rangeIndex].get();
-    if (isTransientSustainRange(rangeIndex)) return const_cast<bool*>(&processingTransientSustain[rangeIndex]);
     return const_cast<DynModuleProcessor*>(this);
 }
 

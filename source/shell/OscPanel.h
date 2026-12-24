@@ -23,13 +23,13 @@ public:
 
     explicit OscPanel(Actions);
     void refresh();
-    std::array<juce::Component*, 2> getControls() const noexcept;
+    std::array<juce::Component*, 4> getControls() const noexcept;
     void refreshStatusRow(ChoiceField&) const;
 
 private:
     Actions actions;
     std::unique_ptr<LocalChoiceControl> enableControl;
-    TextControl* inputPortControl = nullptr; // owned by HOST&PORTS
-    TextControl* outputPortControl = nullptr;
+    std::unique_ptr<TextControl> inputPortControl;
+    std::unique_ptr<TextControl> outputPortControl;
     std::unique_ptr<TextControl> outputHostControl;
 };

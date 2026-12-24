@@ -575,11 +575,6 @@ juce::Colour paletteColour(Palette colour)
 {
     struct Swatch { const char* id; juce::uint32 fallback; };
     static constexpr std::array swatches {
-        Swatch{"palette-unit-accent", 0xffff9999}, Swatch{"palette-instance-accent", 0xff99ccff},
-        Swatch{"palette-catalog-accent", 0xffcc99ff},
-        Swatch{"palette-module-cycle-1", 0xffffcc99}, Swatch{"palette-module-cycle-2", 0xffffff99},
-        Swatch{"palette-module-cycle-3", 0xffccff99}, Swatch{"palette-module-cycle-4", 0xff99ffcc},
-        Swatch{"palette-module-cycle-5", 0xff9999ff}, Swatch{"palette-module-cycle-6", 0xffff99cc},
         Swatch{"palette-disabled-control", 0xff888888}, Swatch{"palette-routing-signal-line", 0xffffffff},
         Swatch{"palette-hover-fill", 0xff666666},
         Swatch{"palette-selected-fill", 0xffffffff}, Swatch{"palette-normal-text", 0xff222222},

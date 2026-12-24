@@ -46,8 +46,7 @@ constexpr ColourSource controlFaceSource(bool active, bool pressed, bool hovered
     return controlFaceVisual(active, pressed, hovered, idle).source;
 }
 
-enum class Palette { unit, instance, modules, cycle1, cycle2, cycle3, cycle4, cycle5, cycle6,
-                     disabled, routingSignal, hoverFill, selectedFill, text, hoverText, searchFlash, count };
+enum class Palette { disabled, routingSignal, hoverFill, selectedFill, text, hoverText, searchFlash, count };
 
 juce::Colour paletteColour(Palette);
 juce::Colour colourFor(Element, juce::Colour fallback, ColourSource = ColourSource::artwork);

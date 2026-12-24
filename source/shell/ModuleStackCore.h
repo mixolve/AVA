@@ -12,7 +12,9 @@
 namespace ava::module_stack {
 // Existing positive original/copy UIDs never move when a type is added.
 inline constexpr int originalCount = 14;
-inline constexpr int typeCount = 21;
+inline constexpr int typeCount = 22;
+// DYN-S has no original processor: every one of them is a copy.
+inline constexpr int copyOnlyType = 21;
 inline constexpr int originalUid(int type) { return type < originalCount ? type : originalCount - type - 2; }
 inline constexpr int maximumSlotsPerBand = 64;
 struct Slot {
@@ -21,6 +23,7 @@ struct Slot {
     int created = 1;
     bool enabled = true; // Independent BP (false = bypassed)
     bool shown = false;  // MODULES activation and editor visibility
+    int cell = -1;       // Fixed position in the visible chain; hidden originals have no cell.
     bool operator==(const Slot&) const = default;
 };
 // Only a switched-on MODULES tile that is not BP-bypassed may run DSP.
@@ -33,7 +36,7 @@ inline Order initial(const ModuleOrder& order) {
     result.reserve(typeCount);
     for (auto type : order) result.push_back({originalUid(type), type, 1, true, false});
     for (int type=originalCount; type<typeCount; ++type)
-        result.push_back({originalUid(type),type,1,true,false});
+        if (type != copyOnlyType) result.push_back({originalUid(type),type,1,true,false});
     return result;
 }
 inline const Slot* find(const Order& order, int uid) {
@@ -85,6 +88,41 @@ inline int shownNumber(const Order& order, int uid) {
     }
     return count > 1 ? number : 0;
 }
+// The visible cells must follow DSP order. Keep the occupied positions when
+// an existing stack is reordered, and allocate missing ones for older states
+// or edits received through instance linking.
+inline void normaliseCells(Order& order)
+{
+    std::vector<int> positions;
+    std::array<bool, maximumSlotsPerBand> occupied {};
+    int shown = 0;
+    for (auto& slot : order)
+    {
+        if (!slot.shown) { slot.cell = -1; continue; }
+        ++shown;
+        if (slot.cell >= 0 && slot.cell < maximumSlotsPerBand && !occupied[size_t(slot.cell)])
+        {
+            occupied[size_t(slot.cell)] = true;
+            positions.push_back(slot.cell);
+        }
+    }
+    int next = positions.empty() ? 0 : *std::max_element(positions.begin(), positions.end()) + 1;
+    while (int(positions.size()) < shown)
+    {
+        if (next >= maximumSlotsPerBand) next = 0;
+        if (!occupied[size_t(next)])
+        {
+            occupied[size_t(next)] = true;
+            positions.push_back(next);
+        }
+        ++next;
+    }
+    std::sort(positions.begin(), positions.end());
+    size_t index = 0;
+    for (auto& slot : order)
+        if (slot.shown) slot.cell = positions[index++];
+}
+
 inline int nextSerial(const Order& order,int type,int previous=1) {
     for(const auto& slot:order)if(slot.type==type)previous=std::max(previous,slot.created);
     return previous+1;

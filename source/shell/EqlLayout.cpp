@@ -4,12 +4,14 @@
 #include "ValueEditor.h"
 #include "EqlCopyEditor.h"
 #include "Editor.h"
+#include "ControlMenu.h"
+#include "PresetSection.h"
 #include "EditorStateSchema.h"
 #include "OscPanel.h"
 #include "../routing/Panel.h"
 #include "FilterSection.h"
+#include "FilterOrderState.h"
 #include "Metrics.h"
-#include "PresetSection.h"
 #include "../crossover/Editor.h"
 #include "../crossover/ModuleBindings.h"
 #include "../modules/dyn/Processor.h"
@@ -19,26 +21,15 @@
 #include "../crossover/RangePage.h"
 #include "../modules/shared/BlockChainProcessor.h"
 
-std::array<juce::Component*, 4> AvaAudioProcessorEditor::getHeaderRows() noexcept
+std::array<juce::Component*, 3> AvaAudioProcessorEditor::getHeaderRows() noexcept
 {
-    return {moduleCatalog.get(), &unitMainContent, &mainContent, &xoverMainContent};
+    return {moduleCatalog.get(), &unitMainContent, &mainContent};
 }
 
-void AvaAudioProcessorEditor::layoutEqlModuleSections(juce::Rectangle<int>& viewportBounds)
+void AvaAudioProcessorEditor::layoutEqlModuleSections()
 {
     const auto gap = getUiGap(*this);
-    viewportBounds = viewportBounds.withX(0).withWidth(getWidth());
-    if (getSharedSearchPanel() != nullptr)
-    {
-        const auto top = getMainViewportTop();
-        // Fill the available space down to the pinned dock. A fixed-height
-        // viewport would clip module rows while leaving a large empty gap.
-        const auto bottom = quickAccessStrip.getY();
-        viewportBounds = {viewportBounds.getX(), top, viewportBounds.getWidth(),
-                          juce::jmax(0, bottom - top)};
-    }
-    else
-        viewportBounds = viewportBounds.withY(0).withHeight(getHeight());
+    const auto viewportBounds = getMainContentBounds();
     // A taller window must not add fake scrollable space. JUCE may clamp the
     // current offset when the viewport grows; that is intentional when the
     // real content now fits. The exact content height is set below.
@@ -52,7 +43,7 @@ void AvaAudioProcessorEditor::layoutEqlModuleSections(juce::Rectangle<int>& view
         if (section != nullptr)
             section->body.setVisible(section->expanded && getFilterOrderPositionForIndex(section->filterIndex) >= 0);
 
-    std::array<std::vector<juce::Component*>, eqlScrollLabels.size()> rows;
+    std::vector<juce::Component*> controls, headers;
     FilterSection* selectedFilter = nullptr;
     for (auto& section : filterSections)
         if (section != nullptr && section->expanded
@@ -62,7 +53,7 @@ void AvaAudioProcessorEditor::layoutEqlModuleSections(juce::Rectangle<int>& view
             break;
         }
     if (selectedFilter != nullptr)
-        rows[0] = {selectedFilter->typeControl.get(), selectedFilter->orderControl.get(),
+        controls = {selectedFilter->typeControl.get(), selectedFilter->orderControl.get(),
             selectedFilter->frequencyControl.get(), selectedFilter->bandwidthControl.get(),
             selectedFilter->gainControl.get()};
 
@@ -70,15 +61,22 @@ void AvaAudioProcessorEditor::layoutEqlModuleSections(juce::Rectangle<int>& view
     {
         const auto index = getFilterIndexForOrderPosition(position);
         if (index >= 0 && filterSections[size_t(index)] != nullptr)
-        {
-            auto* header = filterSections[size_t(index)]->header.get();
-            header->setVisible(true);
-            rows[1].push_back(header);
-        }
+            headers.push_back(filterSections[size_t(index)]->header.get());
     }
+    filterCells = shell_filter_order_state::fitCells(filterCells, getActiveFilterCount());
 
     const juce::Rectangle<int> gridBounds {0, 0, width, getSquareControlSize(*this)};
-    const auto moduleHeight = layoutEqlControlRows(eqlScrollRows, rows, gridBounds);
+    eqlEmptyCells.available = audioProcessor.getEqlModuleProcessor() != nullptr
+        ? EqlModuleProcessor::maxFilterCount - getActiveFilterCount() : 0;
+    eqlEmptyCells.add = [this](int cell)
+    {
+        if (!addFilterButton || !addFilterButton->onTrigger) return;
+        eqlAddCell = cell;
+        addFilterButton->onTrigger();
+        eqlAddCell = -1;
+    };
+    const auto moduleHeight = layoutEqlControlRows(eqlScrollRows, controls, headers, filterCells,
+                                                   *sortFiltersButton, gridBounds, eqlEmptyCells);
 
     filterContent.setInterceptsMouseClicks(false, true);
     filterContent.setBounds(0, 0, width, moduleHeight);
@@ -94,33 +92,39 @@ void AvaAudioProcessorEditor::layoutEqlModuleSections(juce::Rectangle<int>& view
 }
 
 int AvaAudioProcessorEditor::layoutEqlControlRows(
-    const EqlScrollRows& scrollRows,
-    std::array<std::vector<juce::Component*>, eqlScrollLabels.size()>& rows,
-    juce::Rectangle<int> grid)
+    const EqlScrollRows& scrollRows, const std::vector<juce::Component*>& controls,
+    const std::vector<juce::Component*>& filters, const std::vector<int>& cells,
+    juce::Component& sort, juce::Rectangle<int> grid, EqlEmptyCells& empty)
 {
-    if (scrollRows.back() == nullptr) return 0;
+    static_assert(shell_filter_order_state::cellCount == EqlModuleProcessor::maxFilterCount);
+    auto* row = scrollRows.front().get();
+    if (row == nullptr) return 0;
+    const auto height = tileHeightForRows(2);
+    const int count = juce::jmin(int(filters.size()), int(cells.size()));
 
-    const auto& owner = scrollRows.back()->content;
-    const auto gap = getUiRowGap(owner);
-    const auto tileViewportWidth = juce::jmax(0, grid.getWidth() - grid.getHeight() - getUiGap(owner));
-    auto& filters = rows.back();
-    const auto fittingSlots = scrollRows.back()->content.countFittingSlots(tileViewportWidth);
-    filters.resize(juce::jmax(filters.size(), size_t(fittingSlots)), nullptr);
-
-    for (size_t index = 0; index < rows.size(); ++index)
+    std::vector<ModuleControlItem> items;
+    const auto add = [&](juce::Component* control, bool newRow = false)
+    { items.push_back({control, 1, newRow, false, height}); };
+    for (auto* control : controls) add(control);
+    add(&sort); // follows GAIN
+    empty.field.clear();
+    for (int cell = 0, filter = 0, spare = 0; cell < shell_filter_order_state::cellCount; ++cell)
     {
-        for (auto* control : rows[index])
-            if (control != nullptr) control->setVisible(true);
-        std::vector<int> spans;
-        spans.reserve(rows[index].size());
-        for (auto* control : rows[index])
-            if (const auto* field = dynamic_cast<const ParameterField*>(control))
-                spans.push_back(field->getLayoutCellSpan());
-            else spans.push_back(1);
-        scrollRows[index]->layoutInline(grid, rows[index], true, spans);
-        grid.translate(0, grid.getHeight() + gap);
+        juce::Component* item = nullptr;
+        if (filter < count && cells[size_t(filter)] == cell) item = filters[size_t(filter++)];
+        else
+        {
+            if (spare >= int(empty.cells.size()))
+                empty.cells.push_back(std::make_unique<EqlEmptyCell>(
+                    [&empty](int index) { if (empty.available > 0 && empty.add) empty.add(index); }));
+            auto& free = *empty.cells[size_t(spare++)];
+            free.setCell(cell, empty.available > 0);
+            item = &free;
+        }
+        empty.field.push_back(item);
+        add(item, cell == 0); // the filters start a new line
     }
-    return grid.getY() - gap;
+    return row->layoutModuleControls(grid, items);
 }
 
 void AvaAudioProcessorEditor::handleEqlBackgroundClick(const juce::MouseEvent&)
@@ -128,71 +132,10 @@ void AvaAudioProcessorEditor::handleEqlBackgroundClick(const juce::MouseEvent&)
     grabKeyboardFocus();
 }
 
-namespace
-{
-juce::String collapsedModuleToken(size_t range, int uid, int created)
-{
-    return juce::String(int(range)) + ":" + juce::String(uid) + ":" + juce::String(created);
-}
-}
-
-bool AvaAudioProcessorEditor::isModuleCollapsed(size_t range, int uid, int created) const
-{
-    return juce::StringArray::fromTokens(valueTreeState.state
-        .getProperty(shell_editor_ui::key("modules_collapsed")).toString(), "|", "")
-        .contains(collapsedModuleToken(range, uid, created));
-}
-
-void AvaAudioProcessorEditor::setModuleCollapsed(size_t range, int uid, int created, bool collapsed)
-{
-    auto tokens = juce::StringArray::fromTokens(valueTreeState.state
-        .getProperty(shell_editor_ui::key("modules_collapsed")).toString(), "|", "");
-    const auto token = collapsedModuleToken(range, uid, created);
-    if (collapsed) tokens.addIfNotAlreadyThere(token);
-    else tokens.removeString(token);
-    valueTreeState.state.setProperty(shell_editor_ui::key("modules_collapsed"), tokens.joinIntoString("|"), nullptr);
-    audioProcessor.notifyHostOfStateChange();
-    resized();
-}
-
-bool AvaAudioProcessorEditor::areAllModulesCollapsed(size_t range) const
-{
-    bool any = false;
-    for (const auto& slot : audioProcessor.getModuleStackForRange(range))
-    {
-        if (!slot.shown) continue;
-        if (!isModuleCollapsed(range, slot.uid, slot.created)) return false;
-        any = true;
-    }
-    return any;
-}
-
-void AvaAudioProcessorEditor::toggleAllModulesCollapsed(size_t range)
-{
-    const bool collapse = !areAllModulesCollapsed(range);
-    auto tokens = juce::StringArray::fromTokens(valueTreeState.state
-        .getProperty(shell_editor_ui::key("modules_collapsed")).toString(), "|", "");
-    for (const auto& slot : audioProcessor.getModuleStackForRange(range))
-    {
-        if (!slot.shown) continue;
-        const auto token = collapsedModuleToken(range, slot.uid, slot.created);
-        if (collapse) tokens.addIfNotAlreadyThere(token);
-        else tokens.removeString(token);
-    }
-    valueTreeState.state.setProperty(shell_editor_ui::key("modules_collapsed"), tokens.joinIntoString("|"), nullptr);
-    audioProcessor.notifyHostOfStateChange();
-    resized();
-}
-
-void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
+void AvaAudioProcessorEditor::layoutUnifiedBlocks()
 {
     const auto scroll = filterViewport.getViewPositionY();
-    const auto palette = module_colours::read(getRootWindowState());
-    using module_colours::Group;
-    ControlAppearance::setGroupNameAccent(unitMainContent, palette.groupAccent(Group::unit));
-    ControlAppearance::setGroupNameAccent(mainContent, palette.groupAccent(Group::instance));
-    ControlAppearance::setGroupNameAccent(xoverMainContent, palette.groupAccent(Group::instance));
-    layoutEqlModuleSections(bounds);
+    layoutEqlModuleSections();
     const auto blockWidth = filterViewport.getWidth();
     const auto instanceInset = getUiGap(*this);
     const auto innerBlockWidth = juce::jmax(0, blockWidth - 2 * instanceInset);
@@ -204,45 +147,73 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
 
     const auto unitGap = getUiGap(*this);
     const auto squareSize = getSquareControlSize(*this);
-    // UNIT, INSTANCE and XOVER share one row but retain separate horizontal viewports.
+    // UNIT and INSTANCE share a fixed left column with MODULES.
     std::vector<juce::Component*> unitControls {
-        opens1Control.get(), historyControl.get(),
+        presetsControl.get(), opens1Control.get(), connectControl.get(), historyControl.get(),
         abControl.get(), globalBypassButton.get(),
-        unitHeightControl.get(), unitDockSizeControl.get(),
+        unitZoomControl.get(), unitDockSizeControl.get(),
         unitSampleRateLabel.get(), clipCountControl.get()
     };
-    // The header row stays put while modules scroll; its last cell belongs to VSCR.
-    const auto headerWidth = juce::jmax(0, innerBlockWidth - squareSize - unitGap);
-    const auto headerTop = getHeaderRowTop();
-    const juce::Rectangle<int> headerBounds {instanceInset, headerTop, headerWidth, squareSize};
+    const juce::Rectangle<int> headerBounds {unitGap, getHeaderRowTop(), squareSize,
+                                               filterViewport.getHeight()};
     unitMainContent.setBounds(headerBounds);
-    unitMainRow.layoutInline({0, 0, headerWidth, squareSize},
-                             unitControls, true);
+    // U and I: every tile is its name alone; the rest is in the menu cell.
+    const auto nameOnly = [](const std::vector<juce::Component*>& controls)
+    {
+        for (auto* control : controls)
+            if (control != nullptr)
+            {
+                control->getProperties().set("tileRows", 1);
+                control->getProperties().set("menuOnlyFooter", true);
+            }
+        return std::vector<int>(controls.size(), tileHeightForRows(1));
+    };
+    const auto unitHeights = nameOnly(unitControls);
+    unitMainRow.layoutInline(unitMainContent.getLocalBounds(), unitControls, true, {}, unitHeights);
 
     std::vector<juce::Component*> instanceControls {
-        linkInstanceControl.get(), settings.secondary[0], sync[0], sync[1], instanceClipCountControl.get()
+        settings.secondary[0], sync[0], sync[1], instanceClipCountControl.get(), settings.split
     };
+    instanceControls.insert(instanceControls.end(), bands.begin(), bands.end());
+    instanceControls.insert(instanceControls.end(), settings.actions.begin(), settings.actions.end());
     std::erase(instanceControls, nullptr);
     mainContent.setBounds(headerBounds);
-    instanceMainRow.layoutInline(mainContent.getLocalBounds(), instanceControls);
+    const auto instanceHeights = nameOnly(instanceControls);
+    instanceMainRow.layoutInline(mainContent.getLocalBounds(), instanceControls, true, {}, instanceHeights);
 
-    // SPLIT (with XOVERS in its third row) first, then BAND-CH and BAND-SS.
-    std::vector<juce::Component*> xoverControls { settings.split };
-    xoverControls.insert(xoverControls.end(), bands.begin(), bands.end());
-    xoverControls.insert(xoverControls.end(), settings.actions.begin(), settings.actions.end());
-    std::erase(xoverControls, nullptr);
-    xoverMainContent.setBounds(headerBounds);
-    xoverMainRow.layoutInline(xoverMainContent.getLocalBounds(), xoverControls);
+    if (auto* split = dynamic_cast<ParameterControl*>(settings.split)) split->setSelectionHighlighted(splitsOpen);
+    int presetsHeight = 0;
+    if (presetsOpen) presetsHeight = layoutPresets(innerBlockWidth);
+    presetContent.setBounds(instanceInset, 0, innerBlockWidth, presetsHeight);
+    const auto splitControls = crossover != nullptr ? crossover->getSplitControls() : std::vector<juce::Component*>{};
+    const auto splitColumns = juce::jmax(1, (innerBlockWidth + unitGap) / (squareSize + unitGap));
+    for (size_t index = 0; index < splitControls.size(); ++index)
+    {
+        auto* control = splitControls[index];
+        if (control->getParentComponent() != &splitContent) splitContent.addAndMakeVisible(*control);
+        control->getProperties().set("tileRows", 2);
+        control->getProperties().set("menuOnlyFooter", true);
+        control->setBounds(int(index) % splitColumns * (squareSize + unitGap),
+                           int(index) / splitColumns * (tileHeightForRows(2) + unitGap),
+                           squareSize, tileHeightForRows(2));
+    }
+    const auto splitRows = (int(splitControls.size()) + splitColumns - 1) / splitColumns;
+    const auto splitHeight = splitRows > 0 ? splitRows * (tileHeightForRows(2) + unitGap) - unitGap : 0;
+    splitContent.setBounds(instanceInset, 0, innerBlockWidth, splitHeight);
 
-    // MODULES, UNIT, INSTANCE and XOVER share the header row; modules start below it.
     ensureModuleCatalog();
-    moduleCatalog->setNameAccent(ava::ui_svg::paletteColour(ava::ui_svg::Palette::modules));
     if (moduleCatalog->getBounds() == headerBounds) moduleCatalog->resized();
     else moduleCatalog->setBounds(headerBounds);
     updateMainHeaderVisibility();
     instanceContent.setBounds(0, 0, blockWidth, squareSize);
     const auto activeBand = audioProcessor.getSelectedCrossoverRange();
     const auto slots = audioProcessor.getModuleStackForRange(activeBand);
+    if (pendingModuleCell >= 0 && (pendingModuleBand != activeBand
+        || std::any_of(slots.begin(), slots.end(), [this](const auto& slot) { return slot.shown && slot.cell == pendingModuleCell; })))
+        pendingModuleCell = -1;
+    const auto selectedUid = getSelectedModuleUid(slots);
+    const bool picking = pendingModuleCell >= 0;
+    std::map<int, LocalContinuousControl*> moduleHeaders;
     std::array<juce::Component*, ava::module_stack::typeCount> originals {};
     std::map<int, juce::Component*> copies;
     if (auto* editor = dynamic_cast<CrossoverModuleComponent*>(blockChainModuleEditor.get()))
@@ -257,6 +228,7 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
     if (auto* editor = dynamic_cast<CrossoverModuleComponent*>(dynModuleEditor.get()))
     {
         editor->getProperties().set("stackedModule", true);
+        editor->getProperties().set("fillHeight", filterViewport.getHeight());
         if (editor->getParentComponent() != &instanceContent) instanceContent.addChildComponent(*editor);
         editor->setBounds(0, 0, innerBlockWidth, 1);
         editor->setSize(innerBlockWidth, editor->getPreferredHeight());
@@ -296,7 +268,7 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
         auto found = copiedModuleEditors.find(slot.uid);
         // DYN's controls depend on both its domain and processing mode.
         // Rebuild copies by the same identity used for the original editor.
-        if (found != copiedModuleEditors.end() && slot.type == module_order::dyn)
+        if (found != copiedModuleEditors.end() && module_order::isDyn(slot.type))
             if (auto* processor = audioProcessor.getCopiedDynProcessor(slot.uid))
                 if (auto* editor = dynamic_cast<CrossoverModuleComponent*>(found->second.get());
                     editor == nullptr || editor->getProcessorIdentity() != processor->getDomainEditorIdentity(activeBand))
@@ -346,6 +318,7 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
         else
         {
             editor->getProperties().set("stackedModule", true);
+            editor->getProperties().set("fillHeight", filterViewport.getHeight());
             if (editor->getParentComponent() != &instanceContent) instanceContent.addChildComponent(*editor);
             editor->setBounds(0, 0, innerBlockWidth, 1);
             editor->setSize(innerBlockWidth, editor->getPreferredHeight());
@@ -389,26 +362,22 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
         else ++it;
     }
 
-    eqlContent.setVisible(false);
-    if (auto* editor = originals[size_t(module_order::dyn)])
-        editor->setVisible(false);
+    for (auto* block : originals)
+        if (block != nullptr)
+        {
+            block->getProperties().set("moduleSlotShown", false);
+            block->setVisible(false);
+        }
 
-    // OFF is a true per-slot DSP bypass (see AudioProcessing.cpp). Apply the
-    // same flag here so disabled copies disappear from ALL rather than leaving
-    // stale EQL / CHAIN / DYN headers visible.
+    // Keep every active module editor bound for SEARCH and DOCK. Only the
+    // selected module occupies the shared viewport.
     std::array<int, ava::module_stack::typeCount> shownCounts {}, shownOrdinals {};
     for (const auto& slot : slots)
         if (slot.shown) ++shownCounts[size_t(slot.type)];
-    size_t chainPosition = 0;
     int y = 0;
-    moduleBlocks.clear();
-    std::set<int> foldedTiles;
-    // Right edge of the folded run in the current row, or -1 after an open module.
-    int foldedRight = -1;
+
     for (const auto& slot : slots)
     {
-        const auto accent = palette.accent(slot.type, chainPosition);
-        if (slot.shown) ++chainPosition;
         juce::Component* block = nullptr;
         if (slot.uid < ava::module_stack::originalCount)
         {
@@ -423,13 +392,13 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
         block->getProperties().set("moduleSlotUid", slot.uid);
         block->getProperties().set("moduleSlotBand", int(activeBand));
         block->getProperties().set("moduleSlotCreated", slot.created);
+        block->getProperties().set("moduleSlotShown", slot.shown);
         if (!slot.shown)
         {
             block->setVisible(false);
             block->setBounds({});
             continue;
         }
-        ControlAppearance::setGroupNameAccent(*block, accent);
         const auto ownerBand = activeBand;
         const auto ownerUid = slot.uid;
         auto readBypass = [safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this),
@@ -447,7 +416,6 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
             }
         };
         const auto type = size_t(slot.type);
-        const auto ownerCreated = slot.created;
         auto caption = juce::String(module_order::descriptions[type].name).toUpperCase();
         if (shownCounts[type] > 1)
             caption << ++shownOrdinals[type];
@@ -475,65 +443,26 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
         {
             if (safe != nullptr) safe->dragModule(ownerBand, ownerUid, event, released);
         };
-        if (isModuleCollapsed(ownerBand, ownerUid, ownerCreated))
+        moduleActions.select = [safe, ownerBand, ownerUid]
         {
-            block->setVisible(false);
-            block->setBounds({});
-            auto& tile = collapsedModuleTiles[ownerUid];
-            if (tile == nullptr)
+            juce::MessageManager::callAsync([safe, ownerBand, ownerUid]
             {
-                tile = std::make_unique<BoxTextButton>();
-                tile->setTextJustification(juce::Justification::centred);
-                tile->getProperties().set("singleLineText", true);
-                tile->getProperties().set("disableDockSelection", true);
-                tile->getProperties().set("controlHelp", "Click to unfold, drag to move");
-                tile->setClickOnRelease(BoxTextButton::ClickOnRelease::withoutFlash);
-                tile->setDragRequiresControl(false);
-                instanceContent.addAndMakeVisible(*tile);
-            }
-            tile->setButtonText(caption);
-            ControlAppearance::setGroupNameAccent(*tile, accent);
-            tile->onClick = [safe, ownerBand, ownerUid, ownerCreated]
-            {
-                juce::MessageManager::callAsync([safe, ownerBand, ownerUid, ownerCreated]
-                    { if (safe != nullptr) safe->setModuleCollapsed(ownerBand, ownerUid, ownerCreated, false); });
-            };
-            tile->onControlDrag = moduleActions.drag;
-            const auto side = getSquareControlSize(*this);
-            const auto height = controlContentRowHeight(side) + 2 * controlEdgeInset;
-            // Neighbouring folded modules share a row until it is full.
-            auto x = foldedRight + getUiGap(*this);
-            if (foldedRight < 0 || x + side > instanceInset + innerBlockWidth)
-            {
-                x = instanceInset;
-                if (y > 0) y += getUiGap(*this);
-                y += height;
-            }
-            tile->setBounds(x, y - height, side, height);
-            tile->setVisible(true);
-            foldedRight = tile->getRight();
-            foldedTiles.insert(ownerUid);
-            moduleBlocks.emplace_back(ownerUid, tile.get());
-            continue;
-        }
-        moduleActions.collapse = [safe, ownerBand, ownerUid, ownerCreated]
-        {
-            // Folding hides the tile being clicked, so it runs after mouseUp returns.
-            juce::MessageManager::callAsync([safe, ownerBand, ownerUid, ownerCreated]
-                { if (safe != nullptr) safe->setModuleCollapsed(ownerBand, ownerUid, ownerCreated, true); });
+                if (safe != nullptr && safe->audioProcessor.getSelectedCrossoverRange() == ownerBand)
+                    safe->selectModule(ownerUid);
+            });
         };
-        foldedRight = -1;
-        moduleBlocks.emplace_back(ownerUid, block);
+        LocalContinuousControl* header = nullptr;
         if (slot.type == module_order::eql)
         {
             if (auto* copy = dynamic_cast<EqlCopyEditor*>(block))
-                copy->configureScrollTile(caption, moduleActions);
+                header = copy->configureScrollTile(caption, moduleActions);
             else
             {
                 eqlScrollRows.front()->setScrollLabel(caption);
                 moduleActions.copy = [safe] { if (safe != nullptr) safe->copyAllEqlFilters(); };
                 moduleActions.paste = [safe] { if (safe != nullptr) safe->pasteAllEqlFilters(); };
                 eqlScrollRows.front()->setModuleActions(moduleActions, "ALL\nCOPY", "ALL\nPASTE");
+                header = eqlScrollRows.front()->getScrollControl();
             }
         }
         else
@@ -550,23 +479,44 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks(juce::Rectangle<int>& bounds)
                 safe->audioProcessor.notifyHostOfStateChange();
             };
             if (auto* ana = dynamic_cast<ava::modules::ana_module::View*>(block))
-                ana->configure(caption, moduleActions);
+                header = ana->configure(caption, moduleActions);
             else if (auto* dyn = dynamic_cast<CrossoverModuleComponent*>(block))
-                dyn->configureModuleScrollTile(caption, moduleActions);
+                header = dyn->configureModuleScrollTile(caption, moduleActions);
             else
-                CrossoverRangePage::configureModuleScrollTile(*block, caption, moduleActions);
+                header = CrossoverRangePage::configureModuleScrollTile(*block, caption, moduleActions);
         }
-        if (y > 0) y += getUiGap(*this);
-        block->setVisible(true);
-        block->setTopLeftPosition(instanceInset, y);
-        y = block->getBottom();
+        // The original header now lives in M. Preserve its identity for OSC,
+        // host slot assignment, search and module-specific menu callbacks.
+        if (header != nullptr)
+        {
+            header->getProperties().set("moduleSlotUid", ownerUid);
+            header->getProperties().set("moduleSlotBand", int(ownerBand));
+            header->getProperties().set("moduleSlotCreated", slot.created);
+            header->getProperties().set("moduleSelectionUid", ownerUid);
+            header->getProperties().set("controlHelp", "Click to select this module; drag to move it");
+            moduleHeaders[ownerUid] = header;
+        }
+        block->setTopLeftPosition(instanceInset, 0);
+        const bool show = !picking && !splitsOpen && !presetsOpen && slot.uid == selectedUid;
+        block->setVisible(show);
+        if (show) y = block->getBottom();
     }
-    if (auto* host = getNavigationHost(); host->getVisibleEditor() == this && host->pinnedVerticalScrollControl != nullptr)
-        host->pinnedVerticalScrollControl->setBottomActionEnabled("CA", !moduleBlocks.empty());
-    std::erase_if(collapsedModuleTiles, [&](const auto& entry) { return !foldedTiles.contains(entry.first); });
+    moduleCatalog->updateSlots(slots, selectedUid, pendingModuleCell, moduleHeaders);
     instanceContent.setBounds(0, 0, blockWidth, y);
+    instanceContent.setVisible(!picking && !splitsOpen && !presetsOpen);
+    presetContent.setVisible(presetsOpen);
+    if (presetsOpen) y = presetsHeight;
+    splitContent.setVisible(splitsOpen);
+    if (splitsOpen) y = splitHeight;
+    auto& picker = moduleCatalog->getPicker();
+    picker.setVisible(picking);
+    if (picking)
+    {
+        const auto height = moduleCatalog->layoutPicker(innerBlockWidth, filterViewport.getHeight());
+        picker.setBounds(instanceInset, 0, innerBlockWidth, height);
+        y = height;
+    }
     updateInstanceScrollLabel();
-    // The scrollable canvas ends at the last real control, without FIX-mode padding.
     moduleContent.setSize(blockWidth, y);
     const int maxScrollY = getVerticalScrollMaximum();
     // Keep the absolute offset when possible, but clamp it if enlarging the
@@ -590,6 +540,17 @@ void AvaAudioProcessorEditor::refreshSharedSearchMatches()
         host->controlSearchPanel->refreshMatches(true);
 }
 
+void AvaAudioProcessorEditor::placeSearch()
+{
+    auto* search = getSharedSearchPanel();
+    const auto* menu = dynamic_cast<const ControlMenu*>(controlMenu.get());
+    if (search == nullptr || menu == nullptr || getNavigationHost() != this) return;
+    // Emptied, not hidden, while the cell is taken: a focused field keeps its focus.
+    const bool free = pinnedCorner.isVisible() && !menu->isShowingMenu() && !searchClipboardOpen;
+    search->setBounds(free ? pinnedCorner.getBounds().reduced(controlEdgeInset) : juce::Rectangle<int>());
+    if (search->isVisible()) raisePinnedControls();
+}
+
 void AvaAudioProcessorEditor::updatePinnedSearchPosition()
 {
     auto* search = getSharedSearchPanel();
@@ -608,13 +569,9 @@ void AvaAudioProcessorEditor::updatePinnedSearchPosition()
     {
         pinnedRoutingViewport.setVisible(false);
         if (pinnedRoutingScrollControl != nullptr) pinnedRoutingScrollControl->setVisible(false);
-        if (unitPresets != nullptr) unitPresets->presetChoice.setVisible(false);
     }
-    if (pinnedVerticalScrollControl != nullptr)
-    {
-        pinnedVerticalScrollControl->setVisible(showRootRouting);
-        if (!showRootRouting) pinnedVerticalScrollControl->setBounds({});
-    }
+    pinnedCorner.setVisible(showRootRouting);
+    if (!showRootRouting) pinnedCorner.setBounds({});
     if (getNavigationHost() == this)
     {
         auto& zone = search->getResultsZone();
@@ -631,43 +588,40 @@ void AvaAudioProcessorEditor::updatePinnedSearchPosition()
     const auto x = gap;
     const auto unitWidth = juce::jmax(0, width - 2 * gap);
     const auto routingTop = gap;
-    const auto tileHeight = getSquareControlSize(*this);
-    const auto scrollStep = tileHeight + gap;
-    const auto headerTop = getHeaderRowTop();
-    for (auto* row : getHeaderRows())
-        if (row != nullptr) row->setTopLeftPosition(x, headerTop);
-    // VSCR occupies the last cell of the header row on every page of that row.
-    if (showRootRouting && pinnedVerticalScrollControl != nullptr)
+    const auto tileWidth = getSquareControlSize(*this);
+    const auto tileHeight = tileHeightForRows(2);
+    const auto scrollStep = tileWidth + gap;
+    // The first cell of the top strip stays empty.
+    const auto stripX = x + scrollStep;
+    const auto routingWidth = juce::jmax(0, unitWidth - scrollStep);
+    if (showRootRouting)
     {
-        pinnedVerticalScrollControl->setBounds(
-            x + unitWidth - tileHeight, headerTop, tileHeight, tileHeight);
-        syncVerticalScrollControl();
+        pinnedCorner.setBounds(x, routingTop, tileWidth, tileHeight);
+        pinnedCorner.setEmptySlots({{0, 0, tileWidth, tileHeight}});
+        controlMenu->setBounds(pinnedCorner.getLocalBounds());
+        const auto gapWidth = controlInnerGap;
+        const auto cell = pinnedCorner.getLocalBounds().reduced(controlEdgeInset);
+        const auto width0 = (cell.getWidth() - gapWidth) / 2;
+        for (int index = 0; index < 2; ++index)
+            if (auto& button = searchClipboardButtons[size_t(index)]; button != nullptr)
+                button->setBounds(cell.getX() + index * (width0 + gapWidth), cell.getY(), width0, cell.getHeight());
     }
     if (showRootRouting)
-        search->getResultsZone().setBounds(x, routingTop, unitWidth, tileHeight);
+        search->getResultsZone().setBounds(stripX, routingTop, routingWidth, tileHeight);
     if (showRootRouting)
     {
-        const auto scrollX = x;
-        pinnedRoutingScrollControl->setBounds(scrollX, routingTop, tileHeight, tileHeight);
+        const auto scrollX = stripX;
+        pinnedRoutingScrollControl->setBounds(scrollX, routingTop, tileWidth, tileHeight);
         pinnedRoutingScrollControl->setVisible(true);
         pinnedRoutingViewport.setBounds(scrollX + scrollStep, routingTop,
-            juce::jmax(0, unitWidth - scrollStep), tileHeight);
+            juce::jmax(0, routingWidth - scrollStep), tileHeight);
         pinnedRoutingViewport.setVisible(true);
-        pinnedRoutingContent.layoutTrailingSlots(int(pinnedRoutingButtons.size()), pinnedRoutingViewport.getWidth());
+        pinnedRoutingContent.layoutTrailingSlots(int(pinnedRoutingButtons.size()), pinnedRoutingViewport.getWidth(),
+            0, false, tileHeight);
         if (pinnedRoutingContent.getWidth() <= pinnedRoutingViewport.getWidth())
             pinnedRoutingViewport.setViewPosition(0, 0);
         syncPinnedRoutingScrollControl();
-        if (presetNavigation) pinnedRoutingViewport.setVisible(false);
-        if (unitPresets != nullptr)
-        {
-            // Five cells wide, or all the room there is.
-            unitPresets->presetChoice.setBounds(scrollX + scrollStep, routingTop,
-                juce::jmin(5 * tileHeight + 4 * gap, juce::jmax(0, unitWidth - scrollStep)), tileHeight);
-            unitPresets->presetChoice.setVisible(presetNavigation && !search->hasShownResults());
-        }
-        // SEARCH is the third row of the INSTS/UNITS tile.
-        search->setBounds(getInternalControlStrip(*pinnedRoutingScrollControl, {0, 0, tileHeight, tileHeight})
-                              .translated(scrollX, routingTop));
+        placeSearch();
         if (search->hasShownResults())
         {
             pinnedRoutingViewport.setVisible(false);
@@ -687,11 +641,7 @@ void AvaAudioProcessorEditor::updatePinnedSearchPosition()
         visibleEditor->updatePinnedSearchPosition();
         return;
     }
-    const auto top = getMainViewportTop();
-    // Fill the area above the dock, but don't extend the virtual content to
-    // preserve an offset that lies past the last real row.
-    const auto bottom = quickAccessStrip.getY();
-    const juce::Rectangle<int> visibleBounds{0, top, width, juce::jmax(0, bottom - top)};
+    const auto visibleBounds = getMainContentBounds();
     if (filterViewport.getBounds() != visibleBounds)
     {
         const auto savedScrollY = filterViewport.getViewPositionY();
@@ -699,5 +649,4 @@ void AvaAudioProcessorEditor::updatePinnedSearchPosition()
         const int maxScrollY = getVerticalScrollMaximum();
         filterViewport.setViewPosition(0, juce::jlimit(0, maxScrollY, savedScrollY));
     }
-    if (getNavigationHost() == this) syncVerticalScrollControl();
 }

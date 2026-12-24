@@ -1,11 +1,12 @@
 #include "EqlCopyEditor.h"
 #include "ModuleCatalog.h"
 #include "Editor.h"
+#include "ControlMenu.h"
+#include "PresetSection.h"
 #include "ControlHelp.h"
 #include "EditorStateSchema.h"
 #include "LookAndFeel.h"
 #include "FilterSection.h"
-#include "PresetSection.h"
 #include "../crossover/Editor.h"
 #include "../routing/Panel.h"
 #include "OscPanel.h"
@@ -93,9 +94,6 @@ void AvaAudioProcessorEditor::timerCallback()
         if (unitSampleRateLabel->getText() != value)
             unitSampleRateLabel->setText(value, juce::dontSendNotification);
     }
-    if (unitHeightControl != nullptr)
-        unitHeightControl->setSelectedChoiceIndex(
-            shell_editor_ui::editorRows(getWindowGeometryState()) - minEditorRows, false);
     if (unitDockSizeControl != nullptr)
         unitDockSizeControl->setSelectedChoiceIndex(shell_editor_ui::dockControlCount(getRootWindowState()) - 1, false);
     if (unitZoomControl != nullptr)
@@ -130,8 +128,6 @@ void AvaAudioProcessorEditor::timerCallback()
     }
 
     updateInstanceScrollLabel();
-    if (moduleCatalog != nullptr && filterViewport.isVisible())
-        moduleCatalog->refreshIfChanged();
     const auto clipEventCount = audioProcessor.getRoutingOwner().getGlobalClipEventCount();
     const auto now = juce::Time::getMillisecondCounter();
     if (linkingViewport.isShowing() && now - lastHostSlotClipboardCheckMs >= 500)
@@ -246,13 +242,6 @@ void AvaAudioProcessorEditor::updateControlHelp()
         && bool(getWindowGeometryState().getProperty(shell_editor_ui::key("control_help_enabled"), false));
     if (controlHelpClickShield != nullptr) controlHelpClickShield->setVisible(false);
     const auto screen = juce::Desktop::getInstance().getMainMouseSource().getScreenPosition().roundToInt();
-    // Under the pointer the field moves to the dock, so the top row can be read about.
-    const bool inDock = enabled && getControlHelpTopBounds().contains(getLocalPoint(nullptr, screen));
-    if (inDock != controlHelpInDock)
-    {
-        controlHelpInDock = inDock;
-        repaint();
-    }
     const auto show = [this](bool visible)
     {
         if (visible)
@@ -296,27 +285,16 @@ void AvaAudioProcessorEditor::updateControlHelp()
         controlHelpText = std::move(hint);
         repaint();
     }
-    // The row is needed for typing and results; other pages have no such row.
-    const auto* search = getSharedSearchPanel();
-    show(!visible->hasUnitPage()
-         && (search == nullptr || (!search->hasKeyboardFocus(true) && !search->hasShownResults())));
+    show(!visible->hasUnitPage());
 }
 
 juce::Rectangle<int> AvaAudioProcessorEditor::getControlHelpBounds() const
 {
-    const auto top = getControlHelpTopBounds();
-    if (!controlHelpInDock) return top;
     // Over the dock row, or at the bottom edge when the dock is hidden.
-    const auto y = shouldShowDock() ? quickAccessStrip.getY() + getUiGap(*this)
-                                    : getHeight() - getUiGap(*this) - top.getHeight();
-    return top.withY(y);
-}
-
-juce::Rectangle<int> AvaAudioProcessorEditor::getControlHelpTopBounds() const
-{
-    // One field over the whole INSTS/UNITS row, as tall as its controls.
     const auto gap = getUiGap(*this);
-    return getLocalBounds().reduced(gap, 0).withTrimmedTop(gap).withHeight(getSquareControlSize(*this));
+    const auto height = getSquareControlSize(*this);
+    const auto y = shouldShowDock() ? quickAccessStrip.getY() + gap : getHeight() - gap - height;
+    return {gap, y, juce::jmax(0, getWidth() - 2 * gap), height};
 }
 
 void AvaAudioProcessorEditor::paintControlHelpOverlay(juce::Graphics& graphics)
@@ -329,7 +307,7 @@ void AvaAudioProcessorEditor::paintControlHelpOverlay(juce::Graphics& graphics)
 
 bool AvaAudioProcessorEditor::keyPressed(const juce::KeyPress& key)
 {
-    if (!key.isKeyCode(juce::KeyPress::returnKey)) return false;
+    if (!key.isKeyCode(juce::KeyPress::returnKey) && !key.isKeyCode(juce::KeyPress::escapeKey)) return false;
 
     // A prompt, text/numeric edit or search input owns its Enter key. Do not
     // commit an edit and open global search with the same keystroke.
@@ -337,7 +315,7 @@ bool AvaAudioProcessorEditor::keyPressed(const juce::KeyPress& key)
     if (auto* focused = juce::Component::getCurrentlyFocusedComponent())
         if (dynamic_cast<juce::TextEditor*>(focused) != nullptr) return false;
 
-    if (hostSlotMoveSourceIndex >= 0)
+    if (hostSlotMoveSourceIndex >= 0 && key.isKeyCode(juce::KeyPress::returnKey))
     {
         cancelHostSlotMove();
         return true;
@@ -347,9 +325,18 @@ bool AvaAudioProcessorEditor::keyPressed(const juce::KeyPress& key)
         return visible->keyPressed(key);
 
     if (hasUnitPage()) return false;
+    if (key.isKeyCode(juce::KeyPress::escapeKey))
+    {
+        if (splitsOpen) { toggleSplits(); return true; }
+        if (presetsOpen) { togglePresets(); return true; }
+        if (pendingModuleCell < 0) return false;
+        closeModulePicker();
+        return true;
+    }
     auto* search = getSharedSearchPanel();
     if (search != nullptr && search->isShowing() && !search->hasKeyboardFocus(true))
     {
+        if (auto* menu = dynamic_cast<ControlMenu*>(getNavigationHost()->controlMenu.get())) menu->clear();
         search->focusSearch();
         return true;
     }

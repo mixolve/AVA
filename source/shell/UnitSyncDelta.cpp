@@ -43,10 +43,9 @@ bool isLocalNavigation(const juce::Identifier& key)
     const auto name = key.toString();
     return isAnaGeometry(key)
         || key == shell_editor_ui::controlTextureSeedKey
-        || key == shell_editor_ui::moduleCatalogOrderKey
         || key == shell_editor_ui::pinnedUnitOrderKey
-        || key == module_colours::stateKey
         || name.startsWith("ava.editor.ui.scroll.")
+        || name.startsWith("ava.editor.ui.module.selected.")
         || (name.startsWith("ava.crossover.") && name.endsWith(".page_scroll_y"));
 }
 

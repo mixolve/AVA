@@ -6,7 +6,7 @@ void DspCore::prepare(double sampleRate,int,int) {
     if(sampleRate<=0.)sampleRate=44100.;
     listen.prepare(sampleRate);gainStage.prepare(sampleRate);delay.prepare(sampleRate);
     phase.prepare(sampleRate);panorama.prepare(sampleRate);shear.prepare(sampleRate);
-    msb.prepare(sampleRate);ortho.prepare(sampleRate);rect.prepare(sampleRate);
+    msbal.prepare(sampleRate);ortho.prepare(sampleRate);rect.prepare(sampleRate);
     comb.prepare(sampleRate);staticComb.prepare(sampleRate);haas.prepare(sampleRate);haasShift.prepare(sampleRate);haasLows.prepare(sampleRate,haas.getMaximumLatencySamples()+PhaseProcessor::getMaximumLatencySamples());shift.prepare(sampleRate);varispeed.prepare(sampleRate);sibil.prepare(sampleRate);
     saturation.prepare(sampleRate);mtsSide.prepare(sampleRate);
     declick.prepare(sampleRate);
@@ -21,7 +21,7 @@ void DspCore::prepare(double sampleRate,int,int) {
 }
 void DspCore::reset() {
     listen.reset();gainStage.reset();delay.reset();phase.reset();panorama.reset();
-    shear.reset();msb.reset();ortho.reset();rect.reset();comb.reset();staticComb.reset();haas.reset();haasLows.reset();haasShift.reset();shift.reset();varispeed.reset();sibil.reset();
+    shear.reset();msbal.reset();ortho.reset();rect.reset();comb.reset();staticComb.reset();haas.reset();haasLows.reset();haasShift.reset();shift.reset();varispeed.reset();sibil.reset();
     saturation.reset();mtsSide.reset();
     declick.reset();
     centre.reset();
@@ -40,7 +40,7 @@ void DspCore::setParameters(const Parameters& next) {
     phase.setParameters(parameters.phase,hasProcessedSamples);
     panorama.setParameters(parameters.panorama,hasProcessedSamples);
     shear.setParameters(parameters.shear,hasProcessedSamples);
-    msb.setParameters(parameters.msb,hasProcessedSamples);
+    msbal.setParameters(parameters.msbal,hasProcessedSamples);
     ortho.setParameters(parameters.ortho,hasProcessedSamples);
     rect.setParameters(parameters.rect,hasProcessedSamples);
     comb.setParameters(parameters.comb,hasProcessedSamples);
@@ -65,7 +65,7 @@ void DspCore::processStage(const blocks::Id id,double& left,double& right, bool 
     case blocks::Id::phase: phase.process(left,right);break;
     case blocks::Id::panorama: panorama.process(left,right);break;
     case blocks::Id::shear: shear.process(left,right);break;
-    case blocks::Id::balance: msb.process(left,right);break;
+    case blocks::Id::balance: msbal.process(left,right);break;
     case blocks::Id::ortho: ortho.process(left,right);break;
     case blocks::Id::rect: rect.process(left,right);break;
     case blocks::Id::comb: comb.process(left,right);break;
@@ -112,7 +112,7 @@ bool DspCore::stageActive(const blocks::Id id) const noexcept {
     case blocks::Id::phase: return phase.isActive();
     case blocks::Id::panorama: return panorama.isActive();
     case blocks::Id::shear: return shear.isActive();
-    case blocks::Id::balance: return msb.isActive();
+    case blocks::Id::balance: return msbal.isActive();
     case blocks::Id::ortho: return ortho.isActive();
     case blocks::Id::rect: return rect.isActive();
     case blocks::Id::comb: return comb.isActive();

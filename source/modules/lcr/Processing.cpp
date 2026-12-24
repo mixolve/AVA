@@ -61,8 +61,8 @@ void Processor::setParameters(const Parameters& p) noexcept
     };
     centerTarget = linear(parameters.centerDb, parameters.centerMute);
     const double sides = linear(parameters.sidesDb, parameters.sidesMute);
-    leftTarget = sides * linear(parameters.leftDb, false);
-    rightTarget = sides * linear(parameters.rightDb, false);
+    leftTarget = sides * linear(parameters.leftDb, parameters.leftMute);
+    rightTarget = sides * linear(parameters.rightDb, parameters.rightMute);
     if (window.empty()) return;
 
     const int nextWindow = windowSizes[size_t(std::clamp(parameters.window, 0, int(windowSizes.size()) - 1))];

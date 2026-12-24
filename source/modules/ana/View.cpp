@@ -683,7 +683,7 @@ View::View(std::shared_ptr<WindowSession> s)
     for (size_t i = 0; i < rows.size(); ++i)
     {
         rows[i] = std::make_unique<HeaderControlRow>(*this);
-        rows[i]->attach("ana-" + juce::String(names[i]).toLowerCase());
+        rows[i]->attach("ana-" + juce::String(names[i]).toLowerCase(), true, i == mainRow);
         rows[i]->setScrollLabel(names[i]);
     }
     buildControls();
@@ -1291,18 +1291,40 @@ void View::buildControls()
 
 }
 
-void View::configure(juce::String name, const ModuleActions& actions)
+LocalContinuousControl* View::configure(juce::String name, const ModuleActions& actions)
 {
     caption = std::move(name);
     session->caption = caption;
     rows[mainRow]->setScrollLabel(caption);
     rows[mainRow]->setModuleActions(actions);
     if (window) window->setName(caption);
+    return rows[mainRow]->getScrollControl();
 }
 
-int View::preferredHeight(int) const
+std::vector<ModuleControlItem> View::collectModuleControls() const
 {
-    return int(rowCount) * getSquareControlSize(*this) + int(rowCount - 1) * getUiRowGap(*this);
+    std::vector<ModuleControlItem> controls;
+    for (size_t i = 0; i < rows.size(); ++i)
+    {
+        if (i != mainRow)
+            if (auto* header = rows[i]->getScrollControl()) controls.push_back({header});
+        for (const auto& setting : fields[i])
+        {
+            auto* field = setting.field.get();
+            const auto anchor = std::find_if(groupAnchors.begin(), groupAnchors.end(),
+                [field](const auto& item) { return item.first == field; });
+            if (setting.visible && !setting.visible()) continue;
+            if (anchor != groupAnchors.end()) controls.push_back({anchor->second});
+            else if (std::find(groupedFields.begin(), groupedFields.end(), field) == groupedFields.end())
+                controls.push_back({field, field->getLayoutCellSpan()});
+        }
+    }
+    return controls;
+}
+
+int View::preferredHeight(int width) const
+{
+    return rows[mainRow]->measureModuleControls(width, collectModuleControls());
 }
 
 juce::Component* View::showOnlyTile(const juce::String& id)
@@ -1327,24 +1349,13 @@ void View::resized()
         laidOutScopNote = processor->isScopTimeNoteBased();
         return;
     }
-    const auto side = getSquareControlSize(*this);
-    const auto step = side + getUiRowGap(*this);
     for (size_t i = 0; i < rows.size(); ++i)
-    {
-        std::vector<juce::Component*> controls;
-        for (auto& setting : fields[i])
-        {
-            auto* field = setting.field.get();
-            auto anchor = std::find_if(groupAnchors.begin(), groupAnchors.end(), [field](const auto& item) { return item.first == field; });
-            if (anchor != groupAnchors.end())
-            {
-                if (!setting.visible || setting.visible()) controls.push_back(anchor->second);
-            }
-            else if (std::find(groupedFields.begin(), groupedFields.end(), field) == groupedFields.end()
-                     && (!setting.visible || setting.visible())) controls.push_back(field);
-        }
-        rows[i]->layoutModuleControls({0, int(i) * step, getWidth(), side}, controls);
-    }
+        if (i != mainRow) rows[i]->disableModuleScroll();
+    const auto height = rows[mainRow]->layoutModuleControls(getLocalBounds(), collectModuleControls());
+    if (isShowing() && getHeight() != height)
+        if (auto* editor = findParentComponentOfClass<AvaAudioProcessorEditor>())
+            juce::MessageManager::callAsync([safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(editor)]
+                { if (safe != nullptr) safe->resized(); });
     laidOutCorrMode = processor->getCorrModeIndex();
     laidOutMapNote = processor->isSpecMapTimeNoteBased();
     laidOutScopNote = processor->isScopTimeNoteBased();

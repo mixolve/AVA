@@ -94,6 +94,79 @@ void layoutRows(Rows& rows, size_t first, size_t last, juce::Rectangle<int> boun
     });
 }
 
+template <typename Rows>
+std::vector<ModuleControlItem> collectModuleControls(const Rows& rows,
+    std::span<HeaderControlRow* const> groupHeaders)
+{
+    std::vector<ModuleControlItem> controls;
+    size_t group = 0;
+    bool lineBreak = false; // kept while the row that starts a line is hidden
+    for (const auto& row : rows)
+    {
+        if (group < groupHeaders.size()
+            && bool(row->getProperties().getWithDefault("startNewControlRow", false)))
+        {
+            if (auto* header = groupHeaders[group++]->getScrollControl()) controls.push_back({header});
+        }
+        lineBreak = lineBreak || bool(row->getProperties().getWithDefault("breakRow", false));
+        if (!row->hiddenForMode)
+            controls.push_back({row.get(), int(row->getProperties().getWithDefault("cellSpan", row->getCellSpan())),
+                std::exchange(lineBreak, false),
+                bool(row->getProperties().getWithDefault("lastColumn", false)),
+                int(row->getProperties().getWithDefault("tileRows", 3)) == 2 ? tileHeightForRows(2) : 0});
+    }
+    while (group < groupHeaders.size())
+        if (auto* header = groupHeaders[group++]->getScrollControl()) controls.push_back({header});
+    return controls;
+}
+
+// A tile of two rows: its extra buttons are in the menu cell only.
+void makeTwoRowTile(juce::Component& member)
+{
+    member.getProperties().set("tileRows", 2);
+    const auto twoRows = [](juce::Component& item)
+    {
+        item.getProperties().set("tileRows", 2);
+        item.getProperties().set("menuOnlyFooter", true);
+    };
+    for (auto* child : member.getChildren())
+    {
+        twoRows(*child);
+        // A custom tile is a wrapper: the control is inside it.
+        if (dynamic_cast<ParameterField*>(child) == nullptr && dynamic_cast<BoxTextButton*>(child) == nullptr)
+            for (auto* inner : child->getChildren()) twoRows(*inner);
+    }
+}
+
+// The last `pinned` tiles stand in the bottom right corner of the view:
+// free cells fill the grid before them.
+std::vector<ModuleControlItem> pinToCorner(const juce::Component& owner, std::vector<ModuleControlItem> controls,
+                                           int pinned, int width, int viewHeight)
+{
+    const auto step = getSquareControlSize(owner) + getUiGap(owner);
+    const auto line = tileHeightForRows(2) + getUiGap(owner);
+    const int columns = juce::jmax(1, (width + getUiGap(owner)) / step);
+    if (int(controls.size()) <= pinned) return controls;
+    // The cells the others take, with the lines they break.
+    int row = 0, column = 0;
+    for (auto item = controls.begin(); item != controls.end() - pinned; ++item)
+    {
+        if (column > 0 && (item->newRow || column + item->span > columns)) { ++row; column = 0; }
+        column += item->span;
+    }
+    const int used = row * columns + column;
+    const int lines = juce::jmax((viewHeight + getUiGap(owner)) / line, (used + pinned + columns - 1) / columns);
+    controls.insert(controls.end() - pinned, size_t(lines * columns - used - pinned),
+                        ModuleControlItem {nullptr, 1, false, false, tileHeightForRows(2)});
+    return controls;
+}
+
+int moduleGridWidth(const juce::Component& owner, int width)
+{
+    return width > 0 ? width : (viewportControlColumns - 1) * getSquareControlSize(owner)
+                                + (viewportControlColumns - 2) * getUiGap(owner);
+}
+
 }
 
 CrossoverRangePage::ParameterGroup::ParameterGroup(juce::String name,
@@ -112,46 +185,25 @@ CrossoverRangePage::ParameterGroup::~ParameterGroup() = default;
 void CrossoverRangePage::ParameterGroup::enableHorizontalLayout()
 {
     horizontalRow = std::make_unique<HeaderControlRow>(*this);
-    horizontalRow->attach(label.toLowerCase());
+    horizontalRow->attach(label.toLowerCase(), true, true);
     horizontalRow->setScrollLabel(label);
-    const auto isSat = blockIndex == int(ava::modules::chain::blocks::Id::sat);
-    const auto isNst = blockIndex == int(ava::modules::chain::blocks::Id::nst);
-    if (isNst)
-    {
-        secondaryRow = std::make_unique<HeaderControlRow>(*this);
-        secondaryRow->attach("nst-actions");
-        secondaryRow->setScrollLabel("ACTIONS");
-        tertiaryRow = std::make_unique<HeaderControlRow>(*this);
-        tertiaryRow->attach("nst-prompts", false);
-    }
-    else if (isSat)
-    {
-        secondaryRow = std::make_unique<HeaderControlRow>(*this);
-        secondaryRow->attach("sat-harmonics", true);
-        secondaryRow->setScrollLabel("HARMNCS");
-        tertiaryRow = std::make_unique<HeaderControlRow>(*this);
-        tertiaryRow->attach("sat-dynamics", true);
-        tertiaryRow->setScrollLabel("DYNAMIC");
-    }
-    else if (blockIndex == int(ava::modules::chain::blocks::Id::mts))
-    {
-        secondaryRow = std::make_unique<HeaderControlRow>(*this);
-        secondaryRow->attach("mts-side", true);
-        secondaryRow->setScrollLabel("SATURN");
-    }
 }
 
 int CrossoverRangePage::ParameterGroup::getPreferredHeight() const
 {
-    const auto side = getSquareControlSize(*this);
-    return tertiaryRow != nullptr ? 3 * side + 2 * getUiRowGap(*this)
-        : secondaryRow != nullptr ? 2 * side + getUiRowGap(*this) : side;
+    return getLayoutHeight(getWidth());
+}
+
+int CrossoverRangePage::ParameterGroup::getLayoutHeight(int width) const
+{
+    if (horizontalRow == nullptr) return getSquareControlSize(*this);
+    const auto controls = collectModuleControls(members, {});
+    return horizontalRow->measureModuleControls(moduleGridWidth(*this, width), controls);
 }
 
 int CrossoverRangePage::ParameterGroup::getPreferredWidth() const
 {
-    return 6 * getSquareControlSize(*this) + 5 * getUiGap(*this)
-        + 2 * controlBlockPadding;
+    return moduleGridWidth(*this, 0);
 }
 
 int CrossoverRangePage::ParameterGroup::getTopGap() const noexcept
@@ -167,46 +219,12 @@ void CrossoverRangePage::ParameterGroup::refreshExternalState()
 void CrossoverRangePage::ParameterGroup::resized()
 {
     if (horizontalRow == nullptr) return;
-    std::vector<juce::Component*> controls;
-    std::vector<int> spans;
-    std::vector<juce::Component*> secondaryControls, tertiaryControls;
-    std::vector<int> secondarySpans, tertiarySpans;
-    int rowIndex = 0;
-    for (const auto& member : members)
-    {
-        if (secondaryRow != nullptr
-            && bool(member->getProperties().getWithDefault("startNewControlRow", false)))
-            rowIndex = juce::jmin(rowIndex + 1, tertiaryRow != nullptr ? 2 : 1);
-        auto& rowControls = rowIndex == 0 ? controls : rowIndex == 1 ? secondaryControls : tertiaryControls;
-        auto& rowSpans = rowIndex == 0 ? spans : rowIndex == 1 ? secondarySpans : tertiarySpans;
-        // Also a member that never reached a row must not stay on screen.
-        member->setVisible(!member->hiddenForMode);
-        if (member->hiddenForMode) continue;
-        rowControls.push_back(member.get());
-        rowSpans.push_back(member->getCellSpan());
-    }
-    const auto side = getSquareControlSize(*this);
-    const auto gap = getUiRowGap(*this);
-    horizontalRow->layoutModuleControls(getLocalBounds().withHeight(side), controls, spans);
-    if (secondaryRow != nullptr)
-        secondaryRow->layoutModuleControls(
-            getLocalBounds().withTrimmedTop(side + gap).withHeight(side),
-            secondaryControls, secondarySpans);
-    if (tertiaryRow != nullptr)
-    {
-        const auto bounds = getLocalBounds().withTrimmedTop(2 * (side + gap)).withHeight(side);
-        if (blockIndex == int(ava::modules::chain::blocks::Id::nst) && tertiaryControls.size() == 2)
-        {
-            // Both text fields occupy exactly three standard cells, with
-            // no reserved PROMPTS scroll tile.
-            const std::array fieldSpans{3, 3};
-            tertiaryRow->layoutModuleControls(bounds, tertiaryControls, fieldSpans);
-        }
-        else tertiaryRow->layoutModuleControls(bounds, tertiaryControls, tertiarySpans);
-    }
+    for (const auto& member : members) member->setVisible(!member->hiddenForMode);
+    const auto controls = collectModuleControls(members, {});
+    horizontalRow->layoutModuleControls(getLocalBounds(), controls);
 }
 
-void CrossoverRangePage::configureModuleScrollTile(juce::Component& block, const juce::String& caption,
+LocalContinuousControl* CrossoverRangePage::configureModuleScrollTile(juce::Component& block, const juce::String& caption,
                                                   ModuleActions actions)
 {
     HeaderControlRow* row = nullptr;
@@ -223,7 +241,9 @@ void CrossoverRangePage::configureModuleScrollTile(juce::Component& block, const
         row->setScrollLabel(caption);
         if (!includeBypass) actions.toggleBypass = {};
         row->setModuleActions(actions, "module-copy-settings", "module-paste-settings", !includeBypass);
+        return row->getScrollControl();
     }
+    return nullptr;
 }
 
 void CrossoverRangePage::groupBlockControls()
@@ -237,6 +257,47 @@ void CrossoverRangePage::groupBlockControls()
         const auto insertIndex = size_t(first - rows.begin());
         std::vector<std::unique_ptr<RowBase>> members;
         for (auto iter = first; iter != last; ++iter) members.push_back(std::move(*iter));
+        int lineBreaks = 0;
+        for (auto& member : members)
+        {
+            const bool mts = block.id == ava::modules::chain::blocks::Id::mts;
+            const bool nst = block.id == ava::modules::chain::blocks::Id::nst;
+            const bool lcr = block.id == ava::modules::chain::blocks::Id::lcr;
+            const bool delayOrPhase = block.id == ava::modules::chain::blocks::Id::delay
+                || block.id == ava::modules::chain::blocks::Id::phase;
+            // These modules have no header tiles: the grid itself breaks the lines.
+            const bool sat = block.id == ava::modules::chain::blocks::Id::sat;
+            // H2-H8: SOLO and PH on the first menu line, BYPASS on the second.
+            if (sat)
+                for (auto* child : member->getChildren())
+                    child->getProperties().set("menuFirstRow", 2);
+            const bool sibil = block.id == ava::modules::chain::blocks::Id::sibil;
+            const bool shift = block.id == ava::modules::chain::blocks::Id::shift;
+            const bool vspeed = block.id == ava::modules::chain::blocks::Id::varispeed;
+            const bool listenGainsPan = block.id == ava::modules::chain::blocks::Id::listen
+                || block.id == ava::modules::chain::blocks::Id::gain
+                || block.id == ava::modules::chain::blocks::Id::panorama
+                || block.id == ava::modules::chain::blocks::Id::balance
+                || block.id == ava::modules::chain::blocks::Id::ortho
+                || block.id == ava::modules::chain::blocks::Id::shear
+                || block.id == ava::modules::chain::blocks::Id::rect;
+            if (block.id == ava::modules::chain::blocks::Id::shear)
+                for (auto* child : member->getChildren())
+                    child->getProperties().set("menuFirstRow", 2);
+            if ((mts || nst || lcr || sat || sibil || shift) && bool(member->getProperties().getWithDefault("startNewControlRow", false)))
+            {
+                member->getProperties().set("breakRow", true);
+                ++lineBreaks;
+            }
+            if (nst && lineBreaks == 3) member->getProperties().set("cellSpan", 3);
+            // LCR: MUTE and BYPASS, one menu line each.
+            if (lcr)
+                for (auto* child : member->getChildren())
+                    child->getProperties().set("menuStackedRows", true);
+            if (!mts && !nst && !lcr && !sat && !delayOrPhase && !sibil && !shift && !vspeed && !listenGainsPan
+                && block.id != ava::modules::chain::blocks::Id::declick) continue;
+            makeTwoRowTile(*member);
+        }
         auto group = std::make_unique<ParameterGroup>( "block." + juce::String(int(block.id)), std::move(members));
         group->blockIndex = int(block.id);
         group->label = block.name;
@@ -245,10 +306,6 @@ void CrossoverRangePage::groupBlockControls()
         // Every independent CHAIN module gets the same pinned first SCROLL
         // control; wide or repeated parameter rows remain horizontally usable.
         group->enableHorizontalLayout();
-        // SATURN carries the oversampling of its row in its own third line.
-        if (block.id == ava::modules::chain::blocks::Id::mts)
-            group->secondaryRow->setFooterField(std::make_unique<ChoiceControl>(owner.valueTreeState,
-                owner.config.makeRangeParameterId(rangeIndex, "mts.oversample"), "OVERSMP"));
         rows.insert(rows.begin() + std::ptrdiff_t(insertIndex), std::move(group));
     }
 }
@@ -277,14 +334,14 @@ CrossoverRangePage::CrossoverRangePage(CrossoverModuleComponent& ownerIn,
     if (owner.config.moduleKey == "dyn")
     {
         dynRow = std::make_unique<HeaderControlRow>(*this);
-        dynRow->attach("dyn");
+        dynRow->attach("dyn", true, true);
         dynRow->setScrollLabel("DYN");
-        dynDetectRow = std::make_unique<HeaderControlRow>(*this);
-        dynDetectRow->attach("dyn-detect");
-        dynDetectRow->setScrollLabel("DETECT");
-        dynTimeRow = std::make_unique<HeaderControlRow>(*this);
-        dynTimeRow->attach("dyn-time");
-        dynTimeRow->setScrollLabel("TIME");
+        for (auto& row : rows)
+        {
+            makeTwoRowTile(*row);
+            if (bool(row->getProperties().getWithDefault("startNewControlRow", false)))
+                row->getProperties().set("breakRow", true);
+        }
     }
     refreshRows();
 }
@@ -311,7 +368,13 @@ void CrossoverRangePage::refreshExternalState()
 
 int CrossoverRangePage::getPreferredHeight() const
 {
-    if (dynRow != nullptr) return 3 * getSquareControlSize(*this) + 2 * getUiRowGap(*this);
+    if (dynRow != nullptr)
+    {
+        const auto width = moduleGridWidth(*this, getWidth());
+        const auto controls = pinToCorner(*this, collectModuleControls(rows, {}), 4, width,
+                                          int(owner.getProperties().getWithDefault("fillHeight", 0)));
+        return dynRow->measureModuleControls(width, controls);
+    }
     return measureRows(rows, 0, juce::jmax(1, getWidth() - int(getProperties().getWithDefault("contentRightInset", 0)))).y
         + 2 * (getEditorContentInset(*this) - 2 * getUiGap(*this));
 }
@@ -321,28 +384,10 @@ void CrossoverRangePage::resized()
     if (bool(getProperties().getWithDefault("flatBlocks", false))) return;
     if (dynRow != nullptr)
     {
-        std::vector<juce::Component*> controls, detectorControls, timeControls;
-        std::vector<int> controlSpans, detectorSpans, timeSpans;
-        int rowIndex = 0;
-        for (const auto& row : rows)
-        {
-            if (bool(row->getProperties().getWithDefault("startNewControlRow", false)))
-                rowIndex = juce::jmin(rowIndex + 1, 2);
-            auto& destination = rowIndex == 0 ? controls : rowIndex == 1 ? detectorControls : timeControls;
-            auto& spans = rowIndex == 0 ? controlSpans : rowIndex == 1 ? detectorSpans : timeSpans;
-            row->setVisible(!row->hiddenForMode);
-            if (row->hiddenForMode) continue;
-            destination.push_back(row.get());
-            spans.push_back(row->getCellSpan());
-        }
-
-        const auto side = getSquareControlSize(*this);
-        const auto gap = getUiRowGap(*this);
-        dynRow->layoutModuleControls(getLocalBounds().withHeight(side), controls, controlSpans);
-        dynDetectRow->layoutModuleControls(
-            getLocalBounds().withTrimmedTop(side + gap).withHeight(side), detectorControls, detectorSpans);
-        dynTimeRow->layoutModuleControls(
-            getLocalBounds().withTrimmedTop(2 * (side + gap)).withHeight(side), timeControls, timeSpans);
+        for (const auto& row : rows) row->setVisible(!row->hiddenForMode);
+        dynRow->layoutModuleControls(getLocalBounds(),
+            pinToCorner(*this, collectModuleControls(rows, {}), 4, getWidth(),
+                        int(owner.getProperties().getWithDefault("fillHeight", 0))));
         return;
     }
     for (auto& row : rows) row->setVisible(true);
@@ -381,9 +426,14 @@ void CrossoverRangePage::refreshRows()
         }
     }
     if (hidden == laidOutHidden) return;
+    const bool hadLayout = !laidOutHidden.empty();
     laidOutHidden = std::move(hidden);
     for (auto* group : groups) group->resized();
     if (dynRow != nullptr) resized();
+    if (hadLayout)
+        if (auto* editor = owner.findParentComponentOfClass<AvaAudioProcessorEditor>())
+            juce::MessageManager::callAsync([safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(editor)]
+                { if (safe != nullptr) safe->resized(); });
 }
 
 void CrossoverRangePage::parameterChanged(const juce::String& parameterID, float)
@@ -460,6 +510,7 @@ void CrossoverRangePage::addControlSpecs(const std::vector<CrossoverControlSpec>
             const auto auxiliaryId = juce::String(policy.metadata.auxiliarySuffix).isNotEmpty()
                 ? owner.config.makeRangeParameterId(rangeIndex, policy.metadata.auxiliarySuffix) : juce::String {};
             auto row = std::make_unique<ChoiceRow>(owner, rangeIndex, getCrossoverRangeParameterId(spec), auxiliaryId, spec);
+            if (juce::String(spec.suffix) == "nst.chunks") row->getProperties().set("lastColumn", true);
             row->label = spec.label;
             row->setName(spec.label);
             row->controlsInRow = spec.controlsInRow;
