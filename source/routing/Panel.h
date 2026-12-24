@@ -16,9 +16,9 @@ public:
     explicit RoutingPanel(AvaAudioProcessor& processor);
     ~RoutingPanel() override;
 
-    void setOnBack(std::function<void()> action);
-    void setOnOpenRoot(std::function<void()> action);
-    void setOnOpenInstance(std::function<void(int)> action);
+    void setOnSelectInstance(std::function<void(int)> action);
+    void setCurrentInstance(std::function<int()> provider);
+    juce::Component* findInstanceTile(int instanceId) const;
     void setOnTopologyChanged(std::function<void()> action);
     void setOnRenameRequest(std::function<void(int, const juce::String&, juce::Component&)> action);
 
@@ -31,21 +31,18 @@ private:
     class Content;
 
     void timerCallback() override;
-    void openInstance(int instanceId);
     void syncScrollControls();
     void refreshContainerVisibility();
 
     juce::AudioProcessorValueTreeState& parameters;
     UiScrollViewport viewport;
-    PushControl back { "BACK" };
     LocalContinuousControl horizontalScroll { "HSCR" };
     LocalContinuousControl verticalScroll { "VSCR" };
     int graphCenterY = 0;
     bool updatingViewport = true;
     bool restoreScrollPending = true;
     std::unique_ptr<Content> content;
-    std::function<void()> onOpenRoot;
-    std::function<void(int)> onOpenInstance;
+    std::function<void(int)> onSelectInstance;
     std::function<void()> onTopologyChanged;
     std::function<void(int, const juce::String&, juce::Component&)> onRenameRequest;
     int scrollReflowGeneration = 0;

@@ -175,6 +175,7 @@ juce::MouseCursor BoxTextButton::getMouseCursor()
 {
     static const juce::MouseCursor moveCursor(juce::MouseCursor::DraggingHandCursor);
     const bool sortHover = isEnabled() && onControlDrag != nullptr && !quickActionsOpen
+        && !bool(getProperties().getWithDefault("nothingToDrag", false))
         && (!dragFromNameOnly || getDockNameBounds().contains(getMouseXYRelative()))
         && bottomIndicatorAt(getMouseXYRelative()) < 0 && !isQuickActionButtonAt(getMouseXYRelative());
     const bool targetHover = moveTargetAvailable
@@ -265,26 +266,8 @@ void BoxTextButton::setReadoutActionRow(juce::Component& row)
     repaint();
 }
 
-void BoxTextButton::setActionAccessory(const juce::String& label, std::function<void()> action,
-                                       const juce::String& help)
-{
-    actionAccessory = std::make_unique<InternalControlButton>(label);
-    actionAccessory->setButtonText(label);
-    actionAccessory->getProperties().set("controlHelp", help);
-    actionAccessory->onClick = std::move(action);
-    addAndMakeVisible(*actionAccessory);
-    resized();
-    repaint();
-}
-
 void BoxTextButton::resized()
 {
-    if (actionAccessory != nullptr)
-    {
-        auto row = getControlTextBounds(*this, getLocalBounds());
-        row = row.removeFromBottom(getActionBounds().getHeight());
-        actionAccessory->setBounds(controlStripCell(row, 2, 3));
-    }
     if (auto* row = readoutActionRow.getComponent())
     {
         row->setBounds(getActionBounds());
@@ -328,10 +311,8 @@ juce::Rectangle<int> BoxTextButton::getDockNameBounds() const
 juce::Rectangle<int> BoxTextButton::getActionBounds() const
 {
     auto area = getControlTextBounds(*this, getLocalBounds());
-    const auto row = area.removeFromBottom(juce::jmin(juce::jmax(0, area.getHeight() - controlInnerGap),
-                                                      controlContentRowHeight(getHeight())));
-    return actionAccessory == nullptr ? row
-        : controlStripCell(row, 0, 3).getUnion(controlStripCell(row, 1, 3));
+    return area.removeFromBottom(juce::jmin(juce::jmax(0, area.getHeight() - controlInnerGap),
+                                            controlContentRowHeight(getHeight())));
 }
 
 void BoxTextButton::paintButton(juce::Graphics& graphics, const bool shouldDrawButtonAsHighlighted, const bool shouldDrawButtonAsDown)
@@ -357,8 +338,9 @@ void BoxTextButton::paintButton(juce::Graphics& graphics, const bool shouldDrawB
         const bool hover = isEnabled() && (isMouseHovering(*this, name) || dragTargetHighlighted);
         const bool pressed = isEnabled() && (pointerDown || shouldDrawButtonAsDown || confirmationFlashActive);
         juce::Colour ink;
-        const auto titleFace = paintControlTextButton(graphics, name, hover, active, pressed,
-            uiGreyLight, false, false, &ink, controlNameAccent(*this));
+        const bool chosen = bool(getProperties().getWithDefault("menuSource", false));
+        const auto titleFace = paintControlTextButton(graphics, name, hover, active || chosen, pressed,
+            uiGreyLight, chosen, false, &ink, controlNameAccent(*this));
         drawScrollableText(graphics, getProperties()["hostSlotTileTitle"].toString(), titleFace,
             makeUiFont(), juce::Justification::centred, 0.0f, ink);
         const auto instance = getProperties()["hostSlotInstanceName"].toString();
@@ -373,7 +355,9 @@ void BoxTextButton::paintButton(juce::Graphics& graphics, const bool shouldDrawB
                     uiGreyLight, false, true, &ink);
                 drawScrollableText(graphics, value, face, makeUiFont(), juce::Justification::centred, 0.0f, ink);
             };
-            drawRow(instance, instanceRow);
+            // Two rows: the parameter is in the menu, unless it has no instance to name.
+            const bool twoRows = int(getProperties().getWithDefault("tileRows", 3)) == 2;
+            drawRow(twoRows && instance.isEmpty() ? text : instance, instanceRow);
             drawRow(text, area);
         }
         return;
@@ -503,7 +487,8 @@ void BoxTextButton::paintButton(juce::Graphics& graphics, const bool shouldDrawB
         || bool(getProperties().getWithDefault("routing.instance.dragging", false)));
     juce::Colour captionColour;
     const bool readout = bool(getProperties().getWithDefault("informationalReadout", false));
-    const auto face = paintControlTextButton(graphics, textBounds, !readout && bodyHover, !readout && isEnabled() && active,
+    const bool chosen = bool(getProperties().getWithDefault("menuSource", false));
+    const auto face = paintControlTextButton(graphics, textBounds, !readout && bodyHover, !readout && isEnabled() && (active || chosen),
                                               !readout && bodyPressed, isEnabled() && !readout ? uiGreyLight : uiIndicatorDisabled,
                                               !readout && getToggleState(), readout, &captionColour,
                                               readout && !isManualControlSelected(*this) ? juce::Colours::transparentBlack : controlNameAccent(*this), isManualControlSelected(*this));

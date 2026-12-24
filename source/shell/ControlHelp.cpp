@@ -339,8 +339,6 @@ constexpr Hint identities[] {
     {"routing.containers", "Shows or hides the outlines of parallel groups"},
     {"unit-clippn", "How many times the unit output went over 0 dB"},
     {"instance-clippn", "How many times this instance output went over 0 dB"},
-    {"delete-slot", "Clears the selected slot"},
-    {"copy-slot-osc", "Copies the OSC address of this slot to the clipboard"},
     {"clip-clear", "Sets the clip counter back to zero"},
     {"unit-link-status", "Lights up when linked changes are sent or received"},
     {"Sort dock", "Turns rearranging of dock tiles on or off"},
@@ -355,7 +353,6 @@ constexpr Hint identities[] {
     {"dock-link-del", "Deletes the selected link group"},
     {"dock-collapse", "Switches between the full window and a small dock-only window"},
     {"dock-vertical", "Turns the small dock window between horizontal and vertical"},
-    {"routing-back", "Goes back from ROUTING to the main page"},
     {"about-back", "Goes back from ABOUT to the main page"},
     {"routing-vertical-scroll", "Scrolls the routing graph up and down"},
     {"routing-horizontal-scroll", "Scrolls the routing graph left and right"},
@@ -371,7 +368,7 @@ juce::String lookup(const juce::String& key, const Hint (&table)[N])
 
 juce::String conciseHint(juce::String hint)
 {
-    return uppercaseText(hint.replaceCharacters("\r\n\t", "   ").trim());
+    return uppercaseText(hint.replaceCharacters("\r\t", "  ").trim());
 }
 
 juce::String caption(const juce::String& title)
@@ -574,7 +571,12 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
     }
 
     if (id.startsWith("host-slot-"))
-        return "Drag the slot to move it";
+    {
+        // The tile has no row for the parameter it holds.
+        const juce::String gestures = "Click the name for its menu, drag it to move the slot";
+        auto* slot = dynamic_cast<BoxTextButton*>(&component);
+        return slot != nullptr && slot->getButtonText().isNotEmpty() ? slot->getButtonText() + "\n" + gestures : gestures;
+    }
     if (id.startsWith("routing.compensation."))
         return "Lowers the input of each parallel branch so that together they are not louder";
     if (id.startsWith("routing.petal."))
@@ -605,16 +607,7 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
         const auto title = caption(bool(properties.getWithDefault("rowReadout", false))
             ? text.upToFirstOccurrenceOf("\n", false, false) : text);
         if (id.startsWith("routing.instance."))
-        {
-            switch (tile->bottomIndicatorAt(point))
-            {
-                case 0: return "Silences this instance; its sidechain still receives the signal";
-                case 1: return "Lets the signal pass through this instance unprocessed";
-                case 2: return "Deletes this instance";
-                default: break;
-            }
-            return "OPEN shows this instance";
-        }
+            return "Click to select this instance, drag to move it";
         if (id.startsWith("module-type-"))
         {
             const auto purpose = lookup(title, modules);
@@ -663,9 +656,10 @@ void control_help::paint(juce::Graphics& graphics, const juce::String& text,
     graphics.reduceClipRegion(bounds);
     paintSearchField(graphics, bounds);
 
-    graphics.setColour(ava::ui_svg::textColourFor(ava::ui_svg::ColourSource::artwork));
-    graphics.setFont(makeUiFont());
-    const auto area = bounds.reduced(2 * uiGap, uiGap / 2);
-    const auto lines = juce::jmax(1, int(float(area.getHeight()) / makeUiFont().getHeight()));
-    graphics.drawFittedText(text, area, juce::Justification::centred, lines, 1.0f);
+    // Always the full UI font: a hint is at most two lines of 67 characters.
+    juce::AttributedString hint;
+    hint.setJustification(juce::Justification::centred);
+    hint.setWordWrap(juce::AttributedString::byWord);
+    hint.append(text, makeUiFont(), ava::ui_svg::textColourFor(ava::ui_svg::ColourSource::artwork));
+    hint.draw(graphics, bounds.reduced(2 * uiGap, uiGap / 2).toFloat());
 }

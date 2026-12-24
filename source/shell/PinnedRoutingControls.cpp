@@ -48,6 +48,9 @@ void AvaAudioProcessorEditor::switchPinnedRoutingInstance(const int instanceId)
         [safeRoot = juce::Component::SafePointer<AvaAudioProcessorEditor>(root), instanceId]
         {
             if (safeRoot == nullptr || safeRoot->getNavigationHost()->getDisplayedUnitView() != safeRoot.getComponent()) return;
+            // An instance is chosen to see its modules: leave ROUTING, CONNECT or ABOUT.
+            safeRoot->getNavigationHost()->getVisibleEditor()->closeViewportPage();
+            safeRoot->closeViewportPage();
             const auto state = ava::routing::readState(safeRoot->audioProcessor.getValueTreeState().state);
             if (instanceId == state.rootInstanceId)
             {
@@ -58,6 +61,38 @@ void AvaAudioProcessorEditor::switchPinnedRoutingInstance(const int instanceId)
                 [instanceId](const auto& node) { return node.id == instanceId && !node.container; });
             if (found == state.nodes.end() || safeRoot->activeInstanceId == instanceId) return;
             safeRoot->openRoutingInstance(instanceId);
+        });
+}
+
+// A click on the ROUTING page: the instance becomes the shown one, the page stays.
+void AvaAudioProcessorEditor::selectRoutingInstance(const int instanceId)
+{
+    auto* root = getNavigationHost()->getDisplayedUnitView();
+    if (root == nullptr) return;
+    // The clicked tile may belong to an instance editor that is replaced here.
+    juce::MessageManager::callAsync(
+        [safeRoot = juce::Component::SafePointer<AvaAudioProcessorEditor>(root), instanceId]
+        {
+            if (safeRoot == nullptr) return;
+            auto* host = safeRoot->getNavigationHost();
+            if (host->getDisplayedUnitView() != safeRoot.getComponent()) return;
+            const auto state = ava::routing::readState(safeRoot->audioProcessor.getValueTreeState().state);
+            const auto current = safeRoot->activeInstanceId != 0 ? safeRoot->activeInstanceId : state.rootInstanceId;
+            if (instanceId == current) return;
+            if (instanceId == state.rootInstanceId) safeRoot->closeRoutingInstance();
+            else
+            {
+                if (std::none_of(state.nodes.begin(), state.nodes.end(),
+                        [instanceId](const auto& node) { return node.id == instanceId && !node.container; })) return;
+                safeRoot->closeViewportPage();
+                safeRoot->openRoutingInstance(instanceId);
+            }
+            auto* visible = host->getVisibleEditor();
+            visible->showUnitPage(UnitPage::routing);
+            if (visible->routingPanel == nullptr) return;
+            visible->routingPanel->restoreUiState(); // the same place of the graph
+            if (auto* tile = visible->routingPanel->findInstanceTile(instanceId))
+                visible->showControlMenu(*tile);
         });
 }
 
@@ -522,7 +557,7 @@ void AvaAudioProcessorEditor::selectUnit(uint64_t session)
     previous.reset();
     // Navigate to the regular page on a newly selected UNIT, not a restored
     // ABOUT popup that would hide the fixed navigation/search row.
-    if (auto* visible = getVisibleEditor(); visible->hasUnitPage())
+    if (auto* visible = getVisibleEditor(); visible->unitPage != UnitPage::main)
         visible->showUnitPage(UnitPage::main);
     if (pinnedRoutingDragSourceId != 0)
     {

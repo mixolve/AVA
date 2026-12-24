@@ -234,6 +234,9 @@ void AvaAudioProcessorEditor::ensureUnitPresets()
 
 void AvaAudioProcessorEditor::togglePresets()
 {
+    // Under ABOUT or CONNECT the presets may be open already: show them.
+    if (hasViewportPage()) presetsOpen = false;
+    closeViewportPage();
     presetsOpen = !presetsOpen;
     if (presetsOpen)
     {

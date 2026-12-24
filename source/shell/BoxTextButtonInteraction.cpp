@@ -210,7 +210,7 @@ void BoxTextButton::mouseUp(const juce::MouseEvent& event)
     repaint();
     if (bool(getProperties().getWithDefault("moduleCatalogTile", false))) updateMouseCursor();
 
-    if ((hasMenuEntries() || bool(getProperties().getWithDefault("rowReadout", false)))
+    if ((hasMenuEntries() || !menuButtons.empty() || bool(getProperties().getWithDefault("rowReadout", false)))
         && !event.mods.isAnyModifierKeyDown() && !event.mouseWasDraggedSinceMouseDown()
         && getDockNameBounds().contains(event.getPosition())
         && getDockNameBounds().contains(event.getMouseDownPosition()))

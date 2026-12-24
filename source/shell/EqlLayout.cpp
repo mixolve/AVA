@@ -450,7 +450,10 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks()
             juce::MessageManager::callAsync([safe, ownerBand, ownerUid]
             {
                 if (safe != nullptr && safe->audioProcessor.getSelectedCrossoverRange() == ownerBand)
+                    {
+                    safe->closeViewportPage();
                     safe->selectModule(ownerUid);
+                    }
             });
         };
         LocalContinuousControl* header = nullptr;

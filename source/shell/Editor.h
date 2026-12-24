@@ -217,13 +217,6 @@ public:
                           const juce::String& copyId = "module-copy-settings",
                           const juce::String& pasteId = "module-paste-settings",
                           bool permanentFooter = false);
-    struct ScrollAction
-    {
-        juce::String label, componentId;
-        std::function<void()> trigger;
-        std::function<bool()> isActive = {};
-    };
-    void setScrollActions(ScrollAction first, ScrollAction second, bool permanentFooter = false);
     // `pinned` stays beside MENU; the others are on the MENU page.
     void setNameAction(std::function<void()> action);
     // A second setting in the third line of the scroll tile.
@@ -234,7 +227,6 @@ public:
                           const juce::String& copyId, const juce::String& pasteId,
                           ParameterField::BottomAction about, ParameterField::BottomAction help);
     bool containsTarget(const juce::Component* target) const;
-    void setScrollActionEnabled(const juce::String& label, bool enabled);
     void repaintScrollAction(const juce::String& label);
     int measureModuleControls(int width, std::span<const ModuleControlItem> controls) const;
     int layoutModuleControls(juce::Rectangle<int> bounds, std::span<const ModuleControlItem> controls);
@@ -333,7 +325,12 @@ private:
     juce::Identifier controlSelectionStateKey(const juce::Component& component) const;
     struct PresetsSection;
     enum class UnitPage { main, about, routing, anaSnapshots, linking };
-    bool hasUnitPage() const noexcept { return unitPage != UnitPage::main; }
+    // ABOUT, CONNECT and ROUTING only take the place of the modules in the viewport.
+    bool hasViewportPage() const noexcept 
+    { return unitPage == UnitPage::about || unitPage == UnitPage::linking || unitPage == UnitPage::routing; }
+    bool hasUnitPage() const noexcept { return unitPage != UnitPage::main && !hasViewportPage(); }
+    void closeViewportPage() { if (hasViewportPage()) showUnitPage(UnitPage::main); }
+    void layoutLinkingPage();
     void showUnitPage(UnitPage page);
     void layoutUnitPage(juce::Rectangle<int> bounds);
     void openRoutingInstance(int instanceId);
@@ -356,7 +353,6 @@ public:
                         std::function<juce::String()> valueToText = {},
                         std::function<void()> resetAction = {},
                         juce::Component* anchorComponent = nullptr);
-    void setReturnToRoutingAction(std::function<void()> action);
     void configureReaperSidechainControl(ChoiceControl&);
 private:
     void dismissTextPrompt();
@@ -470,6 +466,7 @@ private:
     AvaAudioProcessorEditor* getVisibleEditor() const noexcept;
     void syncPinnedRoutingScrollControl();
     void switchPinnedRoutingInstance(int instanceId);
+    void selectRoutingInstance(int instanceId);
     void bindPinnedNavigationDrag(BoxTextButton& tile, uint64_t id);
     void handlePinnedRoutingDrag(uint64_t sourceId, const juce::MouseEvent& event, bool released);
     void persistPinnedUnitOrder(const std::vector<uint64_t>& ids);
@@ -521,15 +518,15 @@ private:
     std::unique_ptr<LocalChoiceControl> unitDockSizeControl;
     std::unique_ptr<SquareTextLabel> unitSampleRateLabel, clipCountControl, instanceClipCountControl, linkStatusControl;
     std::array<std::unique_ptr<BoxTextButton>, AvaAudioProcessor::hostAutomationSlotCount> hostSlotButtons;
+    // DEL and ADR of every slot, shown in the menu cell.
+    std::array<std::pair<std::unique_ptr<InternalControlButton>, std::unique_ptr<InternalControlButton>>,
+               AvaAudioProcessor::hostAutomationSlotCount> hostSlotMenuButtons;
     std::array<std::unique_ptr<FilterSection>, EqlModuleProcessor::maxFilterCount> filterSections;
     juce::AudioProcessorValueTreeState* boundEqlState = nullptr;
     BackgroundClickComponent linkingContent;
     HeaderControlRow slotsRow {linkingContent};
     HeaderControlRow linkingRow {linkingContent};
     UiScrollViewport linkingViewport;
-    std::unique_ptr<PushControl> linkingBackControl;
-    std::unique_ptr<LocalContinuousControl> linkingVerticalScrollControl;
-    void syncLinkingVerticalScrollControl();
     int getVerticalScrollMaximum() const;
     UiScrollViewport filterViewport;
     BackgroundClickComponent moduleContent;
@@ -652,7 +649,6 @@ private:
     bool presetsOpen = false, presetLoadPending = false;
     std::shared_ptr<juce::FileChooser> presetFolderChooser;
     int unitNavigationScroll = 0, instanceNavigationScroll = 0;
-    std::function<void()> returnToRoutingAction;
     int activeInstanceId = 0;
     int routingInstanceId = 0;
     std::unique_ptr<OscPanel> oscPanel;

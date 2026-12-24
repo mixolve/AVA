@@ -3,11 +3,6 @@
 #include "../shell/ChoiceControl.h"
 #include "../shell/EditorStateSchema.h"
 
-void AvaAudioProcessorEditor::setReturnToRoutingAction(std::function<void()> action)
-{
-    returnToRoutingAction = std::move(action);
-}
-
 void AvaAudioProcessorEditor::openRoutingInstance(const int instanceId)
 {
     if (audioProcessor.isRoutingInstance())
@@ -21,16 +16,6 @@ void AvaAudioProcessorEditor::openRoutingInstance(const int instanceId)
         return;
 
     auto replacement = std::make_unique<AvaAudioProcessorEditor>(*instance, instanceId, this);
-    replacement->setReturnToRoutingAction(
-        [safeEditor = juce::Component::SafePointer<AvaAudioProcessorEditor>(this)]
-        {
-            juce::MessageManager::callAsync([safeEditor]
-            {
-                if (safeEditor != nullptr)
-                    safeEditor->closeRoutingInstance();
-            });
-        });
-
     addChildComponent(*replacement);
     replacement->setBounds(getLocalBounds());
 

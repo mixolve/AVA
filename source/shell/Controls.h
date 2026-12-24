@@ -214,6 +214,9 @@ public:
     juce::String getStatusTitle() const { return statusTitle; }
     juce::Button* getClearButton() const noexcept;
     bool isNameOnly() const { return int(getProperties().getWithDefault("tileRows", 3)) == 1; }
+    bool isTwoRows() const { return int(getProperties().getWithDefault("tileRows", 3)) == 2; }
+    // Two values side by side in the second row.
+    bool splitsValueRow() const { return bool(getProperties().getWithDefault("splitValueRow", false)); }
     // The name row and the value of a status tile.
     juce::String getStatusName() const
     { return statusTitle.isNotEmpty() ? statusTitle : juce::StringArray::fromLines(getText())[0]; }
@@ -253,7 +256,7 @@ public:
     void resized() override
     {
         juce::Label::resized();
-        if (clearButton != nullptr) clearButton->setVisible(!isNameOnly());
+        if (clearButton != nullptr) clearButton->setVisible(!isNameOnly() && !isTwoRows());
         if (clearButton != nullptr)
             clearButton->setBounds(getInternalControlStrip(*this, getLocalBounds()));
     }
@@ -298,9 +301,12 @@ public:
             remaining.removeFromTop(controlInnerGap);
             const auto lines = juce::StringArray::fromLines(text);
             const bool twoValues = lines.size() > 1;
+            // A two row tile shows its first value, or both in one line; the rest is in the menu.
+            const bool halves = twoValues && isTwoRows() && splitsValueRow();
             const std::array<juce::Rectangle<int>, 3> rows { first,
-                remaining, getInternalControlStrip(*this, getLocalBounds()) };
-            for (int i = 0; i < (twoValues ? 3 : 2); ++i)
+                halves ? controlStripCell(remaining, 0, 2) : remaining,
+                halves ? controlStripCell(remaining, 1, 2) : getInternalControlStrip(*this, getLocalBounds()) };
+            for (int i = 0; i < (twoValues && (halves || !isTwoRows()) ? 3 : 2); ++i)
             {
                 juce::Colour ink;
                 const bool active = i != 0 && statusActivity[static_cast<size_t>(i - 1)];
@@ -565,17 +571,24 @@ public:
         return bottomIndicatorVisible[size_t(index)] && bottomIndicators[size_t(index)].write != nullptr
             ? bottomIndicatorLabels[size_t(index)] : juce::String();
     }
+    // Buttons that stand only in the menu cell.
+    void addMenuButton(juce::Button& button) { menuButtons.emplace_back(&button); }
+    const std::vector<juce::Component::SafePointer<juce::Button>>& getMenuButtons() const noexcept { return menuButtons; }
+    HostSlotGesture::Assignment getMenuSlotAssignment(int index) const
+    {
+        const auto& assign = bottomIndicators[size_t(index)].slotAssignment;
+        return assign ? assign() : HostSlotGesture::Assignment{};
+    }
     int getMenuState(int index) const
     { return bottomIndicators[size_t(index)].state(); }
     void toggleMenuEntry(int index) { if (getMenuState(index) >= 0) bottomIndicators[size_t(index)].toggle(); }
     bool hasMenuEntries() const
     { return getMenuCaption(0).isNotEmpty() || getMenuCaption(1).isNotEmpty() || getMenuCaption(2).isNotEmpty(); }
+    std::vector<juce::Component::SafePointer<juce::Button>> menuButtons;
     void refreshBottomIndicatorStates();
     void mirrorReadoutIndicators(BoxTextButton& source);
     // Optional independent push buttons in the second row of a readout tile.
     void setReadoutActionRow(juce::Component& row);
-    // A second button in the action row: the main one keeps two thirds.
-    void setActionAccessory(const juce::String& label, std::function<void()> action, const juce::String& help);
     void resized() override;
     juce::MouseCursor getMouseCursor() override;
 
@@ -612,7 +625,6 @@ private:
     juce::Component::SafePointer<juce::Component> readoutActionRow;
     bool isQuickIndicator(int index) const;
     juce::Rectangle<int> getQuickActionBounds() const;
-    std::unique_ptr<InternalControlButton> actionAccessory;
     ClickOnRelease clickOnRelease = ClickOnRelease::withFlash;
     std::array<ValueBoxComponent::BottomIndicator, 3> bottomIndicators;
     std::array<int, 3> lastBottomIndicatorStates { -2, -2, -2 };

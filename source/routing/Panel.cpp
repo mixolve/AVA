@@ -144,6 +144,7 @@ class RoutingPanel::Content final : public juce::Component
         SlideDirection direction = SlideDirection::down;
         std::optional<SlideOrigin> origin;
         std::unique_ptr<BoxTextButton> name;
+        std::unique_ptr<InternalControlButton> rename; // stands in the menu cell
         std::unique_ptr<RoutingPetal> addSerial;
         std::unique_ptr<RoutingPetal> addParallel;
         std::unique_ptr<RoutingPetal> addSerialBefore;
@@ -165,12 +166,12 @@ class RoutingPanel::Content final : public juce::Component
 
 public:
     Content(AvaAudioProcessor& processorIn,
-            std::function<void(int, const juce::String&)> openActionIn,
+            std::function<void(int)> selectActionIn,
             std::function<void(int, const juce::String&, juce::Component&)> renameActionIn,
             std::function<void()> topologyChangedIn,
             std::function<void()> layoutChangedIn)
         : processor(processorIn), state(processorIn.getValueTreeState()),
-          openAction(std::move(openActionIn)),
+          selectAction(std::move(selectActionIn)),
           renameAction(std::move(renameActionIn)),
           topologyChanged(std::move(topologyChangedIn)),
           layoutChanged(std::move(layoutChangedIn))
@@ -291,6 +292,14 @@ public:
     }
 
     bool containersVisible() const noexcept { return showContainers; }
+
+    // The instance whose modules are shown: its tile is white.
+    std::function<int()> currentInstance;
+    juce::Component* findInstanceTile(int id) const
+    {
+        const auto found = controls.find(id);
+        return found != controls.end() ? found->second.name.get() : nullptr;
+    }
 
     void applyContainerClipVisibility()
     {
@@ -439,7 +448,10 @@ public:
             instance.appearance->onUpdate = [this, id] { updateInstanceAppearance(id); repaint(); scheduleRetiredCleanup(); };
             instance.name = makeButton(label);
             instance.name->setComponentID("routing.instance." + juce::String(id));
-            instance.name->getProperties().set("pageCornerArrow", true);
+            instance.name->getProperties().set("tileRows", 1);
+            instance.name->getProperties().set("menuOnlyFooter", true);
+            instance.name->getProperties().set("menuButtonsFirst", true); // RN MT / BP DL
+            instance.name->setClickOnRelease(BoxTextButton::ClickOnRelease::withoutFlash);
             instance.name->getProperties().set("editControlCaption", true);
             instance.name->setDragRequiresControl(false);
             instance.name->setDragFromNameOnly(true);
@@ -478,10 +490,14 @@ public:
                 [this] { return ava::routing::getInstanceCount(displayedState) > 1 ? 0 : -1; },
                 [removeAction](bool) { removeAction(); }
             }, "DL");
-            instance.name->setActionAccessory("RN", [this, id, button = instance.name.get()]
+            instance.rename = std::make_unique<InternalControlButton>("RN");
+            instance.rename->setButtonText("RN");
+            instance.rename->getProperties().set("controlHelp", "Renames this instance");
+            instance.rename->onClick = [this, id, button = instance.name.get()]
             {
                 if (renameAction) renameAction(id, getDisplayNameFor(id), *button);
-            }, "Renames this instance");
+            };
+            instance.name->addMenuButton(*instance.rename);
             if (ava::routing::getInstanceCount(displayedState) > 1)
             {
                 instance.name->onControlDragStarted = [this, id]
@@ -501,7 +517,7 @@ public:
             instance.addSerialBefore = makePetal();
             instance.addParallelBefore = makePetal();
             configureAddActions(instance, id);
-            instance.name->onClick = [this, id, label]
+            instance.name->onClick = [this, id]
             {
                 if (moveSourceId != 0)
                 {
@@ -512,8 +528,8 @@ public:
                         notifyTopologyChanged();
                     }
                 }
-                else if (openAction != nullptr)
-                    openAction(id, label);
+                else if (selectAction != nullptr)
+                    selectAction(id);
             };
 
             instance.revealBody->addAndMakeVisible(*instance.name);
@@ -812,8 +828,10 @@ private:
 
     void updateBypassPrompts()
     {
+        const int current = currentInstance != nullptr ? currentInstance() : 0;
         for (auto& [id, instance] : controls)
         {
+            instance.name->setSelectionHighlighted(id == current);
             const auto value = getBypassValue(id);
             instance.name->setFillColour(juce::Colour(value >= 0.5f ? 0xff222222 : 0xff444444));
             instance.name->refreshBottomIndicatorStates();
@@ -1078,7 +1096,7 @@ private:
         const auto child = measureGroup(node->serialNext, width);
         if (node->container) return child;
         return { width + 2 * petalExtent + (child.width == 0 ? 0 : serialGap + child.width),
-                 juce::jmax(width + 2 * petalExtent, child.height) };
+                 juce::jmax(instanceHeight + 2 * petalExtent, child.height) };
     }
 
     Size measureGroupBody(const int firstId, const int width) const
@@ -1125,6 +1143,8 @@ private:
 
     int groupHeaderHeight() const { return juce::jmax(2 * getUiGap(*this), getCompactControlSize(*this) / 2 + 2 * controlBlockHeaderButtonInset); }
 
+    static constexpr int instanceHeight = tileHeightForRows(1); // the name alone
+
     int instanceSize() const
     {
         return getSquareControlSize(*this);
@@ -1145,20 +1165,20 @@ private:
 
         const auto branch = measureBranch(id, width);
         const auto nameX = petalExtent + x;
-        const auto nameY = petalExtent + y + (branch.height - width - 2 * petalExtent) / 2;
+        const auto nameY = petalExtent + y + (branch.height - instanceHeight - 2 * petalExtent) / 2;
         const juce::Rectangle<int> target { nameX - petalExtent, nameY - petalExtent,
-                                            width + 2 * petalExtent, width + 2 * petalExtent };
+                                            width + 2 * petalExtent, instanceHeight + 2 * petalExtent };
         found->second.fullBounds = interpolateBounds(found->second.startBounds, target, found->second.hasStartBounds);
-        found->second.name->setBounds(petalExtent, petalExtent, width, width);
+        found->second.name->setBounds(petalExtent, petalExtent, width, instanceHeight);
         locations[id] = found->second.fullBounds.reduced(petalExtent);
         auto placePetal = [&target](RoutingPetal& petal, const juce::Rectangle<int> bounds, RoutingPetal::Side side)
         {
             petal.setSide(side);
             petal.setBounds(bounds.translated(-target.getX(), -target.getY()));
         };
-        const juce::Rectangle<int> rightAdd(nameX + width + petalGap, nameY, petalThickness, width);
-        const juce::Rectangle<int> bottomAdd(nameX, nameY + width + petalGap, width, petalThickness);
-        const juce::Rectangle<int> leftAdd(nameX - petalExtent, nameY, petalThickness, width);
+        const juce::Rectangle<int> rightAdd(nameX + width + petalGap, nameY, petalThickness, instanceHeight);
+        const juce::Rectangle<int> bottomAdd(nameX, nameY + instanceHeight + petalGap, width, petalThickness);
+        const juce::Rectangle<int> leftAdd(nameX - petalExtent, nameY, petalThickness, instanceHeight);
         const juce::Rectangle<int> topAdd(nameX, nameY - petalExtent, width, petalThickness);
         placePetal(*found->second.addSerial, rightAdd, RoutingPetal::Side::right);
         placePetal(*found->second.addSerialBefore, leftAdd, RoutingPetal::Side::left);
@@ -1467,7 +1487,7 @@ private:
 
     AvaAudioProcessor& processor;
     juce::AudioProcessorValueTreeState& state;
-    std::function<void(int, const juce::String&)> openAction;
+    std::function<void(int)> selectAction;
     std::function<void(int, const juce::String&, juce::Component&)> renameAction;
     std::function<void()> topologyChanged;
     std::function<void()> layoutChanged;
@@ -1495,9 +1515,9 @@ private:
 RoutingPanel::RoutingPanel(AvaAudioProcessor& processor)
     : parameters(processor.getValueTreeState()),
       content(std::make_unique<Content>(processor,
-          [this] (const int id, const juce::String&)
+          [this] (const int id)
           {
-              openInstance(id);
+              if (onSelectInstance) onSelectInstance(id);
           },
           [this] (int id, const juce::String& label, juce::Component& anchor)
           {
@@ -1526,13 +1546,6 @@ RoutingPanel::RoutingPanel(AvaAudioProcessor& processor)
     viewport.setViewedComponent(content.get(), false);
     viewport.setWantsKeyboardFocus(false);
     addAndMakeVisible(viewport);
-    back.setComponentID("routing-back");
-    back.getProperties().set("unitPageBack", true);
-    back.setBypassIndicatorVisible(false);
-    back.getProperties().set("disableDockSelection", true);
-    back.getProperties().set("foregroundOccluder", true);
-    back.getProperties().set("controlHelp", "Goes back to the main page");
-    addAndMakeVisible(back);
     const auto addScrollControl = [this](LocalContinuousControl& control, viewport_scroll::Axis axis,
                                           const char* id, const char* help)
     {
@@ -1540,6 +1553,8 @@ RoutingPanel::RoutingPanel(AvaAudioProcessor& processor)
         control.getProperties().set("disableDockSelection", true);
         control.getProperties().set("foregroundOccluder", true);
         control.getProperties().set("controlHelp", help);
+        control.getProperties().set("tileRows", 2);
+        control.getProperties().set("menuOnlyFooter", true);
         control.onValueChanged = [this, &control, axis]
         {
             viewport_scroll::scroll(viewport, control, axis);
@@ -1577,19 +1592,20 @@ RoutingPanel::~RoutingPanel()
     viewport.setViewedComponent(nullptr, false);
 }
 
-void RoutingPanel::setOnBack(std::function<void()> action)
+void RoutingPanel::setOnSelectInstance(std::function<void(int)> action)
 {
-    back.onTrigger = std::move(action);
+    onSelectInstance = std::move(action);
 }
 
-void RoutingPanel::setOnOpenRoot(std::function<void()> action)
+void RoutingPanel::setCurrentInstance(std::function<int()> provider)
 {
-    onOpenRoot = std::move(action);
+    content->currentInstance = std::move(provider);
+    content->refresh();
 }
 
-void RoutingPanel::setOnOpenInstance(std::function<void(int)> action)
+juce::Component* RoutingPanel::findInstanceTile(int instanceId) const
 {
-    onOpenInstance = std::move(action);
+    return content->findInstanceTile(instanceId);
 }
 
 void RoutingPanel::setOnTopologyChanged(std::function<void()> action)
@@ -1600,18 +1616,6 @@ void RoutingPanel::setOnTopologyChanged(std::function<void()> action)
 void RoutingPanel::setOnRenameRequest(std::function<void(int, const juce::String&, juce::Component&)> action)
 {
     onRenameRequest = std::move(action);
-}
-
-void RoutingPanel::openInstance(const int instanceId)
-{
-    if (instanceId == ava::routing::readState(parameters.state).rootInstanceId)
-    {
-        if (onOpenRoot != nullptr)
-            onOpenRoot();
-        return;
-    }
-
-    if (onOpenInstance != nullptr) onOpenInstance(instanceId);
 }
 
 bool RoutingPanel::cancelMoveMode()
@@ -1660,11 +1664,11 @@ void RoutingPanel::resized()
     const auto contentHeight = content->getPreferredHeight();
     const auto canvas = getLocalBounds();
     viewport.setBounds(canvas);
-    back.setBounds(0, 0, juce::jmin(side, canvas.getWidth()), juce::jmin(side, canvas.getHeight()));
 
     const auto right = canvas.withTrimmedLeft(juce::jmax(0, canvas.getWidth() - side));
-    verticalScroll.setBounds(right.withHeight(juce::jmin(side, right.getHeight())));
-    horizontalScroll.setBounds(right.withTrimmedTop(juce::jmax(0, right.getHeight() - side)));
+    constexpr int line = tileHeightForRows(2);
+    verticalScroll.setBounds(right.withHeight(juce::jmin(line, right.getHeight())));
+    horizontalScroll.setBounds(right.withTrimmedTop(juce::jmax(0, right.getHeight() - line)));
 
     const auto canvasWidth = canvas.getWidth();
     const auto canvasHeight = canvas.getHeight();

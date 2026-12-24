@@ -47,6 +47,9 @@ public:
         std::function<void()> click;
         std::function<bool()> active, enabled;
         std::function<juce::String()> title {}; // a name that changes with the state
+        bool passive = false; // only shows a state
+        std::function<void(juce::Point<int>)> drop {}; // the button can be dragged onto something
+        std::function<HostSlotGesture::Assignment()> slot {}; // Ctrl+Shift+click puts it into a host slot
     };
     std::vector<MenuItem> getMenuItems();
     ParameterField* getMenuField() const noexcept { return menuValue.get(); }

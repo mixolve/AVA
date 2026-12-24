@@ -418,7 +418,7 @@ private:
 class AboutPanel final : public juce::Component
 {
 public:
-    explicit AboutPanel(juce::String text, std::function<void()> onBack)
+    explicit AboutPanel(juce::String text)
         : document(std::move(text))
     {
         viewport.setName("about-viewport");
@@ -438,33 +438,25 @@ public:
             viewport_scroll::sync(scroll, viewport, viewport_scroll::Axis::vertical);
         };
         addChildComponent(scroll);
-        back.setComponentID("about-back");
-        back.setBypassIndicatorVisible(false);
-        back.getProperties().set("disableDockSelection", true);
-        back.getProperties().set("unitPageBack", true);
-        back.getProperties().set("controlHelp", "Goes back to the main page");
-        back.onTrigger = std::move(onBack);
-        addAndMakeVisible(back);
+        scroll.getProperties().set("tileRows", 2);
+        scroll.getProperties().set("menuOnlyFooter", true);
     }
     ~AboutPanel() override { viewport.setViewedComponent(nullptr, false); }
     void resized() override
     {
         const auto gap = getUiGap(*this);
         const auto side = getSquareControlSize(*this);
+        const auto line = tileHeightForRows(2);
         const auto bounds = getLocalBounds();
-        back.setBounds(bounds.getX(), bounds.getY(),
-                       juce::jmin(side, bounds.getWidth()), juce::jmin(side, bounds.getHeight()));
         // ABOUT content starts at the top and stays centred on the page: the
-        // VSCR column on the right is mirrored by an equal one under BACK.
+        // VSCR column on the right is mirrored by an equal empty one.
         auto viewportBounds = bounds;
-        viewportBounds.removeFromLeft(gap);
-        viewportBounds.removeFromRight(gap);
         document.fitQr(juce::jmax(1, viewportBounds.getWidth()), viewportBounds.getHeight());
         const bool overflow = document.getPreferredHeight(juce::jmax(1, viewportBounds.getWidth())) > viewportBounds.getHeight();
         scroll.setVisible(overflow);
         if (overflow)
         {
-            scroll.setBounds(viewportBounds.removeFromRight(side).withHeight(juce::jmin(side, bounds.getHeight())));
+            scroll.setBounds(viewportBounds.removeFromRight(side).withHeight(juce::jmin(line, bounds.getHeight())));
             viewportBounds.removeFromRight(gap);
             viewportBounds.removeFromLeft(side + gap);
         }
@@ -477,12 +469,10 @@ private:
     AboutDocument document;
     UiScrollViewport viewport;
     LocalContinuousControl scroll { "VSCR" };
-    PushControl back { "BACK" };
 };
 }
 
-std::unique_ptr<juce::Component> makeAboutPanel(juce::String markdownText,
-                                                std::function<void()> onBack)
+std::unique_ptr<juce::Component> makeAboutPanel(juce::String markdownText)
 {
-    return std::make_unique<AboutPanel>(std::move(markdownText), std::move(onBack));
+    return std::make_unique<AboutPanel>(std::move(markdownText));
 }

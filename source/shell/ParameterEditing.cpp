@@ -444,12 +444,20 @@ std::vector<ParameterField::MenuItem> ParameterField::getMenuItems()
                 return safe != nullptr && safe->getToggleState();
             },
             [safe] { return safe != nullptr && safe->isEnabled(); },
-            [safe] { return safe != nullptr ? safe->getButtonText() : juce::String(); }});
+            [safe] { return safe != nullptr ? safe->getButtonText() : juce::String(); },
+            bool(button.getProperties().getWithDefault("passiveBottomAction", false))});
+        if (auto* internal = dynamic_cast<InternalControlButton*>(&button); internal != nullptr && internal->onDrop)
+            items.back().drop = [safe](juce::Point<int> screen)
+            {
+                auto* original = dynamic_cast<InternalControlButton*>(safe.getComponent());
+                if (original != nullptr && original->onDrop) original->onDrop(screen);
+            };
     };
     if (bottomAccessory != nullptr && !bool(getProperties().getWithDefault("middleBandSolo", false)))
         addButton(*bottomAccessory);
     for (auto& button : bottomActions)
-        if (!bool(button->getProperties().getWithDefault("passiveBottomAction", false)))
+        if (!bool(button->getProperties().getWithDefault("passiveBottomAction", false))
+            || bool(getProperties().getWithDefault("menuPassiveActions", false)))
             addButton(*button);
     for (auto& button : menuButtons)
         if (button != nullptr) addButton(*button);

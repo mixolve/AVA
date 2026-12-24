@@ -59,12 +59,17 @@ OscPanel::OscPanel(Actions actionsIn) : actions(std::move(actionsIn))
         return actions.setSettings(settings);
     };
     addAndMakeVisible(*outputHostControl);
+    for (auto* control : getControls())
+    {
+        control->getProperties().set("tileRows", 2);
+        control->getProperties().set("menuOnlyFooter", true);
+    }
     refresh();
 }
 
 std::array<juce::Component*, 4> OscPanel::getControls() const noexcept
 {
-    return { enableControl.get(), outputHostControl.get(), inputPortControl.get(), outputPortControl.get() };
+    return { enableControl.get(), inputPortControl.get(), outputPortControl.get(), outputHostControl.get() };
 }
 
 void OscPanel::refresh()
@@ -84,7 +89,11 @@ void OscPanel::refreshStatusRow(ChoiceField& field) const
     const juce::String label = actions.isInputPortBusy() ? "BUSY" : "FREE";
     for (auto* child : field.getChildren())
         if (bool(child->getProperties().getWithDefault("passiveBottomAction", false)))
-            if (auto* button = dynamic_cast<juce::Button*>(child); button != nullptr && button->getButtonText() == label)
+            if (auto* button = dynamic_cast<juce::Button*>(child))
+            {
+                if (button->getButtonText() != label) button->setButtonText(label);
                 return;
+            }
+    field.getProperties().set("menuPassiveActions", true); // FREE or BUSY is read in the menu
     field.setBottomActions({{label, {}, {}, -1, true}});
 }

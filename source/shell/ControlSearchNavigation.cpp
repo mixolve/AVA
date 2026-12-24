@@ -114,7 +114,7 @@ std::vector<ControlSearchEntry> AvaAudioProcessorEditor::findControls(const juce
             else if (component.getName() == "unit-clippn" || component.getName() == "instance-clippn")
                 append("CLIPPING / CLEAR", path.joinIntoString(" / ") + " / CLIPPING / CLEAR", component);
             else if (component.getName() == "unit-link-status")
-                append("LINK ACTIVITY / RCVED / SENT", path.joinIntoString(" / ") + " / LINK ACTIVITY / RCVED / SENT", component);
+                append("LINK ACTIVITY / RCV / SNT", path.joinIntoString(" / ") + " / LINK ACTIVITY / RCV / SNT", component);
             return;
         }
         const auto searchVisibleOnly = bool(component.getProperties().getWithDefault("searchVisibleChildrenOnly", false));
@@ -192,7 +192,7 @@ void AvaAudioProcessorEditor::navigateToSearchResult(ControlSearchEntry result)
         repaint();
         return;
     }
-    if (hasUnitPage()) showUnitPage(UnitPage::main);
+    if (unitPage != UnitPage::main) showUnitPage(UnitPage::main);
 
     // Reveal the module owning the result before exposing its own internal controls.
     int moduleUid = -1;

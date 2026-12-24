@@ -200,6 +200,8 @@ void AvaAudioProcessorEditor::selectModule(int uid)
 
 void AvaAudioProcessorEditor::openModuleCell(int cell)
 {
+    if (hasViewportPage()) pendingModuleCell = -1;
+    closeViewportPage();
     const auto band = audioProcessor.getSelectedCrossoverRange();
     if (pendingModuleBand == band && pendingModuleCell == cell)
     {
@@ -219,6 +221,8 @@ void AvaAudioProcessorEditor::openModuleCell(int cell)
 
 void AvaAudioProcessorEditor::toggleSplits()
 {
+    if (hasViewportPage()) splitsOpen = false;
+    closeViewportPage();
     pendingModuleCell = -1;
     splitsOpen = !splitsOpen;
     presetsOpen = false;

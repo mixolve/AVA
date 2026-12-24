@@ -53,11 +53,13 @@ void AvaAudioProcessorEditor::updateHostSlotMoveTargets()
         const bool assigned = audioProcessor.getHostSlotTargetId(index).isNotEmpty();
         const auto target = assigned && hostSlotMoveSourceIndex >= 0 && index != hostSlotMoveSourceIndex;
         const auto source = index == hostSlotMoveSourceIndex;
+        const auto& [remove, address] = hostSlotMenuButtons[size_t(index)];
+        if (remove != nullptr) remove->setEnabled(assigned && index < AvaAudioProcessor::assignableHostSlotCount);
+        if (address != nullptr) address->setEnabled(assigned);
         for(auto* cell:{hostSlotButtons[size_t(index)].get()})
         {
             if(cell==nullptr)continue;
-            cell->setEnabled(assigned);
-            cell->setSelectionHighlighted(assigned && index == selectedHostSlot);
+            cell->getProperties().set("nothingToDrag", !assigned);
             const auto highlighted=assigned && (source || (target && bool(cell->getProperties().getWithDefault("osc.move.hovered",false))));
             if(!target)cell->getProperties().set("osc.move.hovered",false);
             cell->getProperties().set("osc.move.highlighted", highlighted);
@@ -67,10 +69,6 @@ void AvaAudioProcessorEditor::updateHostSlotMoveTargets()
             cell->setState(highlighted?juce::Button::buttonOver:juce::Button::buttonNormal);
         }
     }
-    slotsRow.setScrollActionEnabled("DEL", juce::isPositiveAndBelow(selectedHostSlot, AvaAudioProcessor::assignableHostSlotCount)
-        && audioProcessor.getHostSlotTargetId(selectedHostSlot).isNotEmpty());
-    slotsRow.setScrollActionEnabled("ADR", juce::isPositiveAndBelow(selectedHostSlot, AvaAudioProcessor::hostAutomationSlotCount)
-        && audioProcessor.getHostSlotTargetId(selectedHostSlot).isNotEmpty());
     refreshHostSlotClipboardState();
 }
 
@@ -86,11 +84,7 @@ void AvaAudioProcessorEditor::refreshHostSlotClipboardState()
         const auto address = audioProcessor.getHostSlotOscAddress(selectedHostSlot);
         matches = address.isNotEmpty() && juce::SystemClipboard::getTextFromClipboard() == address;
     }
-    if (hostSlotClipboardMatches != matches)
-    {
-        hostSlotClipboardMatches = matches;
-        slotsRow.repaintScrollAction("ADR");
-    }
+    hostSlotClipboardMatches = matches; // the menu cell reads it by itself
 }
 
 void AvaAudioProcessorEditor::cancelHostSlotMove()
@@ -109,6 +103,10 @@ void AvaAudioProcessorEditor::applyHostSlotMove(const int destinationIndex)
     if (sourceIndex != destinationIndex)
         moveHostSlotAssignment(sourceIndex, destinationIndex - sourceIndex);
     else updateHostSlotMoveTargets();
+    // An open menu follows the parameter to its new slot.
+    if (auto& moved = hostSlotButtons[size_t(sourceIndex)]; sourceIndex != destinationIndex && moved != nullptr
+        && bool(moved->getProperties().getWithDefault("menuSource", false)))
+        showControlMenu(static_cast<juce::Component&>(*hostSlotButtons[size_t(destinationIndex)]));
     clearKeyboardFocus(*this);
 }
 

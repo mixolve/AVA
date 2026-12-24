@@ -40,6 +40,8 @@ std::unique_ptr<SquareTextLabel> makeLinkReadout(const juce::String& title)
     label->setColour(juce::Label::outlineColourId, uiGreyLight);
     label->setJustificationType(juce::Justification::centred);
     label->getProperties().set("disableDockSelection", true);
+    label->getProperties().set("tileRows", 2);
+    label->getProperties().set("menuOnlyFooter", true);
     label->setWantsKeyboardFocus(false);
     return label;
 }
@@ -147,28 +149,8 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     setWantsKeyboardFocus(true);
     setMouseClickGrabsKeyboardFocus(false);
     routingPanel = std::make_unique<RoutingPanel>(audioProcessor.getRoutingOwner());
-    routingPanel->setOnOpenRoot([this]
-    {
-        showUnitPage(UnitPage::main);
-        if (returnToRoutingAction != nullptr) returnToRoutingAction();
-    });
-    routingPanel->setOnOpenInstance([this] (const int id)
-    {
-        showUnitPage(UnitPage::main);
-        if (audioProcessor.isRoutingInstance())
-        {
-            // Switch instances through the owner, asynchronously: replacing
-            // the current instance editor synchronously would destroy this
-            // routing callback while it is executing.
-            if (auto* owner = getUnitView())
-                juce::MessageManager::callAsync(
-                    [safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(owner), id]
-                    {
-                        if (safe != nullptr) safe->openRoutingInstance(id);
-                    });
-        }
-        else openRoutingInstance(id);
-    });
+    routingPanel->setCurrentInstance([this] { return audioProcessor.getRoutingInstanceId(); });
+    routingPanel->setOnSelectInstance([this] (int id) { selectRoutingInstance(id); });
     routingPanel->setOnTopologyChanged([this]
     {
         if (audioProcessor.isRoutingInstance())
@@ -187,7 +169,11 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
                             && (selected == topology.rootInstanceId
                                 || std::none_of(topology.nodes.begin(), topology.nodes.end(),
                                     [selected] (const auto& node) { return node.id == selected; })))
+                        {
+                            // The shown instance was deleted on the ROUTING page: stay on it.
                             safe->closeRoutingInstance();
+                            safe->showUnitPage(UnitPage::routing);
+                        }
                         safe->audioProcessor.synchronizeRouting();
                     });
             return;
@@ -218,29 +204,18 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     unitMainRow.attach("unit-main");
     unitMainRow.setScrollLabel("UNIT");
     routingPanel->setName("unit-routing");
-    routingPanel->setOnBack([this] { showUnitPage(UnitPage::main); });
     addChildComponent(*routingPanel);
 
     linkingRow.attach("unit-links");
     linkingRow.setScrollLabel("LINKING");
     slotsRow.attach("host-slots");
     slotsRow.setScrollLabel("SLOTS");
-    slotsRow.setScrollActions({"DEL", "delete-slot", [this]
+    for (auto* row : {&linkingRow, &slotsRow})
     {
-        if (juce::isPositiveAndBelow(selectedHostSlot, AvaAudioProcessor::assignableHostSlotCount))
-            clearHostSlot(selectedHostSlot);
-    }}, {"ADR", "copy-slot-osc", [this]
-    {
-        if (!juce::isPositiveAndBelow(selectedHostSlot, AvaAudioProcessor::hostAutomationSlotCount)) return;
-        const auto address = audioProcessor.getHostSlotOscAddress(selectedHostSlot);
-        if (address.isNotEmpty())
-        {
-            juce::SystemClipboard::copyTextToClipboard(address);
-            refreshHostSlotClipboardState();
-        }
-    }, [this] { return hostSlotClipboardMatches; }}, true);
-    slotsRow.setScrollActionEnabled("DEL", false);
-    slotsRow.setScrollActionEnabled("ADR", false);
+        row->useViewportScroll();
+        row->getScrollControl()->getProperties().set("tileRows", 2);
+        row->getScrollControl()->getProperties().set("menuOnlyFooter", true);
+    }
     linkingContent.setName("linking-content");
     linkingContent.getProperties().set("searchVisibleChildrenOnly", true);
     linkingViewport.setName("unit-linking");
@@ -248,24 +223,6 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     linkingViewport.setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::never);
     linkingViewport.setWantsKeyboardFocus(false);
     addChildComponent(linkingViewport);
-    linkingBackControl = std::make_unique<PushControl>("BACK");
-    linkingBackControl->setComponentID("linking-back");
-    linkingBackControl->getProperties().set("unitPageBack", true);
-    linkingBackControl->getProperties().set("disableDockSelection", true);
-    linkingBackControl->getProperties().set("controlHelp", "Goes back to the main page");
-    linkingBackControl->setBypassIndicatorVisible(false);
-    linkingBackControl->onTrigger = [this] { showUnitPage(UnitPage::main); };
-    addChildComponent(*linkingBackControl);
-    linkingVerticalScrollControl = std::make_unique<LocalContinuousControl>("VSCR");
-    linkingVerticalScrollControl->setComponentID("linking-vertical-scroll");
-    linkingVerticalScrollControl->getProperties().set("disableDockSelection", true);
-    linkingVerticalScrollControl->onValueChanged = [this]
-    {
-        viewport_scroll::scroll(linkingViewport, *linkingVerticalScrollControl, viewport_scroll::Axis::vertical);
-    };
-    viewport_scroll::enableClickSteps(*linkingVerticalScrollControl, linkingViewport, viewport_scroll::Axis::vertical);
-    linkingViewport.onViewChanged = [this] { syncLinkingVerticalScrollControl(); };
-    addChildComponent(*linkingVerticalScrollControl);
     OscPanel::Actions oscActions;
     oscActions.getSettings = [this] { return audioProcessor.getOscSettings(); };
     oscActions.setSettings = [this] (const OscSettings& settings)
@@ -489,12 +446,17 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     };
 
     configureUnitLinkActions(*unitNumberControl);
+    unitNumberControl->getProperties().set("tileRows", 2);
+    unitNumberControl->getProperties().set("menuOnlyFooter", true);
     linkingRow.content.addAndMakeVisible(*unitNumberControl);
 
     linkStatusControl = std::make_unique<SquareTextLabel>();
     linkStatusControl->setName("unit-link-status");
     linkStatusControl->setStatusTitle("LSTATE");
-    linkStatusControl->setText("RCVED\nSENT", juce::dontSendNotification);
+    linkStatusControl->setText("RCV\nSNT", juce::dontSendNotification);
+    linkStatusControl->getProperties().set("splitValueRow", true);
+    linkStatusControl->getProperties().set("tileRows", 2);
+    linkStatusControl->getProperties().set("menuOnlyFooter", true);
     linkStatusControl->getProperties().set("unitWideDockControl", true);
     linkStatusControl->setColour(juce::Label::outlineColourId, uiGreyLight);
     linkStatusControl->setJustificationType(juce::Justification::centred);
@@ -528,8 +490,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
 
     restoreEditorStateFromValueTree();
 
-    aboutPanel = makeAboutPanel(shell_setup_support::getMixolveInfoMarkdown(),
-        [this] { showUnitPage(UnitPage::main); });
+    aboutPanel = makeAboutPanel(shell_setup_support::getMixolveInfoMarkdown());
     aboutPanel->setName("about");
     addChildComponent(*aboutPanel);
     windowDragHandle = std::make_unique<SidebarFocusHandle>();
@@ -543,7 +504,8 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
         return [this, page]
         {
             if (isDockOnly()) setDockOnly(false);
-            showUnitPage(page);
+            // CONNECT and ROUTING have no BACK: their own tile closes them again.
+            showUnitPage(hasViewportPage() && unitPage == page ? UnitPage::main : page);
         };
     };
     // Two page tiles: the name opens the page.
@@ -827,5 +789,14 @@ void AvaAudioProcessorEditor::showControlMenu(juce::Component& tile)
                     if (safe->pinnedRoutingButtonIds[i] == id) return safe->pinnedRoutingButtons[i].get();
                 return nullptr;
             };
+    // So are the instances of the ROUTING page.
+    if (const auto id = tile.getComponentID(); id.startsWith("routing.instance."))
+        again = [safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(host),
+                 instance = id.getTrailingIntValue()]() -> juce::Component*
+        {
+            auto* visible = safe != nullptr ? safe->getVisibleEditor() : nullptr;
+            return visible != nullptr && visible->routingPanel != nullptr && visible->unitPage == UnitPage::routing
+                ? visible->routingPanel->findInstanceTile(instance) : nullptr;
+        };
     menu->show(tile, std::move(again));
 }

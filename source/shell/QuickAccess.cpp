@@ -359,7 +359,7 @@ juce::String dockReadoutText(AvaAudioProcessor& processor, const juce::var& meta
         return juce::String(static_cast<juce::int64>(processor.getRoutingOwner().getGlobalClipCount()));
     if (id == "instance-clippn")
         return juce::String(static_cast<juce::int64>(processor.getInstanceClipCount()));
-    if (id == "unit-link-status") return "RCVED\nSENT";
+    if (id == "unit-link-status") return "RCV\nSNT";
     if (id == "sample-rate")
     {
         const auto rate = processor.getRoutingOwner().getSampleRate();
@@ -417,6 +417,7 @@ std::unique_ptr<juce::Component> makeDockReadout(AvaAudioProcessor& processor, c
         {
             control->setName(id);
             control->setStatusTitle(id == "unit-clippn" ? "CL-UNIT" : id == "instance-clippn" ? "CL-INS" : "LSTATE");
+            if (id == "unit-link-status") control->getProperties().set("splitValueRow", true);
             control->getProperties().set("unitWideDockControl", id != "instance-clippn");
             if (id == "unit-clippn")
                 control->setStatusClearAction([root = &processor.getRoutingOwner()] { root->clearGlobalClipCount(); },
@@ -1271,6 +1272,8 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
         {
             auto control = std::make_unique<SquareTextLabel>();
             control->setText(readout->getText(), juce::dontSendNotification);
+            if (bool(readout->getProperties().getWithDefault("splitValueRow", false)))
+                control->getProperties().set("splitValueRow", true);
             control->setFont(readout->getFont());
             control->setJustificationType(readout->getJustificationType());
             control->setColour(juce::Label::outlineColourId, readout->findColour(juce::Label::outlineColourId));

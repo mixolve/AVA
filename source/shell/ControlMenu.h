@@ -5,6 +5,8 @@
 #include "ParameterControl.h"
 #include "ToggleGridControl.h"
 
+#include <algorithm>
+
 // MENU: the top left cell. A click on a control's name shows that control's
 // extra buttons here; the control itself keeps them on its MENU button too.
 class ControlMenu final : public juce::Component, private juce::Timer
@@ -147,11 +149,17 @@ private:
             const auto caption = tile->getMenuCaption(index);
             // MUTE and BYPASS stay on the tile itself.
             if (caption.isEmpty() || caption == "MUTE" || caption == "BYPASS") continue;
-            const auto help = caption == "TOL" ? "Moves it one place to the left" : caption == "TOR" ? "Moves it one place to the right" : "";
+            const auto help = caption == "TOL" ? "Moves it one place to the left" : caption == "TOR" ? "Moves it one place to the right"
+                : !tile->getComponentID().startsWith("routing.instance.") ? ""
+                : caption == "MT" ? "Silences this instance; its sidechain still receives the signal"
+                : caption == "BP" ? "Lets the signal pass through this instance unprocessed"
+                : caption == "DL" ? "Deletes this instance" : "";
             items.push_back({caption, help,
                 [safe, index] { if (safe != nullptr) safe->toggleMenuEntry(index); },
                 [safe, index] { return safe != nullptr && safe->getMenuState(index) == 1; },
                 [safe, index] { return safe != nullptr && safe->getMenuState(index) >= 0; }});
+            items.back().slot = [safe, index]
+            { return safe != nullptr ? safe->getMenuSlotAssignment(index) : HostSlotGesture::Assignment{}; };
         }
         return items;
     }
@@ -284,10 +292,10 @@ private:
         else if (auto* readout = dynamic_cast<SquareTextLabel*>(field))
         {
             // One row per line of the status value.
-            if (readout->isNameOnly())
+            if (readout->isNameOnly() || (readout->isTwoRows() && !readout->splitsValueRow()))
             {
                 const auto lines = juce::StringArray::fromLines(readout->getStatusValue());
-                for (int line = 0; line < lines.size(); ++line)
+                for (int line = readout->isTwoRows() ? 1 : 0; line < lines.size(); ++line)
                 {
                     auto text = std::make_unique<InternalControlButton>("value", InternalControlButton::Mode::indicator);
                     syncs.push_back([safe = juce::Component::SafePointer<SquareTextLabel>(readout),
@@ -311,6 +319,10 @@ private:
         else if (auto* tile = dynamic_cast<BoxTextButton*>(field))
         {
             shown = tileItems(tile);
+            for (const auto& button : tile->getMenuButtons())
+                if (button != nullptr) addButtonItem(*button);
+            if (bool(tile->getProperties().getWithDefault("menuButtonsFirst", false)))
+                std::rotate(shown.begin(), shown.end() - std::ptrdiff_t(tile->getMenuButtons().size()), shown.end());
             if (auto* provider = dynamic_cast<MenuSource*>(tile->getParentComponent()))
             {
                 for (auto* button : provider->getMenuButtons()) addButtonItem(*button);
@@ -322,7 +334,14 @@ private:
         }
         for (size_t index = 0; index < shown.size(); ++index)
         {
-            auto button = std::make_unique<InternalControlButton>(shown[index].caption);
+            auto button = std::make_unique<InternalControlButton>(shown[index].caption,
+                shown[index].passive ? InternalControlButton::Mode::indicator : InternalControlButton::Mode::action);
+            if (shown[index].drop)
+            {
+                button->onDrop = shown[index].drop;
+                button->setMouseCursor(juce::MouseCursor::DraggingHandCursor);
+            }
+            if (shown[index].slot) button->slotAssignment = shown[index].slot;
             button->setButtonText(shown[index].caption);
             button->getProperties().set("controlHelp", shown[index].help);
             button->onClick = [safe = juce::Component::SafePointer<ControlMenu>(this), index]

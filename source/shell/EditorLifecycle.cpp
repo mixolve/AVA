@@ -277,9 +277,8 @@ void AvaAudioProcessorEditor::updateControlHelp()
     }
     // With no hinted element under the pointer, show the modifier gestures.
     if (hint.isEmpty())
-        hint = "ctrl+click: name = dock/undock, value = reset\n"
-               "ctrl+shift+click = slot/unslot, shift+click = step back\n"
-               "shift+drag/scroll = fine, click some names = switch view";
+        hint = "CTRL+CLICK: NAME = DOCK, VALUE = RESET, CTRL+SHIFT+CLICK = SLOT\n"
+               "SHIFT+CLICK = BACK, SHIFT+DRAG/SCROLL = FINE, NAME CLICK = VIEW";
     if (hint != controlHelpText)
     {
         controlHelpText = std::move(hint);
@@ -290,11 +289,10 @@ void AvaAudioProcessorEditor::updateControlHelp()
 
 juce::Rectangle<int> AvaAudioProcessorEditor::getControlHelpBounds() const
 {
-    // Over the dock row, or at the bottom edge when the dock is hidden.
+    // Exactly over the dock tiles, whether the dock is shown or not.
     const auto gap = getUiGap(*this);
-    const auto height = getSquareControlSize(*this);
-    const auto y = shouldShowDock() ? quickAccessStrip.getY() + gap : getHeight() - gap - height;
-    return {gap, y, juce::jmax(0, getWidth() - 2 * gap), height};
+    const auto strip = getDockStripHeight();
+    return {gap, getHeight() - strip + gap, juce::jmax(0, getWidth() - 2 * gap), strip - 2 * gap};
 }
 
 void AvaAudioProcessorEditor::paintControlHelpOverlay(juce::Graphics& graphics)
@@ -327,6 +325,7 @@ bool AvaAudioProcessorEditor::keyPressed(const juce::KeyPress& key)
     if (hasUnitPage()) return false;
     if (key.isKeyCode(juce::KeyPress::escapeKey))
     {
+        if (hasViewportPage()) { closeViewportPage(); return true; }
         if (splitsOpen) { toggleSplits(); return true; }
         if (presetsOpen) { togglePresets(); return true; }
         if (pendingModuleCell < 0) return false;

@@ -171,6 +171,8 @@ void AvaAudioProcessorEditor::setupShellControls()
         slotButton->setComponentID("host-slot-name-" + juce::String(slotIndex + 1));
         slotButton->getProperties().set("hostSlotTileTitle", slotTitle);
         slotButton->getProperties().set("disableDockSelection", true);
+        slotButton->getProperties().set("tileRows", 2);
+        slotButton->getProperties().set("menuOnlyFooter", true);
         slotButton->setTextJustification(juce::Justification::centred);
         slotButton->setButtonText({});
         slotButton->onClick = [this, slotIndex]
@@ -190,6 +192,26 @@ void AvaAudioProcessorEditor::setupShellControls()
                 handleHostSlotControlDrag(event, released);
             };
         }
+
+        auto& [remove, address] = hostSlotMenuButtons[static_cast<size_t>(slotIndex)];
+        remove = std::make_unique<InternalControlButton>("delete-slot");
+        remove->setButtonText("DELETE");
+        remove->getProperties().set("controlHelp", "Clears this slot");
+        remove->onClick = [this, slotIndex] { clearHostSlot(slotIndex); };
+        address = std::make_unique<InternalControlButton>("copy-slot-osc");
+        address->setButtonText("ADDRESS");
+        address->getProperties().set("controlHelp", "Copies the OSC address of this slot to the clipboard");
+        address->onClick = [this, slotIndex]
+        {
+            const auto text = audioProcessor.getHostSlotOscAddress(slotIndex);
+            if (text.isEmpty()) return;
+            selectedHostSlot = slotIndex;
+            juce::SystemClipboard::copyTextToClipboard(text);
+            refreshHostSlotClipboardState();
+        };
+        address->readActive = [this, slotIndex] { return hostSlotClipboardMatches && selectedHostSlot == slotIndex; };
+        slotButton->addMenuButton(*remove);
+        slotButton->addMenuButton(*address);
 
         slotsRow.content.addAndMakeVisible(*slotButton);
         hostSlotButtons[static_cast<size_t>(slotIndex)] = std::move(slotButton);

@@ -141,7 +141,11 @@ void AvaAudioProcessorEditor::addMainHeaderTabs(HeaderControlRow& row,
                      tab("I", MainHeaderPage::instance, "Shows the INST column")});
 
     ParameterField::BottomAction about {"A", [this]
-        { getNavigationHost()->getVisibleEditor()->showUnitPage(UnitPage::about); }};
+        {
+            auto* editor = getNavigationHost()->getVisibleEditor();
+            editor->showUnitPage(editor->unitPage == UnitPage::about ? UnitPage::main : UnitPage::about);
+        },
+        [this] { return getNavigationHost()->getVisibleEditor()->unitPage == UnitPage::about; }};
     about.help = "About: version and licences";
     ParameterField::BottomAction help {"?", [this]
         {
@@ -183,8 +187,8 @@ void AvaAudioProcessorEditor::updateSectionStates()
     const bool linkingVisibilityChanged = linkingViewport.isVisible() != showLinking;
     linkingViewport.setVisible(showLinking);
     if (linkingVisibilityChanged) refreshHostSlotClipboardState();
-    setComponentVisible(linkingBackControl.get(), showLinking);
-    setComponentVisible(linkingVerticalScrollControl.get(), showLinking);
+    if (connectControl != nullptr) connectControl->setSelectionHighlighted(showLinking);
+    if (opens1Control != nullptr) opens1Control->setSelectionHighlighted(showPage && unitPage == UnitPage::routing);
     updateInstanceScrollLabel();
 
     const auto modulePageVisible = !hasUnitPage();
@@ -200,7 +204,7 @@ void AvaAudioProcessorEditor::updateSectionStates()
         updateMainHeaderVisibility();
         return;
     }
-    moduleContent.setVisible(true);
+    moduleContent.setVisible(!hasViewportPage());
     filterViewport.setVisible(true);
     updateMainHeaderVisibility();
     updateEqlSectionStates(activeFilterCount);
