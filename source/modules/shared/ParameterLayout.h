@@ -25,7 +25,6 @@ struct ControlPolicy
 {
     ControlMetadata metadata;
     bool visible = true, enabled = true;
-    int cellSpan = 1;
     juce::StringArray choices;
     NumericPresentation presentation;
     const char* title = nullptr;

@@ -1,4 +1,3 @@
-#include "../shell/ViewportScrollControl.h"
 #include "../shell/ToggleGridControl.h"
 #include "Editor.h"
 #include "Page.h"
@@ -24,40 +23,13 @@ CrossoverModuleComponent::CrossoverModuleComponent(Config configIn)
     jassert(config.rangeControls.empty()
             || (config.makeRangeParameterId != nullptr && config.getControlPolicy != nullptr));
 
-    // One tile holds one setting, whichever module listed them: a paired second
-    // one follows in its own tile.
-    std::vector<CrossoverControlSpec> single;
-    single.reserve(config.rangeControls.size());
-    for (auto spec : config.rangeControls)
-    {
-        const auto* second = std::exchange(spec.secondSuffix, nullptr);
-        single.push_back(spec);
-        if (second == nullptr) continue;
-        const bool isChoice = spec.kind == ControlKind::choice
-            && dynamic_cast<juce::AudioParameterChoice*>(
-                   valueTreeState.getParameter(config.makeRangeParameterId(0, second))) != nullptr;
-        CrossoverControlSpec other;
-        other.kind = isChoice ? ControlKind::choice : ControlKind::parameter;
-        other.suffix = second;
-        other.label = spec.secondLabel;
-        other.decimals = spec.secondDecimals;
-        other.hasTopGap = false;
-        other.sourceRangeIndex = spec.sourceRangeIndex;
-        other.controlsInRow = spec.controlsInRow;
-        other.blockIndex = spec.blockIndex;
-        single.push_back(other);
-    }
-    config.rangeControls = std::move(single);
-
     if (config.moduleKey.isNotEmpty())
         setName("module-" + config.moduleKey);
     // MODULES' thumbs belong to their scrolling controls rather than the
     // outer editor overlay; otherwise the two repaint paths can show different frames.
     getProperties().set("paintRangeLocally", config.moduleKey == "chain" || config.moduleKey == "dyn");
 
-    const auto requiresCrossoverState = config.showCrossoverControls || config.showCrossoverNavigation || config.showCrossoverSolo;
-
-    if (requiresCrossoverState)
+    if (config.ownsCrossover)
     {
         jassert(config.makeCrossoverParameterId != nullptr);
         jassert(config.makeCrossoverSoloParameterId != nullptr);
@@ -74,10 +46,10 @@ CrossoverModuleComponent::CrossoverModuleComponent(Config configIn)
 
     for (size_t rangeIndex = 0; rangeIndex < numRanges; ++rangeIndex)
     {
-        auto* parameter = requiresCrossoverState
+        auto* parameter = config.ownsCrossover
             ? dynamic_cast<juce::RangedAudioParameter*>(valueTreeState.getParameter(config.makeCrossoverSoloParameterId(rangeIndex)))
             : nullptr;
-        jassert(! requiresCrossoverState || parameter != nullptr);
+        jassert(! config.ownsCrossover || parameter != nullptr);
         soloParameters[rangeIndex] = parameter;
 
         if (parameter != nullptr && parameter->getValue() >= 0.5f)
@@ -91,13 +63,12 @@ CrossoverModuleComponent::CrossoverModuleComponent(Config configIn)
                 manualSoloMask[rangeIndex] = true;
         }
 
-        auto page = makeCrossoverRangePage(*this, rangeIndex);
-        rangePages[rangeIndex] = std::move(page);
+        rangePages[rangeIndex] = makeCrossoverRangePage(*this, rangeIndex);
     }
 
     visibleRangeIndex = juce::jmin(visibleRangeIndex, getActiveRangeCount() - 1);
 
-    if (config.showCrossoverNavigation)
+    if (config.ownsCrossover)
     {
         bandChoiceControl = std::make_unique<ToggleGridControl>("BCHOOSE", "Chooses which frequency band the modules below belong to", 3);
         for (size_t range = 0; range < numRanges; ++range)
@@ -109,41 +80,18 @@ CrossoverModuleComponent::CrossoverModuleComponent(Config configIn)
             bandChoiceButtons[range] = &bandChoiceControl->add(std::move(button));
         }
         addAndMakeVisible(*bandChoiceControl);
-        if (config.showCrossoverSolo)
+        bandSoloControl = std::make_unique<ToggleGridControl>("BSOLOS", "Plays only the chosen frequency bands", 3);
+        for (size_t range = 0; range < numRanges; ++range)
         {
-            bandSoloControl = std::make_unique<ToggleGridControl>("BSOLOS", "Plays only the chosen frequency bands", 3);
-            for (size_t range = 0; range < numRanges; ++range)
-            {
-                auto button = std::make_unique<AccessoryButton>(juce::String(int(range + 1)));
-                button->bindParameter(valueTreeState, config.makeCrossoverSoloParameterId(range));
-                button->onClick = [this, range] { toggleManualSolo(range); };
-                bandSoloButtons[range] = &bandSoloControl->add(std::move(button));
-            }
-            addAndMakeVisible(*bandSoloControl);
+            auto button = std::make_unique<AccessoryButton>(juce::String(int(range + 1)));
+            button->bindParameter(valueTreeState, config.makeCrossoverSoloParameterId(range));
+            button->onClick = [this, range] { toggleManualSolo(range); };
+            bandSoloButtons[range] = &bandSoloControl->add(std::move(button));
         }
+        addAndMakeVisible(*bandSoloControl);
+        crossoverSettingsControls = makeCrossoverSettingsControls(*this);
     }
-
-    if (config.showCrossoverControls) crossoverSettingsControls = makeCrossoverSettingsControls(*this);
     updateSoloState();
-
-    pageViewport.setInterceptsMouseClicks(false, true);
-    pageViewport.setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::never);
-    pageViewport.setWantsKeyboardFocus(false);
-    pageViewport.setName("viewport");
-    addAndMakeVisible(pageViewport);
-    pageScroll = std::make_unique<LocalContinuousControl>("VSCR");
-    pageScroll->setComponentID("crossover-page-scroll");
-    pageScroll->getProperties().set("disableDockSelection", true);
-    pageScroll->onValueChanged = [this]
-    {
-        viewport_scroll::scroll(pageViewport, *pageScroll, viewport_scroll::Axis::vertical);
-    };
-    viewport_scroll::enableClickSteps(*pageScroll, pageViewport, viewport_scroll::Axis::vertical);
-    pageViewport.onViewChanged = [this]
-    {
-        viewport_scroll::sync(*pageScroll, pageViewport, viewport_scroll::Axis::vertical);
-    };
-    addChildComponent(*pageScroll);
 
     updateRangeNavigation();
     updatePageVisibility();
@@ -162,8 +110,8 @@ CrossoverModuleComponent::CrossoverModuleComponent(Config configIn)
                 if (spec.kind == ControlKind::readout)
                 {
                     uiDependentParameterIds.addIfNotAlreadyThere(config.makeRangeParameterId(range, spec.suffix));
-                    if (spec.modeSuffix != nullptr && spec.modeSuffix[0] != '\0')
-                        uiDependentParameterIds.addIfNotAlreadyThere(config.makeRangeParameterId(range, spec.modeSuffix));
+                    if (spec.flipSuffix[0] != '\0')
+                        uiDependentParameterIds.addIfNotAlreadyThere(config.makeRangeParameterId(range, spec.flipSuffix));
                 }
             }
     }
@@ -188,27 +136,17 @@ LocalContinuousControl* CrossoverModuleComponent::configureModuleScrollTile(cons
     return nullptr;
 }
 
-std::vector<juce::Component*> CrossoverModuleComponent::getMainControls()
+std::vector<juce::Component*> CrossoverModuleComponent::getBandControls() const
 {
-    getProperties().set("sharedMainControls", true);
-    pageViewport.setViewedComponent(nullptr, false);
-
     std::vector<juce::Component*> controls;
     if (bandChoiceControl != nullptr) controls.push_back(bandChoiceControl.get());
     if (bandSoloControl != nullptr) controls.push_back(bandSoloControl.get());
     return controls;
 }
 
-std::array<juce::Component*, 2> CrossoverModuleComponent::getMainSyncControls() const
+InstanceControls CrossoverModuleComponent::getInstanceControls() const
 {
-    return crossoverSettingsControls != nullptr ? crossoverSettingsControls->getMainSyncControls()
-                                            : std::array<juce::Component*, 2> {};
-}
-
-InstanceMainRows CrossoverModuleComponent::getInstanceMainRows() const
-{
-    return crossoverSettingsControls != nullptr
-        ? crossoverSettingsControls->getInstanceMainRows() : InstanceMainRows{};
+    return crossoverSettingsControls != nullptr ? crossoverSettingsControls->getInstanceControls() : InstanceControls {};
 }
 
 std::vector<juce::Component*> CrossoverModuleComponent::getSplitControls() const
@@ -229,21 +167,16 @@ CrossoverModuleComponent::~CrossoverModuleComponent()
     observedState.removeListener(this);
     for (const auto& id : observedParameterIds) valueTreeState.removeParameterListener(id, this);
     saveUiState();
-    pageViewport.setViewedComponent(nullptr, false);
 }
 
 std::vector<std::pair<int, juce::Component*>> CrossoverModuleComponent::independentBlocks(juce::Component& parent, int width)
 {
-    getProperties().set("flatBlocks", true);
-    pageViewport.setViewedComponent(nullptr, false);
     for (auto& page : rangePages)
-        if (auto* range = dynamic_cast<CrossoverRangePage*>(page.get())) range->hideIndependentBlocks();
+        if (auto* range = dynamic_cast<CrossoverRangePage*>(page.get())) range->hideBlocks();
     if (auto* range = dynamic_cast<CrossoverRangePage*>(getCurrentPageComponent()))
         return range->independentBlocks(parent, width);
     return {};
 }
-
-using namespace crossover_ui;
 
 size_t CrossoverModuleComponent::getActiveSplitCount() const
 {

@@ -5,6 +5,11 @@
 namespace ava::modules::mts {
 using namespace ava::modules::chain::parameters;
 inline constexpr auto parameterCatalog = std::to_array<SlotDefinition>({
+    {ParameterSlot::combCount, {"comb.count", ParameterType::floating, 0, 100, 1, 0, "", 0, "comb.count.bypass"}, {"MTS", "BANDS"}},
+    {ParameterSlot::combCountBypass, {"comb.count.bypass", ParameterType::boolean, 0, 1, 1, 0, ""}, {"MTS / BANDS", "BYPASS"}},
+    {ParameterSlot::combShift, {"comb.shift", ParameterType::floating, -50, 50, 0.01f, 0, "", 0, "comb.shift.bypass"}, {"MTS", "SHIFT"}},
+    {ParameterSlot::combShiftBypass, {"comb.shift.bypass", ParameterType::boolean, 0, 1, 1, 0, ""}, {"MTS / SHIFT", "BYPASS"}},
+    {ParameterSlot::combMix, {"comb.mix", ParameterType::floating, 0, 100, 0.01f, 100, "%", 2, "comb.count.bypass"}, {"MTS", "MIX"}},
     {ParameterSlot::mtsSide, {"mts.side", ParameterType::floating, 0, 24, 0.01f, 0, "dB", 2, "mts.side.bypass"}, {"MTS", "BIAS"}},
     {ParameterSlot::mtsSideMid, {"mts.side-mid", ParameterType::floating, 0, 100, 0.01f, 0, "%", 2}, {"MTS / BIAS", "MID"}},
     {ParameterSlot::mtsSideBalance, {"mts.side-balance", ParameterType::boolean, 0, 1, 1, 1, ""}, {"MTS / BIAS", "BALANCE"}},

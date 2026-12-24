@@ -6,7 +6,6 @@
 
 #include <JuceHeader.h>
 
-#include <limits>
 #include <optional>
 
 namespace crossover_ui
@@ -50,10 +49,6 @@ inline std::optional<bool> validateStateProperty(const juce::ValueTree& state,
         return hasExactIntegerValue(state.getProperty(visibleRangeId),
                                     0,
                                     static_cast<int>(ava::crossover::Splitter::numRanges - 1));
-
-    const auto pageScrollId = makeStatePropertyId(moduleKey, "page_scroll_y");
-    if (property == pageScrollId)
-        return hasExactIntegerValue(state.getProperty(pageScrollId), 0, std::numeric_limits<int>::max());
 
     for (size_t rangeIndex = 0; rangeIndex < ava::crossover::Splitter::numRanges; ++rangeIndex)
     {

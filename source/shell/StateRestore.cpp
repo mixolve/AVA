@@ -339,11 +339,7 @@ bool AvaAudioProcessor::restoreStateInformation(const void* data,
         // nodes; it never tears down and reconstructs the whole UNIT.
         if (ava::routing::readState(currentState) != ava::routing::readState(restoredState))
         {
-            auto nextRuntime = std::make_shared<ava::routing::Runtime>(*this, routingRuntime.get());
-            nextRuntime->synchronize(parameters.state);
-            if (currentSampleRate > 0.0)
-                nextRuntime->prepare(currentSampleRate, preparedBlockSize, routingChannelCount);
-            routingRuntime = std::move(nextRuntime);
+            rebuildRoutingRuntime();
             structuralChanged = graphChanged = true;
         }
         if (restoredState.getProperty(ava::routing::processorStatesKey)

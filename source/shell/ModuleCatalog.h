@@ -28,7 +28,6 @@ public:
         actions.addHeaderTabs(row);
         for (const auto& description : module_order::descriptions)
         {
-            if (description.id == module_order::retired) continue;
             auto tile = makeButton(description.name);
             tile->setComponentID("module-type-" + juce::String(description.id));
             tile->getProperties().set("controlHelp", "Add this module to the selected empty cell");
@@ -58,6 +57,20 @@ public:
         for (const auto& [uid, header] : moduleHeaders)
             if (header != nullptr) headers.emplace(uid, header);
         layoutCells();
+    }
+
+    // The host can bypass a module without a new layout.
+    template <typename IsBypassed>
+    void refreshBypassedNames(IsBypassed&& isBypassed)
+    {
+        for (auto& [uid, header] : headers)
+        {
+            if (header == nullptr) continue;
+            const bool bypassed = isBypassed(uid);
+            if (bool(header->getProperties().getWithDefault("moduleBypassed", false)) == bypassed) continue;
+            header->getProperties().set("moduleBypassed", bypassed);
+            for (auto* child : header->getChildren()) child->repaint();
+        }
     }
 
     int layoutPicker(int width, int visibleHeight)
@@ -233,7 +246,7 @@ private:
     BackgroundClickComponent block;
     HeaderControlRow row {block, true};
     juce::Component picker;
-    std::array<std::unique_ptr<BoxTextButton>, module_order::descriptions.size()> pickerTiles;
+    std::array<std::unique_ptr<BoxTextButton>, ava::module_stack::typeCount> pickerTiles;
     std::array<Cell, ava::module_stack::maximumSlotsPerBand> cells;
     ava::module_stack::Order slots;
     std::map<int, juce::Component::SafePointer<LocalContinuousControl>> headers;

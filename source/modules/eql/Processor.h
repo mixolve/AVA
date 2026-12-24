@@ -270,6 +270,7 @@ private:
     juce::dsp::FFT phaseFirFft { phaseFirOrder };
     std::array<FilterDesignState, maxFilterCount> cachedFilterStates {};
     juce::AudioBuffer<float> filterProcessBufferA;
+    void blendFilterBuffers(juce::AudioBuffer<float>& target, int channels, double blend) const noexcept;
     juce::AudioBuffer<float> filterProcessBufferB;
     int preparedNumChannels = 2;
     double currentSampleRate = 0.0;

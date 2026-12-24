@@ -1,23 +1,23 @@
-#include "Processor.h"
+#include "Comb.h"
 #include "../shared/DspUtilities.h"
 #include <cmath>
 #include <algorithm>
-namespace ava::modules::chain::dsp {
-void CombProcessor::prepare(double rate) {
+namespace ava::modules::mts {
+void Comb::prepare(double rate) {
     sampleRate=rate>0?rate:44100.;
     engine.prepare(sampleRate);
     split.prepare({sampleRate,512u,2u});topSplit.prepare({sampleRate,512u,2u});
     for(auto& channel:dryBuffer)channel.assign(size_t(engine.getLatencySamples()),0.);
     resetComb();smoothedMix=targetMix;ramp=0;
 }
-void CombProcessor::reset() {resetComb();smoothedMix=targetMix;ramp=0;}
-void CombProcessor::resetComb() noexcept {
+void Comb::reset() {resetComb();smoothedMix=targetMix;ramp=0;}
+void Comb::resetComb() noexcept {
     engine.reset();
     split.reset();topSplit.reset();
     for(auto& channel:dryBuffer)std::fill(channel.begin(),channel.end(),0.);
     position=0;
 }
-void CombProcessor::setParameters(const ava::modules::comb::Parameters& p,bool processed) {
+void Comb::setParameters(const CombParameters& p,bool processed) {
     const auto wasEnabled=enabled;
     enabled=p.combCount>0&&!p.combCountBypass&&p.active;
     const auto wanted=double(juce::jmax(0.f,p.protectHz));
@@ -39,7 +39,7 @@ void CombProcessor::setParameters(const ava::modules::comb::Parameters& p,bool p
     else ramp=juce::jmax(1,int(sampleRate*.005));
     if(wasEnabled!=enabled)resetComb();
 }
-void CombProcessor::process(double& left,double& right) noexcept {
+void Comb::process(double& left,double& right) noexcept {
     if(ramp>0) {smoothedMix+=(targetMix-smoothedMix)/ramp;--ramp;}
     if(!enabled||dryBuffer[0].empty()||dryBuffer[1].empty())return;
     const auto dryLeft=dryBuffer[0][position],dryRight=dryBuffer[1][position];

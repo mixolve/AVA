@@ -13,6 +13,8 @@ namespace ava::module_stack {
 // Existing positive original/copy UIDs never move when a type is added.
 inline constexpr int originalCount = 14;
 inline constexpr int typeCount = 22;
+// 9 is not used: the numbers are saved in projects, so the others keep theirs.
+inline constexpr bool typeExists(int type) { return type >= 0 && type < typeCount && type != 9; }
 // DYN-S has no original processor: every one of them is a copy.
 inline constexpr int copyOnlyType = 21;
 inline constexpr int originalUid(int type) { return type < originalCount ? type : originalCount - type - 2; }
@@ -22,12 +24,11 @@ struct Slot {
     int type = 0;
     int created = 1;
     bool enabled = true; // Independent BP (false = bypassed)
-    bool shown = false;  // MODULES activation and editor visibility
+    bool shown = false;  // Added to the band: visible in MODULES
     int cell = -1;       // Fixed position in the visible chain; hidden originals have no cell.
     bool operator==(const Slot&) const = default;
 };
-// Only a switched-on MODULES tile that is not BP-bypassed may run DSP.
-// Collapsing the MODULES section itself does not change this state.
+// Only a shown module that is not bypassed may run DSP.
 inline bool processingActive(const Slot& slot) noexcept { return slot.shown && slot.enabled; }
 using Order = std::vector<Slot>;
 template<class ModuleOrder>
@@ -49,7 +50,7 @@ inline Slot* find(Order& order,int uid) {
 }
 inline bool insertCopy(Order& order, int type, int newUid, int serial)
 {
-    if (newUid < originalCount || type < 0 || type >= typeCount || serial < 2
+    if (newUid < originalCount || !typeExists(type) || serial < 2
         || order.size() >= maximumSlotsPerBand || find(order, newUid) != nullptr)
         return false;
     const auto source = std::find_if(order.begin(), order.end(), [type](const Slot& slot) { return slot.type == type; });
@@ -89,8 +90,8 @@ inline int shownNumber(const Order& order, int uid) {
     return count > 1 ? number : 0;
 }
 // The visible cells must follow DSP order. Keep the occupied positions when
-// an existing stack is reordered, and allocate missing ones for older states
-// or edits received through instance linking.
+// an existing stack is reordered, and allocate missing ones for
+// edits received through unit linking.
 inline void normaliseCells(Order& order)
 {
     std::vector<int> positions;

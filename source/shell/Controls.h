@@ -391,14 +391,11 @@ public:
     std::unique_ptr<juce::ParameterAttachment> bypassAttachment;
     std::function<HostSlotGesture::Assignment()> slotAssignment;
     bool isBypassIndicatorVisible() const;
-    bool areRangeIndicatorsVisible() const;
     juce::Rectangle<int> getBypassIndicatorBounds(juce::Rectangle<int> bounds) const;
 
     void setInteractionEnabled(bool shouldEnable);
     void setMomentaryAction(std::function<void()> action) { momentaryAction = std::move(action); }
     bool isMomentary() const noexcept { return momentaryAction != nullptr; }
-    // The middle row of the tile, and whether the owner moved the value below it.
-    juce::Rectangle<int> getMiddleRowBounds() const;
     // A readout plate (one third of the name row) after the name (two thirds) when the owner asks for it.
     juce::Rectangle<int> getLeadingReadoutBounds() const;
     // White side marks on the value field of a link member: right with the group, left against it.
@@ -407,7 +404,6 @@ public:
     juce::Rectangle<int> getLinkFrame(juce::Rectangle<int> tileBounds) const;
     juce::Rectangle<int> getLinkRow(juce::Rectangle<int> tileBounds) const;
     void paintLinkTip(juce::Graphics& g, juce::Rectangle<int> tileBounds) const;
-    bool valueInFooter() const;
     std::function<void(const juce::MouseEvent&, bool released)> onMomentaryDrag;
     std::function<void()> onMomentaryDragCancelled;
     void setDragTargetHighlighted(bool highlighted) { if (dragTargetHighlighted != highlighted) { dragTargetHighlighted = highlighted; repaintValueOverlay(*this); } }
@@ -434,13 +430,9 @@ public:
     bool hasSeparateValueZone() const;
     bool selectsByName() const;
     juce::Rectangle<int> getSelectionNameBounds() const;
-    bool isTextEditing() const noexcept { return textInputActive; }
-    bool quickActionsOpen() const;
-    bool quickActionsHidden() const;
     // The full tile remains the anchor for the frame and SL/BP strip.
     // Only this rectangle is covered by the inline editor.
     juce::Rectangle<int> getValueEditBounds() const;
-    bool hasBottomInternalControls() const noexcept;
     bool isBypassIndicatorAt(juce::Point<int>) const;
     double getDisplayedValue() const;
     // User input only: show the currently edited range above the tile frame.
@@ -551,15 +543,10 @@ public:
     void setInteractionOutlineEnabled(bool shouldEnable) noexcept;
     void setFillColour(juce::Colour colour) noexcept;
     void setTextJustification(juce::Justification justification) noexcept;
-    void flashConfirmation();
     void setDragTargetHighlighted(bool shouldShow) noexcept;
     void setMoveTargetAvailable(bool available);
     void setDragRequiresControl(bool required) noexcept { dragRequiresControl = required; }
     void setDragFromNameOnly(bool enabled) noexcept { dragFromNameOnly = enabled; }
-    bool hasQuickButton() const;
-    bool hasQuickActions() const;
-    bool isQuickActionButtonAt(juce::Point<int> p) const
-    { return hasQuickActions() && getQuickActionBounds().contains(p); }
     enum class ClickOnRelease { none, withoutFlash, withFlash };
     void setClickOnRelease(ClickOnRelease mode) noexcept { clickOnRelease = mode; }
     void setBottomIndicator(int index, ValueBoxComponent::BottomIndicator indicator, juce::String label = {});
@@ -614,17 +601,13 @@ private:
     bool pointerDown = false;
     bool dragActive = false;
     juce::Justification textJustification = juce::Justification::centred;
-    bool confirmationFlashActive = false;
     bool dragTargetHighlighted = false;
     bool moveTargetAvailable = false;
     bool controlDragActive = false;
     bool dragRequiresControl = true;
     bool dragFromNameOnly = false;
     bool captionPointerDown = false;
-    bool quickActionsOpen = false, quickPointerDown = false;
     juce::Component::SafePointer<juce::Component> readoutActionRow;
-    bool isQuickIndicator(int index) const;
-    juce::Rectangle<int> getQuickActionBounds() const;
     ClickOnRelease clickOnRelease = ClickOnRelease::withFlash;
     std::array<ValueBoxComponent::BottomIndicator, 3> bottomIndicators;
     std::array<int, 3> lastBottomIndicatorStates { -2, -2, -2 };

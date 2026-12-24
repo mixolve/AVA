@@ -133,20 +133,20 @@ juce::String AvaAudioProcessor::getHostSlotDisplayName(const int slot, juce::Str
     if (instanceName != nullptr) *instanceName = displayInstance;
     const auto withInstance = [instanceName, &displayInstance](const juce::String& name)
     { return instanceName != nullptr ? name : displayInstance + " / " + name; };
+    auto& root = const_cast<AvaAudioProcessor&>(getRoutingOwner());
+    const auto child = instance != root.getRoutingInstanceId() ? root.getRoutingInstanceHandle(instance) : nullptr;
+    const auto* processor = instance == root.getRoutingInstanceId() ? &root : child.get();
     size_t moduleBand = 0;
     int moduleUid = -1;
     if (ava::module_slot_targets::parse(local, moduleBand, moduleUid))
     {
-        auto& root = const_cast<AvaAudioProcessor&>(getRoutingOwner());
-        auto child = instance != root.getRoutingInstanceId() ? root.getRoutingInstanceHandle(instance) : nullptr;
-        const auto* processor = instance == root.getRoutingInstanceId() ? &root : child.get();
         if (processor != nullptr)
         {
             const auto slots = processor->getModuleStackForRange(moduleBand);
             if (const auto* found = ava::module_stack::find(slots, moduleUid))
             {
                 const auto number = ava::module_stack::shownNumber(slots, moduleUid);
-                return withInstance(juce::String(module_order::descriptions[size_t(found->type)].name)
+                return withInstance(juce::String(module_order::name(found->type))
                     + (number > 0 ? juce::String(number) : juce::String())
                     + " / BAND " + juce::String(int(moduleBand) + 1) + " / BP");
             }
@@ -162,9 +162,6 @@ juce::String AvaAudioProcessor::getHostSlotDisplayName(const int slot, juce::Str
             local.fromFirstOccurrenceOf(paramLinkGroupPrefix, false, false).getIntValue() - 1).toUpperCase());
     if (ava::module_copy_targets::parse(local, copyUid, copyLocal))
     {
-        auto& root = const_cast<AvaAudioProcessor&>(getRoutingOwner());
-        auto child = instance != root.getRoutingInstanceId() ? root.getRoutingInstanceHandle(instance) : nullptr;
-        const auto* processor = instance == root.getRoutingInstanceId() ? &root : child.get();
         if (processor != nullptr)
         {
             const juce::ScopedLock lock(processor->processingLock);
@@ -176,7 +173,7 @@ juce::String AvaAudioProcessor::getHostSlotDisplayName(const int slot, juce::Str
                 size_t band = size_t(copy.range);
                 juce::String suffix;
                 if (!parseOscBandParameterId(copyLocal, band, suffix)) suffix = copyLocal;
-                controlName = juce::String(module_order::descriptions[size_t(copy.type)].name).toUpperCase()
+                controlName = juce::String(module_order::name(copy.type)).toUpperCase()
                     + (number > 0 ? juce::String(number) : juce::String()) + " / BAND "
                     + juce::String(int(band) + 1) + " / " + getOscDisplayName(suffix);
             }
@@ -295,7 +292,7 @@ void AvaAudioProcessor::registerModuleSlotBypassTarget(const size_t band, const 
     const auto key = std::make_pair(band, uid);
     if (moduleSlotBypassTargets.contains(key)) return;
     const auto id = ava::module_slot_targets::make(band, uid);
-    const auto name = juce::String(module_order::descriptions[size_t(type)].name).toUpperCase()
+    const auto name = juce::String(module_order::name(type)).toUpperCase()
         + " / BAND " + juce::String(int(band) + 1) + " / BP";
     moduleSlotBypassTargets.emplace(key, std::make_unique<DelegatedBoolParameter>(id, name,
         [this, band, uid] { return isModuleSlotBypassed(band, uid) ? 1.0f : 0.0f; },

@@ -25,6 +25,18 @@ const ava::modules::parameters::NumericPresentation nstStrengthText{
 
 constexpr size_t numRanges = ava::modules::chain::dsp::ProcessorBank::numRanges;
 
+// A straight travel with its own rounding.
+juce::NormalisableRange<float> makeLinearRange(const ParameterSpec& spec,
+                                               juce::NormalisableRange<float>::ValueRemapFunction snap)
+{
+    juce::NormalisableRange<float> range(spec.min, spec.max,
+        [](float minimum, float maximum, float value) { return minimum + (maximum - minimum) * value; },
+        [](float minimum, float maximum, float value) { return (value - minimum) / (maximum - minimum); },
+        std::move(snap));
+    range.interval = spec.step;
+    return range;
+}
+
 juce::String makeRangeHostName(const size_t rangeIndex, const juce::String& blockName, const juce::String& parameterName)
 {
     return "BAND " + juce::String(static_cast<int>(rangeIndex + 1))
@@ -81,28 +93,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
             else
             {
                 auto range=juce::NormalisableRange<float>(spec.min,spec.max,spec.step);
-                if(slot==ParameterSlot::combCount)
-                {
-                    range=juce::NormalisableRange<float>(spec.min,spec.max,
-                        [](float minimum,float maximum,float value) { return minimum+(maximum-minimum)*value; },
-                        [](float minimum,float maximum,float value) { return (value-minimum)/(maximum-minimum); },
-                        [](float minimum,float maximum,float value) {
-                        const auto count=juce::jlimit(minimum,maximum,static_cast<float>(juce::roundToInt(value)));
-                        return count<=0.0f ? 0.0f : juce::jmax(2.0f,count);
+                if (slot == ParameterSlot::combCount)
+                    range = makeLinearRange(spec, [](float minimum, float maximum, float value)
+                    {
+                        const auto count = juce::jlimit(minimum, maximum, static_cast<float>(juce::roundToInt(value)));
+                        return count <= 0.0f ? 0.0f : juce::jmax(2.0f, count);
                     });
-                    range.interval=spec.step;
-                }
+                // Snap around zero so a nominal 0 dB remains exactly unity.
                 if (slot == ParameterSlot::shiftGainOrig || slot == ParameterSlot::shiftGainPitched)
-                {
-                    // Snap around zero so a nominal 0 dB remains exactly unity.
-                    range = juce::NormalisableRange<float>(spec.min, spec.max,
-                        [](float minimum, float maximum, float value) { return minimum + (maximum - minimum) * value; },
-                        [](float minimum, float maximum, float value) { return (value - minimum) / (maximum - minimum); },
-                        [](float minimum, float maximum, float value) {
-                            return juce::jlimit(minimum, maximum, std::round(value * 100.0f) / 100.0f);
-                        });
-                    range.interval = spec.step;
-                }
+                    range = makeLinearRange(spec, [](float minimum, float maximum, float value)
+                    { return juce::jlimit(minimum, maximum, std::round(value * 100.0f) / 100.0f); });
                 if (slot == ParameterSlot::mtsProtectTop)
                     range.skew = 0.25f; // travelled by ratios, like other frequencies
                 if (slot == ParameterSlot::mtsPeriod)

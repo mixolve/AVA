@@ -24,7 +24,6 @@ void AnaSubmoduleButtonAttachment::refreshBinding()
         return;
     attachment.reset();
     boundId = id;
-    button.getProperties().set("sourceParameterId", sourceId);
     button.getProperties().set("oscParameterId", id);
     attachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(state, id, button);
 }

@@ -420,14 +420,6 @@ void AnaCorrView::updateFrame()
     }
 }
 
-void AnaCorrView::setCorrMode(const int mode)
-{
-    processor.setCorrMode(mode);
-    resized();
-    repaint();
-
-}
-
 int AnaCorrView::getCorrModeIndex() const noexcept
 {
     if (const auto* mode = processor.getRawParameterValue(

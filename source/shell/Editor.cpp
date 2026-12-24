@@ -1,6 +1,6 @@
 #include "ControlMenu.h"
 #include "PresetSection.h"
-#include "EqlCopyEditor.h"
+#include "EqlEditor.h"
 #include "ViewportScrollControl.h"
 #include "Editor.h"
 #include "UiPixelContext.h"
@@ -10,7 +10,6 @@
 #include "ClipboardTransfer.h"
 #include "WindowMoveGesture.h"
 #include "LookAndFeel.h"
-#include "FilterSection.h"
 #include "EditorSetup.h"
 #include "../routing/Panel.h"
 #include "../crossover/Editor.h"
@@ -235,21 +234,11 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     oscPanel = std::make_unique<OscPanel>(std::move(oscActions));
     for (auto* control : oscPanel->getControls())
         linkingContent.addAndMakeVisible(*control);
-    // INSTANCE LINK belongs to the instance row; UNIT SYNC belongs to the unit row.
-    eqlContent.setName("eql-page");
-    eqlContent.onBackgroundClick = [this](const juce::MouseEvent& event) { handleEqlBackgroundClick(event); };
-    filterContent.onBackgroundClick = eqlContent.onBackgroundClick;
-    eqlContent.setOpaque(false);
-    eqlContent.addAndMakeVisible(filterContent);
-    moduleContent.onBackgroundClick = eqlContent.onBackgroundClick;
-    mainContent.onBackgroundClick = eqlContent.onBackgroundClick;
-    unitMainContent.onBackgroundClick = eqlContent.onBackgroundClick;
-    instanceContent.onBackgroundClick = eqlContent.onBackgroundClick;
+    for (auto* content : {&moduleContent, &mainContent, &unitMainContent, &instanceContent, &presetContent, &splitContent})
+        content->onBackgroundClick = [this](const juce::MouseEvent&) { grabKeyboardFocus(); };
     moduleContent.addAndMakeVisible(instanceContent);
     moduleContent.addChildComponent(splitContent);
     moduleContent.addChildComponent(presetContent);
-    presetContent.onBackgroundClick = eqlContent.onBackgroundClick;
-    splitContent.onBackgroundClick = eqlContent.onBackgroundClick;
     mainContent.setOpaque(false);
     addChildComponent(mainContent);
     instanceMainRow.attach("instance-main");
@@ -270,7 +259,6 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
                 juce::MessageManager::callAsync([safe] { if (safe != nullptr) ava::clipboard::pasteInstanceAll(safe->audioProcessor); });
             }}},
         "instance-copy-all", "instance-paste-all");
-    instanceContent.addAndMakeVisible(eqlContent);
     if (routingInstanceId == 0 && foreignViewHost == nullptr)
     {
         controlSearchPanel = std::make_unique<ControlSearchPanel>();
@@ -349,57 +337,53 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
         };
     }
     // The selected dock tiles are native controls bound to the source parameters.
-    addAndMakeVisible(quickAccessStrip);
-    quickAccessStrip.addAndMakeVisible(quickAccessViewport);
-    quickAccessViewport.setViewedComponent(&quickAccessContent, false);
-    quickAccessViewport.setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::never);
-    quickAccessViewport.setWantsKeyboardFocus(false);
-    quickAccessScrollControl = std::make_unique<LocalContinuousControl>("DOCK");
-    quickAccessScrollControl->setName("dock scroll");
-    quickAccessScrollControl->setComponentID("quick-access-scroll");
-    quickAccessScrollControl->getProperties().set("disableDockSelection", true);
-    quickAccessScrollControl->onValueChanged = [this]
+    addAndMakeVisible(dockStrip);
+    dockStrip.addAndMakeVisible(dockViewport);
+    dockViewport.setViewedComponent(&dockContent, false);
+    dockViewport.setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::never);
+    dockViewport.setWantsKeyboardFocus(false);
+    dockScrollControl = std::make_unique<LocalContinuousControl>("DOCK");
+    dockScrollControl->setName("dock scroll");
+    dockScrollControl->setComponentID("dock-scroll");
+    dockScrollControl->getProperties().set("disableDockSelection", true);
+    dockScrollControl->onValueChanged = [this]
     {
         const bool vertical = isDockOnly()
             && bool(getWindowGeometryState().getProperty(shell_editor_ui::key("dock_vertical"), false));
         auto& shown = activeDockViewport();
-        viewport_scroll::scroll(shown, *quickAccessScrollControl,
+        viewport_scroll::scroll(shown, *dockScrollControl,
             vertical ? viewport_scroll::Axis::vertical : viewport_scroll::Axis::horizontal);
     };
-    quickAccessScrollControl->onStepRequested = [this] (int direction)
+    dockScrollControl->onStepRequested = [this] (int direction)
     {
         const bool vertical = isDockOnly()
             && bool(getWindowGeometryState().getProperty(shell_editor_ui::key("dock_vertical"), false));
         viewport_scroll::step(activeDockViewport(),
             vertical ? viewport_scroll::Axis::vertical : viewport_scroll::Axis::horizontal,
-            direction, *quickAccessScrollControl,
+            direction, *dockScrollControl,
             vertical ? viewport_scroll::Cells {tileHeightForRows(2) + uiGap, uiGap} : viewport_scroll::Cells {});
     };
-    quickAccessViewport.onViewChanged = [this] { syncQuickAccessScrollControl(); };
-    linkViewport.onViewChanged = [this] { syncQuickAccessScrollControl(); };
-    quickAccessScrollControl->getProperties().set("tileRows", 2);
-    quickAccessScrollControl->getProperties().set("menuOnlyFooter", true);
-    quickAccessScrollControl->getProperties().set("middleActionsInName", true);
-    quickAccessScrollControl->setMiddleActions({
+    dockViewport.onViewChanged = [this] { syncDockScrollControl(); };
+    linkViewport.onViewChanged = [this] { syncDockScrollControl(); };
+    dockScrollControl->getProperties().set("tileRows", 2);
+    dockScrollControl->getProperties().set("menuOnlyFooter", true);
+    dockScrollControl->getProperties().set("nameTabs", true);
+    dockScrollControl->setTileButtons({
         {"DCK", [this]
          {
              if (juce::ModifierKeys::getCurrentModifiers().isCtrlDown()) setDockOnly(!isDockOnly());
              else showDockTab(false);
-         }, [this] { return !linkNavigation; },
-         -1, false, {}, false, "Shows the docked controls. Ctrl+click: compact dock"},
-        {"PLK", [this] { showDockTab(true); }, [this] { return linkNavigation; },
-         -1, false, {}, false, "Link groups; ctrl+click a value: +, then -, then off"}});
-    quickAccessStrip.addAndMakeVisible(*quickAccessScrollControl);
+         }, [this] { return !linkNavigation; }, "Shows the docked controls. Ctrl+click: compact dock"},
+        {"PLK", [this] { showDockTab(true); }, [this] { return linkNavigation; }, "Link groups; ctrl+click a value: +, then -, then off"}});
+    dockStrip.addAndMakeVisible(*dockScrollControl);
     // Marking remains visible at the source in the scrolling viewport;
     // mirrored dock controls use their ordinary neutral frame and rail.
-    quickAccessContent.getProperties().set("suppressManualSelectionHighlight", true);
-    quickAccessStrip.getProperties().set("foregroundOccluder", true);
-    pinnedRoutingScrollControl->getProperties().set("middleActionsInName", true);
-    pinnedRoutingScrollControl->setMiddleActions({
-        {"INS", [this] { showPinnedTab(false); }, [this] { return !unitNavigation; },
-         -1, false, {}, false, "Shows the instances column"},
-        {"UNS", [this] { showPinnedTab(true); }, [this] { return unitNavigation; },
-         -1, false, {}, false, "Shows the units column"}});
+    dockContent.getProperties().set("suppressManualSelectionHighlight", true);
+    dockStrip.getProperties().set("foregroundOccluder", true);
+    pinnedRoutingScrollControl->getProperties().set("nameTabs", true);
+    pinnedRoutingScrollControl->setTileButtons({
+        {"INS", [this] { showPinnedTab(false); }, [this] { return !unitNavigation; }, "Shows the instances column"},
+        {"UNS", [this] { showPinnedTab(true); }, [this] { return unitNavigation; }, "Shows the units column"}});
     // The search is a fixed overlay, not a child of the scrolling canvas.
     // Its space is still reserved by layoutUnifiedBlocks().
     if (controlSearchPanel != nullptr)
@@ -424,8 +408,6 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     };
     filterViewport.onBackgroundClick = [this] { grabKeyboardFocus(); };
     filterViewport.setName("filter-viewport");
-    filterContent.setName("filter-content");
-    if (auto* holder = eqlContent.getParentComponent()) holder->setName("filter-scroll");
     filterViewport.setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::never);
     filterViewport.setWantsKeyboardFocus(false);
     addAndMakeVisible(filterViewport);
@@ -474,20 +456,6 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     setupShellControls();
 
 
-    filterDisplayOrder.reserve(EqlModuleProcessor::maxFilterCount);
-    for (int filterIndex = 0; filterIndex < EqlModuleProcessor::maxFilterCount; ++filterIndex)
-        filterDisplayOrder.push_back(filterIndex);
-
-    if (auto* initialEqlProcessor = audioProcessor.getEqlModuleProcessor())
-        setupEqlControls(initialEqlProcessor->getValueTreeState());
-
-    for (size_t index = 0; index < eqlScrollRows.size(); ++index)
-    {
-        eqlScrollRows[index] = std::make_unique<HeaderControlRow>(eqlContent);
-        eqlScrollRows[index]->attach("eql-row-" + juce::String(index == 0 ? 1 : 3), true, index == 0);
-        eqlScrollRows[index]->setScrollLabel(eqlScrollLabels[index]);
-    }
-
     restoreEditorStateFromValueTree();
 
     aboutPanel = makeAboutPanel(shell_setup_support::getMixolveInfoMarkdown());
@@ -504,7 +472,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
         return [this, page]
         {
             if (isDockOnly()) setDockOnly(false);
-            // CONNECT and ROUTING have no BACK: their own tile closes them again.
+            // The tile of an open page closes it again.
             showUnitPage(hasViewportPage() && unitPage == page ? UnitPage::main : page);
         };
     };
@@ -514,6 +482,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
         auto tile = std::make_unique<PushControl>(title, false);
         tile->setName(name);
         tile->getProperties().set("unitWideDockControl", true);
+        tile->getProperties().set("namePicked", true); // white while its page is open
         tile->getProperties().set("controlHelp", help);
         tile->setBypassIndicatorVisible(false);
         tile->setNameAction(makeOpen(page));
@@ -527,13 +496,14 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     presetsControl->getProperties().set("disableDockSelection", true);
     presetsControl->getProperties().set("controlHelp", "Opens the preset control");
     presetsControl->setBypassIndicatorVisible(false);
-    presetsControl->setNameAction([this] { togglePresets(); });
+    presetsControl->getProperties().set("namePicked", true); // white while its page is open
+    presetsControl->setNameAction([this] { openPresets(); });
     unitMainRow.content.addAndMakeVisible(*presetsControl);
 
-    opens1Control = makePageTile("ROUTING", "opens-1", UnitPage::routing, "Opens the ROUTING page");
+    routingControl = makePageTile("ROUTING", "opens-1", UnitPage::routing, "Opens the ROUTING page");
     connectControl = makePageTile("CONNECT", "opens-connect", UnitPage::linking, "Opens the CONNECT page");
 
-    // Native UNIT MAIN controls use the same Ctrl-click quick-access marking
+    // Native UNIT MAIN controls use the same Ctrl-click dock marking
     // as all module controls (no special treatment for action/toggle controls).
 
     // A newly opened editor must not flash for clips that occurred before it
@@ -661,11 +631,9 @@ void AvaAudioProcessorEditor::configureUnitLinkActions(ChoiceField& field)
         root.notifyHostOfStateChange();
         refreshInstanceLinkControls();
     };
-    field.setBottomActions({{"RCV", [toggle] { toggle(true); }, [isActive] { return isActive(true); }},
-                            {"SND", [toggle] { toggle(false); }, [isActive] { return isActive(false); }}});
-    for (auto* child : field.getChildren())
-        if (auto* button = dynamic_cast<InternalControlButton*>(child);
-            button != nullptr && button->getButtonText() == "SND")
+    field.setActions({{"RCV", [toggle] { toggle(true); }, [isActive] { return isActive(true); }},
+                      {"SND", [toggle] { toggle(false); }, [isActive] { return isActive(false); }}});
+    if (auto* button = field.getActionButton("SND"))
         {
             button->setMouseCursor(juce::MouseCursor::DraggingHandCursor);
             button->onDrop = [this](juce::Point<int> screen)

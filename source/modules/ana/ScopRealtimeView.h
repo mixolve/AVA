@@ -22,7 +22,6 @@ public:
     bool isFrozen() const noexcept { return frozen; }
     void setFullSourceView(bool shouldShowFullSource) override;
     void refreshDisplaySettings();
-    void paint(juce::Graphics& graphics) override;
     void resized() override;
 
 private:

@@ -13,7 +13,7 @@
 
 namespace ava::modules::ana_module::snapshot_ui
 {
-// Same native UNIT-page grid, viewport and controls as ModuleColoursPanel.
+// The SNAPS page: spectrum snapshots with their colour, gain and files.
 class SnapshotsPanel final : public juce::Component
 {
 public:
@@ -52,21 +52,25 @@ public:
             return true;
         };
         slotActions.getProperties().set("pushActionLabel", "ADD");
+        slotActions.getProperties().set("controlHelp", "Adds a snapshot");
         slotActions.onTrigger = [this] { addSlot(); refresh(); revealSelected(); };
-        slotActions.setBottomActions({ { "DEL", [this] {
+        slotActions.setActions({ { "DEL", [this] {
             if (!hasSelection() || spec.getSnapshotCount() <= 1) return;
             if (spec.removeSnapshotSlot(selected)) {
                 selected = std::min(selected, spec.getSnapshotCount() - 1);
                 syncGainParameters(); refresh();
             }
-        } } });
+        }, {}, "Deletes the selected snapshot" } });
+        capture.getProperties().set("controlHelp", "Stores the current spectrum in the selected snapshot");
         capture.onTrigger = [this] { if (hasSelection()) { spec.captureSnapshot(selected); refresh(); } };
         transferAll.getProperties().set("pushActionLabel", "IMP-ALL");
+        transferAll.getProperties().set("controlHelp", "Loads snapshots from files");
         transferAll.onTrigger = [this] { chooseImport(true); };
-        transferAll.setBottomActions({ { "EXP-ALL", [this] { chooseExport(true); } } });
+        transferAll.setActions({ { "EXP-ALL", [this] { chooseExport(true); }, {}, "Saves every snapshot to a file" } });
         transferOne.getProperties().set("pushActionLabel", "IMP-ONE");
+        transferOne.getProperties().set("controlHelp", "Loads a file into the selected snapshot");
         transferOne.onTrigger = [this] { chooseImport(false); };
-        transferOne.setBottomActions({ { "EXP-ONE", [this] { chooseExport(false); } } });
+        transferOne.setActions({ { "EXP-ONE", [this] { chooseExport(false); }, {}, "Saves the selected snapshot to a file" } });
         spec.onSnapshotStateRestored = [this] { boundIndex = invalid; };
         refresh();
     }
@@ -117,16 +121,14 @@ public:
                 tile->getProperties().set("pushPicksItem", true);
                 tile->setComponentID("ana-snapshot-" + juce::String(int(i + 1)));
                 tile->onTrigger = [this, i] { selected = i; refresh(); };
-                // Native bottom-row buttons, with VIS using the existing
-                // persistent active-state rendering of AVA internal controls.
-                tile->setBottomActions({
-                    { "REN", [this, i] { renameSlot(i); } },
+                tile->setActions({
+                    { "REN", [this, i] { renameSlot(i); }, {}, "Renames this snapshot" },
                     { "VIS", [this, i] {
                         if (i < spec.getSnapshotCount()) {
                             spec.setSnapshotVisible(i, !spec.isSnapshotVisible(i));
                             refresh();
                         }
-                    }, [this, i] { return spec.isSnapshotVisible(i); } }
+                    }, [this, i] { return spec.isSnapshotVisible(i); }, "Shows or hides this snapshot" }
                 });
                 tile->setDragAction([this, i](const juce::MouseEvent& event, bool released) {
                     const auto point = event.getScreenPosition();
@@ -152,18 +154,15 @@ public:
         for (size_t i = 0; i < count; ++i) {
             tiles[i]->setTitleText(spec.getSnapshotName(i));
             tiles[i]->setSelectionHighlighted(i == selected);
-            for (auto* child : tiles[i]->getChildren())
-                if (auto* button = dynamic_cast<InternalControlButton*>(child);
-                    button != nullptr && button->getButtonText() == "VIS")
-                    button->setActive(spec.isSnapshotVisible(i));
+            tiles[i]->getActionButton("VIS")->repaint();
             exportAvailable |= spec.hasSnapshotData(i);
         }
         const bool available = hasSelection();
-        slotActions.setBottomActionEnabled("DEL", available && count > 1);
+        slotActions.setActionEnabled("DEL", available && count > 1);
         capture.setInteractionEnabled(available);
         transferOne.setInteractionEnabled(available);
-        transferOne.setBottomActionEnabled("EXP-ONE", available && spec.hasSnapshotData(selected));
-        transferAll.setBottomActionEnabled("EXP-ALL", exportAvailable);
+        transferOne.setActionEnabled("EXP-ONE", available && spec.hasSnapshotData(selected));
+        transferAll.setActionEnabled("EXP-ALL", exportAvailable);
         colour.setInteractionEnabled(available);
         const bool boundGain = available && selected < 64;
         gain.setVisible(!available || boundGain);

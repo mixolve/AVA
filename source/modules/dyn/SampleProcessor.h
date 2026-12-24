@@ -219,7 +219,8 @@ private:
                                       double signalPeak, const TensionFrame& tension);
     StereoSample finishSample(double wetL, double wetR);
 
-    enum BranchIndex : size_t
+    // Indices of the per-channel, per-direction states.
+    enum : size_t
     {
         branchLeftUp = 0,
         branchLeftDown,

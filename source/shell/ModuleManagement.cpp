@@ -24,11 +24,6 @@ juce::AudioProcessorValueTreeState& AvaAudioProcessor::getValueTreeState() noexc
     return parameters;
 }
 
-const juce::AudioProcessorValueTreeState& AvaAudioProcessor::getValueTreeState() const noexcept
-{
-    return parameters;
-}
-
 void AvaAudioProcessor::registerLoadedModuleStateListeners()
 {
     clearLoadedModuleStateListeners();
@@ -228,10 +223,7 @@ void AvaAudioProcessor::handleAsyncUpdate()
     {
         const juce::ScopedLock lock(processingLock);
         if (routingRuntime->needsDelayCapacity()) {
-            auto next = std::make_shared<ava::routing::Runtime>(*this, routingRuntime.get());
-            next->synchronize(parameters.state);
-            if (currentSampleRate > 0.0) next->prepare(currentSampleRate, preparedBlockSize, routingChannelCount);
-            routingRuntime = std::move(next);
+            rebuildRoutingRuntime();
             publishRenderGraph();
         }
         refreshHostSlotTargets();

@@ -4,7 +4,7 @@
 #include <complex>
 #include <vector>
 
-namespace ava::modules::chain::dsp::comb
+namespace ava::modules::mts
 {
 
 // Uniform partitioned FIR Hilbert transformer. No audio-thread allocations.

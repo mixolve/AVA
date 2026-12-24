@@ -2,7 +2,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <functional>
 
-// Operations offered by a module's name tile: its MENU page and name drag.
+// Operations offered by a module's name tile: its menu and name drag.
 struct ModuleActions
 {
     std::function<bool()> isBypassed;

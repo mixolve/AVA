@@ -91,6 +91,79 @@ static juce::String guidString(const void* guid)
 
 static constexpr int recordFxOffset = 0x1000000;
 
+// The FX of one track or take: indexes, IDs, names and containers.
+struct FxChain
+{
+    FxChain(const ReaperHostContext& host, MediaTrack* trackIn, MediaItem_Take* takeIn)
+        : track(trackIn), take(takeIn)
+    {
+        if (take != nullptr)
+        {
+            takeCount = api<int (*)(MediaItem_Take*)>(host, "TakeFX_GetCount");
+            takeGuid = api<const void* (*)(MediaItem_Take*, int)>(host, "TakeFX_GetFXGUID");
+            takeConfig = api<bool (*)(MediaItem_Take*, int, const char*, char*, int)>(host, "TakeFX_GetNamedConfigParm");
+        }
+        else if (track != nullptr)
+        {
+            trackCount = api<int (*)(MediaTrack*)>(host, "TrackFX_GetCount");
+            recordCount = api<int (*)(MediaTrack*)>(host, "TrackFX_GetRecCount");
+            trackGuid = api<const void* (*)(MediaTrack*, int)>(host, "TrackFX_GetFXGUID");
+            trackConfig = api<bool (*)(MediaTrack*, int, const char*, char*, int)>(host, "TrackFX_GetNamedConfigParm");
+        }
+    }
+
+    int mainCount() const { return takeCount ? takeCount(take) : trackCount ? trackCount(track) : 0; }
+    int inputCount() const { return recordCount ? recordCount(track) : 0; }
+
+    juce::String guid(int fx) const
+    {
+        return guidString(takeGuid ? takeGuid(take, fx) : trackGuid ? trackGuid(track, fx) : nullptr);
+    }
+
+    std::optional<juce::String> config(int fx, const char* key) const
+    {
+        std::array<char, 256> text {};
+        const auto size = int(text.size()) - 1;
+        if (!(takeConfig ? takeConfig(take, fx, key, text.data(), size)
+                         : trackConfig && trackConfig(track, fx, key, text.data(), size))) return std::nullopt;
+        return juce::String::fromUTF8(text.data()).trim();
+    }
+
+    // Visits every FX, those inside containers too, until the visitor returns
+    // true. The slot counts from 1 in the FX chain or in the container.
+    void visit(bool mainFx, const std::function<bool(int fx, int slot)>& visitor) const
+    {
+        struct Item { int fx, slot; };
+        std::vector<Item> pending;
+        for (int index = 0, count = mainFx ? mainCount() : 0; index < count; ++index)
+            pending.push_back({ index, index + 1 });
+        for (int index = 0, count = inputCount(); index < count; ++index)
+            pending.push_back({ recordFxOffset | index, index + 1 });
+        for (size_t cursor = 0; cursor < pending.size() && cursor < maximumFx; ++cursor)
+        {
+            const auto item = pending[cursor];
+            if (visitor(item.fx, item.slot)) return;
+            const auto count = config(item.fx, "container_count");
+            if (!count) continue;
+            for (int child = 0; child < count->getIntValue() && pending.size() < maximumFx; ++child)
+                if (const auto address = config(item.fx, ("container_item." + juce::String(child)).toRawUTF8()))
+                    pending.push_back({ address->getIntValue(), child + 1 });
+        }
+    }
+
+private:
+    static constexpr size_t maximumFx = 4096;
+    MediaTrack* track;
+    MediaItem_Take* take;
+    int (*takeCount)(MediaItem_Take*) = nullptr;
+    int (*trackCount)(MediaTrack*) = nullptr;
+    int (*recordCount)(MediaTrack*) = nullptr;
+    const void* (*takeGuid)(MediaItem_Take*, int) = nullptr;
+    const void* (*trackGuid)(MediaTrack*, int) = nullptr;
+    bool (*takeConfig)(MediaItem_Take*, int, const char*, char*, int) = nullptr;
+    bool (*trackConfig)(MediaTrack*, int, const char*, char*, int) = nullptr;
+};
+
 struct FxContext
 {
     ReaProject* project = nullptr;
@@ -126,36 +199,19 @@ static FxContext findFx(const ReaperHostContext& host)
         if (context.monitoring) context.track = master;
     }
     if (context.track == nullptr) return context;
-    const auto trackGuid = api<const void* (*)(MediaTrack*, int)>(host, "TrackFX_GetFXGUID");
-    const auto takeGuid = api<const void* (*)(MediaItem_Take*, int)>(host, "TakeFX_GetFXGUID");
-    const auto trackConfig = api<bool (*)(MediaTrack*, int, const char*, char*, int)>(host, "TrackFX_GetNamedConfigParm");
-    const auto takeConfig = api<bool (*)(MediaItem_Take*, int, const char*, char*, int)>(host, "TakeFX_GetNamedConfigParm");
-    const auto readConfig = [&](int fx, const char* key, char* out, int length)
-    {
-        return context.take != nullptr
-            ? takeConfig && takeConfig(context.take, fx, key, out, length)
-            : trackConfig && trackConfig(context.track, fx, key, out, length);
-    };
+    const FxChain chain(host, context.track, context.take);
     const auto isAva = [&](int fx)
     {
-        std::array<char, 256> buff {};
-        if (!readConfig(fx, "fx_name", buff.data(), int(buff.size()))) return false;
-        buff.back() = '\0';
-        const auto name = juce::String::fromUTF8(buff.data()).trim();
-        const auto baseName = name.startsWithIgnoreCase("VST3: ")
-            ? name.substring(6) : name;
+        const auto name = chain.config(fx, "fx_name").value_or(juce::String());
+        const auto baseName = name.startsWithIgnoreCase("VST3: ") ? name.substring(6) : name;
         return baseName.equalsIgnoreCase("AVA") || baseName.equalsIgnoreCase("AVA (mixolve)");
     };
     const auto matchesCurrentFormat = [&](int fx)
     {
         if (!isAva(fx)) return false;
-        std::array<char, 32> type {};
-        if (!readConfig(fx, "fx_type", type.data(), int(type.size()))) return true;
-        const auto name = juce::String::fromUTF8(type.data(), int(type.size()));
-        return name.startsWithIgnoreCase("VST3");
+        const auto type = chain.config(fx, "fx_type");
+        return !type || type->startsWithIgnoreCase("VST3");
     };
-    const auto trackCount = api<int (*)(MediaTrack*)>(host, "TrackFX_GetCount");
-    const auto recordCount = api<int (*)(MediaTrack*)>(host, "TrackFX_GetRecCount");
     if (reportedIndex >= 0 && matchesCurrentFormat(reportedIndex))
     {
         context.index = reportedIndex;
@@ -164,44 +220,20 @@ static FxContext findFx(const ReaperHostContext& host)
     {
         // If the host cannot supply the position, only address an unambiguous
         // AVA. Include input FX and container children when checking uniqueness.
-        const auto takeCount = api<int (*)(MediaItem_Take*)>(host, "TakeFX_GetCount");
-        int count = context.take != nullptr ? (takeCount ? takeCount(context.take) : 0)
-                                            : (trackCount ? trackCount(context.track) : 0);
-        std::vector<int> pending;
-        if (!context.monitoring)
-            for (int index = 0; index < count; ++index) pending.push_back(index);
-        if (context.take == nullptr && recordCount != nullptr)
-            for (int index = 0; index < recordCount(context.track); ++index)
-                pending.push_back(recordFxOffset | index);
-        for (size_t cursor = 0; cursor < pending.size() && cursor < 4096; ++cursor)
+        chain.visit(!context.monitoring, [&](int fx, int)
         {
-            const auto fx = pending[cursor];
-            if (matchesCurrentFormat(fx))
-            {
-                if (context.index >= 0) { context.index = -1; break; }
-                context.index = fx;
-            }
-            std::array<char, 32> text {};
-            if (readConfig(fx, "container_count", text.data(), int(text.size())))
-                for (int child = 0; child < juce::String(text.data()).getIntValue() && child < 4096; ++child)
-                {
-                    const auto key = "container_item." + juce::String(child);
-                    std::array<char, 32> address {};
-                    if (readConfig(fx, key.toRawUTF8(), address.data(), int(address.size())))
-                        pending.push_back(juce::String(address.data()).getIntValue());
-                }
-        }
+            if (!matchesCurrentFormat(fx)) return false;
+            const bool unambiguous = context.index < 0;
+            context.index = unambiguous ? fx : -1;
+            return !unambiguous;
+        });
     }
-    if (context.index >= 0)
-        context.guid = guidString(context.take != nullptr
-            ? (takeGuid ? takeGuid(context.take, context.index) : nullptr)
-            : (trackGuid ? trackGuid(context.track, context.index) : nullptr));
+    if (context.index >= 0) context.guid = chain.guid(context.index);
     if (context.take == nullptr && juce::isPositiveAndBelow(context.index, 2 * recordFxOffset))
     {
         const auto offset = context.index & recordFxOffset;
-        const auto countFx = offset == 0 ? trackCount : recordCount;
         int units = 0, ordinal = 0;
-        for (int index = 0, count = countFx ? countFx(context.track) : 0; index < count; ++index)
+        for (int index = 0, count = offset == 0 ? chain.mainCount() : chain.inputCount(); index < count; ++index)
             if (isAva(offset | index))
             {
                 ++units;
@@ -221,44 +253,14 @@ static int fxChainPosition(const ReaperHostContext& host, const FxContext& fx)
 
     // Container addresses are encoded, not linear slot numbers. Find the
     // immediate parent's child slot using the same API as FX discovery.
-    const auto trackConfig = api<bool (*)(MediaTrack*, int, const char*, char*, int)>(host, "TrackFX_GetNamedConfigParm");
-    const auto takeConfig = api<bool (*)(MediaItem_Take*, int, const char*, char*, int)>(host, "TakeFX_GetNamedConfigParm");
-    const auto config = [&](int index, const char* key, char* text, int size)
+    int position = -1;
+    FxChain(host, fx.track, fx.take).visit(true, [&](int index, int slot)
     {
-        return fx.take != nullptr ? takeConfig && takeConfig(fx.take, index, key, text, size)
-                                  : trackConfig && fx.track != nullptr && trackConfig(fx.track, index, key, text, size);
-    };
-    std::vector<int> pending;
-    if (fx.take != nullptr)
-    {
-        if (const auto count = api<int (*)(MediaItem_Take*)>(host, "TakeFX_GetCount"))
-            for (int i = 0, n = count(fx.take); i < n; ++i) pending.push_back(i);
-    }
-    else if (fx.track != nullptr)
-    {
-        if (const auto count = api<int (*)(MediaTrack*)>(host, "TrackFX_GetCount"))
-            for (int i = 0, n = count(fx.track); i < n; ++i) pending.push_back(i);
-        if (const auto count = api<int (*)(MediaTrack*)>(host, "TrackFX_GetRecCount"))
-            for (int i = 0, n = count(fx.track); i < n; ++i) pending.push_back(recordFxOffset | i);
-    }
-    for (size_t cursor = 0; cursor < pending.size() && cursor < 4096; ++cursor)
-    {
-        const auto index = pending[cursor];
-        std::array<char, 32> text {};
-        if (!config(index, "container_count", text.data(), int(text.size()))) continue;
-        const auto count = juce::jlimit(0, 4096, juce::String(text.data()).getIntValue());
-        for (int child = 0; child < count; ++child)
-        {
-            const auto key = "container_item." + juce::String(child);
-            std::array<char, 32> address {};
-            if (!config(index, key.toRawUTF8(), address.data(), int(address.size()))) continue;
-            const auto childIndex = juce::String(address.data()).getIntValue();
-            if (childIndex == fx.index) return child + 1;
-            if (pending.size() < 4096 && childIndex >= 2 * recordFxOffset)
-                pending.push_back(childIndex);
-        }
-    }
-    return -1;
+        if (index != fx.index) return false;
+        position = slot;
+        return true;
+    });
+    return position;
 }
 
 static FxStatus readFxStatus(const ReaperHostContext& host, const FxContext& fx)
@@ -304,52 +306,16 @@ static FxContext resolveFx(const ReaperHostContext& host, const FxLocation& loca
         fx.track = reinterpret_cast<MediaTrack*>(location.track);
         if (fx.track == nullptr || !validate(fx.project, fx.track, "MediaTrack*")) return {};
     }
-    const auto trackGuid = api<const void* (*)(MediaTrack*, int)>(host, "TrackFX_GetFXGUID");
-    const auto takeGuid = api<const void* (*)(MediaItem_Take*, int)>(host, "TakeFX_GetFXGUID");
-    const auto matches = [&](int index)
-    {
-        return index >= 0 && guidString(fx.take != nullptr
-            ? (takeGuid ? takeGuid(fx.take, index) : nullptr)
-            : (trackGuid ? trackGuid(fx.track, index) : nullptr)) == location.fxGuid;
-    };
+    const FxChain chain(host, fx.track, fx.take);
+    const auto matches = [&](int index) { return index >= 0 && chain.guid(index) == location.fxGuid; };
     if (matches(location.index)) fx.index = location.index;
     else
-    {
-        std::vector<int> pending;
-        if (fx.take != nullptr)
+        chain.visit(true, [&](int index, int)
         {
-            if (const auto count = api<int (*)(MediaItem_Take*)>(host, "TakeFX_GetCount"))
-                for (int i = 0, n = count(fx.take); i < n; ++i) pending.push_back(i);
-        }
-        else
-        {
-            if (const auto count = api<int (*)(MediaTrack*)>(host, "TrackFX_GetCount"))
-                for (int i = 0, n = count(fx.track); i < n; ++i) pending.push_back(i);
-            if (const auto count = api<int (*)(MediaTrack*)>(host, "TrackFX_GetRecCount"))
-                for (int i = 0, n = count(fx.track); i < n; ++i) pending.push_back(recordFxOffset | i);
-        }
-        const auto trackConfig = api<bool (*)(MediaTrack*, int, const char*, char*, int)>(host, "TrackFX_GetNamedConfigParm");
-        const auto takeConfig = api<bool (*)(MediaItem_Take*, int, const char*, char*, int)>(host, "TakeFX_GetNamedConfigParm");
-        const auto config = [&](int index, const char* key, char* text, int size)
-        {
-            return fx.take != nullptr ? takeConfig && takeConfig(fx.take, index, key, text, size)
-                                      : trackConfig && trackConfig(fx.track, index, key, text, size);
-        };
-        for (size_t cursor = 0; cursor < pending.size() && cursor < 4096; ++cursor)
-        {
-            const auto index = pending[cursor];
-            if (matches(index)) { fx.index = index; break; }
-            std::array<char, 32> text {};
-            if (config(index, "container_count", text.data(), int(text.size())))
-                for (int child = 0, n = juce::jlimit(0, 4096, juce::String(text.data()).getIntValue()); child < n; ++child)
-                {
-                    const auto key = "container_item." + juce::String(child);
-                    std::array<char, 32> address {};
-                    if (config(index, key.toRawUTF8(), address.data(), int(address.size())))
-                        pending.push_back(juce::String(address.data()).getIntValue());
-                }
-        }
-    }
+            if (!matches(index)) return false;
+            fx.index = index;
+            return true;
+        });
     if (fx.index >= 0) fx.guid = location.fxGuid;
     return fx;
 }
@@ -359,15 +325,6 @@ static juce::String numberTrackName(juce::String name, const FxContext& fx)
     if (fx.trackUnitOrdinal > 0 && name.isNotEmpty())
         name << " " << juce::String(fx.trackUnitOrdinal).paddedLeft('0', 2);
     return name;
-}
-
-static juce::String getReaperName(const ReaperHostContext& host)
-{
-    if (auto* take = static_cast<MediaItem_Take*>(host.getReaperParent(2)))
-        if (const auto getName = api<const char* (*)(MediaItem_Take*)>(host, "GetTakeName"))
-            if (const auto* name = getName(take); name != nullptr && *name != '\0')
-                return juce::String::fromUTF8(name);
-    return trackName(host, static_cast<MediaTrack*>(host.getReaperParent(1)));
 }
 
 using ChannelMask = uint64_t;
@@ -475,16 +432,6 @@ void* TrackContext::getReaperApi(const char* name) const
 {
     if (const auto host = getReaperHost()) return host->getReaperApi(name);
     return nullptr;
-}
-
-juce::String TrackContext::getDisplayName() const
-{
-#if JucePlugin_Build_VST3
-    if (const auto host = getReaperHost())
-        if (auto name = getReaperName(*host); name.isNotEmpty()) return name;
-#endif
-    const juce::ScopedLock guard(contextLock);
-    return trackName;
 }
 
 FxLocation TrackContext::getFxLocation() const

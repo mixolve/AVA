@@ -41,13 +41,7 @@ void designCutOrderFilter(Cascade& filter, const EqlModuleProcessor::FilterType 
             : juce::dsp::IIR::ArrayCoefficients<double>::makeLowPass(sampleRate,
                                                                      clampedFrequency,
                                                                      stageQ);
-        const auto a0 = std::max(1.0e-12, static_cast<double>(coefficients[3]));
-
-        section.b = { static_cast<double>(coefficients[0]) / a0,
-                      static_cast<double>(coefficients[1]) / a0,
-                      static_cast<double>(coefficients[2]) / a0 };
-        section.a = { static_cast<double>(coefficients[4]) / a0,
-                      static_cast<double>(coefficients[5]) / a0 };
+        setNormalisedSection(section, coefficients);
     }
 
     if (hasFirstOrderSection)
@@ -72,8 +66,7 @@ void designCutOrderFilter(Cascade& filter, const EqlModuleProcessor::FilterType 
         firstOrderSection.a = { (g - 1.0) / denominator, 0.0 };
     }
 
-    for (int sectionIndex = filter.stageCount; sectionIndex < static_cast<int>(filter.sections.size()); ++sectionIndex)
-        filter.sections[static_cast<size_t>(sectionIndex)].setIdentity();
+    clearUnusedSections(filter);
 
     const auto referenceFrequency = filterType == EqlModuleProcessor::FilterType::highCut
         ? minimumDesignFilterFrequency
@@ -91,13 +84,7 @@ void designCutOrderFilter(Cascade& filter, const EqlModuleProcessor::FilterType 
     const auto magnitude = std::abs(response);
 
     if (normaliseAtReference && magnitude > 1.0e-9 && filter.stageCount > 0)
-    {
-        auto& firstSection = filter.sections[0];
-        const auto normalisation = 1.0 / magnitude;
-        firstSection.b[0] *= normalisation;
-        firstSection.b[1] *= normalisation;
-        firstSection.b[2] *= normalisation;
-    }
+        scaleCascade(filter, 1.0 / magnitude);
 
     filter.reset();
 }

@@ -7,8 +7,8 @@
 
 #include <algorithm>
 
-// MENU: the top left cell. A click on a control's name shows that control's
-// extra buttons here; the control itself keeps them on its MENU button too.
+// The top left cell. A click on a control's name shows that control's extra
+// buttons and values here.
 class ControlMenu final : public juce::Component, private juce::Timer
 {
 public:
@@ -168,8 +168,7 @@ private:
     void embedCopy(ParameterField* value)
     {
         const auto before = values.size();
-        if (auto* parameter = dynamic_cast<ParameterControl*>(value)) embedParameter(*parameter);
-        else if (auto* list = dynamic_cast<ChoiceField*>(value)) embedChoice(*list);
+        embedField(value);
         if (values.size() == before) return;
         for (const auto* name : {"valueDisplayPrefix", "controlHelp", "anaHostSlotTarget"})
             if (const auto property = value->getProperties()[name]; !property.isVoid())
@@ -179,17 +178,15 @@ private:
     // The value of the source, as the first row of the menu.
     void embed(std::unique_ptr<ParameterField> field)
     {
-        field->setRangeIndicatorsVisible(false);
-        field->setBypassIndicatorVisible(false);
-        field->getProperties().set("embeddedValueRow", true);
-        for (auto* child : field->getChildren())
-            if (auto* box = dynamic_cast<ValueBoxComponent*>(child))
-            {
-                box->getProperties().set("embeddedValueRow", true);
-                box->getProperties().set("embeddedValueOnly", true);
-            }
+        field->embedValue();
         addAndMakeVisible(*field);
         values.push_back(std::move(field));
+    }
+
+    void embedField(ParameterField* original)
+    {
+        if (auto* parameter = dynamic_cast<ParameterControl*>(original)) embedParameter(*parameter);
+        else if (auto* list = dynamic_cast<ChoiceField*>(original)) embedChoice(*list);
     }
 
     void embedParameter(ParameterControl& original)
@@ -236,22 +233,6 @@ private:
         embed(std::move(copy));
     }
 
-    void addButtonItem(juce::Button& original)
-    {
-        const auto safe = juce::Component::SafePointer<juce::Button>(&original);
-        shown.push_back({original.getButtonText(), original.getProperties()["controlHelp"].toString(),
-            [safe] { if (safe != nullptr && safe->isEnabled() && safe->onClick) safe->onClick(); },
-            [safe]
-            {
-                auto* internal = dynamic_cast<InternalControlButton*>(safe.getComponent());
-                if (internal != nullptr && internal->readActive) return internal->readActive();
-                auto* accessory = dynamic_cast<AccessoryButton*>(safe.getComponent());
-                if (accessory != nullptr && accessory->activeProvider) return accessory->activeProvider();
-                return safe != nullptr && safe->getToggleState();
-            },
-            [safe] { return safe != nullptr && safe->isEnabled(); }});
-    }
-
     void rebuild()
     {
         buttons.clear();
@@ -280,13 +261,9 @@ private:
                             [] { return false; }, [safe] { return safe != nullptr; }});
                     }
                 }
-                else if (auto* choice = dynamic_cast<ChoiceField*>(field)) embedChoice(*choice);
-                else if (auto* parameter = dynamic_cast<ParameterControl*>(field)) embedParameter(*parameter);
+                else embedField(parameterField);
             }
-            if (auto* hidden = dynamic_cast<ParameterControl*>(parameterField->getMenuField()))
-                embedParameter(*hidden);
-            else if (auto* list = dynamic_cast<ChoiceField*>(parameterField->getMenuField()))
-                embedChoice(*list);
+            embedField(parameterField->getMenuValue());
             for (const auto& value : parameterField->getLinkedMenuValues()) embedCopy(value.getComponent());
         }
         else if (auto* readout = dynamic_cast<SquareTextLabel*>(field))
@@ -309,28 +286,28 @@ private:
                     values.push_back(std::move(text));
                 }
             }
-            if (auto* clear = readout->getClearButton()) addButtonItem(*clear);
+            if (auto* clear = readout->getClearButton()) shown.push_back(ParameterField::makeMenuItem(*clear));
         }
         else if (auto* composite = dynamic_cast<MenuSource*>(field))
         {
             for (auto* value : composite->getMenuFields()) embedCopy(value);
-            for (auto* button : composite->getMenuButtons()) addButtonItem(*button);
+            for (auto* button : composite->getMenuButtons()) shown.push_back(ParameterField::makeMenuItem(*button));
         }
         else if (auto* tile = dynamic_cast<BoxTextButton*>(field))
         {
             shown = tileItems(tile);
             for (const auto& button : tile->getMenuButtons())
-                if (button != nullptr) addButtonItem(*button);
+                if (button != nullptr) shown.push_back(ParameterField::makeMenuItem(*button));
             if (bool(tile->getProperties().getWithDefault("menuButtonsFirst", false)))
                 std::rotate(shown.begin(), shown.end() - std::ptrdiff_t(tile->getMenuButtons().size()), shown.end());
             if (auto* provider = dynamic_cast<MenuSource*>(tile->getParentComponent()))
             {
-                for (auto* button : provider->getMenuButtons()) addButtonItem(*button);
+                for (auto* button : provider->getMenuButtons()) shown.push_back(ParameterField::makeMenuItem(*button));
             }
             // A two row grid has all its buttons on the tile.
             if (auto* grid = dynamic_cast<ToggleGridControl*>(tile->getParentComponent());
                 grid != nullptr && int(grid->getProperties().getWithDefault("tileRows", 3)) != 2)
-                for (const auto& button : grid->getButtons()) addButtonItem(*button);
+                for (const auto& button : grid->getButtons()) shown.push_back(ParameterField::makeMenuItem(*button));
         }
         for (size_t index = 0; index < shown.size(); ++index)
         {

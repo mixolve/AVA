@@ -47,6 +47,7 @@ private:
     juce::CriticalSection pendingSettingsLock;
     OscSettings pendingSettings;
     std::map<juce::String, float> lastSentParameterValues;
+    const OscParameterInfo* findAssignedParameter(const juce::String& parameterId) const noexcept;
     std::vector<OscParameterInfo> currentAssignedParameters;
     std::map<juce::String, std::vector<OscParameterInfo>> lastAssignedParameters;
     juce::String lastRoutingSignature;

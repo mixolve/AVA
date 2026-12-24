@@ -144,4 +144,24 @@ inline bool prepareParameterState(juce::ValueTree& candidate,
     }
     return true;
 }
+
+inline juce::ValueTree readParameterState(const void* data, const int size,
+                                          const juce::AudioProcessorValueTreeState& parameters)
+{
+    const auto xml = juce::AudioProcessor::getXmlFromBinary(data, size);
+    if (xml == nullptr) return {};
+    auto state = juce::ValueTree::fromXml(*xml);
+    return prepareParameterState(state, parameters) ? state : juce::ValueTree {};
+}
+
+inline juce::ValueTree copyParameterState(const juce::AudioProcessorValueTreeState& parameters)
+{
+    return const_cast<juce::AudioProcessorValueTreeState&>(parameters).copyState();
+}
+
+inline void writeState(const juce::ValueTree& state, juce::MemoryBlock& destination)
+{
+    if (const auto xml = state.createXml())
+        juce::AudioProcessor::copyXmlToBinary(*xml, destination);
+}
 }

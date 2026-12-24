@@ -223,18 +223,14 @@ constexpr Hint parameters[] {
 constexpr Hint controls[] {
     {"CONNECT", "Opens unit linking and OSC settings"},
     {"ROUTING", "Opens the editor for serial and parallel signal routing"},
-    {"SLOTS", "Opens the list of DAW automation slots and OSC addresses"},
     {"ABOUT", "Opens version and licence information"},
     {"HISTORY", "Undoes or redoes your last changes"},
     {"UNDO", "Takes back the last change"},
     {"REDO", "Restores the change you just undid"},
     {"COMPARE", "Switches between two complete setups, A and B"},
     {"BYPASS", "Turns all processing of this unit off, to compare with the raw input"},
-    {"COPY", "Copies the routing and settings of the whole unit"},
-    {"PASTE", "Replaces this unit with the copied setup"},
     {"ZOOM", "Makes the whole interface larger or smaller. 100 is normal"},
     {"WINDOW", "Window height"},
-    {"HEIGHT", "Plugin window height in rows"},
     {"DOCK", "Dock slot count when the dock is collapsed"},
     {"OSC", "Open Sound Control remote on or off"},
     {"INPORT", "Input port for OSC"},
@@ -243,7 +239,6 @@ constexpr Hint controls[] {
     {"UNIT-N", "Unit number"},
     {"SND", "Send changes to linked units"},
     {"RCV", "Receive changes from linked units"},
-    {"LINKING", "Shows which units send to and receive from this one"},
     {"SENT", "Sent to: unit and track"},
     {"RCVED", "Received from: unit and track"},
     {"CH-IN", "Input channels of this instance"},
@@ -251,6 +246,7 @@ constexpr Hint controls[] {
     {"SOL", "Solo of this instance"},
     {"TMSYNC", "Note sync: DAW tempo or your own"},
     {"BPM", "Beats per minute: your own tempo"},
+    {"BSPLITS", "Crossover split point count"},
     {"XOVERS", "Crossover split point count"},
     {"AUTO-S", "Auto solo of the selected band"},
     {"BSMODE", "Solo mode: exclusive or inclusive"},
@@ -261,7 +257,6 @@ constexpr Hint controls[] {
     {"FILTER BW", "Filter bandwidth in octaves"},
     {"FILTER GAIN", "Filter gain in dB, or phase angle with PH on"},
     {"SORT", "Reorders the filters by frequency and type"},
-    {"POS", "Shows the current stereo rotation angle and right-channel flip"},
     {"SYNC", "Shares the detection settings with another SIBIL, so both find S sounds the same way"},
     {"BP", "Skips this module without losing its settings"},
     {"DROP", "Drop an audio file here, or click to load one, as the NST source"},
@@ -283,7 +278,6 @@ constexpr Hint controls[] {
     {"APG", "Adaptive projected guidance"},
     {"MT", "Mute"},
     {"DT", "Delta: plays only the difference the processing makes"},
-    {"DELTA", "Plays only the difference the processing makes"},
     {"RP", "Rate or pitch (semitones) units"},
     {"MD", "Mode: milliseconds or note length"},
     {"PH", "Phase mode: the filter changes phase, not volume"},
@@ -311,7 +305,6 @@ constexpr Hint modules[] {
     {"ORT", "Orthogonal rotation of the stereo image"},
     {"SHEAR", "Shear: adds one channel into the other"},
     {"RECT", "Rectifier: half-wave or full-wave"},
-    {"CMB", "Comb widener: two complementary comb filters"},
     {"FSHIFT", "Pitch shifter above a split frequency"},
     {"VSPEED", "Varispeed: speed of each note or hit"},
     {"DECLICK", "Declicker: repairs short clicks"},
@@ -321,14 +314,7 @@ constexpr Hint modules[] {
 };
 
 constexpr Hint identities[] {
-    {"dock-sort-overlay", "Drag a pinned tile to a new place in the dock"},
     {"position-readout", "Shows the current stereo rotation angle and right-channel flip"},
-    {"unit-preset-add", "Add: saves the unit as a new preset"},
-    {"unit-preset-save", "Save: overwrites the selected preset"},
-    {"unit-preset-rename", "Rename the selected preset"},
-    {"unit-preset-default", "Preset that new plugin instances start with"},
-    {"unit-preset-delete", "Delete the selected preset"},
-    {"unit-preset-folder", "Set folder: where this unit reads and saves presets"},
     {"sample-rate", "Sample rate of the DAW and the delay the plugin adds"},
     {"status", "FREE: the OSC input port is available. BUSY: something else is using it"},
     {"preset-list", "Click a preset to load the unit settings"},
@@ -339,21 +325,12 @@ constexpr Hint identities[] {
     {"routing.containers", "Shows or hides the outlines of parallel groups"},
     {"unit-clippn", "How many times the unit output went over 0 dB"},
     {"instance-clippn", "How many times this instance output went over 0 dB"},
-    {"clip-clear", "Sets the clip counter back to zero"},
     {"unit-link-status", "Lights up when linked changes are sent or received"},
-    {"Sort dock", "Turns rearranging of dock tiles on or off"},
-    {"Collapse or expand dock", "Switches between the full window and a small dock-only window"},
-    {"Vertical dock", "Turns the small dock window vertical. Collapse the window first"},
     {"window-drag-handle", "Drag the top edge to move the window"},
     {"unit-copy-settings", "Copies the routing and settings of the whole unit"},
     {"unit-paste-settings", "Replaces this unit with the copied setup"},
     {"instance-copy-all", "Copies all settings of the selected instance"},
     {"instance-paste-all", "Puts the copied settings onto this instance"},
-    {"dock-link-add", "Adds a link group"},
-    {"dock-link-del", "Deletes the selected link group"},
-    {"dock-collapse", "Switches between the full window and a small dock-only window"},
-    {"dock-vertical", "Turns the small dock window between horizontal and vertical"},
-    {"about-back", "Goes back from ABOUT to the main page"},
     {"routing-vertical-scroll", "Scrolls the routing graph up and down"},
     {"routing-horizontal-scroll", "Scrolls the routing graph left and right"},
 };
@@ -374,6 +351,15 @@ juce::String conciseHint(juce::String hint)
 juce::String caption(const juce::String& title)
 {
     return visibleControlCaption(title).replaceCharacter('\n', ' ').trim().toUpperCase();
+}
+
+juce::String parameterHint(const juce::String& id);
+
+juce::String fieldParameterHint(const ParameterField& field)
+{
+    if (const auto* parameter = dynamic_cast<const ParameterControl*>(&field)) return parameterHint(parameter->getParameterId());
+    if (const auto* choice = dynamic_cast<const ChoiceControl*>(&field)) return parameterHint(choice->getParameterId());
+    return {};
 }
 
 juce::String parameterHint(const juce::String& id)
@@ -397,7 +383,7 @@ juce::String parameterHint(const juce::String& id)
 
 juce::String scrollHint(const juce::String& id, const juce::String& title)
 {
-    if (id == "quick-access-scroll") return "Dock";
+    if (id == "dock-scroll") return "Dock";
     if (id == "host-slots-scroll") return "Automation slots";
     if (title == "ACTIONS") return "Generation actions";
     if (title == "MODULES") return "Modules";
@@ -421,9 +407,7 @@ juce::String scrollHint(const juce::String& id, const juce::String& title)
 juce::String embeddedActionHint(juce::Button& button)
 {
     if (!bool(button.getProperties().getWithDefault("embeddedControlButton", false))) return {};
-    if (button.getComponentID().startsWith("eql-preset-")
-        || button.getComponentID().startsWith("unit-preset-"))
-        if (auto hint = lookup(button.getComponentID(), identities); hint.isNotEmpty()) return hint;
+    if (auto hint = button.getProperties()["controlHelp"].toString(); hint.isNotEmpty()) return hint;
     // A parameter button describes its own parameter: one caption can mean different things.
     if (const auto* accessory = dynamic_cast<const AccessoryButton*>(&button))
         if (auto hint = parameterHint(accessory->getParameterId()); hint.isNotEmpty()) return hint;
@@ -449,8 +433,6 @@ juce::String embeddedActionHint(juce::Button& button)
     if (label == "CP" || label == "PT")
     {
         const bool copy = label == "CP";
-        if (owner == "PARAMS")
-            return copy ? "Copy the selected filter" : "Paste onto the selected filter";
         if (owner.contains("EQL"))
             return copy ? lookup("ALL\nCOPY", identities) : lookup("ALL\nPASTE", identities);
         if (owner.contains("UNIT"))
@@ -464,9 +446,6 @@ juce::String embeddedActionHint(juce::Button& button)
     if (label == "VRT" && owner == "DOCK") return "Compact dock as a column";
     if (label == "RANDOM" && (owner == "SEED-1" || owner == "SEED-2"))
         return "Picks a new random seed for this voice";
-    if (label == "ADD" || label == "AD") return "Adds a new filter and selects it";
-    if (label == "SR") return lookup("SORT", controls);
-    if (label == "DEL" || label == "DL") return "Delete the selected filter";
     if (label == "CN") return lookup("routing.containers", identities);
     if (auto hint = lookup(label, controls); hint.isNotEmpty()) return hint;
     return label.isNotEmpty() ? "Click to perform this action" : juce::String();
@@ -490,8 +469,7 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
     if (id.startsWith("module-type-"))
     {
         const auto type = id.fromFirstOccurrenceOf("module-type-", false, false).getIntValue();
-        if (juce::isPositiveAndBelow(type, int(module_order::descriptions.size())))
-            return lookup(module_order::descriptions[size_t(type)].name, modules);
+        return lookup(module_order::name(type), modules);
     }
     if (component.getName() == "unit-link-status")
     {
@@ -518,10 +496,7 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
             if (auto* field = value->findParentComponentOfClass<ParameterField>())
             {
                 if (auto hint = field->getProperties()["controlHelp"].toString(); hint.isNotEmpty()) return hint;
-                if (auto* parameter = dynamic_cast<ParameterControl*>(field))
-                    if (auto hint = parameterHint(parameter->getParameterId()); hint.isNotEmpty()) return hint;
-                if (auto* choice = dynamic_cast<ChoiceControl*>(field))
-                    if (auto hint = parameterHint(choice->getParameterId()); hint.isNotEmpty()) return hint;
+                if (auto hint = fieldParameterHint(*field); hint.isNotEmpty()) return hint;
                 return lookup(caption(field->getTitleText()), controls);
             }
         if (value->isBypassIndicatorAt(point)) return "Turns this setting off for comparison and keeps its value";
@@ -547,11 +522,7 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
         }
         const auto title = caption(field->getTitleText());
         if (dynamic_cast<LocalContinuousControl*>(field) != nullptr) return scrollHint(id, title);
-        if (title == "POS") return lookup(title, controls);
-        if (auto* parameter = dynamic_cast<ParameterControl*>(field))
-            if (auto hint = parameterHint(parameter->getParameterId()); hint.isNotEmpty()) return hint;
-        if (auto* choice = dynamic_cast<ChoiceControl*>(field))
-            if (auto hint = parameterHint(choice->getParameterId()); hint.isNotEmpty()) return hint;
+        if (auto hint = fieldParameterHint(*field); hint.isNotEmpty()) return hint;
         if (auto hint = lookup(title, controls); hint.isNotEmpty()) return hint;
         if (title.startsWith("SPLIT-") || title.startsWith("SPLIT "))
             return "Frequency where two bands meet";
@@ -601,8 +572,6 @@ juce::String forControl(juce::Component& component, juce::Point<int> point)
             return unit ? "Unit / track / slot. Click to open, drag the name to reorder"
                         : "Click to open this instance, drag the name to reorder";
         }
-        if (tile->isQuickActionButtonAt(point))
-            return "Shows or hides the extra buttons of this tile";
         const auto text = tile->getButtonText();
         const auto title = caption(bool(properties.getWithDefault("rowReadout", false))
             ? text.upToFirstOccurrenceOf("\n", false, false) : text);

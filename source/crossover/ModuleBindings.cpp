@@ -23,84 +23,45 @@ namespace
 using CrossoverControlSpec = CrossoverModuleComponent::CrossoverControlSpec;
 using ControlKind = CrossoverModuleComponent::ControlKind;
 
-CrossoverControlSpec parameterControl(const char* suffix,
-                                 const char* label,
-                                 const int decimals,
-                                 const int sourceRangeIndex = -1,
-                                 const bool hasTopGap = true)
+CrossoverControlSpec makeControl(ControlKind kind, const char* suffix, const char* label, int decimals = 2)
 {
     CrossoverControlSpec spec;
-    spec.kind = ControlKind::parameter;
+    spec.kind = kind;
     spec.suffix = suffix;
     spec.label = label;
     spec.decimals = decimals;
-    spec.sourceRangeIndex = sourceRangeIndex;
-    spec.hasTopGap = hasTopGap;
     return spec;
 }
 
-CrossoverControlSpec choiceControl(const char* suffix,
-                              const char* label,
-                              const int sourceRangeIndex = -1,
-                              const bool hasTopGap = true)
+CrossoverControlSpec parameterControl(const char* suffix, const char* label, int decimals)
 {
-    CrossoverControlSpec spec;
-    spec.kind = ControlKind::choice;
-    spec.suffix = suffix;
-    spec.label = label;
-    spec.sourceRangeIndex = sourceRangeIndex;
-    spec.hasTopGap = hasTopGap;
-    return spec;
+    return makeControl(ControlKind::parameter, suffix, label, decimals);
 }
 
-CrossoverControlSpec toggleControl(const char* suffix,
-                              const char* label,
-                              const bool hasTopGap = true,
-                              const int controlsInRow = 1)
+CrossoverControlSpec choiceControl(const char* suffix, const char* label)
 {
-    CrossoverControlSpec spec;
-    spec.kind = ControlKind::toggle;
-    spec.suffix = suffix;
-    spec.label = label;
-    spec.hasTopGap = hasTopGap;
-    spec.controlsInRow = controlsInRow;
-    return spec;
+    return makeControl(ControlKind::choice, suffix, label);
 }
 
-CrossoverControlSpec readoutControl(const char* suffix,
-                               const char* label,
-                               const char* modeSuffix,
-                               const bool hasTopGap = true)
+CrossoverControlSpec toggleControl(const char* suffix, const char* label)
 {
-    CrossoverControlSpec spec;
-    spec.kind = ControlKind::readout;
-    spec.suffix = suffix;
-    spec.label = label;
-    spec.modeSuffix = modeSuffix;
-    spec.hasTopGap = hasTopGap;
-    return spec;
+    return makeControl(ControlKind::toggle, suffix, label);
 }
 
-CrossoverControlSpec timeControl(const char* suffix,
-                            const char* label,
-                            const bool hasTopGap = true)
+CrossoverControlSpec timeControl(const char* suffix, const char* label)
 {
-    CrossoverControlSpec spec;
-    spec.kind = ControlKind::time;
-    spec.suffix = suffix;
-    spec.label = label;
-    spec.decimals = 2;
-    spec.hasTopGap = hasTopGap;
-    return spec;
+    return makeControl(ControlKind::time, suffix, label);
 }
 
-// One tile, two settings: the shared name, then a value per row.
-// The tile shows one setting; MENU swaps its rows for a second one and BP.
-CrossoverControlSpec paired(CrossoverControlSpec spec, const char* suffix, const char* label, int decimals = 2)
+CrossoverControlSpec customControl(const char* suffix, const char* label)
 {
-    spec.secondDecimals = decimals;
-    spec.secondSuffix = suffix;
-    spec.secondLabel = label;
+    return makeControl(ControlKind::custom, suffix, label);
+}
+
+CrossoverControlSpec readoutControl(const char* suffix, const char* label, const char* flipSuffix)
+{
+    auto spec = makeControl(ControlKind::readout, suffix, label);
+    spec.flipSuffix = flipSuffix;
     return spec;
 }
 
@@ -111,10 +72,16 @@ CrossoverControlSpec withMenu(CrossoverControlSpec spec, const char* suffix, con
     return spec;
 }
 
-// Preserve a group boundary even when the preceding row has free cells.
-CrossoverControlSpec startControlRow(CrossoverControlSpec spec)
+// The tile starts a new line even when the previous one has free cells.
+CrossoverControlSpec startLine(CrossoverControlSpec spec)
 {
-    spec.startNewControlRow = true;
+    spec.startsLine = true;
+    return spec;
+}
+
+CrossoverControlSpec wide(CrossoverControlSpec spec, int cells)
+{
+    spec.cellSpan = cells;
     return spec;
 }
 }
@@ -143,6 +110,7 @@ CrossoverModuleComponent::Config makeCrossoverConfig(AvaAudioProcessor& processo
     config.soloChannelParameterId = AvaAudioProcessor::paramSoloChannelId;
     config.isProcessingInputAvailable = [&processor] (int choice) { return processor.isProcessingInputAvailable(choice); };
     config.crossoverDecimals = 1;
+    config.ownsCrossover = true;
     return config;
 }
 
@@ -159,43 +127,30 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
         }
     };
 
-    const auto toggleGroup = [](const char* suffix, const char* label)
-    {
-        CrossoverControlSpec spec;
-        spec.kind = ControlKind::custom;
-        spec.suffix = suffix;
-        spec.label = label;
-        return spec;
-    };
     addBlock(Id::listen, {
-        toggleGroup("listen.center", "CENTER"),
-        toggleGroup("listen.place", "PLACE"),
+        customControl("listen.center", "CENTER"),
+        customControl("listen.place", "PLACE"),
         toggleControl("ms+3", "MS+3"),
     });
     addBlock(Id::gain, {
-        []
-        {
-            auto spec = parameterControl("stereo.gain", "STEREO", 2);
-            spec.hasTopGap = true;
-            return spec;
-        }(),
+        parameterControl("stereo.gain", "STEREO", 2),
         parameterControl("left.gain", "LEFT", 2),
         parameterControl("right.gain", "RIGHT", 2),
         parameterControl("mid.gain", "MID", 2),
         parameterControl("side.gain", "SIDE", 2),
     });
     addBlock(Id::delay, {
-        parameterControl("stereo.delay", "STEREO", 2, -1, true),
+        parameterControl("stereo.delay", "STEREO", 2),
         parameterControl("left.delay", "LEFT", 2),
         parameterControl("right.delay", "RIGHT", 2),
     });
     addBlock(Id::phase, {
-        parameterControl("stereo.phase", "STEREO", 2, -1, true),
+        parameterControl("stereo.phase", "STEREO", 2),
         parameterControl("left.phase", "LEFT", 2),
         parameterControl("right.phase", "RIGHT", 2),
     });
     addBlock(Id::panorama, {
-        parameterControl("left.pan", "LEFT", 2, -1, true),
+        parameterControl("left.pan", "LEFT", 2),
         parameterControl("right.pan", "RIGHT", 2),
         parameterControl("law", "LAW", 2),
     });
@@ -203,44 +158,24 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
         parameterControl("impact", "IMPACT", 2),
     });
     addBlock(Id::balance, {
-        parameterControl("mid.balance", "MID", 2, -1, true),
+        parameterControl("mid.balance", "MID", 2),
         parameterControl("side.balance", "SIDE", 2),
     });
     addBlock(Id::ortho, {
-        [] {
-            auto spec = parameterControl("degree", "DEGREE", 2);
-            spec.hasTopGap = true;
-            return spec;
-        }(),
-        readoutControl("degree", "INFO", "flip-right", false),
+        parameterControl("degree", "DEGREE", 2),
+        wide(readoutControl("degree", "INFO", "flip-right"), 2),
     });
     addBlock(Id::rect, {
-        toggleGroup("rect.half", "HALF"),
-        toggleGroup("rect.full", "FULL"),
-    });
-    addBlock(Id::comb, {
-        [] {
-            auto spec=paired(parameterControl("comb.count", "BANDS", 0), "comb.mix", "MIX");
-            spec.hasTopGap = true;
-            return spec;
-        }(),
-        []
-        {
-            auto spec=parameterControl("comb.shift", "SHIFT", 0);
-            return spec;
-        }(),
+        customControl("rect.half", "HALF"),
+        customControl("rect.full", "FULL"),
     });
     addBlock(Id::shift, {
-        parameterControl("shift.pitch", "PITCH", 2, -1, true),
+        parameterControl("shift.pitch", "PITCH", 2),
         parameterControl("shift.freq", "FREQ", 1),
         withMenu(parameterControl("shift.q", "Q", 2), "shift.order", "ORDER"),
         parameterControl("shift.gain-orig", "ORIG", 2),
         parameterControl("shift.gain-pitched", "PITCHED", 2),
-        [] {
-            auto spec = choiceControl("shift.window", "WINDOW");
-            spec.startNewControlRow = true;
-            return spec;
-        }(),
+        startLine(choiceControl("shift.window", "WINDOW")),
         choiceControl("shift.pitch-mode", "MODE"),
         choiceControl("shift.detector", "DETECT"),
         choiceControl("shift.transients", "TRANS"),
@@ -256,7 +191,7 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
     addBlock(Id::sibil, {
         parameterControl("sibil.gain-rest", "TONAL", 2),
         parameterControl("sibil.gain-s", "SIB", 2),
-        startControlRow([]{CrossoverControlSpec spec;spec.kind=ControlKind::custom;spec.suffix="sibil.sync";spec.label="SYNC";return spec;}()),
+        startLine(customControl("sibil.sync", "SYNC")),
         parameterControl("sibil.level", "DET-LVL", 2),
         parameterControl("sibil.brightness", "SENS", 2),
         parameterControl("sibil.lookahead", "LA", 2),
@@ -270,7 +205,7 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
         choiceControl("sat.oversample", "OVERSMP"),
         parameterControl("sat.mix", "MIX", 2),
         parameterControl("sat.output", "OUTPUT", 2),
-        startControlRow(parameterControl("sat.h1", "H1", 2)),
+        startLine(parameterControl("sat.h1", "H1", 2)),
         parameterControl("sat.h2", "H2", 2),
         parameterControl("sat.h3", "H3", 2),
         parameterControl("sat.h4", "H4", 2),
@@ -279,67 +214,74 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeBlockRangeContro
         parameterControl("sat.h7", "H7", 2),
         parameterControl("sat.h8", "H8", 2),
         // Level dynamics of the saturation.
-        startControlRow(parameterControl("sat.dynamics", "AMOUNT", 2)),
-        paired(parameterControl("sat.dynamics-sensitivity", "THRESH", 2), "sat.dynamics-knee", "KNEE"),
-        paired(parameterControl("sat.dynamics-attack", "TIMING", 2), "sat.dynamics-release", "RELEASE"),
+        startLine(parameterControl("sat.dynamics", "AMOUNT", 2)),
+        parameterControl("sat.dynamics-sensitivity", "THRESH", 2),
+        parameterControl("sat.dynamics-knee", "KNEE", 2),
+        parameterControl("sat.dynamics-attack", "TIMING", 2),
+        parameterControl("sat.dynamics-release", "RELEASE", 2),
     });
     addBlock(Id::declick, {
         parameterControl("dcl.sensitivity", "SENS", 1),
         parameterControl("dcl.width", "WIDTH", 2),
-        [] { CrossoverControlSpec spec; spec.kind = ControlKind::custom;
-             spec.suffix = "dcl.clicks"; spec.label = "COUNTER"; return spec; }(),
+        customControl("dcl.clicks", "COUNTER"),
     });
     addBlock(Id::lcr, {
         choiceControl("lcr.method", "METHOD"),
-        paired(choiceControl("lcr.window", "WINDOW"), "lcr.overlap", "OVERLAP"),
-        paired(parameterControl("lcr.smooth", "SMOOTH", 0), "lcr.mask-smooth", "M-SMTH"),
-        startControlRow(parameterControl("lcr.center", "CENTER", 2)),
+        choiceControl("lcr.window", "WINDOW"),
+        choiceControl("lcr.overlap", "OVERLAP"),
+        parameterControl("lcr.smooth", "SMOOTH", 0),
+        parameterControl("lcr.mask-smooth", "M-SMTH", 2),
+        startLine(parameterControl("lcr.center", "CENTER", 2)),
         parameterControl("lcr.sides", "L&R", 2),
         parameterControl("lcr.left", "LEFT", 2),
         parameterControl("lcr.right", "RIGHT", 2),
     });
     addBlock(Id::mts, {
         // First row: what every TYPE and MODE uses.
-        paired(choiceControl("mts.type", "TYPE"), "mts.mode", "MODE"),
-        paired(parameterControl("mts.protect", "PROTECT", 0), "mts.protect-top", "TOP", 0),
-        startControlRow(paired(parameterControl("comb.count", "BANDS", 0), "comb.mix", "MIX")),
+        choiceControl("mts.type", "TYPE"),
+        choiceControl("mts.mode", "MODE"),
+        parameterControl("mts.protect", "PROTECT", 0),
+        parameterControl("mts.protect-top", "TOP", 0),
+        startLine(parameterControl("comb.count", "BANDS", 0)),
+        parameterControl("comb.mix", "MIX", 2),
         parameterControl("comb.shift", "SHIFT", 0),
-        paired(parameterControl("mts.haas-left", "D-LEFT", 2), "mts.haas-right", "D-RIGHT"),
-        startControlRow(paired(parameterControl("mts.amount", "AMOUNT", 2), "mts.width", "WIDTH", 0)),
+        parameterControl("mts.haas-left", "D-LEFT", 2),
+        parameterControl("mts.haas-right", "D-RIGHT", 2),
+        startLine(parameterControl("mts.amount", "AMOUNT", 2)),
+        parameterControl("mts.width", "WIDTH", 0),
         parameterControl("mts.seed", "SEED", 0),
         parameterControl("mts.period", "MOVE", 0),
-        paired(choiceControl("mts.window", "WINDOW"), "mts.overlap", "OVERLAP"),
-        startControlRow(withMenu(parameterControl("mts.side", "BIAS", 2), "mts.side-mid", "MID")),
-        withMenu(parameterControl("mts.asym", "ASYM", 2), "mts.asym-floor", "FLOOR"), parameterControl("mts.odd", "ODD", 2),
+        choiceControl("mts.window", "WINDOW"),
+        choiceControl("mts.overlap", "OVERLAP"),
+        startLine(withMenu(parameterControl("mts.side", "BIAS", 2), "mts.side-mid", "MID")),
+        withMenu(parameterControl("mts.asym", "ASYM", 2), "mts.asym-floor", "FLOOR"),
+        parameterControl("mts.odd", "ODD", 2),
         choiceControl("mts.oversample", "OVERSMP"),
     });
-    const auto nstControl = [](const char* suffix, const char* label)
-    {
-        CrossoverControlSpec spec;
-        spec.kind = ControlKind::custom;
-        spec.suffix = suffix;
-        spec.label = label;
-        return spec;
-    };
     addBlock(Id::nst, {
-        nstControl("nst.mode", "MODE"),
-        nstControl("nst.engine", "ENGINE"),
+        customControl("nst.mode", "MODE"),
+        customControl("nst.engine", "ENGINE"),
         parameterControl("nst.strength", "POWER", 0),
         parameterControl("nst.steps", "STEPS", 0),
-        nstControl("nst.source", "SOURCE"),
-        startControlRow(parameterControl("nst.seed-left", "SEED-1", 0)),
+        customControl("nst.source", "SOURCE"),
+        startLine(parameterControl("nst.seed-left", "SEED-1", 0)),
         parameterControl("nst.seed-right", "SEED-2", 0),
         parameterControl("nst.cfg", "GUIDE", 2),
         parameterControl("nst.apg", "APG", 2),
-        choiceControl("nst.chunks", "CHUNKS"),
-        startControlRow(nstControl("nst.file", "DROP")),
-        nstControl("nst.start", "ACTIONS"),
-        nstControl("nst.progress", "INFO"),
-        nstControl("nst.drags", "DRAGS"),
-        nstControl("nst.saves", "SAVES"),
-        nstControl("nst.weights", "WEIGHTS"),
-        startControlRow(nstControl("nst.prompt", "PROMPT")),
-        nstControl("nst.negative-prompt", "NEGATIVE PROMPT"),
+        []
+        {
+            auto spec = choiceControl("nst.chunks", "CHUNKS");
+            spec.lastColumn = true;
+            return spec;
+        }(),
+        startLine(customControl("nst.file", "DROP")),
+        customControl("nst.start", "ACTIONS"),
+        customControl("nst.progress", "INFO"),
+        customControl("nst.drags", "DRAGS"),
+        customControl("nst.saves", "SAVES"),
+        customControl("nst.weights", "WEIGHTS"),
+        startLine(wide(customControl("nst.prompt", "PROMPT"), 3)),
+        wide(customControl("nst.negative-prompt", "NEGATIVE PROMPT"), 3),
     });
     return controls;
 }
@@ -442,9 +384,6 @@ CrossoverModuleComponent::Config makeBlockChainCrossoverConfig(BlockChainProcess
     config.markParametersDirty = [&processor] { processor.markParametersDirty(); };
     config.makeRangeParameterId = ava::crossover::parameters::makeRangeParameterId;
     config.crossoverDecimals = 2;
-    config.showCrossoverControls = false;
-    config.showCrossoverNavigation = false;
-    config.showCrossoverSolo = false;
     config.rangeControls = makeBlockRangeControls();
     config.getGainOrder = [&processor](size_t range) { return processor.getGainOrder(range); };
     config.setGainOrder = [&processor](size_t range, const ava::modules::chain::gain::Order& order)
@@ -457,49 +396,50 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeDynRangeControls
 {
     const auto correlationMode = processor.isCorrelationRange(rangeIndex);
     std::vector<CrossoverControlSpec> controls {
-        choiceControl("sc-channel", "SC-CH", -1, false),
-        parameterControl("input", "INPUT", 2, -1, false),
-        choiceControl("mode", "MODE", -1, true),
-        paired(parameterControl("ratio", "RATIO", 2, 0, true),
-               correlationMode ? "corr-knee" : "comp-knee", "CP-KNEE"),
+        choiceControl("sc-channel", "SC-CH"),
+        parameterControl("input", "INPUT", 2),
+        choiceControl("mode", "MODE"),
+        parameterControl("ratio", "RATIO", 2),
+        parameterControl(correlationMode ? "corr-knee" : "comp-knee", "CP-KNEE", 2),
 
-        startControlRow(paired(parameterControl("morph", "STYLE", 2, 0, true), "feedback", "FWD/FB")),
-        parameterControl("clip-knee", "CL-KNEE", 2, 0, true),
-        startControlRow(withMenu(choiceControl("fft-size", "FFT"), "fft-overlap", "OVERLAP")),
+        parameterControl("morph", "STYLE", 2),
+        parameterControl("feedback", "FWD/FB", 2),
+        parameterControl("clip-knee", "CL-KNEE", 2),
+        withMenu(choiceControl("fft-size", "FFT"), "fft-overlap", "OVERLAP"),
         parameterControl(correlationMode ? "corr-slope" : "spectral-slope", "SLOPE", 2),
-        startControlRow(parameterControl("trans-gain", "TRANS-G", 2)),
+        parameterControl("trans-gain", "TRANS-G", 2),
         parameterControl("sust-gain", "SUST-G", 2),
         parameterControl("retrigger", "RETRIG", 2),
         parameterControl("corr-smoothing", "SMOOTH", 0),
         parameterControl("corr-impact", "IMPACT", 2),
 
-        startControlRow(paired(parameterControl("peak-rms", "PK/RMS", 2, -1, true),
-                               correlationMode ? "corr-peak-crest" : "peak-crest", "P-CREST")),
-        parameterControl("rms-time", "RMS-TM", 2, -1, true),
-        parameterControl("tension", "TENSION", 2, -1, true),
-        parameterControl(correlationMode ? "corr-tension-floor" : "tension-floor", "TEN-FL", 2, 0),
-        parameterControl("tension-hyst", "TEN-HYS", 2, 0),
+        parameterControl("peak-rms", "PK/RMS", 2),
+        parameterControl(correlationMode ? "corr-peak-crest" : "peak-crest", "P-CREST", 2),
+        parameterControl("rms-time", "RMS-TM", 2),
+        parameterControl("tension", "TENSION", 2),
+        parameterControl(correlationMode ? "corr-tension-floor" : "tension-floor", "TEN-FL", 2),
+        parameterControl("tension-hyst", "TEN-HYS", 2),
 
-        startControlRow(parameterControl(correlationMode ? "corr-threshold" : "threshold", "THRESH", 2, -1, true)),
+        parameterControl(correlationMode ? "corr-threshold" : "threshold", "THRESH", 2),
         parameterControl(correlationMode ? "corr-thresh-hyst" : "thresh-hyst", "TH-HYST", 2),
         parameterControl("range", "RANGE", 2),
         parameterControl("adaptive", "ADAP-TH", 2),
-        paired(parameterControl("adap-time", "ADAPT", 1, 0, true),
-               correlationMode ? "corr-offset" : "offset", "ADAP-OS"),
+        parameterControl("adap-time", "ADAPT", 1),
+        parameterControl(correlationMode ? "corr-offset" : "offset", "ADAP-OS", 2),
 
-        startControlRow(parameterControl("lookahead", "LA", 2, 0, true)),
-        parameterControl("lookahead-curve", "LA-CRV", 2, 0, true),
+        parameterControl("lookahead", "LA", 2),
+        parameterControl("lookahead-curve", "LA-CRV", 2),
         timeControl("processor-attack", "ATTACK"),
-        parameterControl("attack-curve", "AT-CRV", 2, 0, true),
-        startControlRow(timeControl("processor-hold", "HOLD", true)),
+        parameterControl("attack-curve", "AT-CRV", 2),
+        timeControl("processor-hold", "HOLD"),
         timeControl("processor-release-peak", "REL-PK"),
         timeControl("processor-release-rms", "REL-RMS"),
-        parameterControl("release-curve", "REL-CRV", 2, 0),
-        startControlRow(parameterControl("auto-rel", "REL-AT", 2, 1)),
-        parameterControl("rel-memory", "REL-MEM", 2, 0),
-        parameterControl("rel-depth", "REL-DEP", 2, 0),
+        parameterControl("release-curve", "REL-CRV", 2),
+        parameterControl("auto-rel", "REL-AT", 2),
+        parameterControl("rel-memory", "REL-MEM", 2),
+        parameterControl("rel-depth", "REL-DEP", 2),
         toggleControl("true-peak", "TRUE-P"),
-        parameterControl("make-up", "MAKE-UP", 2, -1, true),
+        parameterControl("make-up", "MAKE-UP", 2),
         parameterControl("mix", "MIX", 2),
         parameterControl("output", "OUTPUT", 2),
     };
@@ -508,13 +448,13 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeDynRangeControls
     {
         const juce::String suffix(control.suffix);
         return spectral
-            ? suffix == "morph" || suffix == "clip-knee" || suffix == "trans-gain" || suffix == "sust-gain" || suffix == "retrigger"
+            ? suffix == "morph" || suffix == "feedback" || suffix == "clip-knee" || suffix == "trans-gain" || suffix == "sust-gain" || suffix == "retrigger"
             : suffix == "fft-size" || suffix == "spectral-slope" || suffix.startsWith("corr-");
     });
     // DYN: one list, ordered by function; MIX and OUTPUT close it.
     static constexpr const char* dynRowOrder[] {
         // processing
-        "sc-channel", "input", "mode", "ratio", "comp-knee", "corr-knee", "morph",
+        "sc-channel", "input", "mode", "ratio", "comp-knee", "corr-knee", "morph", "feedback",
         "clip-knee", "fft-size", "spectral-slope", "corr-slope", "trans-gain",
         "sust-gain", "retrigger", "corr-smoothing", "corr-impact",
         // detector
@@ -544,7 +484,7 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeDynRangeControls
     for (auto& control : controls)
     {
         const juce::String suffix(control.suffix);
-        control.startNewControlRow = suffix == "fft-size" || suffix == "threshold" || suffix == "corr-threshold"
+        control.startsLine = suffix == "fft-size" || suffix == "threshold" || suffix == "corr-threshold"
             || suffix == "lookahead" || suffix == "processor-release-peak" || suffix == "morph";
     }
     return controls;
@@ -561,9 +501,6 @@ CrossoverModuleComponent::Config makeDynCrossoverConfig(DynModuleProcessor& proc
     config.valueTreeState = &processor.getValueTreeState();
     config.markParametersDirty = [&processor] { processor.markParametersDirty(); };
     config.makeRangeParameterId = ava::crossover::parameters::makeRangeParameterId;
-    config.showCrossoverControls = false;
-    config.showCrossoverNavigation = false;
-    config.showCrossoverSolo = false;
     config.clearKeyboardFocus = [&editor] { clearKeyboardFocus(editor); };
     config.getNoteChoices = ava::modules::parameters::getTimeNoteChoices;
     config.getTempoBpm = [&processor] { return processor.getTempoBpm(); };

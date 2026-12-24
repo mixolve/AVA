@@ -21,8 +21,6 @@ void CrossoverModuleComponent::loadUiState()
     visibleRangeIndex = static_cast<size_t>(juce::jlimit(0,
                                                        static_cast<int>(numRanges - 1),
                                                        getInt(state, config.moduleKey, "visible_band_index", 0)));
-    restoredPageScrollY = juce::jmax(0, getInt(state, config.moduleKey, "page_scroll_y", 0));
-    pageScrollRestored = false;
 
     manualSoloMask = {};
 
@@ -44,13 +42,9 @@ void CrossoverModuleComponent::saveUiState()
     const juce::ScopeGuard complete {[this, wasWriting] { writingUiState.store(wasWriting); }};
     auto& state = valueTreeState.state;
 
-    if (pageScrollRestored)
-        restoredPageScrollY = pageViewport.getViewPositionY();
-
     setBool(state, config.moduleKey, "auto_solo_enabled", autoSoloEnabled);
     setBool(state, config.moduleKey, "manual_solo_inclusive", manualSoloInclusive);
     setInt(state, config.moduleKey, "visible_band_index", static_cast<int>(visibleRangeIndex));
-    setInt(state, config.moduleKey, "page_scroll_y", restoredPageScrollY);
     setBool(state, config.moduleKey, "has_ui_state", true);
 
     for (size_t rangeIndex = 0; rangeIndex < numRanges; ++rangeIndex)
@@ -84,7 +78,6 @@ juce::String CrossoverModuleComponent::getUiStateSignature() const
     values.add(state.getProperty(makeStatePropertyId(config.moduleKey, "auto_solo_enabled"), false).toString());
     values.add(state.getProperty(makeStatePropertyId(config.moduleKey, "manual_solo_inclusive"), false).toString());
     values.add(state.getProperty(makeStatePropertyId(config.moduleKey, "visible_band_index"), 0).toString());
-    values.add(state.getProperty(makeStatePropertyId(config.moduleKey, "page_scroll_y"), 0).toString());
 
     for (size_t rangeIndex = 0; rangeIndex < numRanges; ++rangeIndex)
     {

@@ -179,31 +179,15 @@ void EqlModuleProcessor::processFilterSection(juce::AudioBuffer<float>& targetBu
                 return;
             }
 
-            if (lowerOrder > 0)
-            {
-                filterProcessBufferA.makeCopyOf(targetBufferToProcess, true);
-                orderFilters[0].process(filterProcessBufferA, targetChannels);
-            }
-            else
-            {
-                filterProcessBufferA.makeCopyOf(targetBufferToProcess, true);
-            }
-
+            filterProcessBufferA.makeCopyOf(targetBufferToProcess, true);
             filterProcessBufferB.makeCopyOf(targetBufferToProcess, true);
 
+            if (lowerOrder > 0)
+                orderFilters[0].process(filterProcessBufferA, targetChannels);
             if (upperOrder > 0)
                 orderFilters[1].process(filterProcessBufferB, targetChannels);
 
-            for (int channel = 0; channel < targetChannels; ++channel)
-            {
-                auto* output = targetBufferToProcess.getWritePointer(channel);
-                const auto* lower = filterProcessBufferA.getReadPointer(channel);
-                const auto* upper = filterProcessBufferB.getReadPointer(channel);
-
-                for (int sampleIndex = 0; sampleIndex < targetBufferToProcess.getNumSamples(); ++sampleIndex)
-                    output[sampleIndex] = static_cast<float>(lower[sampleIndex]
-                                                             + ((upper[sampleIndex] - lower[sampleIndex]) * blend));
-            }
+            blendFilterBuffers(targetBufferToProcess, targetChannels, blend);
         });
         return;
     }
@@ -244,16 +228,7 @@ void EqlModuleProcessor::processFilterSection(juce::AudioBuffer<float>& targetBu
             orderFilters[0].process(filterProcessBufferA, targetChannels);
             orderFilters[1].process(filterProcessBufferB, targetChannels);
 
-            for (int channel = 0; channel < targetChannels; ++channel)
-            {
-                auto* output = targetBufferToProcess.getWritePointer(channel);
-                const auto* lower = filterProcessBufferA.getReadPointer(channel);
-                const auto* upper = filterProcessBufferB.getReadPointer(channel);
-
-                for (int sampleIndex = 0; sampleIndex < targetBufferToProcess.getNumSamples(); ++sampleIndex)
-                    output[sampleIndex] = static_cast<float>(lower[sampleIndex]
-                                                             + ((upper[sampleIndex] - lower[sampleIndex]) * blend));
-            }
+            blendFilterBuffers(targetBufferToProcess, targetChannels, blend);
         });
         return;
     }
@@ -267,6 +242,21 @@ void EqlModuleProcessor::processFilterSection(juce::AudioBuffer<float>& targetBu
         {
             cutBlendFilters[filterArrayIndex].process(targetBufferToProcess, targetChannels);
         });
+    }
+}
+
+void EqlModuleProcessor::blendFilterBuffers(juce::AudioBuffer<float>& target, const int channels,
+                                            const double blend) const noexcept
+{
+    for (int channel = 0; channel < channels; ++channel)
+    {
+        auto* output = target.getWritePointer(channel);
+        const auto* lower = filterProcessBufferA.getReadPointer(channel);
+        const auto* upper = filterProcessBufferB.getReadPointer(channel);
+
+        for (int sampleIndex = 0; sampleIndex < target.getNumSamples(); ++sampleIndex)
+            output[sampleIndex] = static_cast<float>(lower[sampleIndex]
+                                                     + ((upper[sampleIndex] - lower[sampleIndex]) * blend));
     }
 }
 

@@ -1,5 +1,4 @@
 #include "SpecRealtimeView.h"
-#include "SpecRealtimeSplitView.h"
 #include "SpecDisplay.h"
 #include "SpecSettings.h"
 #include "SpecMapFrequencyScale.h"
@@ -14,7 +13,6 @@
 
 using namespace ana::ui::analyzer_detail;
 using namespace ana::spec::display;
-using ana::spec::realtime_detail::shouldUseSplitView;
 
 namespace
 {
@@ -66,7 +64,7 @@ void AnaRealtimeSpecView::resetSpectrogramImage()
     if (spectrogramImage.isValid()
         && spectrogramImage.getWidth() == width
         && spectrogramImage.getHeight() == height
-        && realtimeSpectrogramLevels.size() == static_cast<size_t>(width * height))
+        && spectrogramLevels.size() == static_cast<size_t>(width * height))
         return;
 
     // A transient degenerate layout must not collapse the retained levels.
@@ -75,8 +73,8 @@ void AnaRealtimeSpecView::resetSpectrogramImage()
 
     const auto oldWidth = spectrogramImage.isValid() ? spectrogramImage.getWidth() : 0;
     const auto oldHeight = spectrogramImage.isValid() ? spectrogramImage.getHeight() : 0;
-    auto oldLevels = std::move(realtimeSpectrogramLevels);
-    realtimeSpectrogramLevels.assign(static_cast<size_t>(width * height), ana::spec::SpecProcessor::minimumDecibels);
+    auto oldLevels = std::move(spectrogramLevels);
+    spectrogramLevels.assign(static_cast<size_t>(width * height), ana::spec::SpecProcessor::minimumDecibels);
     if (oldWidth > 0 && oldHeight > 0
         && oldLevels.size() == static_cast<size_t>(oldWidth * oldHeight))
     {
@@ -90,71 +88,47 @@ void AnaRealtimeSpecView::resetSpectrogramImage()
                 const auto sourceX = juce::jlimit(0, oldWidth - 1,
                     juce::roundToInt(static_cast<float>(x) * static_cast<float>(oldWidth - 1)
                                      / static_cast<float>(std::max(1, width - 1))));
-                realtimeSpectrogramLevels[static_cast<size_t>(y * width + x)] =
+                spectrogramLevels[static_cast<size_t>(y * width + x)] =
                     oldLevels[static_cast<size_t>(sourceY * oldWidth + sourceX)];
             }
         }
     }
 
     spectrogramImage = juce::Image(juce::Image::RGB, width, height, true);
-    rebuildRealtimeSpectrogramImage();
+    rebuildSpectrogramImage();
 }
 
-void AnaRealtimeSpecView::rebuildRealtimeSpectrogramImage()
+void AnaRealtimeSpecView::rebuildSpectrogramImage()
 {
     if (! spectrogramImage.isValid()
-        || realtimeSpectrogramLevels.size()
+        || spectrogramLevels.size()
             != static_cast<size_t>(spectrogramImage.getWidth() * spectrogramImage.getHeight()))
         return;
 
-    const auto displayRange = readSpecDisplayRange(processor);
-    const auto lowRange = displayRange.low;
-    const auto highRange = displayRange.high;
-    const auto slope = displayRange.slope;
+    const MapPalette palette(processor);
     const auto frequencyRange = readSpecFrequencyRange(processor);
-    const auto lowFrequency = frequencyRange.low;
-    const auto highFrequency = frequencyRange.high;
     const auto frequencyScale = readSpecFrequencyScale(processor);
-    const auto colourMap = readSpecColourMap(processor);
-
-    const auto monitorMode = readSpecMonitorMode(processor);
-    const auto useSplitView = shouldUseSplitView(processor, monitorMode, true);
+    const auto useSplitView = isSplit(readSpecMonitorMode(processor), true);
 
     juce::Image::BitmapData pixels(spectrogramImage, juce::Image::BitmapData::writeOnly);
     const auto width = spectrogramImage.getWidth();
     const auto height = spectrogramImage.getHeight();
     for (int y = 0; y < height; ++y)
     {
-        const auto splitHeight = std::max(1, height / 2);
-        const auto secondHalf = useSplitView && y >= splitHeight;
-        const auto localY = secondHalf ? y - splitHeight : y;
-        const auto localHeight = useSplitView
-            ? std::max(1, secondHalf ? height - splitHeight : splitHeight)
-            : height;
-        const auto normalisedY = localHeight > 1
-            ? 1.0f - static_cast<float>(localY) / static_cast<float>(localHeight - 1)
+        const MapRow row(y, height, useSplitView);
+        const auto normalisedY = row.height > 1
+            ? 1.0f - static_cast<float>(row.y) / static_cast<float>(row.height - 1)
             : 0.0f;
         const auto frequency = ana::frequency_scale::frequencyAt(
-            frequencyScale, lowFrequency, highFrequency, normalisedY);
-        const auto slopeOffset = frequency > 0.0f
-            ? slope * std::log2(frequency / specSlopeReferenceFrequency) : 0.0f;
+            frequencyScale, frequencyRange.low, frequencyRange.high, normalisedY);
         const auto rowOffset = static_cast<size_t>(y * width);
         for (int x = 0; x < width; ++x)
         {
-            const auto rawValue = realtimeSpectrogramLevels[rowOffset + static_cast<size_t>(x)];
-            const auto level = juce::jlimit(0.0f, 1.0f,
-                (rawValue + slopeOffset - lowRange) / (highRange - lowRange));
-            pixels.setPixelColour(x, y, spectrogramColour(level, colourMap));
+            pixels.setPixelColour(x, y, palette.at(spectrogramLevels[rowOffset + static_cast<size_t>(x)], frequency));
         }
     }
 
-    renderedMapRangeLow = lowRange;
-    renderedMapRangeHigh = highRange;
-    renderedMapSlope = slope;
-    renderedMapHighQuality = readParameterValue(
-        processor, AnaModuleProcessor::specMapHighQualityRenderingParameterId, 1.0f) >= 0.5f ? 1 : 0;
-    renderedMapFrequencyScale = static_cast<int>(frequencyScale);
-    renderedMapColourMap = static_cast<int>(colourMap);
+    storeRenderedMap();
 }
 
 void AnaRealtimeSpecView::appendSpectrogramFrame(const int columnCount)
@@ -165,7 +139,7 @@ void AnaRealtimeSpecView::appendSpectrogramFrame(const int columnCount)
 
     const auto monitorMode = readSpecMonitorMode(processor);
     const auto [firstChannel, secondChannel] = specChannelsForMode(monitorMode);
-    const auto useSplitView = shouldUseSplitView(processor, monitorMode, true);
+    const auto useSplitView = isSplit(monitorMode, true);
     const auto useSecondSpectrum = secondChannel != firstChannel;
 
     std::vector<float> firstSpectrum;
@@ -186,19 +160,13 @@ void AnaRealtimeSpecView::appendSpectrogramFrame(const int columnCount)
     const auto lowFrequency = frequencyRange.low;
     const auto highFrequency = frequencyRange.high;
     const auto frequencyScale = readSpecFrequencyScale(processor);
-    const auto colourMap = readSpecColourMap(processor);
-    const auto displayRange = readSpecDisplayRange(processor);
-    const auto slope = displayRange.slope;
-    const auto lowRange = displayRange.low;
-    const auto highRange = displayRange.high;
+    const MapPalette palette(processor);
     const auto binFrequency = static_cast<float>(sampleRate) / static_cast<float>(fftSize);
-    const auto highQuality = readParameterValue(
-        processor, AnaModuleProcessor::specMapHighQualityRenderingParameterId, 1.0f) >= 0.5f;
+    const auto highQuality = isEnabled(AnaModuleProcessor::specMapHighQualityRenderingParameterId);
     const auto width = spectrogramImage.getWidth();
     const auto height = spectrogramImage.getHeight();
     const auto columnsToAppend = juce::jlimit(1, width, columnCount);
-    const auto leftToRight = readParameterValue(
-        processor, AnaModuleProcessor::specMapLeftToRightParameterId, 0.0f) >= 0.5f;
+    const auto leftToRight = isEnabled(AnaModuleProcessor::specMapLeftToRightParameterId, false);
     const auto directionState = leftToRight ? 1 : 0;
     if (renderedMapLeftToRight != directionState)
     {
@@ -210,9 +178,9 @@ void AnaRealtimeSpecView::appendSpectrogramFrame(const int columnCount)
     auto targetColumnCount = columnsToAppend;
     if (leftToRight)
     {
-        if (realtimeMapWriteColumn + columnsToAppend > width)
+        if (mapWriteColumn + columnsToAppend > width)
             clearSpectrogram();
-        firstTargetX = juce::jlimit(0, width - 1, realtimeMapWriteColumn);
+        firstTargetX = juce::jlimit(0, width - 1, mapWriteColumn);
         targetColumnCount = std::min(columnsToAppend, width - firstTargetX);
     }
     else if (width > columnsToAppend)
@@ -221,7 +189,7 @@ void AnaRealtimeSpecView::appendSpectrogramFrame(const int columnCount)
                                           width - columnsToAppend, height);
         for (int y = 0; y < height; ++y)
         {
-            auto* row = realtimeSpectrogramLevels.data() + static_cast<size_t>(y * width);
+            auto* row = spectrogramLevels.data() + static_cast<size_t>(y * width);
             std::move(row + columnsToAppend, row + width, row);
         }
     }
@@ -229,17 +197,12 @@ void AnaRealtimeSpecView::appendSpectrogramFrame(const int columnCount)
     juce::Image::BitmapData pixels(spectrogramImage, juce::Image::BitmapData::writeOnly);
     for (int y = 0; y < height; ++y)
     {
-        const auto splitHeight = std::max(1, height / 2);
-        const auto secondHalf = useSplitView && y >= splitHeight;
-        const auto localY = secondHalf ? y - splitHeight : y;
-        const auto localHeight = useSplitView
-            ? std::max(1, secondHalf ? height - splitHeight : splitHeight)
-            : height;
-        const auto normalisedY = localHeight > 1
-            ? 1.0f - static_cast<float>(localY) / static_cast<float>(localHeight - 1)
+        const MapRow row(y, height, useSplitView);
+        const auto normalisedY = row.height > 1
+            ? 1.0f - static_cast<float>(row.y) / static_cast<float>(row.height - 1)
             : 0.0f;
-        const auto halfPixel = localHeight > 1
-            ? 0.5f / static_cast<float>(localHeight - 1) : 0.0f;
+        const auto halfPixel = row.height > 1
+            ? 0.5f / static_cast<float>(row.height - 1) : 0.0f;
         const auto lowerNormalised = juce::jlimit(0.0f, 1.0f, normalisedY - halfPixel);
         const auto upperNormalised = juce::jlimit(0.0f, 1.0f, normalisedY + halfPixel);
         const auto lowerBandFrequency = ana::frequency_scale::frequencyAt(
@@ -250,34 +213,24 @@ void AnaRealtimeSpecView::appendSpectrogramFrame(const int columnCount)
             frequencyScale, lowFrequency, highFrequency, normalisedY);
 
         auto rawValue = sampleMapSpectrum(
-            secondHalf ? secondSpectrum : firstSpectrum, binFrequency,
+            row.secondHalf ? secondSpectrum : firstSpectrum, binFrequency,
             lowerBandFrequency, frequency, upperBandFrequency, highQuality);
         if (! useSplitView && ! secondSpectrum.empty())
             rawValue = std::max(rawValue, sampleMapSpectrum(
                 secondSpectrum, binFrequency, lowerBandFrequency, frequency,
                 upperBandFrequency, highQuality));
 
-        const auto slopeOffset = frequency > 0.0f
-            ? slope * std::log2(frequency / specSlopeReferenceFrequency) : 0.0f;
-        const auto displayValue = rawValue + slopeOffset;
-        const auto level = juce::jlimit(0.0f, 1.0f,
-                                  (displayValue - lowRange) / (highRange - lowRange));
-        const auto colour = spectrogramColour(level, colourMap);
+        const auto colour = palette.at(rawValue, frequency);
         for (int column = 0; column < targetColumnCount; ++column)
         {
             const auto targetX = firstTargetX + column;
-            realtimeSpectrogramLevels[static_cast<size_t>(y * width + targetX)] = rawValue;
+            spectrogramLevels[static_cast<size_t>(y * width + targetX)] = rawValue;
             pixels.setPixelColour(targetX, y, colour);
         }
     }
 
     if (leftToRight)
-        realtimeMapWriteColumn += targetColumnCount;
+        mapWriteColumn += targetColumnCount;
 
-    renderedMapRangeLow = lowRange;
-    renderedMapRangeHigh = highRange;
-    renderedMapSlope = slope;
-    renderedMapHighQuality = highQuality ? 1 : 0;
-    renderedMapFrequencyScale = static_cast<int>(frequencyScale);
-    renderedMapColourMap = static_cast<int>(colourMap);
+    storeRenderedMap();
 }

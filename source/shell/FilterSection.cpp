@@ -29,8 +29,7 @@ AvaAudioProcessorEditor::FilterSection::FilterSection(juce::AudioProcessorValueT
     header->getProperties().set("pushPicksItem", true);
     header->setBypassIndicatorVisible(false);
     // BP belongs to the filter tile in FILTERS, not to GAIN.
-    // The same FilterSection is used by original and copied EQL modules.
-    header->setMiddleAction({"BYPASS",
+    header->setTileButtons({{"BYPASS",
         [this]
         {
             if (bypassParameter == nullptr) return;
@@ -41,9 +40,8 @@ AvaAudioProcessorEditor::FilterSection::FilterSection(juce::AudioProcessorValueT
             parameter->endChangeGesture();
             if (safeHeader != nullptr) safeHeader->repaint();
         },
-        [this] { return bypassParameter != nullptr && bypassParameter->get(); }, -1, false, EqlModuleProcessor::getFilterBypassParamId(filterIndexIn)});
+        [this] { return bypassParameter != nullptr && bypassParameter->get(); }, {}, EqlModuleProcessor::getFilterBypassParamId(filterIndexIn)}});
     header->getProperties().set("controlHelp", "Click to edit this filter. Drag to change its place in the list");
-    body.getProperties().set("disableDockSelection", true);
     // DEL is in the menu cell, under TOL and TOR.
     deleteButton = std::make_unique<InternalControlButton>("DEL");
     deleteButton->setButtonText("DEL");
@@ -53,11 +51,8 @@ AvaAudioProcessorEditor::FilterSection::FilterSection(juce::AudioProcessorValueT
     for (auto* control : std::array<juce::Component*, 6> {
             header.get(), typeControl.get(), orderControl.get(),
             frequencyControl.get(), bandwidthControl.get(), gainControl.get() })
-        control->getProperties().set("disableDockSelection", true);
-    for (auto* control : std::array<juce::Component*, 6> {
-            header.get(), typeControl.get(), orderControl.get(),
-            frequencyControl.get(), bandwidthControl.get(), gainControl.get() })
     {
+        control->getProperties().set("disableDockSelection", true);
         control->getProperties().set("tileRows", 2);
         control->getProperties().set("menuOnlyFooter", true);
     }
@@ -65,7 +60,7 @@ AvaAudioProcessorEditor::FilterSection::FilterSection(juce::AudioProcessorValueT
     phaseIndicator = std::make_unique<AccessoryButton>("PH");
     phaseIndicator->getProperties().set("disableDockSelection", true);
     phaseIndicator->bindParameter(state, EqlModuleProcessor::getFilterPhaseParamId(filterIndex));
-    typeControl->setBottomAccessory(phaseIndicator.get());
+    typeControl->setAccessory(phaseIndicator.get());
     cacheParameterPointers(state);
     refreshTypeDependentControls();
 }

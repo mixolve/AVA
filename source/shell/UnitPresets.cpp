@@ -1,6 +1,7 @@
 #include "UnitPresets.h"
 
 #include "Editor.h"
+#include "EditorPreferences.h"
 #include "EditorStateSchema.h"
 #include "PresetSection.h"
 
@@ -174,7 +175,7 @@ void AvaAudioProcessorEditor::showPinnedTab(bool units)
 void AvaAudioProcessorEditor::ensureUnitPresets()
 {
     if (unitPresets != nullptr) return;
-    unitPresets = std::make_unique<PresetsSection>("unit-preset-");
+    unitPresets = std::make_unique<PresetsSection>();
     auto& tile = unitPresets->presetChoice;
     tile.getProperties().set("disableDockSelection", true);
     tile.getProperties().set("controlHelp", "Loads a saved state of the whole unit");
@@ -232,18 +233,21 @@ void AvaAudioProcessorEditor::ensureUnitPresets()
     };
 }
 
-void AvaAudioProcessorEditor::togglePresets()
+void AvaAudioProcessorEditor::openPresets()
 {
-    // Under ABOUT or CONNECT the presets may be open already: show them.
-    if (hasViewportPage()) presetsOpen = false;
     closeViewportPage();
-    presetsOpen = !presetsOpen;
-    if (presetsOpen)
-    {
-        splitsOpen = false;
-        pendingModuleCell = -1;
-        mainHeaderPage = MainHeaderPage::unit;
-    }
+    if (presetsOpen) return; // a second click keeps them open
+    presetsOpen = true;
+    splitsOpen = false;
+    pendingModuleCell = -1;
+    mainHeaderPage = MainHeaderPage::unit;
+    filterViewport.setViewPosition(0, 0);
+    resized();
+}
+
+void AvaAudioProcessorEditor::closePresets()
+{
+    presetsOpen = false;
     filterViewport.setViewPosition(0, 0);
     resized();
 }
@@ -299,6 +303,17 @@ void AvaAudioProcessorEditor::setUnitPresetName(const juce::String& name)
     refreshUnitPresetList();
 }
 
+// UNDO and REDO of a loaded preset: the name goes back together with the sound.
+void AvaAudioProcessorEditor::restoreUnitPresetName(const juce::MemoryBlock& snapshot)
+{
+    const auto xml = AvaAudioProcessor::getXmlFromBinary(snapshot.getData(), int(snapshot.getSize()));
+    if (xml == nullptr) return;
+    const auto key = shell_editor_ui::key("unit_preset");
+    valueTreeState.state.setProperty(key, xml->getStringAttribute(key), nullptr);
+    audioProcessor.notifyHostOfStateChange();
+    getNavigationHost()->refreshUnitPresetList();
+}
+
 void AvaAudioProcessorEditor::storeUnitPreset(const juce::String& name)
 {
     if (ava::unit_presets::save(presetFolder(), name, getDisplayedUnitView()->audioProcessor))
@@ -319,7 +334,17 @@ void AvaAudioProcessorEditor::loadUnitPreset(const juce::String& name)
         return;
     }
     unit->commitPendingHistorySnapshot(true);
-    if (!unit->applyHistorySnapshot(state)) return;
+    juce::MemoryBlock previous; // taken now: moved filters and a new preset name are not edits of their own
+    unit->audioProcessor.getStateInformationForABCompareSnapshot(previous);
+    if (!unit->applyHistorySnapshot(state, true)) return;
+    // Loading is one UNDO step, unless the preset is what is already there.
+    const bool placesDiffer = filterPlacesDiffer(previous, unit->committedHistorySnapshot);
+    if (placesDiffer || !historySnapshotsMatchIgnoringViews(previous, unit->committedHistorySnapshot))
+    {
+        unit->addUndoStep({ previous, placesDiffer, true });
+        unit->redoHistory.clear();
+        unit->updateUndoRedoButtons();
+    }
     ava::unit_presets::setFolderOf(unit->audioProcessor, dir); // the folder belongs to the unit, not to the preset
     setUnitPresetName(name);
     unit->scheduleHistorySnapshot();

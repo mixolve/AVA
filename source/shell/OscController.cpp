@@ -249,15 +249,21 @@ void OscController::sendParameterValue(const juce::String& parameterId,
     if (dynamic_cast<const juce::AudioParameterChoice*>(parameter) != nullptr)
         outgoingValue += 1.0f;
 
-    const auto metadata = std::find_if(currentAssignedParameters.begin(), currentAssignedParameters.end(),
-        [&parameterId] (const auto& info) { return info.sourceId == parameterId; });
-    if (metadata == currentAssignedParameters.end()) return;
+    const auto* metadata = findAssignedParameter(parameterId);
+    if (metadata == nullptr) return;
     if (metadata->parameterRange.has_value()) outgoingValue = juce::jlimit(
         metadata->parameterRange->getStart(), metadata->parameterRange->getEnd(), outgoingValue);
     outgoingValue *= metadata->valueScale;
     const auto address = makeAssignedOscAddress(currentInstanceName, *metadata);
     if (sender.send(juce::OSCMessage(address, outgoingValue)))
         lastSentParameterValues[address] = normalizedValue;
+}
+
+const OscParameterInfo* OscController::findAssignedParameter(const juce::String& parameterId) const noexcept
+{
+    for (const auto& info : currentAssignedParameters)
+        if (info.sourceId == parameterId) return &info;
+    return nullptr;
 }
 
 bool OscController::applyParameterMessage(const juce::String& parameterId,
@@ -273,9 +279,8 @@ bool OscController::applyParameterMessage(const juce::String& parameterId,
     if (parameter == nullptr)
         return false;
 
-    const auto metadata = std::find_if(currentAssignedParameters.begin(), currentAssignedParameters.end(),
-        [&parameterId] (const auto& info) { return info.sourceId == parameterId; });
-    if (metadata == currentAssignedParameters.end()) return false;
+    const auto* metadata = findAssignedParameter(parameterId);
+    if (metadata == nullptr) return false;
     const auto isChoice = dynamic_cast<juce::AudioParameterChoice*>(parameter) != nullptr;
     const auto parameterValue = value / metadata->valueScale
         - (isChoice ? 1.0f : 0.0f);

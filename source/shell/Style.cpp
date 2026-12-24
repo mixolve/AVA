@@ -257,14 +257,12 @@ bool isHoverInversionReady(juce::Component& component, const bool hovering, cons
 
 bool reservesInternalControlRow(const juce::Component& component, juce::Rectangle<int> bounds) noexcept
 {
-    // Compact catalog cells and dedicated three-line status displays are
-    // not standard parameter/action tiles.
+    // Compact catalog cells are not standard parameter/action tiles.
     const auto twoRows = [](const juce::Component* item)
     { return item != nullptr && int(item->getProperties().getWithDefault("tileRows", 3)) == 2; };
     if ((bounds.getHeight() < getSquareControlSize(component) - 1
             && !twoRows(&component) && !twoRows(component.getParentComponent()))
         || bounds.getWidth() <= getCompactControlSize(component) + 2
-        || bool(component.getProperties().getWithDefault("threeLineStatusText", false))
         || component.getProperties().contains("hostSlotTileTitle")) return false;
     return dynamic_cast<const ValueBoxComponent*>(&component) != nullptr
         || dynamic_cast<const ParameterField*>(&component) != nullptr
@@ -281,20 +279,14 @@ juce::Rectangle<int> getControlTextBounds(const juce::Component& component, juce
     { top = bottom = false; known = true; }
     if (const auto* value = dynamic_cast<const ValueBoxComponent*>(&component))
     {
-        if (const auto* field = value->findParentComponentOfClass<ParameterField>())
-        {
-            top = false; bottom = field->hasBottomInternalControls();
-            innerSize = field->getBottomIndicatorSize();
-        }
-        else {
-            top = false; bottom = value->hasBottomInternalControls();
-        }
-        known = true;
+        const auto* field = value->findParentComponentOfClass<ParameterField>();
+        top = false; bottom = field != nullptr && field->hasFooter(); known = true;
+        if (field != nullptr) innerSize = RangeIndicator::bottomControlSize(*field, field->getLocalBounds());
     }
     else if (const auto* field = dynamic_cast<const ParameterField*>(&component))
     {
-        top = false; bottom = field->hasBottomInternalControls();
-        innerSize = field->getBottomIndicatorSize(); known = true;
+        top = false; bottom = field->hasFooter(); known = true;
+        innerSize = RangeIndicator::bottomControlSize(*field, field->getLocalBounds());
     }
     else if (const auto* button = dynamic_cast<const BoxTextButton*>(&component))
     { top = false; bottom = button->hasBottomInternalControls(); known = true; }
@@ -329,7 +321,5 @@ juce::Rectangle<int> getControlTextBounds(const juce::Component& component, juce
     }
     if (component.getProperties().contains("textRightInset"))
         text.setRight(bounds.getRight() - int(component.getProperties()["textRightInset"]));
-    if (bool(component.getProperties().getWithDefault("singleRowTextFace", false)))
-        text.setHeight(juce::jmin(text.getHeight(), controlContentRowHeight(bounds.getHeight())));
     return text;
 }

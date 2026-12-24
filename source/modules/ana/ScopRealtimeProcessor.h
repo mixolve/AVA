@@ -59,6 +59,7 @@ public:
     uint64_t getSlopeRevision() const noexcept;
 
 private:
+    void copyWidebandSince(SampleBatch& destination, uint64_t& readCursor, uint64_t endCursor) const;
     static_assert((ringCapacity & (ringCapacity - 1)) == 0, "Ring capacity must be a power of two");
     static_assert((peakRingCapacity & (peakRingCapacity - 1)) == 0, "Peak ring capacity must be a power of two");
 

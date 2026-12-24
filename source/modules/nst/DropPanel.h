@@ -29,7 +29,7 @@ void refreshSeed(ParameterControl&, bool enabled);
 std::unique_ptr<juce::Component> makePanel(std::shared_ptr<Session>);
 std::unique_ptr<juce::Component> makeStartControl(std::shared_ptr<Session>, juce::AudioProcessorValueTreeState&, size_t band);
 std::unique_ptr<juce::Component> makeProgressControl(std::shared_ptr<Session>);
-enum class Result : size_t { first, second, both };
+enum class Result : size_t { first, second };
 juce::String getProgressText(Session&);
 std::unique_ptr<juce::Component> makeWeightsControl(std::shared_ptr<Session>);
 std::unique_ptr<juce::Component> makeDragsControl(std::shared_ptr<Session>);

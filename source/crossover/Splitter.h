@@ -49,8 +49,9 @@ private:
     static constexpr size_t numCompensators = 10;
 
     static double clampFrequency(double frequency, double sampleRate);
-    static BiquadCoefficients makeLowpass(double sampleRate, double frequency, double q);
-    static BiquadCoefficients makeHighpass(double sampleRate, double frequency, double q);
+    enum class Pass { low, high };
+    static BiquadCoefficients makeFilter(Pass pass, double sampleRate, double frequency, double q);
+    static Cascade makeCascade(Pass pass, double sampleRate, double frequency);
     static size_t compIndex(size_t splitIndex, size_t rangeIndex);
     static double processCascade(double input, const Cascade& coefficients, CascadeState& state);
     static SplitFrequencies constrainSplitFrequencies(const SplitFrequencies& sourceFrequencies, double sampleRate);

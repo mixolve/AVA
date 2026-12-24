@@ -1,5 +1,4 @@
 #include "Editor.h"
-#include "FilterSection.h"
 #include "EditorPreferences.h"
 #include "../modules/eql/RangeBank.h"
 
@@ -42,17 +41,7 @@ void AvaAudioProcessorEditor::commitPendingHistorySnapshot(const bool force)
     }
 
     if (! committedHistorySnapshot.isEmpty())
-    {
-        undoHistory.push_back(committedHistorySnapshot);
-
-        constexpr size_t maximumHistoryDepth = 128, maximumHistoryBytes = 64 * 1024 * 1024;
-        size_t bytes = 0;
-        for (const auto& item : undoHistory) bytes += item.getSize();
-        while (undoHistory.size() > maximumHistoryDepth || (bytes > maximumHistoryBytes && undoHistory.size() > 1)) {
-            bytes -= undoHistory.front().getSize();
-            undoHistory.erase(undoHistory.begin());
-        }
-    }
+        addUndoStep({ committedHistorySnapshot, filterPlacesDiffer(committedHistorySnapshot, snapshot) });
 
     committedHistorySnapshot = snapshot;
     audioProcessor.getHistoryState().committedRevision = audioProcessor.getStateRevision();
@@ -60,7 +49,20 @@ void AvaAudioProcessorEditor::commitPendingHistorySnapshot(const bool force)
     updateUndoRedoButtons();
 }
 
-bool AvaAudioProcessorEditor::applyHistorySnapshot(const juce::MemoryBlock& snapshot)
+void AvaAudioProcessorEditor::addUndoStep(AvaAudioProcessor::HistoryState::Entry step)
+{
+    undoHistory.push_back(std::move(step));
+
+    constexpr size_t maximumHistoryDepth = 128, maximumHistoryBytes = 64 * 1024 * 1024;
+    size_t bytes = 0;
+    for (const auto& item : undoHistory) bytes += item.getSize();
+    while (undoHistory.size() > maximumHistoryDepth || (bytes > maximumHistoryBytes && undoHistory.size() > 1)) {
+        bytes -= undoHistory.front().getSize();
+        undoHistory.erase(undoHistory.begin());
+    }
+}
+
+bool AvaAudioProcessorEditor::applyHistorySnapshot(const juce::MemoryBlock& snapshot, const bool restoreFilterPlaces)
 {
     if (snapshot.isEmpty())
         return false;
@@ -73,7 +75,7 @@ bool AvaAudioProcessorEditor::applyHistorySnapshot(const juce::MemoryBlock& snap
     juce::MemoryBlock currentState;
     audioProcessor.getStateInformationForABCompareSnapshot(currentState);
     if (auto currentXml = AvaAudioProcessor::getXmlFromBinary(currentState.getData(), static_cast<int>(currentState.getSize())))
-        preserveEditorViewState(*mergedStateXml, *currentXml);
+        preserveEditorViewState(*mergedStateXml, *currentXml, restoreFilterPlaces);
     preserveEditorWindowState(*mergedStateXml, valueTreeState.state);
 
     juce::MemoryBlock mergedSnapshot;
@@ -121,7 +123,6 @@ bool AvaAudioProcessorEditor::applyHistorySnapshot(const juce::MemoryBlock& snap
         bypassParameter->setValueNotifyingHost(preservedBypassValue);
 
     restoreEditorStateFromValueTree();
-    refreshEqlFilterSectionsFromProcessor();
 
     storeEditorUiState();
     updateEditorResizeLimits();
@@ -142,35 +143,13 @@ bool AvaAudioProcessorEditor::applyHistorySnapshot(const juce::MemoryBlock& snap
     return true;
 }
 
-void AvaAudioProcessorEditor::refreshEqlFilterSectionsFromProcessor()
-{
-    for (auto& sectionPtr : filterSections)
-    {
-        auto* section = sectionPtr.get();
-
-        if (section == nullptr)
-            continue;
-
-        section->refreshTypeDependentControls();
-    }
-}
-
 void AvaAudioProcessorEditor::updateUndoRedoButtons()
 {
     if (historyControl != nullptr)
     {
         historyControl->setInteractionEnabled(!undoHistory.empty());
-        historyControl->setBottomActionEnabled("REDO", !redoHistory.empty());
+        historyControl->setActionEnabled("REDO", !redoHistory.empty());
     }
 
     refreshABCompareButton();
-}
-
-void AvaAudioProcessorEditor::resetFilterSectionUiState(const int filterIndex)
-{
-    if (! juce::isPositiveAndBelow(filterIndex, static_cast<int>(filterSections.size())))
-        return;
-
-    if (auto* section = filterSections[static_cast<size_t>(filterIndex)].get())
-        section->expanded = false;
 }

@@ -7,10 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
-#include <numeric>
 #include <utility>
-
-using namespace ana::scop::display;
 
 
 AnaRealtimeScopView::AnaRealtimeScopView(AnaModuleProcessor& processorRef)
@@ -106,21 +103,7 @@ void AnaRealtimeScopView::updateFrame()
     }
     const auto revision=processor.getScopClearRevision();
     if(revision!=clearRevision) { clearRevision=revision; clearHistory(); }
-    if (draggedBandSeparator < 0)
-    {
-        const auto storedWeights = processor.getScopBandHeightWeights();
-        const auto localTotal = std::max(0.001f, std::accumulate(
-            bandHeightWeights.begin(), bandHeightWeights.end(), 0.0f));
-        auto changed = false;
-        for (size_t index = 0; index < bandHeightWeights.size(); ++index)
-            changed = changed
-                || std::abs(bandHeightWeights[index] / localTotal - storedWeights[index]) > 1.0e-4f;
-        if (changed)
-        {
-            bandHeightWeights = storedWeights;
-            resized();
-        }
-    }
+    syncBandHeights();
 
     const auto timeMilliseconds = processor.getScopTimeMilliseconds();
     const auto activeBandCount = processor.getCrossoverCount() + 1;
@@ -250,64 +233,6 @@ void AnaRealtimeScopView::updateFrame()
         refreshActiveBandNormalizations();
         repaint();
     }
-}
-
-void AnaRealtimeScopView::paint(juce::Graphics& graphics)
-{
-    const auto activeBandCount = processor.getCrossoverCount() + 1;
-    const auto filledStyle = processor.isScopFilledStyle();
-    graphics.setColour(ana::ui::opacityShade(processor.getScopOpacity()));
-
-    for (size_t bandIndex = 0; bandIndex < activeBandCount; ++bandIndex)
-    {
-
-        const auto laneBounds = getBandBounds(bandIndex, activeBandCount);
-
-        if (laneBounds.isEmpty())
-            continue;
-
-        auto waveformBounds = laneBounds;
-        waveformBounds.setRight(std::max(waveformBounds.getX()+1.0f,
-            static_cast<float>(getWidth()-ana::scop::waveformRightInset())));
-
-        const auto mode = getDisplayedChannelMode(bandIndex);
-        const auto displayedModes = getDisplayedModes(mode);
-
-        if (mode == ana::ScopChannelMode::st)
-        {
-            const auto& stereo = fullSourceView ? history.wideband : history.bands[bandIndex];
-            drawStereoWaveformEnvelope(graphics, stereo[0], stereo[1], waveformBounds,
-                                       0.0f, 1.0f,
-                                       processor.getScopVerticalZoomDecibels(bandIndex),
-                                       filledStyle);
-            continue;
-        }
-
-        for (size_t displayIndex = 0; displayIndex < displayedModes.count; ++displayIndex)
-        {
-            auto displayBounds = waveformBounds;
-
-            if (displayedModes.count == 2)
-            {
-                const auto halfHeight = waveformBounds.getHeight() * 0.5f;
-                displayBounds.setY(waveformBounds.getY() + halfHeight * static_cast<float>(displayIndex));
-                displayBounds.setHeight(displayIndex == 0
-                    ? halfHeight
-                    : waveformBounds.getBottom() - displayBounds.getY());
-            }
-
-            const auto modeIndex = displayedModes.indices[displayIndex];
-            const auto& envelope = fullSourceView
-                ? history.wideband[modeIndex]
-                : history.bands[bandIndex][modeIndex];
-            drawWaveformEnvelope(graphics, envelope.minimums, envelope.maximums, displayBounds,
-                                 0.0f, 1.0f,
-                                 processor.getScopVerticalZoomDecibels(bandIndex),
-                                 filledStyle);
-        }
-    }
-
-    paintBandGuides(graphics, activeBandCount);
 }
 
 void AnaRealtimeScopView::resized()

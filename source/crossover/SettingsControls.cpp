@@ -6,6 +6,7 @@
 #include "../shell/ValueEditor.h"
 
 using namespace crossover_ui;
+using namespace parameter_control_support;
 
 class InstanceCrossoverControls final : public CrossoverSettingsControls
 {
@@ -30,10 +31,6 @@ public:
         splitCountControl->setNameAction([this] { if (owner.config.onSplitsRequested) owner.config.onSplitsRequested(); });
         splitCountControl->setDiscreteChoiceIndicator(static_cast<int>(splitControls.size()) + 1);
         splitCountControl->onValueChanged = [this] { owner.activeSplitCountChanged(); };
-        if (owner.config.soloChannelParameterId.isNotEmpty())
-            soloChannelControl = makeParameter(owner.config.soloChannelParameterId, "CH-SOLO");
-        if (owner.config.outputMuteParameterId.isNotEmpty())
-            outputMuteControl = makeParameter(owner.config.outputMuteParameterId, "OUTMUTE");
         autoSoloControl = makeParameter(owner.config.makeCrossoverParameterId("auto-solo"), "AUTO-S");
         autoSoloControl->onValueChanged = [this]
         {
@@ -61,39 +58,24 @@ public:
         // BPM lives in the menu of TMSYNC.
         auto bpm = std::make_unique<ParameterControl>(owner.valueTreeState,
             owner.config.makeCrossoverParameterId("bpm"), "BPM", 2);
-        bpm->setRangeIndicatorsVisible(false);
         bpmControl = bpm.get();
         syncTypeControl->setMenuValue(std::move(bpm));
         if (processingInputControl != nullptr)
         {
-            const auto toggle = [](ParameterControl* control) { if (control != nullptr) control->setValue(control->getValue() >= 0.5 ? 0.0 : 1.0, true); };
-            const auto active = [](ParameterControl* control) { return control != nullptr && control->getValue() >= 0.5; };
-            processingInputControl->setBottomActions({
-                {"MUT", [this, toggle] { toggle(outputMuteControl.get()); }, [this, active] { return active(outputMuteControl.get()); }, -1, false, owner.config.outputMuteParameterId},
-                {"SOL", [this, toggle] { toggle(soloChannelControl.get()); }, [this, active] { return active(soloChannelControl.get()); }, -1, false, owner.config.soloChannelParameterId}});
-            processingInputControl->setBottomActionEnabled("MUT", outputMuteControl != nullptr);
-            processingInputControl->setBottomActionEnabled("SOL", soloChannelControl != nullptr);
+            auto& state = owner.valueTreeState;
+            processingInputControl->setActions({
+                makeToggleAction(*state.getParameter(owner.config.outputMuteParameterId), "MUT"),
+                makeToggleAction(*state.getParameter(owner.config.soloChannelParameterId), "SOL")});
         }
-        soloModeControl->setBottomActions({{"AUTO-S", [this] { autoSoloControl->setValue(autoSoloControl->getValue() >= 0.5 ? 0.0 : 1.0, true); },
-            [this] { return autoSoloControl->getValue() >= 0.5; }, -1, false, autoSoloControl->getParameterId()}});
+        soloModeControl->setActions({makeToggleAction(
+            *owner.valueTreeState.getParameter(autoSoloControl->getParameterId()), "AUTO-S")});
         syncTypeControl->onValueChanged = [this] { refreshExternalState(); };
-        if (outputMuteControl != nullptr) outputMuteControl->onValueChanged = [this] { refreshExternalState(); };
-        if (soloChannelControl != nullptr) soloChannelControl->onValueChanged = [this] { refreshExternalState(); };
         refreshExternalState();
     }
 
-    std::array<juce::Component*, 2> getMainSyncControls() const override
+    InstanceControls getInstanceControls() const override
     {
-        return {syncTypeControl.get(), nullptr};
-    }
-
-    InstanceMainRows getInstanceMainRows() const override
-    {
-        InstanceMainRows rows;
-        rows.secondary = {processingInputControl.get(), nullptr, nullptr};
-        rows.split = splitCountControl.get();
-        rows.actions = {soloModeControl.get(), nullptr};
-        return rows;
+        return {processingInputControl.get(), syncTypeControl.get(), splitCountControl.get(), soloModeControl.get()};
     }
 
     void refreshExternalState() override
@@ -108,19 +90,11 @@ public:
             const auto enabled = autoSoloControl->getValue() >= 0.5;
             if (owner.autoSoloEnabled != enabled) owner.setAutoSoloEnabled(enabled);
             autoSoloControl->setInteractionEnabled(owner.getActiveSplitCount() > 0);
-            soloModeControl->setBottomActionEnabled("AUTO-S", owner.getActiveSplitCount() > 0);
+            soloModeControl->setActionEnabled("AUTO-S", owner.getActiveSplitCount() > 0);
         }
         bpmControl->setInteractionEnabled(syncTypeControl->getSelectedChoiceIndex() == 1);
         soloModeControl->setSelectedChoiceIndex(owner.manualSoloInclusive ? 1 : 0, false);
         soloModeControl->setInteractionEnabled(!owner.autoSoloEnabled && owner.getActiveSplitCount() > 0);
-        for (auto* field : {static_cast<ParameterField*>(processingInputControl.get()), static_cast<ParameterField*>(soloModeControl.get())})
-            if (field != nullptr)
-                for (auto* child : field->getChildren())
-                    if (auto* button = dynamic_cast<InternalControlButton*>(child); button != nullptr && button->readActive)
-                    {
-                        const auto active = button->readActive();
-                        if (button->getToggleState() != active) button->setActive(active);
-                    }
         for (size_t index = 0; index < splitControls.size(); ++index)
             splitControls[index]->setInteractionEnabled(index < owner.getActiveSplitCount());
     }
@@ -142,7 +116,7 @@ private:
     CrossoverModuleComponent& owner;
     std::unique_ptr<ChoiceControl> processingInputControl, syncTypeControl;
     ParameterControl* bpmControl = nullptr; // owned by TMSYNC
-    std::unique_ptr<ParameterControl> splitCountControl, soloChannelControl, outputMuteControl, autoSoloControl;
+    std::unique_ptr<ParameterControl> splitCountControl, autoSoloControl;
     std::unique_ptr<LocalChoiceControl> soloModeControl;
     std::array<std::unique_ptr<ParameterControl>, splitControlCount> splitControls;
 };

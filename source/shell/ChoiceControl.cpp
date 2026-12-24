@@ -98,7 +98,7 @@ void ChoiceField::resized()
 {
     valueBox->setBounds(getLocalBounds());
     choiceSlider.setBounds(valueBox->getBounds());
-    layoutBottomAccessory(valueBox->getBounds());
+    layoutButtons(valueBox->getBounds());
 }
 
 void ChoiceField::setIdleLabelVisible(bool visible)
@@ -387,7 +387,7 @@ void LocalContinuousControl::resized()
     {
         valueBox->setBounds(getLocalBounds());
         slider.setBounds(valueBox->getBounds());
-        layoutBottomAccessory(valueBox->getBounds());
+        layoutButtons(valueBox->getBounds());
     }
 }
 

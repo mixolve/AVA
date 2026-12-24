@@ -10,7 +10,6 @@
 #include "../msbal/ParameterCatalog.h"
 #include "../ort/ParameterCatalog.h"
 #include "../rect/ParameterCatalog.h"
-#include "../cmb/ParameterCatalog.h"
 #include "../fshift/ParameterCatalog.h"
 #include "../vspeed/ParameterCatalog.h"
 #include "../sibil/ParameterCatalog.h"
@@ -45,7 +44,6 @@ inline constexpr auto parameterCatalog = []
     assign(ava::modules::msbal::parameterCatalog);
     assign(ava::modules::ortho::parameterCatalog);
     assign(ava::modules::rect::parameterCatalog);
-    assign(ava::modules::comb::parameterCatalog);
     assign(ava::modules::shift::parameterCatalog);
     assign(ava::modules::varispeed::parameterCatalog);
     assign(ava::modules::sibil::parameterCatalog);

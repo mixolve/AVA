@@ -203,12 +203,7 @@ void AvaAudioProcessor::publishRenderGraph(bool newBuffers)
     graph->moduleStacks = moduleStacks;
     graph->moduleCopies = moduleCopies;
     graph->anaOriginals = anaOriginals;
-    if (routingRuntime != nullptr) {
-        auto next = std::make_shared<ava::routing::Runtime>(*this, routingRuntime.get());
-        next->synchronize(parameters.state);
-        if (currentSampleRate > 0.0) next->prepare(currentSampleRate, preparedBlockSize, routingChannelCount);
-        routingRuntime = std::move(next);
-    }
+    if (routingRuntime != nullptr) rebuildRoutingRuntime();
     graph->routing = routingRuntime;
     if (graph->eql != nullptr)
         for (size_t band = 0; band < graph->eql->getCreatedRangeCount(); ++band)

@@ -22,19 +22,6 @@ AnaCopyPasteTextEditor::AnaCopyPasteTextEditor()
 void AnaCopyPasteTextEditor::paint(juce::Graphics& g)
 {
     juce::TextEditor::paint(g);
-    if(bool(getProperties().getWithDefault("squareValueEditor",false)))
-    {
-        const auto selection=getHighlightedRegion();
-        if(selection.isEmpty()) return;
-        const juce::Graphics::ScopedSaveState saved(g);
-        auto clip=getLocalBounds();
-        for(auto* child:getChildren())
-            if(auto* viewport=dynamic_cast<juce::Viewport*>(child)) clip=getLocalArea(viewport,viewport->getLocalBounds());
-        g.reduceClipRegion(clip);
-        g.setColour(ana::ui::background);
-        for(const auto& bounds:getTextBounds(selection)) g.fillRect(bounds);
-        return;
-    }
     if (!findColour(juce::TextEditor::highlightColourId).isTransparent())
         return; // JUCE already paints the configured selection.
 

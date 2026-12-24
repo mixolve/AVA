@@ -2,15 +2,17 @@
 #include "../crossover/ModuleBindings.h"
 #include "../crossover/ParameterIds.h"
 #include "../modules/dyn/Processor.h"
-#include "FilterSection.h"
+#include "EqlEditor.h"
 #include "EditorSetup.h"
+#include "ModuleOrder.h"
+#include <set>
 
 void AvaAudioProcessorEditor::rebindModuleEditors()
 {
     using namespace crossover_configs;
-    quickAccessContent.removeAllChildren();
-    quickAccessItems.clear();
-    quickAccessOrderCache.clear();
+    dockContent.removeAllChildren();
+    dockItems.clear();
+    dockOrderCache.clear();
 
     if (crossoverEditor == nullptr)
     {
@@ -18,19 +20,11 @@ void AvaAudioProcessorEditor::rebindModuleEditors()
         config.onSplitsRequested = [this] { toggleSplits(); };
         config.onPageChanged = [this]
         {
-            // A band selection can reach the fixed left sidebar
-            // while an arrangement popup is open. Close that popup before
-            // restoring the new page; otherwise both pages get painted.
-            if (textPromptOverlay != nullptr
-                && bool(textPromptOverlay->getProperties().getWithDefault("hidesModuleContent", false)))
-                dismissTextPrompt();
             storeEditorUiState();
-            storeFilterDisplayOrderToValueTree();
 
             if (const auto* editor = dynamic_cast<CrossoverModuleComponent*>(crossoverEditor.get()))
                 audioProcessor.setSelectedCrossoverRange(editor->getVisibleCrossoverRange());
 
-            restoreFilterDisplayOrderFromValueTree();
             rebindModuleEditors();
             restoreEditorUiState();
             refreshHostSlotButtons();
@@ -51,27 +45,6 @@ void AvaAudioProcessorEditor::rebindModuleEditors()
         if (editor->getVisibleCrossoverRange() != visibleRange)
             editor->setExternalCrossoverRange(visibleRange);
     }
-
-    auto rebindEqlEditorSections = [this]
-    {
-        if (auto* eqlProcessor = audioProcessor.getEqlModuleProcessor())
-        {
-            auto& eqlState = eqlProcessor->getValueTreeState();
-
-            if (filterSections.front() == nullptr || addFilterButton == nullptr)
-            {
-                setupEqlControls(eqlState);
-            }
-            else if (boundEqlState != &eqlState)
-            {
-                for (auto& section : filterSections)
-                    if (section != nullptr)
-                        section->rebind(eqlState);
-
-                boundEqlState = &eqlState;
-            }
-        }
-    };
 
     auto rebindCrossoverEditor = [this] (const bool moduleLoaded,
                                          auto* processor,
@@ -114,7 +87,7 @@ void AvaAudioProcessorEditor::rebindModuleEditors()
 
     refreshModuleStateListeners();
 
-    rebindEqlEditorSections();
+    syncEqlEditors();
     rebindCrossoverEditor(audioProcessor.getBlockChainProcessor() != nullptr,
                           audioProcessor.getBlockChainProcessor(),
                           blockChainModuleEditor,
@@ -126,4 +99,28 @@ void AvaAudioProcessorEditor::rebindModuleEditors()
     refreshHostSlotButtons();
     observedEditorModelRevision = audioProcessor.getEditorModelRevision();
     observedSelectedBand = audioProcessor.getSelectedCrossoverRange();
+}
+
+// The band's own EQL and the added ones share one page class. A page edits the
+// same module in every band: it is rebound, not rebuilt, when the band changes.
+void AvaAudioProcessorEditor::syncEqlEditors()
+{
+    const auto band = audioProcessor.getSelectedCrossoverRange();
+    std::set<int> required;
+    for (const auto& slot : audioProcessor.getModuleStackForRange(band))
+    {
+        if (slot.type != module_order::eql || !slot.shown) continue;
+        auto* processor = slot.uid < ava::module_stack::originalCount
+            ? audioProcessor.getEqlModuleProcessor() : audioProcessor.getCopiedEqlProcessor(slot.uid, band);
+        if (processor == nullptr) continue;
+        required.insert(slot.uid);
+        auto& editor = eqlEditors[slot.uid];
+        if (editor == nullptr)
+        {
+            editor = std::make_unique<EqlEditor>(*this, slot.uid);
+            instanceContent.addAndMakeVisible(*editor);
+        }
+        editor->bind(*processor, band);
+    }
+    std::erase_if(eqlEditors, [&](const auto& entry) { return !required.contains(entry.first); });
 }

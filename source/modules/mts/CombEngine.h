@@ -6,13 +6,13 @@
 #include <complex>
 #include <vector>
 
-namespace ava::modules::chain::dsp::comb
+namespace ava::modules::mts
 {
 
 // S(f) = A(f) * translatedDelay(f). The reference allpass A stays fixed.
 // Shift moves the comb interference without translating the DC phase bends.
 // At Count=62, Shift=0 the response matches measured Wider 100%.
-class StereoEngine
+class CombEngine
 {
     using Complex=std::complex<double>;
 public:

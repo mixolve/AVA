@@ -86,7 +86,6 @@ private:
     void refreshControls();
     void timerCallback() override;
     void ensureAnalyzer();
-    bool isAnalyzerRequestedOpen() const;
     void setAnalyzerRequestedOpen(bool open);
     void syncAnalyzerWindow(bool raise = false);
     void refreshWindowControls();

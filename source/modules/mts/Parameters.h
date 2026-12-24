@@ -2,6 +2,18 @@
 
 namespace ava::modules::mts {
 
+// STATIC + LEVEL: two complementary combs.
+struct CombParameters {
+    bool active = true;
+    int combCount = 0; // 0 is off
+    bool combCountBypass = false;
+    float combShift = 0.0f;
+    bool combShiftBypass = false;
+    float combMix = 100.0f;
+    float protectHz = 0.0f; // below it the two channels stay equal
+    float protectTopHz = 20000.0f; // and above it; 20 kHz is off
+};
+
 struct Parameters {
     bool active = true;
     int type = 0;           // 0 STATIC: regular comb. 1 RANDOM: random pattern

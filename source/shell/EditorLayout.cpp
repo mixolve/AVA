@@ -1,7 +1,6 @@
 #include "Editor.h"
 #include "PresetSection.h"
 #include "ViewportScrollControl.h"
-#include "FilterSection.h"
 #include "../crossover/Editor.h"
 #include "Metrics.h"
 #include "ModuleCatalog.h"
@@ -56,8 +55,7 @@ void paintControlFrameShadows(juce::Graphics& graphics, juce::Component& root,
     const auto visit = [&](const auto& self, juce::Component& item) -> void
     {
         if (!item.isVisible() || (include && !include(item))) return;
-        if (bool(item.getProperties().getWithDefault("embeddedValueRow", false))
-            && !bool(item.getProperties().getWithDefault("moduleCatalogTile", false))) return;
+        if (bool(item.getProperties().getWithDefault("embeddedValueRow", false))) return;
         const auto visible = getVisibleControlBounds(item, root);
         if (visible.isEmpty()) return;
 
@@ -142,7 +140,7 @@ void paintControlFrameShadows(juce::Graphics& graphics, juce::Component& root,
         const auto bounds = getVisibleControlBounds(*cover, root);
         if (bounds.isEmpty()) continue;
         const bool transparentContainer = !cover->isOpaque()
-            && (dynamic_cast<const QuickAccessStrip*>(cover) != nullptr
+            && (dynamic_cast<const DockStrip*>(cover) != nullptr
                 || dynamic_cast<const juce::Viewport*>(cover) != nullptr);
         const bool framedControl = !cover->isOpaque()
             && std::any_of(frames.begin(), frames.end(), [cover](const auto& frame)
@@ -158,8 +156,7 @@ void paintControlFrameShadows(juce::Graphics& graphics, juce::Component& root,
         if (area.isEmpty()) continue;
         juce::RectangleList<int> clip;
         clip.add(area);
-        // Equivalent to the old common frame exclusion, restricted to this
-        // caster's local region. Never paint onto any other visible frame.
+        // Never paint onto any other visible frame.
         for (const auto& other : frames)
             if (area.intersects(other.visible)) clip.subtract(other.visible);
         for (const auto& bounds : promptMasks)
@@ -225,16 +222,9 @@ void AvaAudioProcessorEditor::paintOverChildren(juce::Graphics& g)
     const auto modulePageVisible = !hasUnitPage();
     {
     const juce::Graphics::ScopedSaveState saved(g);
-    // Arrangement rows are intentionally not opaque. Do not paint the module's
-    // range indicators over their surface during the editor's overlay pass.
-    // The scrolling module viewport remains outside this clipped region.
-    if (textPromptOverlay != nullptr
-        && bool(textPromptOverlay->getProperties().getWithDefault("hidesModuleContent", false))
-        && !bool(textPromptOverlay->getProperties().getWithDefault("paintControlIndicators", false)))
-        g.excludeClipRegion(getModuleViewportBounds().expanded(0, 2 * getUiGap(*this)));
     ValueBoxComponent::paintRangeIndicators(g, *this, [this, modulePageVisible] (const juce::Component& component)
     {
-        return &component != &quickAccessStrip
+        return &component != &dockStrip
             && (modulePageVisible || (&component != crossoverEditor.get() && &component != blockChainModuleEditor.get()
                 && &component != dynModuleEditor.get() && &component != &filterViewport));
     });
@@ -283,18 +273,6 @@ int AvaAudioProcessorEditor::getActiveFilterContentHeight() const
     return moduleContent.getHeight();
 }
 
-void AvaAudioProcessorEditor::applyPromptVisibility()
-{
-    if (textPromptOverlay != nullptr
-        && bool(textPromptOverlay->getProperties().getWithDefault("hidesModuleContent", false)))
-    {
-        for (auto* component : { blockChainModuleEditor.get(), dynModuleEditor.get() })
-            if (component != nullptr) component->setVisible(false);
-        filterViewport.setVisible(false);
-        updateMainHeaderVisibility();
-    }
-}
-
 void AvaAudioProcessorEditor::raisePinnedControls()
 {
     std::array<juce::Component*, 5> ordered {};
@@ -307,10 +285,8 @@ void AvaAudioProcessorEditor::raisePinnedControls()
     if (count == 0) return;
     const auto isUpperOverlay = [this](const juce::Component* child)
     {
-        if (child == windowDragHandle.get() || child == textPromptOverlay.get()
-            || child->getName() == "text-edit-context-menu") return true;
-        return std::any_of(suspendedPromptOverlays.begin(), suspendedPromptOverlays.end(),
-            [child](const auto& prompt) { return prompt.get() == child; });
+        return child == windowDragHandle.get() || child == textPromptOverlay.get()
+            || child->getName() == "text-edit-context-menu";
     };
     // The visible suffix is pins (in their canonical order), followed by
     // the drag handle and modal overlays (in their existing relative order).
@@ -340,11 +316,10 @@ void AvaAudioProcessorEditor::raisePinnedControls()
 
 void AvaAudioProcessorEditor::finalizeLayout() noexcept
 {
-    applyPromptVisibility();
     applyDockVisibility();
-    // Keep the fixed quick-access row in front of the scrolling page but
+    // Keep the fixed dock row in front of the scrolling page but
     // behind prompts and the active nested editor.
-    quickAccessStrip.toFront(false);
+    dockStrip.toFront(false);
     updatePinnedSearchPosition();
     // Clear the previous positions when controls move or pages change.
     repaint();
@@ -362,11 +337,6 @@ void AvaAudioProcessorEditor::finalizeLayout() noexcept
         foreignUnitEditor->toFront(false);
     }
     if (windowDragHandle != nullptr) windowDragHandle->toFront(false);
-    for (auto& prompt : suspendedPromptOverlays)
-    {
-        prompt->setBounds(getLocalBounds());
-        prompt->toFront(false);
-    }
     if (textPromptOverlay != nullptr)
     {
         textPromptOverlay->setBounds(getLocalBounds());
@@ -384,17 +354,8 @@ void AvaAudioProcessorEditor::resized()
         || oscPanel == nullptr
         || historyControl == nullptr
         || abControl == nullptr
-        || opens1Control == nullptr)
+        || routingControl == nullptr)
         return;
-
-    if (addFilterButton == nullptr)
-        return;
-
-    for (const auto& section : filterSections)
-    {
-        if (section == nullptr)
-            return;
-    }
 
     if (updateEditorResizeLimits()) return;
     // setBounds/setSize can clamp the viewport before moduleContent is laid
@@ -412,7 +373,7 @@ void AvaAudioProcessorEditor::resized()
     bounds.removeFromTop(editorInsetTop);
 
     if (windowDragHandle != nullptr) windowDragHandle->setBounds(getLocalBounds());
-    layoutQuickAccessStrip();
+    layoutDockStrip();
     const auto canvas = getLocalBounds();
     bounds = bounds.withY(canvas.getY() + editorInsetTop)
         .withHeight(canvas.getHeight() - editorInsetTop - editorInsetBottom);
@@ -441,7 +402,7 @@ void AvaAudioProcessorEditor::resized()
         routingPanel->toFront(false);
     }
 
-    // Reposition the UNIT-owned PIN INSTS tiles in this same layout pass.
+    // Reposition the tiles of the INSTS/UNITS row in this same layout pass.
     // Otherwise the first expanded frame paints their compact-dock positions
     // and the periodic timer visibly moves them to the right afterwards.
     if (routingInstanceId == 0 && !isDockOnly())
@@ -452,7 +413,7 @@ void AvaAudioProcessorEditor::resized()
 
 void AvaAudioProcessorEditor::layoutUnitPage(juce::Rectangle<int> bounds)
 {
-    const auto dockBottomLimit = quickAccessStrip.getY();
+    const auto dockBottomLimit = dockStrip.getY();
     bounds.setBottom(juce::jmax(bounds.getY(), juce::jmin(bounds.getBottom(), dockBottomLimit)));
     if (unitPage == UnitPage::anaSnapshots)
     {
@@ -498,7 +459,6 @@ void AvaAudioProcessorEditor::layoutCrossoverSection(juce::Rectangle<int>& bound
     if (editor == nullptr)
         return;
 
-    editor->getMainControls();
     editor->setInterceptsMouseClicks(false, true);
     editor->setBounds(bounds.withY(0).withHeight(getHeight()));
     editor->setVisible(true);
@@ -637,73 +597,52 @@ void HeaderControlRow::setScrollLabel(const juce::String& label)
 }
 
 void HeaderControlRow::setModuleActions(const ModuleActions& actions, const juce::String& copyId,
-                                        const juce::String& pasteId, bool permanentFooter)
+                                        const juce::String& pasteId)
 {
     if (scrollControl == nullptr) return;
-    scrollControl->setPermanentFooterActions(permanentFooter);
     scrollControl->getProperties().set("moduleHeader", true);
+    scrollControl->getProperties().set("moduleBypassed", actions.isBypassed && actions.isBypassed());
     // In the M column a module is its name alone; its buttons are in the menu.
     scrollControl->getProperties().set("tileRows", 1);
     scrollControl->getProperties().set("menuOnlyFooter", true);
     scrollControl->setNameDragAction(actions.drag);
-    // MENU page: order actions in row one, settings in row two.
     const auto up = [move = actions.move] { move(-1); };
     const auto down = [move = actions.move] { move(1); };
     if (actions.toggleBypass)
-        scrollControl->setBottomActions({{"UP", up}, {"DL", actions.remove}, {"DN", down},
-            {"BP", actions.toggleBypass, actions.isBypassed, -1, false, "module-slot-bypass"},
+        scrollControl->setActions({{"UP", up}, {"DL", actions.remove}, {"DN", down},
+            {"BP", actions.toggleBypass, actions.isBypassed, {}, "module-slot-bypass"},
             {"CP", actions.copy}, {"PT", actions.paste}});
     else
-        scrollControl->setBottomActions({{"UP", up}, {"DL", actions.remove}, {"DN", down},
+        scrollControl->setActions({{"UP", up}, {"DL", actions.remove}, {"DN", down},
             {"CP", actions.copy}, {"PT", actions.paste}});
-    for (auto* child : scrollControl->getChildren())
-        if (auto* button = dynamic_cast<juce::Button*>(child))
-        {
-            const auto text = button->getButtonText();
-            if (text == "UP") button->setComponentID("module-up");
-            else if (text == "DL") button->setComponentID("module-delete");
-            else if (text == "DN") button->setComponentID("module-down");
-            else if (text == "CP") button->setComponentID(copyId);
-            else if (text == "PT") button->setComponentID(pasteId);
-        }
+    for (const auto& [label, identity] : std::initializer_list<std::pair<const char*, juce::String>> {
+            {"UP", "module-up"}, {"DL", "module-delete"}, {"DN", "module-down"}, {"CP", copyId}, {"PT", pasteId}})
+        scrollControl->getActionButton(label)->setComponentID(identity);
     if (actions.select) scrollControl->setNameAction(actions.select);
-    scrollControl->setBottomActionEnabled("UP", actions.canMove(-1));
-    scrollControl->setBottomActionEnabled("DN", actions.canMove(1));
+    scrollControl->setActionEnabled("UP", actions.canMove(-1));
+    scrollControl->setActionEnabled("DN", actions.canMove(1));
 }
 
-void HeaderControlRow::setNameTabs(std::initializer_list<ParameterField::BottomAction> tabs)
+void HeaderControlRow::setNameTabs(std::initializer_list<ParameterField::Action> tabs)
 {
     if (scrollControl == nullptr) return;
-    scrollControl->getProperties().set("middleActionsInName", true);
+    scrollControl->getProperties().set("nameTabs", true);
     scrollControl->getProperties().set("tileRows", 2);
     scrollControl->getProperties().set("menuOnlyFooter", true);
-    scrollControl->setMiddleActions(tabs);
+    scrollControl->setTileButtons(tabs);
 }
 
-void HeaderControlRow::setHeaderActions(const std::vector<ParameterField::BottomAction>& clipboard,
+void HeaderControlRow::setHeaderActions(const std::vector<ParameterField::Action>& clipboard,
                                         const juce::String& copyId, const juce::String& pasteId,
-                                        ParameterField::BottomAction about, ParameterField::BottomAction help)
+                                        ParameterField::Action about, ParameterField::Action help)
 {
     if (scrollControl == nullptr) return;
-    scrollControl->getProperties().set("flatFooter", true);
     if (clipboard.size() == 2)
-        scrollControl->setBottomActions({clipboard[0], clipboard[1], about, help});
+        scrollControl->setActions({clipboard[0], clipboard[1], about, help});
     else
-        scrollControl->setBottomActions({about, help});
-    for (auto* child : scrollControl->getChildren())
-        if (auto* button = dynamic_cast<juce::Button*>(child))
-        {
-            const auto text = button->getButtonText();
-            if (text == "C") button->setComponentID(copyId);
-            else if (text == "P") button->setComponentID(pasteId);
-            else if (text == about.label) button->getProperties().set("controlHelp", about.help);
-            else if (text == help.label) button->getProperties().set("controlHelp", help.help);
-        }
-}
-
-void HeaderControlRow::setNameAction(std::function<void()> action)
-{
-    if (scrollControl != nullptr) scrollControl->setNameAction(std::move(action));
+        scrollControl->setActions({about, help});
+    if (auto* button = scrollControl->getActionButton("C")) button->setComponentID(copyId);
+    if (auto* button = scrollControl->getActionButton("P")) button->setComponentID(pasteId);
 }
 
 bool HeaderControlRow::containsTarget(const juce::Component* target) const
@@ -764,15 +703,6 @@ ModuleGrid makeModuleGrid(const juce::Component& owner, int width,
 int HeaderControlRow::measureModuleControls(int width, std::span<const ModuleControlItem> controls) const
 {
     return makeModuleGrid(block, width, controls).height;
-}
-
-void HeaderControlRow::disableModuleScroll()
-{
-    moduleGridLayout = true;
-    pageStarts.assign(1, 0);
-    viewport.setVisible(false);
-    viewport.setViewPosition(0, 0);
-    syncScrollControl();
 }
 
 int HeaderControlRow::layoutModuleControls(juce::Rectangle<int> bounds,
@@ -995,7 +925,7 @@ juce::Rectangle<int> AvaAudioProcessorEditor::getMainContentBounds() const noexc
     const auto x = getSquareControlSize(*this) + getUiGap(*this);
     const auto y = getHeaderRowTop();
     return {x, y, juce::jmax(0, getWidth() - x),
-            juce::jmax(0, quickAccessStrip.getY() - y)};
+            juce::jmax(0, dockStrip.getY() - y)};
 }
 
 int AvaAudioProcessorEditor::getDockStripHeight() const noexcept
@@ -1036,8 +966,8 @@ void AvaAudioProcessorEditor::applyDockVisibility()
 {
     const auto dockOnly = isDockOnly();
     const auto showDock = shouldShowDock();
-    quickAccessStrip.setVisible(showDock);
-    if (quickAccessScrollControl != nullptr) quickAccessScrollControl->setVisible(showDock);
+    dockStrip.setVisible(showDock);
+    if (dockScrollControl != nullptr) dockScrollControl->setVisible(showDock);
     if (!dockOnly) return;
     filterViewport.setVisible(false);
     updateMainHeaderVisibility();

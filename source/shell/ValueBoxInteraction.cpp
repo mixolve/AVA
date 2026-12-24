@@ -17,7 +17,7 @@ void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
             region = getBypassIndicatorBounds(RangeIndicator::boundsInside(*this, getValueBounds()));
             if (bypassIndicator.slotAssignment) assignment = bypassIndicator.slotAssignment();
         }
-        else if (!quickActionsOpen() && !selectsByName() && canAdjustValue()
+        else if (!selectsByName() && canAdjustValue()
                  && getValueEditBounds().contains(point) && isValueInteractionAt(point))
         {
             region = getValueEditBounds();
@@ -38,23 +38,13 @@ void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
         showControlMenu();
     const bool opensMenu = opensControlMenu() && !selectsByName();
     // A control that is off can still be picked into the menu cell.
-    if ((opensMenu || ((onNameClick || onNameDrag) && isEnabled())) && !textInputActive && !quickActionsOpen()
+    if ((opensMenu || ((onNameClick || onNameDrag) && isEnabled())) && !textInputActive
         && event.originalComponent == this && event.mods.isLeftButtonDown()
         && !event.mods.isAnyModifierKeyDown() && !event.mods.isPopupMenu()
         && getSelectionNameBounds().contains(point))
     {
         nameClickDown = true;
         repaintValueOverlay(*this);
-        return;
-    }
-    if (quickActionsOpen())
-    {
-        pointerDown = false;
-        if (isBypassIndicatorAt(point) && canUseBypassIndicator() && event.mods.isLeftButtonDown() && !event.mods.isPopupMenu())
-        {
-            bypassPressed = true;
-            repaintValueOverlay(*this);
-        }
         return;
     }
     const bool ctrlClick = (event.mods.isLeftButtonDown() || event.mods.isRightButtonDown())
@@ -77,7 +67,7 @@ void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
         // Only the name row can start a dock selection. Gaps and the internal
         // control row are not alternative reset or dock targets.
         auto name = getControlTextBounds(*this, getValueBounds());
-        name.setBottom(getMiddleRowBounds().getY() - controlInnerGap);
+        name.setBottom(getValueEditBounds().getY() - controlInnerGap);
         if (!name.contains(point)) return;
         if (!embedded) selectionGesture.begin(*this, event);
         // A named value inside a composite ANA tile pins that whole tile.
@@ -90,23 +80,17 @@ void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
                 }
         return;
     }
-    const auto* fieldForStrip = findParentComponentOfClass<ParameterField>();
-    const auto emptyStrip = !hasBottomInternalControls()
-        && (fieldForStrip == nullptr || fieldForStrip->getBottomComponentCount() == 0);
-    const bool inFooter = !valueInFooter() && reservesInternalControlRow(*this, getValueBounds())
-        && !(getParentComponent() != nullptr
-             && bool(getParentComponent()->getProperties().getWithDefault("menuOnlyFooter", false)))
+    const auto* owner = findParentComponentOfClass<ParameterField>();
+    const bool inFooter = owner != nullptr && owner->hasFooter()
         && getInternalControlStrip(*this, getValueBounds()).contains(point);
-    if (inFooter && (emptyStrip || (fieldForStrip != nullptr && fieldForStrip->hasQuickButton()))
-        && !isBypassIndicatorAt(point)) return;
+    if (inFooter && !isBypassIndicatorAt(point)) return;
     if (selectionGesture.begin(*this, event))
     {
         pointerDown = false;
         setPressPreviewPosition(-1.0);
         return;
     }
-    if (const auto* field = findParentComponentOfClass<ParameterField>(); field != nullptr
-        && bool(field->getProperties().getWithDefault("readOnlyControl", false))) return;
+    if (owner != nullptr && bool(owner->getProperties().getWithDefault("readOnlyControl", false))) return;
     if (isBypassIndicatorAt(point) && canUseBypassIndicator() && event.mods.isLeftButtonDown())
     {
         bypassPressed = true;
@@ -133,7 +117,7 @@ void ValueBoxComponent::mouseDown(const juce::MouseEvent& event)
         && !event.mods.isAnyModifierKeyDown() && !event.mods.isPopupMenu())
     {
         auto name = getControlTextBounds(*this, getValueBounds());
-        name.setBottom(getMiddleRowBounds().getY() - controlInnerGap);
+        name.setBottom(getValueEditBounds().getY() - controlInnerGap);
         if (name.contains(point))
         {
             sortNamePointerDown = pointerDown = momentaryPressed = true;
@@ -239,7 +223,7 @@ void ValueBoxComponent::mouseDrag(const juce::MouseEvent& event)
         repaintValueOverlay(*this);
         return;
     }
-    if (quickActionsOpen() || resetClickPending || linkClickPending || reverseStepClickPending || selectionGesture.isActive()) return;
+    if (resetClickPending || linkClickPending || reverseStepClickPending || selectionGesture.isActive()) return;
     if (onMomentaryDrag && momentaryPressed && (momentaryDragging || event.getDistanceFromDragStart() >= 4)) {
         if (!momentaryDragging) {
             momentaryDragging = true;
@@ -395,7 +379,6 @@ void ValueBoxComponent::mouseUp(const juce::MouseEvent& event)
         return;
     }
 
-    if (quickActionsOpen()) return;
     const auto bodyWasHeld = std::exchange(pointerDown, false);
     if (bodyWasHeld) repaintValueOverlay(*this);
     if (directIndicator->isActive())
@@ -431,7 +414,7 @@ void ValueBoxComponent::mouseUp(const juce::MouseEvent& event)
                 && choiceCount() == 0 && textInputEnabled
                 && !(stepsByClick && stepsByClick()))
                 if (const auto* field = findParentComponentOfClass<ParameterField>();
-                    field != nullptr && field->getProperties().contains("quickAccessSelectionKey"))
+                    field != nullptr && field->getProperties().contains("dockSelectionKey"))
                 {
                     showRangeActivity();
                     showEditor();
@@ -534,7 +517,7 @@ void ValueBoxComponent::mouseWheelMove(const juce::MouseEvent& event,
                                        const juce::MouseWheelDetails& wheel)
 {
     const auto point = event.getEventRelativeTo(this).getPosition();
-    if (quickActionsOpen() || !isValueInteractionAt(point)) return;
+    if (!isValueInteractionAt(point)) return;
     // The scroll tiles already implement wheel and trackpad navigation.
     if (auto* scroll = findParentComponentOfClass<LocalContinuousControl>(); scroll != nullptr)
     {

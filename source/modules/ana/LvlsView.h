@@ -26,7 +26,6 @@ public:
 private:
     void updateFrame();
     void refreshPersistentViewState();
-    void setPersistentParameter(const char* parameterId, float value);
     void layoutPeakModeButtons();
     juce::Rectangle<int> loudnessHeaderBounds(juce::Rectangle<int> part) const;
     std::array<bool, 3> getVisibleParts() const noexcept;

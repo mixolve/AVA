@@ -14,7 +14,7 @@
 using namespace ana::ui::analyzer_detail;
 using namespace ana::spec::display;
 
-void AnaOfflineSpecView::rebuildOfflineSpectrogramImage()
+void AnaOfflineSpecView::rebuildSpectrogramImage()
 {
     if (viewMode != ViewMode::map)
         return;
@@ -24,12 +24,12 @@ void AnaOfflineSpecView::rebuildOfflineSpectrogramImage()
     if (analysisResult != nullptr && analysisResult->selectionEmpty)
     {
         const auto bounds = getPlotBounds().toNearestInt();
-        offlineSpectrogramImage = juce::Image(juce::Image::ARGB,
+        spectrogramImage = juce::Image(juce::Image::ARGB,
             std::max(1, bounds.getWidth()), std::max(1, bounds.getHeight()), true);
-        offlineSpectrogramImage.clear(offlineSpectrogramImage.getBounds(), ana::ui::background);
+        spectrogramImage.clear(spectrogramImage.getBounds(), ana::ui::background);
         const auto mode = readSpecMonitorMode(processor);
-        renderedOfflineMonitorMode = ana::spec::monitorModeIndex(mode);
-        renderedOfflineSplitView = ana::spec::supportsSplitView(mode);
+        renderedMonitorMode = ana::spec::monitorModeIndex(mode);
+        renderedSplitView = isSplit(mode, true);
         repaint();
         return;
     }
@@ -42,45 +42,26 @@ void AnaOfflineSpecView::rebuildOfflineSpectrogramImage()
     const auto width = std::max(1, bounds.getWidth());
     const auto height = std::max(1, bounds.getHeight());
     // Commit a replacement raster only after it is fully rendered.
-    juce::Image nextSpectrogramImage(juce::Image::ARGB, width, height, true);
-    nextSpectrogramImage.clear(
-        nextSpectrogramImage.getBounds(),
+    juce::Image nextImage(juce::Image::ARGB, width, height, true);
+    nextImage.clear(
+        nextImage.getBounds(),
         ana::ui::background);
 
     const auto monitorMode = readSpecMonitorMode(processor);
-    const auto displayRange = readSpecDisplayRange(processor);
-    const auto lowRange = displayRange.low;
-    const auto highRange = displayRange.high;
-    const auto slope = displayRange.slope;
-    const auto highQuality = readParameterValue(
-        processor, AnaModuleProcessor::specMapHighQualityRenderingParameterId, 1.0f) >= 0.5f;
+    const auto highQuality = isEnabled(AnaModuleProcessor::specMapHighQualityRenderingParameterId);
     const auto frequencyScale = readSpecFrequencyScale(processor);
-    const auto colourMap = readSpecColourMap(processor);
-    renderedMapRangeLow = lowRange;
-    renderedMapRangeHigh = highRange;
-    renderedMapSlope = slope;
-    renderedMapHighQuality = highQuality ? 1 : 0;
-    renderedMapFrequencyScale = static_cast<int>(frequencyScale);
-    renderedMapColourMap = static_cast<int>(colourMap);
+    const MapPalette palette(processor);
+    storeRenderedMap();
 
     const auto& map = *analysisResult->specMap;
     const auto [firstChannel, secondChannel] = specChannelsForMode(monitorMode);
     const auto firstIndex = ana::spec::channelIndex(firstChannel);
     const auto secondIndex = ana::spec::channelIndex(secondChannel);
-    const auto useSplitView = ana::spec::supportsSplitView(monitorMode);
+    const auto useSplitView = isSplit(monitorMode, true);
     const auto useSecondSpectrum = secondChannel != firstChannel && ! useSplitView;
     const auto frequencyRange = readSpecFrequencyRange(processor);
     const auto lowFrequency = frequencyRange.low;
     const auto highFrequency = frequencyRange.high;
-    const auto colourForValue = [&] (const float value, const float frequency)
-    {
-        const auto slopeOffset = frequency > 0.0f
-            ? slope * std::log2(frequency / specSlopeReferenceFrequency) : 0.0f;
-        const auto displayValue = value + slopeOffset;
-        return spectrogramColour(juce::jlimit(0.0f, 1.0f,
-            (displayValue - lowRange) / (highRange - lowRange)), colourMap);
-    };
-
     const auto mapAt = [&map] (const size_t channel, const size_t row, const size_t column)
     {
         return map.mappedLevel(channel, row, column);
@@ -98,8 +79,8 @@ void AnaOfflineSpecView::rebuildOfflineSpectrogramImage()
         && map.columnCount == static_cast<size_t>(width)
         && map.rowCount == static_cast<size_t>(paneHeight)
         && (! useSplitView || height % 2 == 0)
-        && juce::approximatelyEqual(mapTimeRangeStart, 0.0f)
-        && juce::approximatelyEqual(mapTimeRangeEnd, 1.0f)
+        && juce::approximatelyEqual(timeRangeStart, 0.0f)
+        && juce::approximatelyEqual(timeRangeEnd, 1.0f)
         && frequencyScale == ana::frequency_scale::Scale::logarithmic
         && juce::approximatelyEqual(lowFrequency, ana::frequency_scale::minimumHz)
         && juce::approximatelyEqual(highFrequency, ana::frequency_scale::maximumHz);
@@ -107,7 +88,7 @@ void AnaOfflineSpecView::rebuildOfflineSpectrogramImage()
     // HQ always uses max-bilinear sampling for both split panes; native blits are non-HQ only.
     if (nativeRaster && ! highQuality)
     {
-        juce::Image::BitmapData pixels(nextSpectrogramImage, juce::Image::BitmapData::writeOnly);
+        juce::Image::BitmapData pixels(nextImage, juce::Image::BitmapData::writeOnly);
         for (int y = 0; y < height; ++y)
         {
             const auto secondHalf = useSplitView && y >= paneHeight;
@@ -123,16 +104,16 @@ void AnaOfflineSpecView::rebuildOfflineSpectrogramImage()
             for (int x = 0; x < width; ++x)
             {
                 auto value = mapAt(channel, row, static_cast<size_t>(x));
-                if (! useSplitView && useSecondSpectrum)
+                if (useSecondSpectrum)
                     value = std::max(value,
                         mapAt(secondIndex, row, static_cast<size_t>(x)));
-                pixels.setPixelColour(x, y, colourForValue(value, centreFrequency));
+                pixels.setPixelColour(x, y, palette.at(value, centreFrequency));
             }
         }
 
-        offlineSpectrogramImage = std::move(nextSpectrogramImage);
-        renderedOfflineMonitorMode = ana::spec::monitorModeIndex(monitorMode);
-        renderedOfflineSplitView = useSplitView;
+        spectrogramImage = std::move(nextImage);
+        renderedMonitorMode = ana::spec::monitorModeIndex(monitorMode);
+        renderedSplitView = useSplitView;
         repaint();
         return;
     }
@@ -260,15 +241,10 @@ void AnaOfflineSpecView::rebuildOfflineSpectrogramImage()
 
     for (int y = 0; y < height; ++y)
     {
-        const auto splitHeight = std::max(1, height / 2);
-        const auto secondHalf = useSplitView && y >= splitHeight;
-        const auto localY = secondHalf ? y - splitHeight : y;
-        const auto localHeight = useSplitView
-            ? std::max(1, secondHalf ? height - splitHeight : splitHeight)
-            : height;
+        const MapRow row(y, height, useSplitView);
         const auto yi = static_cast<size_t>(y);
-        frequencyForY[yi] = makeFrequencyLookup(localY, localHeight);
-        useSecondChannelForY[yi] = secondHalf;
+        frequencyForY[yi] = makeFrequencyLookup(row.y, row.height);
+        useSecondChannelForY[yi] = row.secondHalf;
     }
 
     std::vector<TimeLookup> timeForX(static_cast<size_t>(width));
@@ -305,7 +281,7 @@ void AnaOfflineSpecView::rebuildOfflineSpectrogramImage()
         const auto toMapTime = [&] (const float local)
         {
             return juce::jlimit(0.0f, 1.0f,
-                mapTimeRangeStart + (mapTimeRangeEnd - mapTimeRangeStart) * local);
+                timeRangeStart + (timeRangeEnd - timeRangeStart) * local);
         };
 
         auto lookup = findTimeBracket(toMapTime(centreLocal));
@@ -329,10 +305,6 @@ void AnaOfflineSpecView::rebuildOfflineSpectrogramImage()
         timeForX[static_cast<size_t>(x)] = lookup;
     }
 
-    const auto atRow = [&map] (const size_t channel, const size_t row, const size_t column)
-    {
-        return map.mappedLevel(channel, row, column);
-    };
     const auto atStereoBin = [&map] (const size_t bin, const size_t column)
     {
         return map.stereoDecibels[column * map.binCount + bin];
@@ -372,10 +344,10 @@ void AnaOfflineSpecView::rebuildOfflineSpectrogramImage()
             return value;
         }
 
-        const auto v00 = atRow(channel, frequency.row0, time.column0);
-        const auto v01 = atRow(channel, frequency.row0, time.column1);
-        const auto v10 = atRow(channel, frequency.row1, time.column0);
-        const auto v11 = atRow(channel, frequency.row1, time.column1);
+        const auto v00 = mapAt(channel, frequency.row0, time.column0);
+        const auto v01 = mapAt(channel, frequency.row0, time.column1);
+        const auto v10 = mapAt(channel, frequency.row1, time.column0);
+        const auto v11 = mapAt(channel, frequency.row1, time.column1);
         const auto v0 = v00 + time.mix * (v01 - v00);
         const auto v1 = v10 + time.mix * (v11 - v10);
         auto value = v0 + frequency.rowMix * (v1 - v0);
@@ -392,13 +364,13 @@ void AnaOfflineSpecView::rebuildOfflineSpectrogramImage()
             for (size_t row = firstRow; row <= lastRow; ++row)
                 for (size_t column = firstColumn; column <= lastColumn; ++column)
                     if (map.populatedColumns[column])
-                        peak = std::max(peak, atRow(channel, row, column));
+                        peak = std::max(peak, mapAt(channel, row, column));
             value = std::max(value, peak);
         }
         return value;
     };
 
-    juce::Image::BitmapData pixels(nextSpectrogramImage, juce::Image::BitmapData::writeOnly);
+    juce::Image::BitmapData pixels(nextImage, juce::Image::BitmapData::writeOnly);
     for (int x = 0; x < width; ++x)
     {
         const auto& time = timeForX[static_cast<size_t>(x)];
@@ -411,15 +383,15 @@ void AnaOfflineSpecView::rebuildOfflineSpectrogramImage()
                 continue;
             const auto channel = useSecondChannelForY[yi] ? secondIndex : firstIndex;
             auto value = sampleHighQuality(channel, frequencyForY[yi], time);
-            if (! useSplitView && useSecondSpectrum)
+            if (useSecondSpectrum)
                 value = std::max(value,
                     sampleHighQuality(secondIndex, frequencyForY[yi], time));
-            pixels.setPixelColour(x, y, colourForValue(value, frequencyForY[yi].centreFrequency));
+            pixels.setPixelColour(x, y, palette.at(value, frequencyForY[yi].centreFrequency));
         }
     }
 
-    offlineSpectrogramImage = std::move(nextSpectrogramImage);
-    renderedOfflineMonitorMode = ana::spec::monitorModeIndex(monitorMode);
-    renderedOfflineSplitView = useSplitView;
+    spectrogramImage = std::move(nextImage);
+    renderedMonitorMode = ana::spec::monitorModeIndex(monitorMode);
+    renderedSplitView = useSplitView;
     repaint();
 }

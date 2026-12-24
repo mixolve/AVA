@@ -14,7 +14,9 @@
 #include <cstddef>
 #include <functional>
 #include <memory>
+#include <numeric>
 #include <optional>
+#include <utility>
 
 namespace ana::scop
 {
@@ -119,7 +121,76 @@ public:
         mouseMove(event);
     }
 
+    void paint(juce::Graphics& graphics) override
+    {
+        const auto activeBandCount = processor.getCrossoverCount() + 1;
+        const auto filledStyle = processor.isScopFilledStyle();
+        graphics.setColour(ana::ui::opacityShade(processor.getScopOpacity()));
+
+        for (size_t bandIndex = 0; bandIndex < activeBandCount; ++bandIndex)
+        {
+            // Zoom controls overlay the lane. Reserving space only below the
+            // waveform would shift its zero line above the lane centre.
+            auto waveformBounds = getBandBounds(bandIndex, activeBandCount);
+            if (waveformBounds.isEmpty())
+                continue;
+            waveformBounds.setRight(std::max(waveformBounds.getX() + 1.0f,
+                static_cast<float>(getWidth() - ana::scop::waveformRightInset())));
+
+            const auto [rangeStart, rangeEnd] = getVisibleRange(bandIndex);
+            const auto zoom = processor.getScopVerticalZoomDecibels(bandIndex);
+            const auto mode = getDisplayedChannelMode(bandIndex);
+            if (mode == ana::ScopChannelMode::st)
+            {
+                const auto* left = getBandEnvelope(bandIndex, 0);
+                const auto* right = getBandEnvelope(bandIndex, 1);
+                if (left != nullptr && right != nullptr)
+                    display::drawStereoWaveformEnvelope(graphics, *left, *right, waveformBounds,
+                                                        rangeStart, rangeEnd, zoom, filledStyle);
+                continue;
+            }
+
+            const auto displayedModes = display::getDisplayedModes(mode);
+            for (size_t displayIndex = 0; displayIndex < displayedModes.count; ++displayIndex)
+            {
+                auto displayBounds = waveformBounds;
+                if (displayedModes.count == 2)
+                {
+                    const auto halfHeight = waveformBounds.getHeight() * 0.5f;
+                    displayBounds.setY(waveformBounds.getY() + halfHeight * static_cast<float>(displayIndex));
+                    displayBounds.setHeight(displayIndex == 0
+                        ? halfHeight
+                        : waveformBounds.getBottom() - displayBounds.getY());
+                }
+                if (const auto* envelope = getBandEnvelope(bandIndex, displayedModes.indices[displayIndex]))
+                    display::drawWaveformEnvelope(graphics, envelope->minimums, envelope->maximums, displayBounds,
+                                                  rangeStart, rangeEnd, zoom, filledStyle);
+            }
+        }
+
+        paintBandGuides(graphics, activeBandCount);
+    }
+
 protected:
+    // The part of the source a band shows, from 0 to 1.
+    virtual std::pair<float, float> getVisibleRange(size_t) const { return { 0.0f, 1.0f }; }
+
+    void syncBandHeights()
+    {
+        if (draggedBandSeparator >= 0)
+            return;
+        const auto storedWeights = processor.getScopBandHeightWeights();
+        const auto localTotal = std::max(0.001f, std::accumulate(
+            bandHeightWeights.begin(), bandHeightWeights.end(), 0.0f));
+        for (size_t index = 0; index < bandHeightWeights.size(); ++index)
+            if (std::abs(bandHeightWeights[index] / localTotal - storedWeights[index]) > 1.0e-4f)
+            {
+                bandHeightWeights = storedWeights;
+                resized();
+                return;
+            }
+    }
+
     virtual int minimumBandHeight() const noexcept = 0;
     virtual void clearBandHistory(size_t bandIndex) = 0;
     virtual const ana::scop::Envelope* getBandEnvelope(

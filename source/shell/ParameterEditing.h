@@ -7,40 +7,40 @@ class AccessoryButton;
 class ParameterField : public juce::Component
 {
 public:
-    ~ParameterField() override;
     virtual juce::String getTitleText() const = 0;
-    void setBottomAccessory(AccessoryButton* accessory);
-    // A button that is shown in the menu cell and not on the tile.
+
+    struct Action
+    {
+        juce::String label;
+        std::function<void()> action;
+        std::function<bool()> isActive = {};
+        juce::String help {};
+        juce::String slotTarget {}; // the parameter that Ctrl+Shift+click puts into a host slot
+        bool passive = false; // only shows a state
+    };
+    // The extra buttons of the control. They are read in the menu cell; only a
+    // tile of three rows (ANA SNAPS) also keeps them in its last row.
+    void setActions(std::initializer_list<Action> newActions);
+    void setActionEnabled(const juce::String& label, bool enabled);
+    InternalControlButton* getActionButton(const juce::String& label) const;
+    void mirrorActions(const ParameterField& source);
+    // Two more kinds of menu buttons: one bound to a parameter, others owned by the caller.
+    void setAccessory(AccessoryButton* button);
+    const AccessoryButton* getAccessory() const noexcept { return accessory; }
     void addMenuButton(juce::Button& button);
-    void enableQuickActions(ValueBoxComponent& value);
-    bool hasQuickButton() const noexcept;
-    bool hasQuickActions() const noexcept;
-    bool hasQuickBypass() const noexcept;
-    int getQuickActionCount() const noexcept;
-    juce::Rectangle<int> primaryTextBounds(juce::Rectangle<int> bounds) const;
-    juce::Rectangle<int> secondaryTextBounds(juce::Rectangle<int> bounds) const;
-    bool quickActionsOpen() const noexcept { return hasQuickActions() && quickOpen; }
-    bool quickSharesFooter() const;
-    void setQuickEditing(bool editing);
-    bool isQuickActionAt(juce::Point<int> p) const noexcept
-    { return hasQuickActions() && quickButton->isVisible() && quickButton->getBounds().contains(p); }
-    juce::Rectangle<int> quickActionCell(juce::Rectangle<int> bounds, int slot, int count) const;
-    const AccessoryButton* getBottomAccessory() const noexcept { return bottomAccessory; }
-    void setBottomComponent(juce::Component& component);
-    void setBottomValue(std::unique_ptr<ParameterField> component);
-    ParameterField* getBottomValue() const noexcept { return ownedBottomValue.get(); }
-    const ParameterField* getMenuValue() const noexcept { return menuValue.get(); }
-    void setSecondBottomValue(std::unique_ptr<ParameterField> component);
-    ParameterField* getSecondBottomValue() const noexcept { return secondBottomValue.get(); }
-    // A value that only shows on the MENU page.
-    void setMenuValue(std::unique_ptr<ParameterField> component);
-    // With a menu value, MENU shares the footer with BP instead of hiding it.
-    bool keepsIndicatorsInFooter() const noexcept { return menuValue != nullptr; }
-    void mirrorBottomActions(const ParameterField& source);
-    // Another control whose value this one also shows in the MENU cell.
+
+    // Buttons that stand on the tile itself: in the value row, or instead of
+    // the name when the tile has "nameTabs".
+    void setTileButtons(std::initializer_list<Action> buttons);
+    void setTileButtonText(int index, const juce::String& text);
+
+    // A value that only shows in the menu cell.
+    void setMenuValue(std::unique_ptr<ParameterField> value);
+    ParameterField* getMenuValue() const noexcept { return menuValue.get(); }
+    // Another control whose value this one also shows in the menu cell.
     void addMenuValue(ParameterField& value) { linkedMenuValues.emplace_back(&value); }
     const std::vector<juce::Component::SafePointer<ParameterField>>& getLinkedMenuValues() const noexcept { return linkedMenuValues; }
-    // What the MENU page holds, for the MENU cell in the top left corner.
+
     struct MenuItem
     {
         juce::String caption, help;
@@ -51,48 +51,26 @@ public:
         std::function<void(juce::Point<int>)> drop {}; // the button can be dragged onto something
         std::function<HostSlotGesture::Assignment()> slot {}; // Ctrl+Shift+click puts it into a host slot
     };
+    static MenuItem makeMenuItem(juce::Button& button);
     std::vector<MenuItem> getMenuItems();
-    ParameterField* getMenuField() const noexcept { return menuValue.get(); }
-    struct BottomAction { juce::String label; std::function<void()> action; std::function<bool()> isActive = {}; int slot = -1; bool passive = false; juce::String slotTarget {}; bool pinned = false; juce::String help {}; };
-    void setBottomActions(std::initializer_list<BottomAction> actions);
-    void setPermanentFooterActions(bool enabled);
-    void setMiddleAction(BottomAction action);
-    void setMiddleActions(std::initializer_list<BottomAction> actions);
-    void setMiddleActionText(int index, const juce::String& text);
-    int getMiddleActionCount() const noexcept { return int(middleActions.size()); }
-    // Temporarily replace the existing indicator row without discarding its
-    // actions, state, or callbacks (used by the SEARCH clipboard controls).
-    void setTemporaryBottomActions(std::initializer_list<BottomAction> actions);
-    void clearTemporaryBottomActions();
-    void setBottomActionEnabled(const juce::String& label, bool enabled);
+
+    // Turns the tile into a bare value inside another tile or in the menu cell.
+    void embedValue(bool withName = false);
+    void attachValue(ValueBoxComponent& value) { tileValue = &value; }
+
     void setBypassIndicatorVisible(bool visible)
     {
         bypassIndicatorVisible = visible;
-        layoutBottomAccessory(getLocalBounds());
+        layoutButtons(getLocalBounds());
         repaint();
     }
     bool isBypassIndicatorVisible() const noexcept { return bypassIndicatorVisible; }
-    void setRangeIndicatorsVisible(bool visible) { rangeIndicatorsVisible = visible; repaint(); }
-    bool areRangeIndicatorsVisible() const noexcept { return rangeIndicatorsVisible; }
-    void setBottomIndicatorSize(int size)
-    {
-        bottomIndicatorSize = juce::jmax(1, size);
-        layoutBottomAccessory(getLocalBounds());
-        repaint();
-    }
-    int getBottomIndicatorSize() const noexcept;
-    int getBottomComponentCount() const noexcept;
-    bool hasBottomInternalControls() const noexcept;
+    // The last row of a three-row tile: its actions and BP.
+    bool hasFooter() const noexcept;
+    bool hasBypass() const noexcept;
     juce::Rectangle<int> getBypassIndicatorBounds(juce::Rectangle<int> bounds) const;
-    // Layout for the filled bottom-row text indicators (one or several).
-    // Adjacent zones share the standard gap, including the slot/bypass markers.
-    juce::Rectangle<int> getBottomTextZone(juce::Rectangle<int> bounds, int index = 0, int count = 1) const;
     int getLayoutCellSpan() const noexcept { return int(getProperties().getWithDefault("layoutCellSpan", 1)); }
-
-    // Draw embedded-action hover with the existing indicator routine at the
-    // field level: the 1px outline extends beyond the button's own bounds.
-    void paintOverChildren(juce::Graphics& graphics) override;
-    void repaintBottomHover(const juce::Component& button);
+    void repaintButtonHover(const juce::Component& button);
 
     void modifierKeysChanged(const juce::ModifierKeys& modifiers) override
     {
@@ -101,37 +79,18 @@ public:
     }
 
 protected:
-    void layoutBottomAccessory(juce::Rectangle<int> bounds);
+    void layoutButtons(juce::Rectangle<int> bounds);
 
 private:
-    std::unique_ptr<InternalControlButton> quickButton;
+    std::unique_ptr<InternalControlButton> makeButton(const Action& action);
+    void bindAction(InternalControlButton& button, const Action& action);
+
+    juce::Component::SafePointer<ValueBoxComponent> tileValue;
     std::unique_ptr<ParameterField> menuValue;
-    std::vector<std::unique_ptr<InternalControlButton>> middleActions;
-    juce::Component::SafePointer<ValueBoxComponent> quickValue;
-    bool quickOpen = false, quickEditing = false;
-    // Registered only while MENU is open.
-    struct OutsideAction final : juce::MouseListener
-    {
-        explicit OutsideAction(ParameterField& fieldIn) : field(fieldIn) {}
-        void mouseDown(const juce::MouseEvent& event) override { dismiss(event); }
-        void mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails&) override { dismiss(event); }
-        void dismiss(const juce::MouseEvent& event)
-        {
-            if (event.eventComponent != &field && !field.isParentOf(event.eventComponent)) field.setQuickOpen(false);
-        }
-        ParameterField& field;
-    } outsideAction {*this};
-    void setQuickOpen(bool open);
-    bool permanentFooterActions = false;
-    bool rangeIndicatorsVisible = true;
-    int bottomIndicatorSize = 8;
-    AccessoryButton* bottomAccessory = nullptr;
-    std::vector<juce::Component::SafePointer<juce::Button>> menuButtons;
     std::vector<juce::Component::SafePointer<ParameterField>> linkedMenuValues;
-    juce::Component::SafePointer<juce::Component> bottomComponent;
-    std::unique_ptr<ParameterField> ownedBottomValue, secondBottomValue;
-    std::vector<std::unique_ptr<juce::Button>> bottomActions;
-    std::vector<std::unique_ptr<juce::Button>> temporaryBottomActions;
+    AccessoryButton* accessory = nullptr;
+    std::vector<std::unique_ptr<InternalControlButton>> actions, tileButtons;
+    std::vector<juce::Component::SafePointer<juce::Button>> menuButtons;
     bool bypassIndicatorVisible = true;
 };
 
@@ -139,6 +98,14 @@ namespace parameter_control_support
 {
 void configureHiddenSlider(juce::Slider& slider);
 HostSlotGesture::Assignment makeSlotAssignment(juce::Component& source, const juce::String& local);
+
+inline bool isOn(const juce::RangedAudioParameter& parameter) { return parameter.getValue() >= 0.5f; }
+void setWithGesture(juce::RangedAudioParameter& parameter, float plainValue);
+// Buttons that switch a parameter: on and off, or to one item of a list.
+ParameterField::Action makeToggleAction(juce::RangedAudioParameter& parameter, const juce::String& label,
+                                        const juce::String& help = {});
+ParameterField::Action makeChoiceAction(juce::RangedAudioParameter& parameter, int choice, const juce::String& label);
+
 inline void applySliderValue(juce::Component& owner,
                              juce::Slider& slider,
                              ValueBoxComponent* valueBox,

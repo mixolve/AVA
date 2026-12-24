@@ -56,14 +56,12 @@ public:
     }
     static juce::Rectangle<int> valueGestureBounds(const juce::Component& component, juce::Rectangle<int> bounds)
     {
-        // Preserve the pre-layout-change gesture travel. The old 11px
-        // reference is no longer the height of any full-size internal strip.
         const bool embeddedValue = bool(component.getProperties().getWithDefault("embeddedValueRow", false));
         const auto size = !embeddedValue && bounds.getHeight() <= getCompactControlSize(component) + 2
             ? compactMarkerSize
             : juce::jmax(1, (getSquareControlSize(component) - standardControlTextZoneHeight) / 2
                               - edgeInset - controlInnerGap);
-        // Keep the original gesture travel, independent of the visible layout.
+        // The gesture travel does not depend on the visible layout.
         const auto inset = embeddedValue ? 0 : edgeInset;
         return { bounds.getX() + inset, bounds.getY(),
                  juce::jmax(0, bounds.getWidth() - 2 * inset), size };
@@ -89,17 +87,10 @@ public:
                          : slider.getMinimum();
     }
 
-    static int bottomControlSize(const juce::Component& component, juce::Rectangle<int> bounds,
-                                 int fallback = compactMarkerSize)
+    static int bottomControlSize(const juce::Component& component, juce::Rectangle<int> bounds)
     {
-        if (bounds.getHeight() <= getCompactControlSize(component) + 2) return fallback;
+        if (bounds.getHeight() <= getCompactControlSize(component) + 2) return compactMarkerSize;
         return juce::jmax(1, controlContentRowHeight(bounds.getHeight()));
-    }
-
-    static juce::Rectangle<int> bottomMarker(juce::Rectangle<int> bounds, int index, int size = compactMarkerSize)
-    {
-        return { index == 0 ? bounds.getX() : bounds.getRight() - size,
-                 bounds.getBottom() - size, size, size };
     }
 
     static double valueAt(juce::Slider& slider, double position)

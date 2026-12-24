@@ -29,7 +29,6 @@ private:
     void updateFrequencyRangeFromSlider();
     void updateCorrRangeFromSlider();
     void refreshControls();
-    void setCorrMode(int mode);
     int getCorrModeIndex() const noexcept;
     void drawCorr(juce::Graphics& graphics, const std::vector<float>& values,
                          const juce::Rectangle<float> plotBounds, float lowFrequency,

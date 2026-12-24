@@ -66,22 +66,18 @@ ana::dsp::ScopCrossover::CrossoverFrequencies Processor::getCrossoverFrequencies
     return result;
 }
 void Processor::getStateInformation(juce::MemoryBlock& data) const {
-    auto state = const_cast<juce::AudioProcessorValueTreeState&>(parameters).copyState();
-    if (auto xml = state.createXml()) juce::AudioProcessor::copyXmlToBinary(*xml, data);
+    ava::modules::state::writeState(ava::modules::state::copyParameterState(parameters), data);
 }
 bool Processor::setStateInformation(const void* data, int size) {
-    if (auto xml = juce::AudioProcessor::getXmlFromBinary(data, size)) {
-        auto state = juce::ValueTree::fromXml(*xml);
-        if (!ava::modules::state::prepareParameterState(state, parameters)) return false;
-        // A complete state already carries graph layout and all parameter
-        // values. Never replay edit callbacks against its half-restored state.
-        restoringParameters.store(true, std::memory_order_release);
-        pendingSemanticParameters.store(0, std::memory_order_release);
-        cancelPendingUpdate();
-        parameters.replaceState(state);
-        restoringParameters.store(false, std::memory_order_release);
-        return true;
-    }
-    return false;
+    const auto state = ava::modules::state::readParameterState(data, size, parameters);
+    if (!state.isValid()) return false;
+    // A complete state already carries graph layout and all parameter
+    // values. Never replay edit callbacks against its half-restored state.
+    restoringParameters.store(true, std::memory_order_release);
+    pendingSemanticParameters.store(0, std::memory_order_release);
+    cancelPendingUpdate();
+    parameters.replaceState(state);
+    restoringParameters.store(false, std::memory_order_release);
+    return true;
 }
 }

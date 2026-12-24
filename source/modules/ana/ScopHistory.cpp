@@ -83,44 +83,42 @@ void ScopHistory::resize(const size_t columnCount)
     resizeEnvelopes(wideband);
 }
 
+namespace
+{
+void clearEnvelopes(scop::AnalysisChannelEnvelopes& envelopes)
+{
+    for (auto& envelope : envelopes)
+    {
+        std::fill(envelope.minimums.begin(), envelope.minimums.end(), std::numeric_limits<float>::max());
+        std::fill(envelope.maximums.begin(), envelope.maximums.end(), std::numeric_limits<float>::lowest());
+    }
+}
+
+void shiftLeft(std::vector<float>& values)
+{
+    std::move(values.begin() + 1, values.end(), values.begin());
+}
+}
+
 void ScopHistory::clearBand(const size_t bandIndex)
 {
     if (bandIndex >= bands.size())
         return;
 
-    for (auto& envelope : bands[bandIndex])
-    {
-        envelope.minimums.assign(envelope.minimums.size(), std::numeric_limits<float>::max());
-        envelope.maximums.assign(envelope.maximums.size(), std::numeric_limits<float>::lowest());
-    }
+    clearEnvelopes(bands[bandIndex]);
     columnMinimums[bandIndex].fill(std::numeric_limits<float>::max());
     columnMaximums[bandIndex].fill(std::numeric_limits<float>::lowest());
 }
 
 void ScopHistory::clearWideband()
 {
-    for (auto& envelope : wideband)
-    {
-        envelope.minimums.assign(envelope.minimums.size(), std::numeric_limits<float>::max());
-        envelope.maximums.assign(envelope.maximums.size(), std::numeric_limits<float>::lowest());
-    }
+    clearEnvelopes(wideband);
     widebandColumnMinimums.fill(std::numeric_limits<float>::max());
     widebandColumnMaximums.fill(std::numeric_limits<float>::lowest());
 }
 
 void ScopHistory::clearRecordedData()
 {
-    const auto clearEnvelopes = [] (auto& envelopes)
-    {
-        for (auto& envelope : envelopes)
-        {
-            std::fill(envelope.minimums.begin(), envelope.minimums.end(),
-                      std::numeric_limits<float>::max());
-            std::fill(envelope.maximums.begin(), envelope.maximums.end(),
-                      std::numeric_limits<float>::lowest());
-        }
-    };
-
     for (auto& band : bands)
         clearEnvelopes(band);
     clearEnvelopes(wideband);
@@ -164,61 +162,41 @@ void ScopHistory::accumulateWidebandExtrema(const AnalysisChannelSamples& minimu
 
 void ScopHistory::appendColumn(const size_t activeBandCount)
 {
-    if (bands.front().front().minimums.empty())
+    const auto columnCount = bands.front().front().minimums.size();
+    if (columnCount == 0)
         return;
 
-    const auto count = std::min(activeBandCount, bands.size());
-    for (size_t bandIndex = 0; bandIndex < count; ++bandIndex)
+    const auto shiftEnvelopes = [] (scop::AnalysisChannelEnvelopes& envelopes)
     {
-        for (size_t modeIndex = 0; modeIndex < bands[bandIndex].size(); ++modeIndex)
+        for (auto& envelope : envelopes)
         {
-            auto& envelope = bands[bandIndex][modeIndex];
-            if (envelope.minimums.size() > 1)
-            {
-                std::move(envelope.minimums.begin() + 1, envelope.minimums.end(), envelope.minimums.begin());
-                std::move(envelope.maximums.begin() + 1, envelope.maximums.end(), envelope.maximums.begin());
-            }
-            envelope.minimums.back() = columnMinimums[bandIndex][modeIndex];
-            envelope.maximums.back() = columnMaximums[bandIndex][modeIndex];
+            shiftLeft(envelope.minimums);
+            shiftLeft(envelope.maximums);
         }
-    }
-
-    for (size_t modeIndex = 0; modeIndex < wideband.size(); ++modeIndex)
-    {
-        auto& envelope = wideband[modeIndex];
-        if (envelope.minimums.size() > 1)
-        {
-            std::move(envelope.minimums.begin() + 1, envelope.minimums.end(), envelope.minimums.begin());
-            std::move(envelope.maximums.begin() + 1, envelope.maximums.end(), envelope.maximums.begin());
-        }
-        envelope.minimums.back() = widebandColumnMinimums[modeIndex];
-        envelope.maximums.back() = widebandColumnMaximums[modeIndex];
-    }
-
+    };
+    for (size_t bandIndex = 0; bandIndex < std::min(activeBandCount, bands.size()); ++bandIndex)
+        shiftEnvelopes(bands[bandIndex]);
+    shiftEnvelopes(wideband);
+    writeColumn(activeBandCount, columnCount - 1);
 }
 
 void ScopHistory::writeColumn(const size_t activeBandCount, const size_t columnIndex)
 {
-    if (bands.front().front().minimums.empty()
-        || columnIndex >= bands.front().front().minimums.size())
+    if (columnIndex >= bands.front().front().minimums.size())
         return;
 
-    const auto count = std::min(activeBandCount, bands.size());
-    for (size_t bandIndex = 0; bandIndex < count; ++bandIndex)
+    const auto write = [columnIndex] (scop::AnalysisChannelEnvelopes& envelopes,
+                                      const AnalysisChannelSamples& minimums,
+                                      const AnalysisChannelSamples& maximums)
     {
-        for (size_t modeIndex = 0; modeIndex < bands[bandIndex].size(); ++modeIndex)
+        for (size_t modeIndex = 0; modeIndex < envelopes.size(); ++modeIndex)
         {
-            auto& envelope = bands[bandIndex][modeIndex];
-            envelope.minimums[columnIndex] = columnMinimums[bandIndex][modeIndex];
-            envelope.maximums[columnIndex] = columnMaximums[bandIndex][modeIndex];
+            envelopes[modeIndex].minimums[columnIndex] = minimums[modeIndex];
+            envelopes[modeIndex].maximums[columnIndex] = maximums[modeIndex];
         }
-    }
-
-    for (size_t modeIndex = 0; modeIndex < wideband.size(); ++modeIndex)
-    {
-        wideband[modeIndex].minimums[columnIndex] = widebandColumnMinimums[modeIndex];
-        wideband[modeIndex].maximums[columnIndex] = widebandColumnMaximums[modeIndex];
-    }
-
+    };
+    for (size_t bandIndex = 0; bandIndex < std::min(activeBandCount, bands.size()); ++bandIndex)
+        write(bands[bandIndex], columnMinimums[bandIndex], columnMaximums[bandIndex]);
+    write(wideband, widebandColumnMinimums, widebandColumnMaximums);
 }
 }

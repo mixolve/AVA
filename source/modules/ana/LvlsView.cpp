@@ -9,8 +9,10 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <optional>
 
 using ana::ui::analyzer_detail::readParameterValue;
+using ana::ui::analyzer_detail::setParameterPlainValue;
 
 namespace
 {
@@ -129,7 +131,7 @@ AnaLvlsView::AnaLvlsView(AnaModuleProcessor& processorRef)
     peakModeButton.onClick = [this]
     {
         showPeakLvls = true;
-        setPersistentParameter(AnaModuleProcessor::lvlsPeakModeParameterId, 1.0f);
+        setParameterPlainValue(processor, AnaModuleProcessor::lvlsPeakModeParameterId, 1.0f);
         peakModeButton.setToggleState(true, juce::dontSendNotification);
         rmsModeButton.setToggleState(false, juce::dontSendNotification);
         repaint();
@@ -137,7 +139,7 @@ AnaLvlsView::AnaLvlsView(AnaModuleProcessor& processorRef)
     rmsModeButton.onClick = [this]
     {
         showPeakLvls = false;
-        setPersistentParameter(AnaModuleProcessor::lvlsPeakModeParameterId, 0.0f);
+        setParameterPlainValue(processor, AnaModuleProcessor::lvlsPeakModeParameterId, 0.0f);
         peakModeButton.setToggleState(false, juce::dontSendNotification);
         rmsModeButton.setToggleState(true, juce::dontSendNotification);
         repaint();
@@ -145,7 +147,7 @@ AnaLvlsView::AnaLvlsView(AnaModuleProcessor& processorRef)
     peakChannelModeButton.onClick = [this]
     {
         showMidSideLvls = ! showMidSideLvls;
-        setPersistentParameter(AnaModuleProcessor::lvlsMidSideModeParameterId,
+        setParameterPlainValue(processor, AnaModuleProcessor::lvlsMidSideModeParameterId,
                                showMidSideLvls ? 1.0f : 0.0f);
         peakChannelModeButton.setToggleState(showMidSideLvls, juce::dontSendNotification);
         repaint();
@@ -155,13 +157,13 @@ AnaLvlsView::AnaLvlsView(AnaModuleProcessor& processorRef)
     peakChannelModeButton.setToggleState(showMidSideLvls, juce::dontSendNotification);
     loudnessChannelButton.onClick = [this]
     {
-        setPersistentParameter(AnaModuleProcessor::lvlsLoudnessChannelParameterId,
+        setParameterPlainValue(processor, AnaModuleProcessor::lvlsLoudnessChannelParameterId,
                                static_cast<float>((loudnessChannel + 1) % 3));
         updateFrame();
     };
     stereoInputButton.onClick = [this]
     {
-        setPersistentParameter(AnaModuleProcessor::lvlsStereoInputParameterId,
+        setParameterPlainValue(processor, AnaModuleProcessor::lvlsStereoInputParameterId,
                                static_cast<float>((stereoInput + 1) % 3));
         updateFrame();
     };
@@ -265,101 +267,80 @@ void AnaLvlsView::paint(juce::Graphics& graphics)
                                   displayFont, juce::Justification::centredLeft);
         }
     };
-    const auto drawPeakRmsLvls = [&] (juce::Rectangle<int> bounds, const size_t channel,
-                                       const bool drawLeftScale, const bool drawRightScale)
+    // One text box of this page: titles use the whole box, values its readout area.
+    const auto drawBox = [&] (const juce::Rectangle<int> bounds, const juce::String& text, const bool readout)
+    {
+        graphics.setColour(ana::ui::dark);
+        graphics.fillRect(bounds);
+        graphics.setColour(ana::ui::light);
+        graphics.drawRect(bounds, 1);
+        graphics.setFont(displayFont);
+        graphics.setColour(ana::ui::white);
+        ana::ui::drawScrollableText(graphics, text, readout ? ana::ui::readoutTextBounds(bounds) : bounds,
+                                    displayFont, juce::Justification::centred);
+    };
+    const auto levelText = [] (const float value)
+    {
+        return value <= -119.95f ? juce::String("-INF") : formatReadoutLevel(value);
+    };
+    const auto lufsText = [] (const float value)
+    {
+        return value <= -119.95f ? juce::String("-INF") : formatLufsReadout(value);
+    };
+    struct Meter
+    {
+        float value, low, high;
+        std::optional<float> hold;
+        juce::String readout;
+        bool leftScale, rightScale, loudness;
+    };
+    const auto drawMeter = [&] (juce::Rectangle<int> bounds, const Meter& meter)
     {
         const auto showReadout = bounds.getHeight() >= ana::ui::controlHeight * 4;
-        auto readoutBounds = bounds.removeFromBottom(ana::ui::controlHeight);
+        const auto readoutBounds = bounds.removeFromBottom(ana::ui::controlHeight);
         ana::ui::gap.removeFromBottom(bounds);
-        const auto barFrame = bounds;
-        auto bar = barFrame.toFloat().reduced(1.0f, 0.0f);
+        const auto bar = bounds.toFloat().reduced(1.0f, 0.0f);
         if (bar.isEmpty())
             return;
+        const auto yFor = [&] (const float value)
+        {
+            return bar.getBottom() - normalise(value, meter.low, meter.high) * bar.getHeight();
+        };
         graphics.setColour(ana::ui::dark);
         graphics.fillRect(bar);
-        const auto lvlsValue = showPeakLvls
-            ? peakValues[channel] : rmsValues[channel];
-        const auto lvlsTop = bar.getBottom()
-            - normalise(lvlsValue, peakLow, peakHigh) * bar.getHeight();
+        const auto top = yFor(meter.value);
         graphics.setColour(ana::ui::light);
-        graphics.fillRect(bar.getX(), lvlsTop, bar.getWidth(), bar.getBottom() - lvlsTop);
+        graphics.fillRect(bar.getX(), top, bar.getWidth(), bar.getBottom() - top);
         graphics.setColour(ana::ui::white);
-        graphics.fillRect(bar.getX(), lvlsTop, bar.getWidth(), 1.0f);
-        if (showPeakLvls)
-        {
-            const auto holdY = bar.getBottom()
-                - normalise(peakHoldValues[channel], peakLow, peakHigh) * bar.getHeight();
-            graphics.setColour(ana::ui::white);
-            graphics.fillRect(bar.getX(), holdY - 0.5f, bar.getWidth(), 2.0f);
-        }
-        drawScale(bar, peakLow, peakHigh, drawLeftScale, drawRightScale, false);
+        graphics.fillRect(bar.getX(), top, bar.getWidth(), 1.0f);
+        if (meter.hold)
+            graphics.fillRect(bar.getX(), yFor(*meter.hold) - 0.5f, bar.getWidth(), 2.0f);
+        drawScale(bar, meter.low, meter.high, meter.leftScale, meter.rightScale, meter.loudness);
         graphics.setColour(ana::ui::light);
-        graphics.drawRect(barFrame, 1);
+        graphics.drawRect(bounds, 1);
         if (showReadout)
-        {
-            graphics.setColour(ana::ui::light);
-            graphics.setColour(ana::ui::dark); graphics.fillRect(readoutBounds);
-            graphics.setColour(ana::ui::light); graphics.drawRect(readoutBounds, 1.0f);
-            graphics.setFont(displayFont);
-            graphics.setColour(ana::ui::white);
-            const auto readoutValue = showPeakLvls
-                ? readoutValues.peakDecibels[channel] : readoutValues.rmsDecibels[channel];
-            ana::ui::drawScrollableText(graphics, readoutValue <= -119.95f ? juce::String("-INF")
-                                                     : formatReadoutLevel(readoutValue), ana::ui::readoutTextBounds(readoutBounds),
-                              displayFont, juce::Justification::centred);
-        }
+            drawBox(readoutBounds, meter.readout, true);
+    };
+    const auto drawPeakRmsLvls = [&] (const juce::Rectangle<int> bounds, const size_t channel,
+                                       const bool leftScale, const bool rightScale)
+    {
+        if (showPeakLvls)
+            drawMeter(bounds, { peakValues[channel], peakLow, peakHigh, peakHoldValues[channel],
+                                levelText(readoutValues.peakDecibels[channel]), leftScale, rightScale, false });
+        else
+            drawMeter(bounds, { rmsValues[channel], peakLow, peakHigh, std::nullopt,
+                                levelText(readoutValues.rmsDecibels[channel]), leftScale, rightScale, false });
     };
     const auto drawLufsLvls = [&] (juce::Rectangle<int> bounds, const juce::String& title,
                                     const float value, const float readoutValue, const float maximum,
-                                    const bool drawLeftScale,
-                                    const bool drawRightScale)
+                                    const bool leftScale, const bool rightScale)
     {
-        auto titleBounds = reserveHeaderButtons(*this,bounds.removeFromTop(ana::ui::controlHeight));
-        graphics.setFont(displayFont);
-        graphics.setColour(ana::ui::light);
-        graphics.setColour(ana::ui::dark); graphics.fillRect(titleBounds);
-        graphics.setColour(ana::ui::light); graphics.drawRect(titleBounds, 1);
-        graphics.setColour(ana::ui::white);
-        ana::ui::drawScrollableText(graphics, title, titleBounds, displayFont, juce::Justification::centred);
+        drawBox(reserveHeaderButtons(*this, bounds.removeFromTop(ana::ui::controlHeight)), title, false);
         ana::ui::gap.removeFromTop(bounds);
-        auto maximumBounds = bounds.removeFromTop(ana::ui::controlHeight);
-        graphics.setColour(ana::ui::light);
-        graphics.setColour(ana::ui::dark); graphics.fillRect(maximumBounds);
-        graphics.setColour(ana::ui::light); graphics.drawRect(maximumBounds, 1.0f);
-        graphics.setColour(ana::ui::white);
-        ana::ui::drawScrollableText(graphics, maximum <= -119.95f ? juce::String("-INF") : formatLufsReadout(maximum),
-                          ana::ui::readoutTextBounds(maximumBounds), displayFont, juce::Justification::centred);
+        drawBox(bounds.removeFromTop(ana::ui::controlHeight), lufsText(maximum), true);
         ana::ui::gap.removeFromTop(bounds);
-        const auto showReadout = bounds.getHeight() >= ana::ui::controlHeight * 4;
-        auto readoutBounds = bounds.removeFromBottom(ana::ui::controlHeight);
-        ana::ui::gap.removeFromBottom(bounds);
-        const auto barFrame = bounds;
-        auto bar = barFrame.toFloat().reduced(1.0f, 0.0f);
-        if (bar.isEmpty())
-            return;
-        graphics.setColour(ana::ui::dark);
-        graphics.fillRect(bar);
-        const auto top = bar.getBottom() - normalise(value, lufsLow, lufsHigh) * bar.getHeight();
-        graphics.setColour(ana::ui::light);
-        graphics.fillRect(bar.getX(), top, bar.getWidth(), bar.getBottom() - top);
-        const auto markerY = bar.getBottom()
-            - normalise(value, lufsLow, lufsHigh) * bar.getHeight();
-        graphics.setColour(ana::ui::white);
-        graphics.fillRect(bar.getX(), markerY, bar.getWidth(), 1.0f);
-        drawScale(bar, lufsLow, lufsHigh, drawLeftScale, drawRightScale, true);
-        graphics.setColour(ana::ui::light);
-        graphics.drawRect(barFrame, 1);
-        if (showReadout)
-        {
-            graphics.setColour(ana::ui::light);
-            graphics.setColour(ana::ui::dark); graphics.fillRect(readoutBounds);
-            graphics.setColour(ana::ui::light); graphics.drawRect(readoutBounds, 1.0f);
-            graphics.setFont(displayFont);
-            graphics.setColour(ana::ui::white);
-            ana::ui::drawScrollableText(graphics, readoutValue <= -119.95f ? juce::String("-INF")
-                                                : formatLufsReadout(readoutValue), ana::ui::readoutTextBounds(readoutBounds),
-                              displayFont, juce::Justification::centred);
-        }
+        drawMeter(bounds, { value, lufsLow, lufsHigh, std::nullopt, lufsText(readoutValue),
+                            leftScale, rightScale, true });
     };
 
     if (visibleParts[0])
@@ -377,12 +358,7 @@ void AnaLvlsView::paint(juce::Graphics& graphics)
         for (const auto& label : peakLabels)
         {
             auto labelBounds = peakLabelRow.takeLeft(peakLvlsWidth);
-            graphics.setColour(ana::ui::light);
-            graphics.setColour(ana::ui::dark); graphics.fillRect(labelBounds);
-            graphics.setColour(ana::ui::light); graphics.drawRect(labelBounds, 1.0f);
-            graphics.setFont(displayFont);
-            graphics.setColour(ana::ui::white);
-            ana::ui::drawScrollableText(graphics, label, labelBounds, displayFont, juce::Justification::centred);
+            drawBox(labelBounds, label, false);
         }
         ana::ui::gap.removeFromTop(peakRmsBounds);
         auto peakMaximumBounds = peakRmsBounds.removeFromTop(ana::ui::controlHeight);
@@ -394,12 +370,7 @@ void AnaLvlsView::paint(juce::Graphics& graphics)
             const auto maximumBounds = peakMaximumRow.takeLeft(peakLvlsWidth);
             const auto valueIndex = peakChannelOffset + channel;
             const auto maximum = showPeakLvls ? peakMaximumValues[valueIndex] : rmsMaximumValues[valueIndex];
-            graphics.setColour(ana::ui::light);
-            graphics.setColour(ana::ui::dark); graphics.fillRect(maximumBounds);
-            graphics.setColour(ana::ui::light); graphics.drawRect(maximumBounds, 1.0f);
-            graphics.setColour(ana::ui::white);
-            ana::ui::drawScrollableText(graphics, maximum <= -119.95f ? juce::String("-INF") : formatReadoutLevel(maximum),
-                              ana::ui::readoutTextBounds(maximumBounds), displayFont, juce::Justification::centred);
+            drawBox(maximumBounds, levelText(maximum), true);
         }
         ana::ui::gap.removeFromTop(peakRmsBounds);
         peakRmsBounds.setX(peakLvlsHorizontalBounds.getX());
@@ -414,12 +385,7 @@ void AnaLvlsView::paint(juce::Graphics& graphics)
         const auto lufsGroupWidth = lufsLvlsHorizontalBounds.getWidth();
         auto loudnessHeader = loudnessHeaderBounds(lufsBounds);
         loudnessHeader.setRight(stereoInputButton.getX() - ana::ui::gap.pixels());
-        graphics.setColour(ana::ui::light);
-        graphics.setColour(ana::ui::dark); graphics.fillRect(loudnessHeader);
-        graphics.setColour(ana::ui::light); graphics.drawRect(loudnessHeader, 1.0f);
-        graphics.setFont(displayFont);
-        graphics.setColour(ana::ui::white);
-        ana::ui::drawScrollableText(graphics, "LOUDNESS", loudnessHeader, displayFont, juce::Justification::centred);
+        drawBox(loudnessHeader, "LOUDNESS", false);
         lufsBounds.removeFromTop(ana::ui::controlHeight);
         ana::ui::gap.removeFromTop(lufsBounds);
         lufsBounds.setX(lufsLvlsHorizontalBounds.getX());
@@ -437,20 +403,10 @@ void AnaLvlsView::paint(juce::Graphics& graphics)
     {
         const auto metrics = makeLvlsMetricsLayout(metricsBounds,reserveHeaderButtons(*this,metricsBounds.withHeight(ana::ui::controlHeight)));
         graphics.setFont(displayFont);
-        const auto drawHeader = [&](const juce::String& title, juce::Rectangle<int> bounds)
-        {
-            graphics.setColour(ana::ui::dark);
-            graphics.fillRect(bounds);
-            graphics.setColour(ana::ui::light);
-            graphics.drawRect(bounds, 1);
-            graphics.setColour(ana::ui::white);
-            ana::ui::drawScrollableText(graphics, title, bounds, displayFont, juce::Justification::centred);
-        };
-        drawHeader("OTHERS", metrics.header);
-        drawHeader("DIFFS", metrics.diffsHeader);
+        drawBox(metrics.header, "OTHERS", false);
+        drawBox(metrics.diffsHeader, "DIFFS", false);
         const std::array<juce::String, metricNames.size()> readouts {
-            metricsTruePeak <= -119.95f ? juce::String("-INF")
-                : formatReadoutLevel(metricsTruePeak),
+            levelText(metricsTruePeak),
             formatReadoutLevel(loudnessRange),
             halfWaveReadouts[0], halfWaveReadouts[1],
             metricsDifferenceReadouts[0], formatLevelDifference(readoutValues.integratedLR[0], readoutValues.integratedLR[1]),
@@ -850,21 +806,6 @@ void AnaLvlsView::updateFrame()
     integratedMaximumLufs = readoutLoudnessValues.integratedMaximumLufs;
     loudnessRange = readoutValues.loudnessRange;
     repaint();
-}
-
-void AnaLvlsView::setPersistentParameter(const char* parameterId, const float value)
-{
-    auto* parameter = processor.getActiveParameter(parameterId);
-    if (parameter == nullptr)
-        return;
-
-    const auto normalised = parameter->convertTo0to1(value);
-    if (juce::approximatelyEqual(parameter->getValue(), normalised))
-        return;
-
-    parameter->beginChangeGesture();
-    parameter->setValueNotifyingHost(normalised);
-    parameter->endChangeGesture();
 }
 
 void AnaLvlsView::refreshPersistentViewState()

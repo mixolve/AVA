@@ -158,27 +158,17 @@ void MultibandScop::copySince(SampleBatch& destination, uint64_t& readCursor) co
         }
     }
 
-    for (size_t modeIndex = 0; modeIndex < scop::analysisChannelCount; ++modeIndex)
-    {
-        auto& minimums = destination.widebandMinimums[modeIndex];
-        auto& maximums = destination.widebandMaximums[modeIndex];
-        minimums.resize(sampleCount);
-        maximums.resize(sampleCount);
-
-        for (size_t sampleIndex = 0; sampleIndex < sampleCount; ++sampleIndex)
-        {
-            const auto ringIndex = static_cast<size_t>(startCursor + sampleIndex) & (ringCapacity - 1);
-            const auto sample = widebandRingBuffers[modeIndex][ringIndex].load(std::memory_order_relaxed);
-            minimums[sampleIndex] = maximums[sampleIndex] = sample;
-        }
-    }
-
-    readCursor = endCursor;
+    copyWidebandSince(destination, readCursor, endCursor);
 }
 
 void MultibandScop::copyWidebandSince(SampleBatch& destination, uint64_t& readCursor) const
 {
-    const auto endCursor = writeCursor.load(std::memory_order_acquire);
+    copyWidebandSince(destination, readCursor, writeCursor.load(std::memory_order_acquire));
+}
+
+void MultibandScop::copyWidebandSince(SampleBatch& destination, uint64_t& readCursor,
+                                      const uint64_t endCursor) const
+{
     const auto earliestCursor = endCursor > ringCapacity ? endCursor - ringCapacity : 0;
     const auto startCursor = std::clamp(readCursor, earliestCursor, endCursor);
     const auto sampleCount = static_cast<size_t>(endCursor - startCursor);

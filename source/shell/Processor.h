@@ -131,7 +131,6 @@ public:
     void setABCompareSnapshot(int slot, const juce::MemoryBlock& snapshot, bool notifyHost = true);
 
     juce::AudioProcessorValueTreeState& getValueTreeState() noexcept;
-    const juce::AudioProcessorValueTreeState& getValueTreeState() const noexcept;
     static juce::String getHostSlotParameterId(int slotIndex);
     static juce::String getHostSlotLetterLabel(int slotIndex);
     static juce::String getHostSlotTargetStateKey(int slotIndex);
@@ -180,9 +179,11 @@ public:
     struct HistoryState {
         struct Entry {
             juce::MemoryBlock snapshot;
-
-            Entry() = default;
-            Entry(const juce::MemoryBlock& fullSnapshot) : snapshot(fullSnapshot) {}
+            // The step goes to a different set of EQL filters, so it also
+            // returns the places they had.
+            bool restoresFilterPlaces = false;
+            // The step loaded a preset, so it also returns the preset's name.
+            bool restoresPresetName = false;
 
             size_t getSize() const noexcept { return snapshot.getSize(); }
         };
@@ -419,6 +420,7 @@ private:
     juce::AudioParameterBool* hostBypassParameter = nullptr; // owned by AudioProcessor
     std::unique_ptr<OscController> oscController;
     std::shared_ptr<ava::routing::Runtime> routingRuntime;
+    void rebuildRoutingRuntime();
     AvaAudioProcessor* routingOwner = nullptr;
     mutable juce::CriticalSection contentEditorsLock;
     std::vector<AvaAudioProcessorEditor*> contentEditors;

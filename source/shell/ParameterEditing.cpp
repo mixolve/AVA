@@ -138,7 +138,7 @@ void parameter_control_support::bindParameterIndicators(ValueBoxComponent& value
     juce::Component& source, std::function<juce::String()> parameterId,
     std::function<juce::RangedAudioParameter*()> parameter, juce::AudioProcessorValueTreeState& state)
 {
-    if (auto* field = dynamic_cast<ParameterField*>(&source)) field->enableQuickActions(value);
+    if (auto* field = dynamic_cast<ParameterField*>(&source)) field->attachValue(value);
     value.slotAssignment = [&source, parameterId, parameter]
     {
         return parameter() != nullptr ? makeSlotAssignment(source, parameterId()) : HostSlotGesture::Assignment{};
@@ -156,16 +156,8 @@ ValueBoxComponent::BottomIndicator parameter_control_support::makeParameterToggl
 {
     if (parameter == nullptr) return {};
     return {
-        [parameter] () -> int { return parameter != nullptr ? (parameter->getValue() >= 0.5f ? 1 : 0) : -1; },
-        [parameter] (bool enabled)
-        {
-            if (parameter != nullptr)
-            {
-                parameter->beginChangeGesture();
-                parameter->setValueNotifyingHost(enabled ? 1.0f : 0.0f);
-                parameter->endChangeGesture();
-            }
-        }
+        [parameter] () -> int { return isOn(*parameter) ? 1 : 0; },
+        [parameter] (bool enabled) { setWithGesture(*parameter, enabled ? 1.0f : 0.0f); }
     };
 }
 
@@ -179,727 +171,258 @@ void parameter_control_support::bindBypassIndicator(ValueBoxComponent& value,
         : nullptr;
 }
 
-void ParameterField::enableQuickActions(ValueBoxComponent& value)
+void ParameterField::embedValue(bool withName)
 {
-    quickValue = &value;
-    if (quickButton != nullptr) return;
-    quickButton = std::make_unique<InternalControlButton>("MENU");
-    quickButton->setButtonText("MENU");
-    quickButton->setComponentID("parameter-quick-actions");
-    quickButton->getProperties().set("controlHelp", "Shows or hides extra buttons for this control");
-    quickButton->readActive = [this] { return quickActionsOpen(); };
-    quickButton->onClick = [this]
-    {
-        if (!hasQuickActions() || quickEditing || quickValue == nullptr
-            || quickValue->isTextEditing() || juce::Component::getCurrentlyModalComponent() != nullptr) return;
-        if (auto* editor = findParentComponentOfClass<AvaAudioProcessorEditor>(); editor != nullptr && editor->hasActiveTextPrompt()) return;
-        setQuickOpen(!quickOpen);
-    };
-    addChildComponent(quickButton.get());
+    getProperties().set("embeddedValueRow", true);
+    setBypassIndicatorVisible(false);
+    for (auto* child : getChildren())
+        if (auto* box = dynamic_cast<ValueBoxComponent*>(child))
+        {
+            box->getProperties().set("embeddedValueRow", true);
+            box->getProperties().set("embeddedValueOnly", !withName);
+        }
 }
 
-bool ParameterField::hasQuickButton() const noexcept
+bool ParameterField::hasFooter() const noexcept
 {
-    if (bool(getProperties().getWithDefault("menuOnlyFooter", false))) return false;
-    return quickButton != nullptr && quickValue != nullptr
-        && reservesInternalControlRow(*this, getLocalBounds())
+    return tileValue != nullptr && reservesInternalControlRow(*this, getLocalBounds())
+        && !bool(getProperties().getWithDefault("menuOnlyFooter", false))
         && !bool(getProperties().getWithDefault("embeddedValueRow", false));
 }
 
-bool ParameterField::hasQuickBypass() const noexcept
+bool ParameterField::hasBypass() const noexcept
 {
-    return quickValue != nullptr && quickValue->isBypassIndicatorVisible()
-        && quickValue->bypassIndicator.write != nullptr;
+    return tileValue != nullptr && tileValue->isBypassIndicatorVisible()
+        && tileValue->bypassIndicator.write != nullptr;
 }
 
-int ParameterField::getQuickActionCount() const noexcept
-{
-    if (menuValue != nullptr) return 1;
-    const bool middleAccessory = bool(getProperties().getWithDefault("middleBandSolo", false));
-    int count = int(hasQuickBypass()) + int(bottomAccessory != nullptr && !middleAccessory);
-    for (const auto& action : bottomActions)
-        if (!bool(action->getProperties().getWithDefault("passiveBottomAction", false))
-            && !bool(action->getProperties().getWithDefault("pinnedBottomAction", false))) ++count;
-    if (bottomComponent != nullptr && dynamic_cast<juce::Button*>(bottomComponent.getComponent()) != nullptr) ++count;
-    // Fixed footer groups manage their own layout (DOCK: three buttons,
-    // INSTS/UNITS: two buttons and a drag pad). They have no Q page.
-    return count;
-}
-
-bool ParameterField::hasQuickActions() const noexcept
-{
-    return hasQuickButton() && !(permanentFooterActions && getLayoutCellSpan() >= 4)
-        && !bool(getProperties().getWithDefault("flatFooter", false))
-        && temporaryBottomActions.empty() && (menuValue != nullptr || getQuickActionCount() >= 4);
-}
-
-ParameterField::~ParameterField()
-{
-    juce::Desktop::getInstance().removeGlobalMouseListener(&outsideAction);
-}
-
-void ParameterField::setQuickOpen(bool open)
-{
-    if (quickOpen == open) return;
-    quickOpen = open;
-    auto& desktop = juce::Desktop::getInstance();
-    desktop.removeGlobalMouseListener(&outsideAction);
-    if (open) desktop.addGlobalMouseListener(&outsideAction);
-    layoutBottomAccessory(getLocalBounds());
-    if (quickValue != nullptr) repaintValueOverlay(*quickValue);
-    repaint();
-}
-
-bool ParameterField::quickSharesFooter() const
-{
-    if (menuValue != nullptr && hasQuickBypass()) return true;
-    if (bool(getProperties().getWithDefault("footerValue", false))) return true;
-    if (bottomComponent != nullptr && dynamic_cast<juce::Button*>(bottomComponent.getComponent()) == nullptr) return true;
-    return std::any_of(bottomActions.begin(), bottomActions.end(), [](const auto& button)
-        { return bool(button->getProperties().getWithDefault("passiveBottomAction", false))
-              || bool(button->getProperties().getWithDefault("pinnedBottomAction", false)); });
-}
-
-void ParameterField::setQuickEditing(bool editing)
-{
-    quickEditing = editing;
-    if (getProperties().contains("quickAccessSelectionKey"))
-        getProperties().set("dockValueEditing", editing);
-    if (quickButton != nullptr) quickButton->setEnabled(hasQuickActions() && !editing);
-    if (bool(getProperties().getWithDefault("embeddedValueRow", false)))
-        if (auto* owner = findParentComponentOfClass<ParameterField>()) owner->setQuickEditing(editing);
-}
-
-juce::Rectangle<int> ParameterField::primaryTextBounds(juce::Rectangle<int> bounds) const
-{
-    const auto area = getControlTextBounds(*this, bounds);
-    return ownedBottomValue != nullptr && hasQuickButton()
-        && !bool(getProperties().getWithDefault("footerValue", false))
-        ? controlStripCell(area, 0, 2) : area;
-}
-
-juce::Rectangle<int> ParameterField::secondaryTextBounds(juce::Rectangle<int> bounds) const
-{
-    if (bool(getProperties().getWithDefault("footerValue", false)))
-    {
-        const auto strip = getInternalControlStrip(*this, bounds);
-        return hasQuickActions() ? controlStripCell(strip, 1, 2) : strip;
-    }
-    auto area = getControlTextBounds(*this, bounds);
-    if (bool(getProperties().getWithDefault("sharedValueTitle", false)))
-        area = area.removeFromBottom(juce::jmin(juce::jmax(0, area.getHeight() - controlInnerGap),
-                                                controlContentRowHeight(bounds.getHeight())));
-    return controlStripCell(area, 1, 2);
-}
-
-juce::Rectangle<int> ParameterField::quickActionCell(juce::Rectangle<int> bounds, int slot, int count) const
-{
-    auto area = getControlTextBounds(*this, bounds);
-    const int first = (count + 1) / 2;
-    auto top = area.removeFromTop(juce::jmax(0, (area.getHeight() - controlInnerGap) / 2));
-    area.removeFromTop(juce::jmin(controlInnerGap, area.getHeight()));
-    // Long captions need more of the row than short ones.
-    if (count == int(bottomActions.size()) && juce::isPositiveAndBelow(slot, count)
-        && bool(getProperties().getWithDefault("captionWeightedMenu", false)))
-    {
-        const int begin = slot < first ? 0 : first, end = slot < first ? first : count;
-        const auto row = slot < first ? top : area;
-        const auto weight = [this](int index) { return bottomActions[size_t(index)]->getButtonText().length() + 1; };
-        int total = 0, before = 0;
-        for (int index = begin; index < end; ++index)
-        {
-            if (index < slot) before += weight(index);
-            total += weight(index);
-        }
-        const auto usable = juce::jmax(0, row.getWidth() - (end - begin - 1) * controlInnerGap);
-        // The last button of the lower row sits exactly under the one above it.
-        if (begin == first)
-        {
-            int topTotal = 0;
-            for (int index = 0; index < first; ++index) topTotal += weight(index);
-            const auto topUsable = juce::jmax(0, top.getWidth() - (first - 1) * controlInnerGap);
-            const auto lastWidth = topUsable - topUsable * (topTotal - weight(first - 1)) / topTotal;
-            const auto rest = juce::jmax(0, row.getWidth() - lastWidth - controlInnerGap);
-            if (end - begin == 2)
-                return slot == begin ? row.withWidth(rest) : row.withTrimmedLeft(rest + controlInnerGap);
-        }
-        const auto left = usable * before / total, right = usable * (before + weight(slot)) / total;
-        return { row.getX() + left + (slot - begin) * controlInnerGap, row.getY(), right - left, row.getHeight() };
-    }
-    return slot < first ? controlStripCell(top, slot, juce::jmax(1, first))
-                        : controlStripCell(area, slot - first, juce::jmax(1, count - first));
-}
-
-void ParameterField::paintOverChildren(juce::Graphics& graphics)
-{
-    const auto drawHover = [this, &graphics] (const juce::Button* button)
-    {
-        if (button == nullptr || !button->isVisible() || !button->isEnabled()
-            || bool(button->getProperties().getWithDefault("passiveBottomAction", false))) return;
-        const auto fieldBounds = getLocalArea(button, button->getLocalBounds());
-        RangeIndicator::paintHover(graphics, *button, *this, fieldBounds, true);
-    };
-    drawHover(quickButton.get());
-    for (const auto& button : middleActions) drawHover(button.get());
-    drawHover(bottomAccessory);
-    drawHover(dynamic_cast<AccessoryButton*>(bottomComponent.getComponent()));
-    for (const auto& button : bottomActions) drawHover(button.get());
-    for (const auto& button : temporaryBottomActions) drawHover(button.get());
-}
-
-void ParameterField::repaintBottomHover(const juce::Component& button)
+void ParameterField::repaintButtonHover(const juce::Component& button)
 {
     repaint(getLocalArea(&button, button.getLocalBounds()).expanded(3));
 }
 
-void ParameterField::setBottomAccessory(AccessoryButton* accessory)
+void ParameterField::setAccessory(AccessoryButton* button)
 {
-    bottomAccessory = accessory;
-    if (accessory != nullptr) addAndMakeVisible(*accessory);
-    resized();
+    accessory = button;
+    if (button != nullptr) addChildComponent(*button);
 }
 
 void ParameterField::addMenuButton(juce::Button& button)
 {
     addChildComponent(button);
+    std::erase_if(menuButtons, [](const auto& item) { return item == nullptr; });
     menuButtons.push_back(&button);
 }
 
-void ParameterField::setBottomComponent(juce::Component& component)
+void ParameterField::setMenuValue(std::unique_ptr<ParameterField> value)
 {
-    if (bottomComponent == &component) return;
-    if (bottomComponent != nullptr) removeChildComponent(bottomComponent.getComponent());
-    bottomComponent = &component;
-    addAndMakeVisible(component);
-    resized();
-    repaint();
+    menuValue = std::move(value);
+    if (menuValue == nullptr) return;
+    menuValue->embedValue();
+    addChildComponent(*menuValue);
 }
 
-void ParameterField::setBottomValue(std::unique_ptr<ParameterField> component)
+ParameterField::MenuItem ParameterField::makeMenuItem(juce::Button& button)
 {
-    ownedBottomValue = std::move(component);
-    if (ownedBottomValue == nullptr) return;
-    ownedBottomValue->getProperties().set("embeddedValueRow", true);
-    ownedBottomValue->setBypassIndicatorVisible(false);
-    for (auto* child : ownedBottomValue->getChildren())
-        if (auto* box = dynamic_cast<ValueBoxComponent*>(child))
+    const auto safe = juce::Component::SafePointer<juce::Button>(&button);
+    MenuItem item {button.getButtonText(), button.getProperties()["controlHelp"].toString(),
+        [safe] { if (safe != nullptr && safe->isEnabled() && safe->onClick) safe->onClick(); },
+        [safe]
         {
-            box->getProperties().set("embeddedValueRow", true);
-            if (bool(getProperties().getWithDefault("sharedValueTitle", false)))
-                box->getProperties().set("embeddedValueOnly", true);
-        }
-    setBottomComponent(*ownedBottomValue);
-}
-
-void ParameterField::setMenuValue(std::unique_ptr<ParameterField> component)
-{
-    menuValue = std::move(component);
-    if (menuValue != nullptr)
-    {
-        menuValue->getProperties().set("embeddedValueRow", true);
-        menuValue->setBypassIndicatorVisible(false);
-        for (auto* child : menuValue->getChildren())
-            if (auto* box = dynamic_cast<ValueBoxComponent*>(child))
-            {
-                box->getProperties().set("embeddedValueRow", true);
-                box->getProperties().set("embeddedValueOnly", true);
-            }
-        addChildComponent(*menuValue);
-    }
-    resized();
-    repaint();
-}
-
-void ParameterField::setSecondBottomValue(std::unique_ptr<ParameterField> component)
-{
-    secondBottomValue = std::move(component);
-    if (secondBottomValue != nullptr)
-    {
-        secondBottomValue->getProperties().set("embeddedValueRow", true);
-        secondBottomValue->setBypassIndicatorVisible(false);
-        for (auto* child : secondBottomValue->getChildren())
-            if (auto* box = dynamic_cast<ValueBoxComponent*>(child))
-            {
-                box->getProperties().set("embeddedValueRow", true);
-                box->getProperties().set("embeddedValueOnly", true);
-            }
-        addAndMakeVisible(*secondBottomValue);
-    }
-    resized();
-    repaint();
+            if (auto* internal = dynamic_cast<InternalControlButton*>(safe.getComponent()); internal != nullptr && internal->readActive)
+                return internal->readActive();
+            if (auto* bound = dynamic_cast<AccessoryButton*>(safe.getComponent())) return bound->isActive();
+            return safe != nullptr && safe->getToggleState();
+        },
+        [safe] { return safe != nullptr && safe->isEnabled(); },
+        [safe] { return safe != nullptr ? safe->getButtonText() : juce::String(); },
+        bool(button.getProperties().getWithDefault("passiveAction", false))};
+    if (auto* internal = dynamic_cast<InternalControlButton*>(&button); internal != nullptr && internal->onDrop)
+        item.drop = [safe](juce::Point<int> screen)
+        {
+            auto* original = dynamic_cast<InternalControlButton*>(safe.getComponent());
+            if (original != nullptr && original->onDrop) original->onDrop(screen);
+        };
+    return item;
 }
 
 std::vector<ParameterField::MenuItem> ParameterField::getMenuItems()
 {
     std::vector<MenuItem> items;
-    const auto addButton = [&items](juce::Button& button)
-    {
-        const auto safe = juce::Component::SafePointer<juce::Button>(&button);
-        items.push_back({button.getButtonText(), button.getProperties()["controlHelp"].toString(),
-            [safe] { if (safe != nullptr && safe->isEnabled() && safe->onClick) safe->onClick(); },
-            [safe]
-            {
-                auto* internal = dynamic_cast<InternalControlButton*>(safe.getComponent());
-                if (internal != nullptr && internal->readActive) return internal->readActive();
-                return safe != nullptr && safe->getToggleState();
-            },
-            [safe] { return safe != nullptr && safe->isEnabled(); },
-            [safe] { return safe != nullptr ? safe->getButtonText() : juce::String(); },
-            bool(button.getProperties().getWithDefault("passiveBottomAction", false))});
-        if (auto* internal = dynamic_cast<InternalControlButton*>(&button); internal != nullptr && internal->onDrop)
-            items.back().drop = [safe](juce::Point<int> screen)
-            {
-                auto* original = dynamic_cast<InternalControlButton*>(safe.getComponent());
-                if (original != nullptr && original->onDrop) original->onDrop(screen);
-            };
-    };
-    if (bottomAccessory != nullptr && !bool(getProperties().getWithDefault("middleBandSolo", false)))
-        addButton(*bottomAccessory);
-    for (auto& button : bottomActions)
-        if (!bool(button->getProperties().getWithDefault("passiveBottomAction", false))
-            || bool(getProperties().getWithDefault("menuPassiveActions", false)))
-            addButton(*button);
+    if (accessory != nullptr) items.push_back(makeMenuItem(*accessory));
+    for (auto& button : actions) items.push_back(makeMenuItem(*button));
     for (auto& button : menuButtons)
-        if (button != nullptr) addButton(*button);
-    if (auto* button = dynamic_cast<juce::Button*>(bottomComponent.getComponent())) addButton(*button);
-    const auto addBypass = [&items](ValueBoxComponent* value, const juce::String& caption)
-    {
-        if (value == nullptr || value->bypassIndicator.write == nullptr) return;
-        const auto safe = juce::Component::SafePointer<ValueBoxComponent>(value);
-        items.push_back({caption, "Skips processing but keeps the settings",
-            [safe] { if (safe != nullptr) safe->bypassIndicator.write(safe->bypassIndicator.state() != 1); },
-            [safe] { return safe != nullptr && safe->bypassIndicator.state() == 1; },
-            [safe] { return safe != nullptr && safe->bypassIndicator.state() >= 0; }});
-    };
-    // A pair with a BP for each value has no footer room: both are here.
-    if (ownedBottomValue != nullptr && bool(getProperties().getWithDefault("pairBypass", false)))
-    {
-        addBypass(quickValue, "BP-L");
-        addBypass(ownedBottomValue->quickValue, "BP-R");
-    }
-    else if (hasQuickBypass())
-        addBypass(quickValue, "BP");
+        if (button != nullptr) items.push_back(makeMenuItem(*button));
+    if (hasBypass())
+        items.push_back({"BP", "Skips processing but keeps the settings",
+            [value = tileValue] { if (value != nullptr) value->bypassIndicator.toggle(); },
+            [value = tileValue] { return value != nullptr && value->bypassIndicator.state() == 1; },
+            [value = tileValue] { return value != nullptr && value->bypassIndicator.state() >= 0; }});
     return items;
-}
-
-void ParameterField::mirrorBottomActions(const ParameterField& source)
-{
-    // Copy the existing callbacks and active-state readers, not a new action.
-    // Safe pointers keep a pinned tile from invoking a destroyed source editor.
-    setPermanentFooterActions(source.permanentFooterActions);
-    if (bottomActions.size() != source.bottomActions.size())
-    {
-        bottomActions.clear();
-        for (const auto& original : source.bottomActions)
-        {
-            const bool passive = bool(original->getProperties().getWithDefault("passiveBottomAction", false));
-            auto button = std::make_unique<InternalControlButton>(original->getButtonText(),
-                passive ? InternalControlButton::Mode::indicator : InternalControlButton::Mode::action);
-            button->getProperties().set("passiveBottomAction", passive);
-            button->setButtonText(original->getButtonText());
-            button->setComponentID(original->getComponentID());
-            button->getProperties().set("actionSlot", original->getProperties()["actionSlot"]);
-            button->getProperties().set("controlHelp", original->getProperties()["controlHelp"]);
-            addAndMakeVisible(*button);
-            bottomActions.push_back(std::move(button));
-        }
-        resized();
-    }
-    for (size_t i = 0; i < bottomActions.size(); ++i)
-    {
-        auto& button = static_cast<InternalControlButton&>(*bottomActions[i]);
-        auto* original = static_cast<InternalControlButton*>(source.bottomActions[i].get());
-        auto safe = juce::Component::SafePointer<InternalControlButton>(original);
-        button.onClick = [safe] { if (safe != nullptr && safe->isEnabled() && safe->onClick) safe->onClick(); };
-        const auto target = original->getProperties().getWithDefault("hostSlotActionTarget", {}).toString();
-        button.getProperties().set("hostSlotActionTarget", target);
-        button.slotAssignment = [this, target, safe] {
-            if (target.isNotEmpty()) return parameter_control_support::makeSlotAssignment(*this, target);
-            return safe != nullptr && safe->slotAssignment ? safe->slotAssignment() : HostSlotGesture::Assignment{};
-        };
-        if (original->onDrop)
-        {
-            button.onDrop = [safe](juce::Point<int> screen)
-            {
-                if (safe != nullptr && safe->isEnabled() && safe->onDrop) safe->onDrop(screen);
-            };
-            button.setMouseCursor(juce::MouseCursor::DraggingHandCursor);
-        }
-        else
-        {
-            button.onDrop = {};
-            button.setMouseCursor(juce::MouseCursor::NormalCursor);
-        }
-        button.readActive = [safe] { return safe != nullptr && (safe->readActive ? safe->readActive() : safe->getToggleState()); };
-        button.setEnabled(original->isEnabled());
-        button.getProperties().set("passiveBottomAction", original->getProperties()["passiveBottomAction"]);
-        const bool active = button.readActive();
-        if (button.getToggleState() != active) button.setActive(active);
-    }
-}
-
-bool ParameterField::hasBottomInternalControls() const noexcept
-{
-    if (bool(getProperties().getWithDefault("menuOnlyFooter", false))) return false;
-    if (hasQuickButton() || bottomAccessory != nullptr || bottomComponent != nullptr
-        || !bottomActions.empty() || !temporaryBottomActions.empty()) return true;
-    for (auto* child : getChildren())
-        if (const auto* value = dynamic_cast<const ValueBoxComponent*>(child))
-            return value->hasBottomInternalControls();
-    return bypassIndicatorVisible;
-}
-
-int ParameterField::getBottomIndicatorSize() const noexcept
-{
-    return RangeIndicator::bottomControlSize(*this, getLocalBounds(), bottomIndicatorSize);
-}
-
-int ParameterField::getBottomComponentCount() const noexcept
-{
-    const auto& actions = temporaryBottomActions.empty() ? bottomActions : temporaryBottomActions;
-    return int(actions.size()) + (temporaryBottomActions.empty()
-        ? int(bottomAccessory != nullptr && !bool(getProperties().getWithDefault("middleBandSolo", false)))
-            + int(bottomComponent != nullptr) + int(secondBottomValue != nullptr) : 0);
-}
-
-namespace
-{
-juce::Rectangle<int> bottomFieldCell(const ParameterField& field, juce::Rectangle<int> strip, int slot, int columns)
-{
-    if (columns == 2 && bool(field.getProperties().getWithDefault("wideBandSolo", false)))
-    {
-        const auto slWidth = juce::jmin(strip.getWidth() / 2, controlContentRowHeight(field.getHeight()));
-        const auto sl = strip.removeFromLeft(slWidth);
-        strip.removeFromLeft(juce::jmin(controlInnerGap, strip.getWidth()));
-        return slot == 0 ? sl : strip;
-    }
-    return controlStripCell(strip, slot, columns);
-}
-}
-
-juce::Rectangle<int> ParameterField::getBottomTextZone(juce::Rectangle<int> bounds, int index, int count) const
-{
-    if (hasQuickActions())
-        return quickActionsOpen() ? quickActionCell(bounds, index, juce::jmax(1, getQuickActionCount()))
-                                  : juce::Rectangle<int>();
-    const auto strip = getInternalControlStrip(*this, bounds);
-    bool bypass = isBypassIndicatorVisible();
-    if (hasQuickButton()) bypass = temporaryBottomActions.empty() && hasQuickBypass();
-    else
-        for (auto* child : getChildren())
-            if (const auto* box = dynamic_cast<const ValueBoxComponent*>(child))
-            { bypass = box->isBypassIndicatorVisible(); break; }
-    const auto columns = juce::jmax(1, count + int(bypass));
-    return bottomFieldCell(*this, strip, juce::jlimit(0, columns - 1, index), columns);
 }
 
 juce::Rectangle<int> ParameterField::getBypassIndicatorBounds(juce::Rectangle<int> bounds) const
 {
-    const auto strip = getInternalControlStrip(*this, bounds);
-    if (hasQuickButton())
-    {
-        if (!hasQuickBypass()) return {};
-        if (keepsIndicatorsInFooter()) return controlStripCell(strip, 2, 3);
-        if (hasQuickActions())
-        {
-            if (!quickActionsOpen()) return {};
-            const auto count = juce::jmax(1, getQuickActionCount());
-            return quickActionCell(bounds, count - 1, count);
-        }
-        if (!temporaryBottomActions.empty()) return {};
-    }
-    else
-    {
-        bool bypass = isBypassIndicatorVisible();
-        for (auto* child : getChildren())
-            if (const auto* box = dynamic_cast<const ValueBoxComponent*>(child))
-            { bypass = box->isBypassIndicatorVisible(); break; }
-        if (!bypass) return {};
-    }
-    const auto columns = juce::jmax(1, getBottomComponentCount() + 1);
-    return bottomFieldCell(*this, strip, columns - 1, columns);
+    if (!hasFooter() || !hasBypass()) return {};
+    const auto cells = int(actions.size()) + 1;
+    return controlStripCell(getInternalControlStrip(*this, bounds), cells - 1, cells);
 }
 
-void ParameterField::layoutBottomAccessory(juce::Rectangle<int> bounds)
+void ParameterField::layoutButtons(juce::Rectangle<int> bounds)
 {
-    if (quickButton == nullptr)
+    if (tileValue == nullptr)
         for (auto* child : getChildren())
-            if (auto* value = dynamic_cast<ValueBoxComponent*>(child)) { enableQuickActions(*value); break; }
-    if (!middleActions.empty())
+            if (auto* value = dynamic_cast<ValueBoxComponent*>(child)) { attachValue(*value); break; }
+    if (!tileButtons.empty() && tileValue != nullptr)
     {
-        auto area = quickValue != nullptr ? quickValue->getValueEditBounds()
-            : getControlTextBounds(*this, bounds);
-        if (quickValue != nullptr && bool(getProperties().getWithDefault("compactMiddleAction", false)))
+        const auto readout = tileValue->getLeadingReadoutBounds();
+        const auto area = bool(getProperties().getWithDefault("nameTabs", false)) ? tileValue->getSelectionNameBounds()
+            : readout.isEmpty() ? tileValue->getValueEditBounds() : readout;
+        for (int index = 0; index < int(tileButtons.size()); ++index)
         {
-            const auto text = getControlTextBounds(*quickValue, quickValue->getValueBounds());
-            const auto x = area.getRight() + controlInnerGap;
-            area = juce::Rectangle<int>(x, area.getY(), juce::jmax(0, text.getRight() - x), area.getHeight());
-        }
-        if (bool(getProperties().getWithDefault("middleActionsInName", false)) && quickValue != nullptr)
-            area = quickValue->getSelectionNameBounds();
-        if (quickValue != nullptr && !bool(getProperties().getWithDefault("middleActionsInName", false)))
-            if (const auto readout = quickValue->getLeadingReadoutBounds(); !readout.isEmpty()) area = readout;
-        for (int i = 0; i < getMiddleActionCount(); ++i)
-        {
-            auto& button = *middleActions[size_t(i)];
-            button.setBounds(controlStripCell(area, i, getMiddleActionCount()));
-            button.setVisible(!quickActionsOpen());
+            auto& button = *tileButtons[size_t(index)];
+            button.setBounds(controlStripCell(area, index, int(tileButtons.size())));
             button.toFront(false);
         }
     }
-    // Every extra button of such a tile lives in the menu cell only.
-    if (bool(getProperties().getWithDefault("menuOnlyFooter", false)))
-    {
-        quickOpen = false;
-        if (quickButton != nullptr) quickButton->setVisible(false);
-        if (bottomAccessory != nullptr) bottomAccessory->setVisible(false);
-        for (auto& button : bottomActions) button->setVisible(false);
-        return;
-    }
-    const bool showQ = hasQuickButton();
-    const bool canOpen = hasQuickActions();
-    if (!canOpen) quickOpen = false;
-    const bool open = showQ && quickOpen;
-    if (quickButton != nullptr)
-    {
-        quickButton->setVisible(canOpen);
-        quickButton->setEnabled(canOpen && !quickEditing);
-        // MENU takes the whole footer unless a value or readout stays beside it.
-        const auto strip = getInternalControlStrip(*this, bounds);
-        quickButton->setBounds(!quickSharesFooter() ? strip
-            : keepsIndicatorsInFooter() || std::any_of(bottomActions.begin(), bottomActions.end(), [](const auto& button)
-                  { return bool(button->getProperties().getWithDefault("pinnedBottomAction", false)); })
-              ? controlStripCell(strip, 0, 3).getUnion(controlStripCell(strip, 1, 3))
-            : controlStripCell(strip, 0, 2));
-    }
-    const auto& actions = temporaryBottomActions.empty() ? bottomActions : temporaryBottomActions;
-    if (menuValue != nullptr)
-    {
-        // The top row of the MENU page.
-        menuValue->setBounds(quickActionCell(bounds, 0, 1));
-        menuValue->setVisible(canOpen && open);
-        if (menuValue->isVisible()) menuValue->toFront(false);
-    }
-    if (!canOpen)
-    {
-        const bool editingFooter = !temporaryBottomActions.empty();
-        const bool middleAccessory = bottomAccessory != nullptr
-            && bool(getProperties().getWithDefault("middleBandSolo", false));
-        if (bottomAccessory != nullptr)
-        {
-            bottomAccessory->setVisible(!editingFooter || middleAccessory);
-            if (middleAccessory && quickValue != nullptr)
-            {
-                bottomAccessory->setBounds(quickValue->getValueEditBounds());
-                bottomAccessory->toFront(false);
-            }
-            else if (quickValue != nullptr && quickValue->valueInFooter())
-            {
-                bottomAccessory->setBounds(quickValue->getMiddleRowBounds());
-                bottomAccessory->toFront(false);
-            }
-            else if (!editingFooter) bottomAccessory->placeIn(bounds);
-        }
-        if (editingFooter)
-            for (auto& button : bottomActions) button->setVisible(false);
-        const auto count = getBottomComponentCount();
-        for (int i = 0; i < int(actions.size()); ++i)
-        {
-            auto& button = actions[size_t(i)];
-            button->setBounds(getBottomTextZone(bounds, int(bottomAccessory != nullptr && !middleAccessory && !editingFooter) + i, count));
-            button->setVisible(true); button->toFront(false);
-        }
-        if (bottomComponent != nullptr)
-        {
-            const auto area = secondBottomValue != nullptr
-                ? getBottomTextZone(bounds, juce::jmax(0, count - 2), count)
-                : bottomComponent == ownedBottomValue.get() && showQ
-                    ? secondaryTextBounds(bounds) : getBottomTextZone(bounds, count - 1, count);
-            bottomComponent->getProperties().set("quickActionsOpen", false);
-            bottomComponent->setBounds(area);
-            bottomComponent->setVisible(!editingFooter); bottomComponent->toFront(false);
-        }
-        if (secondBottomValue != nullptr)
-        {
-            secondBottomValue->setBounds(getBottomTextZone(bounds, count - 1, count));
-            secondBottomValue->setVisible(!editingFooter);
-            secondBottomValue->toFront(false);
-        }
-        return;
-    }
-
+    const bool footer = hasFooter();
     const auto strip = getInternalControlStrip(*this, bounds);
-    // Under a MENU value the buttons take the second row.
-    const auto total = menuValue != nullptr ? 2 : juce::jmax(1, getQuickActionCount());
-    int slot = menuValue != nullptr ? 1 : 0;
-    if (bottomAccessory != nullptr)
+    const auto cells = int(actions.size()) + int(hasBypass());
+    for (int index = 0; index < int(actions.size()); ++index)
     {
-        bottomAccessory->setBounds(quickActionCell(bounds, slot++, total));
-        bottomAccessory->setVisible(open);
+        auto& button = *actions[size_t(index)];
+        button.setVisible(footer);
+        if (!footer) continue;
+        button.setBounds(controlStripCell(strip, index, cells));
+        button.toFront(false);
     }
-    const auto footer = controlStripCell(strip, 1, 2);
-    const auto passiveCount = int(std::count_if(bottomActions.begin(), bottomActions.end(), [](const auto& button)
-        { return bool(button->getProperties().getWithDefault("passiveBottomAction", false)); }));
-    int footerSlot = 0;
-    for (auto& button : bottomActions)
+}
+
+std::unique_ptr<InternalControlButton> ParameterField::makeButton(const Action& action)
+{
+    auto button = std::make_unique<InternalControlButton>(action.label,
+        action.passive ? InternalControlButton::Mode::indicator : InternalControlButton::Mode::action);
+    button->setButtonText(action.label);
+    button->setComponentID("action-" + action.label);
+    button->getProperties().set("passiveAction", action.passive);
+    bindAction(*button, action);
+    return button;
+}
+
+void ParameterField::bindAction(InternalControlButton& button, const Action& action)
+{
+    button.onClick = action.action;
+    button.readActive = action.isActive;
+    button.slotAssignment = {};
+    if (action.slotTarget.isNotEmpty())
+        button.slotAssignment = [this, target = action.slotTarget] { return parameter_control_support::makeSlotAssignment(*this, target); };
+    button.getProperties().set("slotTarget", action.slotTarget);
+    if (action.help.isNotEmpty()) button.getProperties().set("controlHelp", action.help);
+}
+
+void ParameterField::setTileButtons(std::initializer_list<Action> buttons)
+{
+    tileButtons.clear();
+    for (const auto& action : buttons)
     {
-        const bool passive = bool(button->getProperties().getWithDefault("passiveBottomAction", false));
-        const bool pinned = bool(button->getProperties().getWithDefault("pinnedBottomAction", false));
-        button->setBounds(pinned ? controlStripCell(strip, 2, 3) // MENU needs two thirds
-                          : passive ? controlStripCell(footer, footerSlot++, passiveCount)
-                                    : quickActionCell(bounds, slot++, total));
-        button->setVisible(temporaryBottomActions.empty() && (pinned || (passive ? !open : open)));
-        if (button->isVisible()) button->toFront(false);
+        tileButtons.push_back(makeButton(action));
+        addAndMakeVisible(*tileButtons.back());
     }
-    if (bottomComponent != nullptr)
+    resized();
+}
+
+void ParameterField::setTileButtonText(int index, const juce::String& text)
+{
+    if (!juce::isPositiveAndBelow(index, int(tileButtons.size()))) return;
+    tileButtons[size_t(index)]->setButtonText(text);
+}
+
+void ParameterField::setActions(std::initializer_list<Action> newActions)
+{
+    // The same buttons keep their identity and only get the new callbacks.
+    const bool same = std::equal(newActions.begin(), newActions.end(), actions.begin(), actions.end(),
+        [](const auto& action, const auto& button)
+        {
+            return action.label == button->getButtonText()
+                && action.passive == bool(button->getProperties()["passiveAction"]);
+        });
+    if (!same) actions.clear();
+    size_t index = 0;
+    for (const auto& action : newActions)
     {
-        if (bottomComponent == ownedBottomValue.get())
-        {
-            // A footer value stays in row three; Q replaces only rows one and two.
-            bottomComponent->setBounds(secondaryTextBounds(bounds));
-            bottomComponent->setVisible(!open || bool(getProperties().getWithDefault("footerValue", false)));
-        }
-        else if (dynamic_cast<juce::Button*>(bottomComponent.getComponent()) != nullptr)
-        {
-            bottomComponent->setBounds(quickActionCell(bounds, slot, total));
-            bottomComponent->setVisible(open);
-        }
+        if (same) bindAction(*actions[index++], action);
         else
         {
-            bottomComponent->setBounds(footer);
-            bottomComponent->setVisible(!open);
+            actions.push_back(makeButton(action));
+            addChildComponent(*actions.back());
         }
-        if (bottomComponent->isVisible()) bottomComponent->toFront(false);
-    }
-    quickButton->toFront(false);
-}
-
-void ParameterField::setMiddleAction(BottomAction action)
-{
-    setMiddleActions({std::move(action)});
-}
-
-void ParameterField::setMiddleActions(std::initializer_list<BottomAction> actions)
-{
-    middleActions.clear();
-    for (const auto& action : actions)
-    {
-        auto button = std::make_unique<InternalControlButton>(action.label,
-            action.passive ? InternalControlButton::Mode::indicator : InternalControlButton::Mode::action);
-        button->setButtonText(action.label);
-        button->onClick = action.action;
-        button->readActive = action.isActive;
-        if (action.slotTarget.isNotEmpty())
-            button->slotAssignment = [this, target = action.slotTarget] { return parameter_control_support::makeSlotAssignment(*this, target); };
-        if (action.help.isNotEmpty()) button->getProperties().set("controlHelp", action.help);
-        addAndMakeVisible(*button);
-        middleActions.push_back(std::move(button));
     }
     resized();
 }
 
-void ParameterField::setMiddleActionText(int index, const juce::String& text)
+void ParameterField::mirrorActions(const ParameterField& source)
 {
-    if (!juce::isPositiveAndBelow(index, int(middleActions.size()))) return;
-    auto& button = *middleActions[size_t(index)];
-    if (button.getButtonText() == text) return;
-    button.setButtonText(text);
-    button.repaint();
-}
-
-void ParameterField::setPermanentFooterActions(bool enabled)
-{
-    if (permanentFooterActions == enabled) return;
-    permanentFooterActions = enabled;
-    resized();
-    repaint();
-}
-
-void ParameterField::setBottomActions(std::initializer_list<BottomAction> actions)
-{
-    if (bottomActions.size() == actions.size()
-        && std::equal(actions.begin(), actions.end(), bottomActions.begin(),
-            [](const auto& action, const auto& button) { return action.label == button->getButtonText()
-                && action.passive == bool(button->getProperties().getWithDefault("passiveBottomAction", false))
-                && action.pinned == bool(button->getProperties().getWithDefault("pinnedBottomAction", false)); }))
+    // Copy the existing callbacks and active-state readers, not a new action.
+    // Safe pointers keep a pinned tile from invoking a destroyed source editor.
+    const bool rebuild = actions.size() != source.actions.size();
+    if (rebuild) actions.clear();
+    for (size_t index = 0; index < source.actions.size(); ++index)
     {
-        size_t index = 0;
-        for (const auto& action : actions)
+        auto& original = *source.actions[index];
+        const auto safe = juce::Component::SafePointer<InternalControlButton>(&original);
+        const Action action {original.getButtonText(),
+            [safe] { if (safe != nullptr && safe->isEnabled() && safe->onClick) safe->onClick(); },
+            [safe] { return safe != nullptr && (safe->readActive ? safe->readActive() : safe->getToggleState()); },
+            original.getProperties()["controlHelp"].toString(), original.getProperties()["slotTarget"].toString(),
+            bool(original.getProperties()["passiveAction"])};
+        if (rebuild)
         {
-            auto& button = static_cast<InternalControlButton&>(*bottomActions[index]);
-            button.getProperties().set("actionSlot", action.slot >= 0 ? action.slot : int(index));
-            ++index;
-            button.onClick = action.action;
-            button.readActive = action.isActive;
-            button.getProperties().set("hostSlotActionTarget", action.slotTarget);
-            button.slotAssignment = action.slotTarget.isNotEmpty()
-                ? std::function<HostSlotGesture::Assignment()>([this, target = action.slotTarget] { return parameter_control_support::makeSlotAssignment(*this, target); })
-                : std::function<HostSlotGesture::Assignment()>{};
-            button.repaint();
+            actions.push_back(makeButton(action));
+            addChildComponent(*actions.back());
         }
-        resized();
-        return;
+        else bindAction(*actions[index], action);
+        auto& button = *actions[index];
+        button.setComponentID(original.getComponentID());
+        button.setEnabled(original.isEnabled());
+        button.onDrop = {};
+        if (original.onDrop)
+            button.onDrop = [safe](juce::Point<int> screen)
+            { if (safe != nullptr && safe->isEnabled() && safe->onDrop) safe->onDrop(screen); };
+        button.setMouseCursor(original.onDrop ? juce::MouseCursor::DraggingHandCursor : juce::MouseCursor::NormalCursor);
     }
-    bottomActions.clear();
-    for (const auto& action : actions)
-    {
-        auto button = std::make_unique<InternalControlButton>(action.label,
-            action.passive ? InternalControlButton::Mode::indicator : InternalControlButton::Mode::action);
-        button->setButtonText(action.label);
-        button->getProperties().set("passiveBottomAction", action.passive);
-        button->getProperties().set("pinnedBottomAction", action.pinned);
-        button->setComponentID("sort-" + action.label);
-        if (action.passive) button->getProperties().set("embeddedControlButton", true);
-        button->getProperties().set("actionSlot", action.slot >= 0 ? action.slot : int(bottomActions.size()));
-        button->onClick = action.action;
-        button->readActive = action.isActive;
-        button->getProperties().set("hostSlotActionTarget", action.slotTarget);
-        if (action.slotTarget.isNotEmpty())
-            button->slotAssignment = [this, target = action.slotTarget] { return parameter_control_support::makeSlotAssignment(*this, target); };
-        if (action.help.isNotEmpty()) button->getProperties().set("controlHelp", action.help);
-        addAndMakeVisible(*button);
-        bottomActions.push_back(std::move(button));
-    }
-    resized();
+    if (rebuild) resized();
 }
 
-void ParameterField::setTemporaryBottomActions(std::initializer_list<BottomAction> actions)
+InternalControlButton* ParameterField::getActionButton(const juce::String& label) const
 {
-    // Keep the permanent help button intact while temporary SEARCH CP/PT actions are visible.
-    temporaryBottomActions.clear();
-    if (actions.size() == 0)
-    {
-        for (auto& button : bottomActions) button->setVisible(true);
-    }
-    else
-    {
-        for (auto& button : bottomActions) button->setVisible(false);
-        for (const auto& action : actions)
-        {
-            auto button = std::make_unique<InternalControlButton>(action.label);
-            button->setButtonText(action.label);
-            button->setComponentID("search-clipboard-" + action.label);
-            button->getProperties().set("controlHelp", action.label == "CP"
-                ? "CP. Copies the selected SEARCH text."
-                : "PT. Pastes clipboard text into SEARCH.");
-            button->onClick = action.action;
-            button->readActive = action.isActive;
-            addAndMakeVisible(*button);
-            temporaryBottomActions.push_back(std::move(button));
-        }
-    }
-    resized();
-    repaint();
+    for (const auto& button : actions)
+        if (button->getButtonText() == label) return button.get();
+    return nullptr;
 }
 
-void ParameterField::clearTemporaryBottomActions()
+void ParameterField::setActionEnabled(const juce::String& label, bool enabled)
 {
-    if (!temporaryBottomActions.empty()) setTemporaryBottomActions({});
+    if (auto* button = getActionButton(label)) button->setEnabled(enabled);
 }
 
-void ParameterField::setBottomActionEnabled(const juce::String& label, bool enabled)
+void parameter_control_support::setWithGesture(juce::RangedAudioParameter& parameter, float plainValue)
 {
-    for (auto* actions : { &bottomActions, &temporaryBottomActions })
-        for (auto& button : *actions)
-            if (button->getButtonText() == label) button->setEnabled(enabled);
+    parameter.beginChangeGesture();
+    parameter.setValueNotifyingHost(parameter.convertTo0to1(plainValue));
+    parameter.endChangeGesture();
+}
+
+ParameterField::Action parameter_control_support::makeToggleAction(juce::RangedAudioParameter& parameter,
+    const juce::String& label, const juce::String& help)
+{
+    return {label, [&parameter] { setWithGesture(parameter, isOn(parameter) ? 0.0f : 1.0f); },
+            [&parameter] { return isOn(parameter); }, help, parameter.getParameterID()};
+}
+
+ParameterField::Action parameter_control_support::makeChoiceAction(juce::RangedAudioParameter& parameter,
+    int choice, const juce::String& label)
+{
+    return {label, [&parameter, choice] { setWithGesture(parameter, float(choice)); },
+            [&parameter, choice] { return juce::roundToInt(parameter.convertFrom0to1(parameter.getValue())) == choice; },
+            {}, parameter.getParameterID()};
 }

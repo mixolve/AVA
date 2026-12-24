@@ -99,6 +99,14 @@ struct Shape
     bool rectangle = true;
 };
 
+std::unique_ptr<juce::XmlElement> copyWithoutChildren(const juce::XmlElement& source)
+{
+    auto copy = std::make_unique<juce::XmlElement>(source.getTagName());
+    for (int index = 0; index < source.getNumAttributes(); ++index)
+        copy->setAttribute(source.getAttributeName(index), source.getAttributeValue(index));
+    return copy;
+}
+
 // Keep the artwork's ancestors so SVG group transforms are applied before
 // comparing its coordinates with the tile's position on the artboard.
 std::unique_ptr<juce::XmlElement> isolate(const juce::XmlElement& parent, const char* id, bool copyChildren = true)
@@ -107,10 +115,7 @@ std::unique_ptr<juce::XmlElement> isolate(const juce::XmlElement& parent, const 
     if (elementId == id)
     {
         if (copyChildren) return std::make_unique<juce::XmlElement>(parent);
-        auto branch = std::make_unique<juce::XmlElement>(parent.getTagName());
-        for (int index = 0; index < parent.getNumAttributes(); ++index)
-            branch->setAttribute(parent.getAttributeName(index), parent.getAttributeValue(index));
-        return branch;
+        return copyWithoutChildren(parent);
     }
     if (elementId == "plugin-background") return {};
     if (elementId == "control-tile-fill" && juce::String(id) != "control-tile-fill-rectangle"
@@ -119,9 +124,7 @@ std::unique_ptr<juce::XmlElement> isolate(const juce::XmlElement& parent, const 
     for (auto* child : parent.getChildIterator())
         if (auto artwork = isolate(*child, id, copyChildren))
         {
-            auto branch = std::make_unique<juce::XmlElement>(parent.getTagName());
-            for (int index = 0; index < parent.getNumAttributes(); ++index)
-                branch->setAttribute(parent.getAttributeName(index), parent.getAttributeValue(index));
+            auto branch = copyWithoutChildren(parent);
             branch->addChildElement(artwork.release());
             return branch;
         }

@@ -996,7 +996,6 @@ public:
         tile.setClickOnRelease(BoxTextButton::ClickOnRelease::none);
         tile.setInteractionOutlineEnabled(false); // Passive drop body; LOAD keeps its own hover.
         tile.getProperties().set("rowReadout", true);
-        tile.getProperties().set("readoutFooterAction", true);
         tile.setBottomIndicator(0, { [this] { return session->isBusy() ? -1 : 0; },
             [this](bool) { chooseSource(); }}, "LOAD");
         tile.getProperties().set("controlHelp", "Drop an audio file here or click LOAD to choose the source");
@@ -1151,11 +1150,10 @@ std::optional<double> hostPosition(const Session& session) { return session.host
 std::unique_ptr<juce::Component> makeModeControl(std::shared_ptr<Session> session, juce::AudioProcessorValueTreeState& state, size_t band)
 {
     auto control = std::make_unique<ChoiceControl>(state, parameterId(band, "nst.mode"), "MODE");
-    control->setBottomActions({
+    control->setActions({
         {"LIVE", [session] { session->toggleLive(); }, [session] { return session->live.load(); }},
         {"KEEP2T", [session] { session->toggleKst(); }, [session] { return session->kst.load(); }}
     });
-    control->setPermanentFooterActions(true);
     control->getProperties().set("menuStackedRows", true);
     return control;
 }
@@ -1211,16 +1209,15 @@ public:
         choice.setBypassIndicatorVisible(false);
         choice.getProperties().set("controlHelp", "Live source: MC mid, SC side, LC left, RC right");
         choice.getProperties().set("menuOneRow", true);
-        choice.setBottomActions({
+        choice.setActions({
             {"SOL", [this] { session->sourceSolo = !session->sourceSolo.load(); session->sourceSettingsChanged(); },
-                  [this] { return session->sourceSolo.load(); }, -1, false, {}, false, "Plays only the source, without the generated voices"},
+                  [this] { return session->sourceSolo.load(); }, "Plays only the source, without the generated voices"},
             {"MT", [this] { session->sourceMuted = !session->sourceMuted.load(); session->sourceSettingsChanged(); },
-                  [this] { return session->sourceMuted.load(); }, -1, false, {}, false, "Mutes the source; the generated voices stay"}
+                  [this] { return session->sourceMuted.load(); }, "Mutes the source; the generated voices stay"}
         });
         choice.onValueChanged = [this] { session->mono = choice.getSelectedChoiceIndex(); session->sourceSettingsChanged(); };
         // GAIN, SOL and MUTE are in the menu cell.
         auto value = std::make_unique<ParameterControl>(state, parameterId(band, "nst.source-gain"), "GAIN", 1);
-        value->setRangeIndicatorsVisible(false);
         gain = value.get();
         choice.setMenuValue(std::move(value));
 
@@ -1263,16 +1260,13 @@ void configureSeed(ParameterControl& control, juce::AudioProcessorValueTreeState
         auto* pattern = state.getParameter(id);
         if (pattern == nullptr) return;
         control.setBypassIndicatorVisible(false);
-        control.setPermanentFooterActions(true);
-        control.setBottomActions({{"RANDOM", [pattern]
+        control.setActions({{"RANDOM", [pattern]
         {
             // Never the number already set: a click always changes the sound.
             const auto current = juce::roundToInt(pattern->convertFrom0to1(pattern->getValue()));
             auto value = 1 + juce::Random::getSystemRandom().nextInt(998);
             if (value >= current) ++value;
-            pattern->beginChangeGesture();
-            pattern->setValueNotifyingHost(pattern->convertTo0to1(float(value)));
-            pattern->endChangeGesture();
+            parameter_control_support::setWithGesture(*pattern, float(value));
         }}});
         refreshSeed(control, control.isInteractionEnabled());
         return;
@@ -1285,15 +1279,12 @@ void configureSeed(ParameterControl& control, juce::AudioProcessorValueTreeState
     if (seed == nullptr || other == nullptr || mode == nullptr) return;
     control.setTitleText(second ? "SEED-2" : "SEED-1");
     control.setBypassIndicatorVisible(false);
-    control.setPermanentFooterActions(true);
-    control.setBottomActions({{"RANDOM", [seed, other, mode, second]
+    control.setActions({{"RANDOM", [seed, other, mode, second]
     {
         if (second && mode->load() < .5f) return;
         auto value = juce::Random::getSystemRandom().nextInt(100000);
         if (value == juce::roundToInt(other->load())) value = (value + 1) % 100000;
-        seed->beginChangeGesture();
-        seed->setValueNotifyingHost(seed->convertTo0to1(float(value)));
-        seed->endChangeGesture();
+        parameter_control_support::setWithGesture(*seed, float(value));
     }}});
     refreshSeed(control, control.isInteractionEnabled());
 }
@@ -1308,7 +1299,7 @@ void refreshSeed(ParameterControl& control, bool enabled)
         enabled = enabled && mode != nullptr && mode->load() >= .5f;
     }
     control.setInteractionEnabled(enabled);
-    control.setBottomActionEnabled("RANDOM", enabled);
+    control.setActionEnabled("RANDOM", enabled);
 }
 
 std::unique_ptr<juce::Component> makePanel(std::shared_ptr<Session> session)
@@ -1316,7 +1307,7 @@ std::unique_ptr<juce::Component> makePanel(std::shared_ptr<Session> session)
     return std::make_unique<DropPanel>(std::move(session));
 }
 
-// A row of independent push buttons, using the same three-cell geometry as Q.
+// A row of independent push buttons in cells of equal width.
 class ActionRow final : public juce::Component
 {
 public:

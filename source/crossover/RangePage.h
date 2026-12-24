@@ -3,6 +3,7 @@
 #include "../shell/ModuleActions.h"
 #include "Editor.h"
 #include "Page.h"
+#include "../modules/shared/BlockCatalog.h"
 #include "../modules/shared/DspUtilities.h"
 
 #include "../shell/ChoiceControl.h"
@@ -29,7 +30,7 @@ public:
     int getPreferredHeight() const override;
     void resized() override;
     void mouseDown(const juce::MouseEvent&) override;
-    void hideIndependentBlocks();
+    void hideBlocks();
     static LocalContinuousControl* configureModuleScrollTile(juce::Component& block, const juce::String& caption,
                                           ModuleActions actions);
     std::vector<std::pair<int, juce::Component*>> independentBlocks(juce::Component& parent, int width);
@@ -43,17 +44,7 @@ private:
     struct RowBase : public ControlBlockComponent
     {
         RowBase() { getProperties().set("emptyEditorBackground",true); }
-        virtual int getPreferredHeight() const = 0;
-        virtual int getLayoutHeight(int) const { return getPreferredHeight(); }
         virtual void refreshExternalState() {}
-        virtual int getTopGap() const noexcept;
-        virtual bool isValueField() const noexcept { return false; }
-        virtual int getCellSpan() const noexcept { return 1; }
-        virtual int getPreferredWidth() const
-        {
-            const auto span = getCellSpan();
-            return span * getSquareControlSize(*this) + (span - 1) * getUiGap(*this);
-        }
         void mouseDown(const juce::MouseEvent&) override;
 
         template <typename Control>
@@ -72,50 +63,42 @@ private:
                 auxiliaryIndicator->bindLowerMuteThreshold(*gain, ava::modules::dsp::gainMuteThresholdDb);
             // The SOLO of the pitch shifter's two levels is in the menu cell only.
             if (id.contains("shift.solo-")) field.addMenuButton(*auxiliaryIndicator);
-            else field.setBottomAccessory(auxiliaryIndicator.get());
+            else field.setAccessory(auxiliaryIndicator.get());
         }
         std::unique_ptr<AccessoryButton> auxiliaryIndicator;
 
         int blockIndex = -1;
         int gainIndex = -1;
         juce::String label;
-        bool hasTopGap = true;
+        int cellSpan = 1;
+        bool startsLine = false, lastColumn = false;
         // Not used in the current mode: the control leaves its row.
         bool hiddenForMode = false;
-        int controlsInRow = 1;
     };
 
     struct CustomRow final:public RowBase {
         explicit CustomRow(std::unique_ptr<juce::Component> fieldIn):field(std::move(fieldIn)){if(field)addAndMakeVisible(*field);}
-        int getPreferredHeight() const override {return getSquareControlSize(*this);}
-        bool isValueField() const noexcept override {return true;}
         void resized() override {if(field)field->setBounds(getLocalBounds());}
         std::unique_ptr<juce::Component> field;
     };
     struct ParameterGroup final : public RowBase
     {
-        ParameterGroup(juce::String name, std::vector<std::unique_ptr<RowBase>> membersIn);
+        ParameterGroup(const ava::modules::chain::blocks::Description& block, std::vector<std::unique_ptr<RowBase>> membersIn);
         ~ParameterGroup() override;
-        void enableHorizontalLayout();
-        int getPreferredHeight() const override;
-        int getLayoutHeight(int width) const override;
-        int getTopGap() const noexcept override;
-        int getPreferredWidth() const override;
+        int getHeightForWidth(int width) const;
         void refreshExternalState() override;
         void resized() override;
         std::vector<std::unique_ptr<RowBase>> members;
-        std::unique_ptr<HeaderControlRow> horizontalRow;
+        std::unique_ptr<HeaderControlRow> grid;
     };
 
     struct ParameterRow final : public RowBase
     {
         ParameterRow(CrossoverRangePage& pageIn,
-                     CrossoverModuleComponent& ownerIn,
                      juce::String parameterId,
                      juce::String auxiliaryToggleParameterId,
                      const CrossoverControlSpec& spec);
 
-        int getPreferredHeight() const override;
         void resized() override;
         void refreshExternalState() override;
         void refreshInteractionState();
@@ -125,8 +108,6 @@ private:
         CrossoverControlSpec controlSpec;
         LocalChoiceControl* unitsList = nullptr;
         std::unique_ptr<ParameterControl> control;
-        bool isValueField() const noexcept override { return true; }
-        int getCellSpan() const noexcept override { return control != nullptr ? control->getLayoutCellSpan() : 1; }
     };
 
     struct ChoiceRow final : public RowBase
@@ -135,25 +116,20 @@ private:
                   const juce::String& parameterId,
                   const juce::String& auxiliaryToggleId,
                   const CrossoverControlSpec& spec);
-        int getPreferredHeight() const override;
         void resized() override;
         void refreshExternalState() override;
         CrossoverModuleComponent& owner;
         size_t rangeIndex = 0;
         juce::String suffix;
         std::unique_ptr<ChoiceControl> control;
-        const char* secondSuffix = nullptr;
-        bool isValueField() const noexcept override { return true; }
-        int getCellSpan() const noexcept override { return control != nullptr ? control->getLayoutCellSpan() : 1; }
     };
 
     struct ToggleRow final : public RowBase
     {
         ToggleRow(CrossoverRangePage& pageIn,
-                  CrossoverModuleComponent& ownerIn,
                   juce::String parameterId,
+                  const juce::String& auxiliaryToggleId,
                   const CrossoverControlSpec& spec);
-        int getPreferredHeight() const override;
         void refreshExternalState() override;
         void resized() override;
 
@@ -161,8 +137,6 @@ private:
         CrossoverModuleComponent& owner;
         juce::String parameterIdToToggle, suffix;
         std::unique_ptr<ParameterControl> control;
-        bool isValueField() const noexcept override { return true; }
-        int getCellSpan() const noexcept override { return control != nullptr ? control->getLayoutCellSpan() : 1; }
     };
 
     struct ReadoutRow final : public RowBase
@@ -171,12 +145,9 @@ private:
                    juce::String degreeParameterId,
                    juce::String flipParameterId,
                    const CrossoverControlSpec& spec);
-        int getPreferredHeight() const override;
         void refreshExternalState() override;
         void resized() override;
         void updateText();
-        bool isValueField() const noexcept override { return true; }
-        int getCellSpan() const noexcept override { return 2; }
 
         CrossoverModuleComponent& owner;
         juce::String degreeParameterIdToRead;
@@ -191,7 +162,6 @@ private:
                 juce::String modeParameterId,
                 juce::String syncParameterId,
                 const CrossoverControlSpec& spec);
-        int getPreferredHeight() const override;
         void refreshExternalState() override;
         void resized() override;
         bool isNoteMode() const noexcept;
@@ -208,16 +178,10 @@ private:
         std::unique_ptr<ChoiceControl> noteControl;
         std::unique_ptr<ParameterControl> control;
         std::unique_ptr<AccessoryButton> modeIndicator;
-        bool isValueField() const noexcept override { return true; }
-        int getCellSpan() const noexcept override
-        {
-            return isNoteMode() ? noteControl->getLayoutCellSpan() : control->getLayoutCellSpan();
-        }
     };
 
-    juce::String getCrossoverRangeParameterId(const CrossoverControlSpec& spec) const;
     void listenToParameter(const juce::String& id);
-    void addControlSpecs(const std::vector<CrossoverControlSpec>& specs, juce::Component& parent);
+    std::unique_ptr<RowBase> makeRow(const CrossoverControlSpec& spec);
     void groupBlockControls();
     void handleAsyncUpdate() override;
     void refreshRows();
@@ -227,6 +191,6 @@ private:
     size_t rangeIndex = 0;
     std::vector<std::unique_ptr<RowBase>> rows;
     ava::modules::chain::gain::Order displayedGainOrder = ava::modules::chain::gain::defaultOrder;
-    std::unique_ptr<HeaderControlRow> dynRow;
+    std::unique_ptr<HeaderControlRow> dynGrid;
     std::vector<juce::String> listenedParameterIds;
 };

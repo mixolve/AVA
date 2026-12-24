@@ -25,7 +25,7 @@ void InternalControlButton::mouseMove(const juce::MouseEvent& event)
 {
     juce::Button::mouseMove(event);
     if (auto* field = findParentComponentOfClass<ParameterField>())
-        field->repaintBottomHover(*this);
+        field->repaintButtonHover(*this);
 }
 
 void InternalControlButton::mouseDown(const juce::MouseEvent& event)
@@ -92,7 +92,7 @@ void ControlBlockComponent::mouseDown(const juce::MouseEvent& event)
 bool isManualControlSelected(const juce::Component& component)
 {
     // The docking selection highlight belongs to the source in the main
-    // viewport, not to its mirrored quick-access control. Ctrl+click on a
+    // viewport, not to its docked copy. Ctrl+click on a
     // mirror still uses the same saved selection key to unpin it.
     static const juce::Identifier suppressKey("suppressManualSelectionHighlight");
     for (auto* node = &component; node != nullptr; node = node->getParentComponent())
@@ -146,7 +146,7 @@ bool ControlSelectionGesture::finish(const juce::MouseEvent& event)
     {
         if (auto* editor = control->findParentComponentOfClass<AvaAudioProcessorEditor>())
         {
-            if (!(editor->isDockOnly() && control->getProperties().contains("quickAccessSelectionKey")))
+            if (!(editor->isDockOnly() && control->getProperties().contains("dockSelectionKey")))
                 editor->toggleControlManualSelection(*control);
         }
         repaintValueOverlay(*control);
@@ -208,10 +208,7 @@ void ReliefTextEditor::paint(juce::Graphics& graphics)
 {
     const auto face = getEditingFace();
     const bool inlineEdit = bool(getProperties().getWithDefault("inlineControlEdit", false));
-    // The floating editor used to paint a grey SEARCH field and then cover its
-    // centre with white. That gave an open value editor a different bevel and
-    // edge colours than the white PRESS face of the very same ValueBox.
-    // Use precisely the same fill + depressedProfile + shadow path for both.
+    // An open value editor has the same white PRESS face as its ValueBox.
     // The floating prompt clips this to the caption; the textured tile, outer
     // frame and internal controls stay in the original component.
     if (inlineEdit)

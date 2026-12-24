@@ -139,6 +139,31 @@ juce::Rectangle<int> getUiEditingTextBand(const juce::Font& font, juce::Rectangl
     return nativeLine.withY(centre - (height - 1) / 2).withHeight(height);
 }
 
+// Text, colour, justification, vertical offset and size of a drawn caption.
+using CaptionCache = ava::ui_paint_cache::Cache<
+    std::tuple<juce::String, juce::uint32, int, float, int, int, ava::ui_paint_cache::Size::Key>>;
+
+template <typename Paint>
+static bool drawCachedCaption(juce::Graphics& graphics, CaptionCache& cache, const juce::String& text,
+                              const juce::Rectangle<int> bounds, const juce::Colour colour,
+                              const juce::Justification justification, const float verticalOffset, Paint&& paint)
+{
+    const auto size = ava::ui_paint_cache::physicalSize(graphics, bounds);
+    if (!size.usable()) return false;
+    const auto image = cache.get({ text, colour.getARGB(), justification.getFlags(), verticalOffset,
+                                   bounds.getWidth(), bounds.getHeight(), size.key() }, size.bytes(), [&]
+    {
+        return ava::ui_paint_cache::render(size, bounds, [&](juce::Graphics& target, juce::Rectangle<int> local)
+        {
+            target.setColour(colour);
+            paint(target, local);
+        });
+    });
+    if (!image.isValid()) return false;
+    ava::ui_paint_cache::draw(graphics, image, bounds, size);
+    return true;
+}
+
 static bool drawCompactControlTextUncached(juce::Graphics& graphics, const juce::String& text,
                             juce::Rectangle<int> bounds, juce::Justification justification)
 {
@@ -183,23 +208,10 @@ bool drawCompactControlText(juce::Graphics& graphics, const juce::String& source
         return drawScrollableText(graphics, trimmed, bounds, makeUiFont(), justification, 0.0f, cacheColour);
     if (cacheColour && !text.isEmpty() && text.length() <= 256)
     {
-        const auto size = ava::ui_paint_cache::physicalSize(graphics, bounds);
-        if (size.usable())
-        {
-            using Key = std::tuple<juce::String, juce::uint32, int, int, int, ava::ui_paint_cache::Size::Key>;
-            static ava::ui_paint_cache::Cache<Key> cache(4u * 1024u * 1024u, 512);
-            const Key key { text, cacheColour->getARGB(), justification.getFlags(),
-                            bounds.getWidth(), bounds.getHeight(), size.key() };
-            const auto image = cache.get(key, size.bytes(), [&]
-            {
-                return ava::ui_paint_cache::render(size, bounds, [&](juce::Graphics& target, juce::Rectangle<int> local)
-                {
-                    target.setColour(*cacheColour);
-                    drawCompactControlTextUncached(target, text, local, justification);
-                });
-            });
-            if (image.isValid()) { ava::ui_paint_cache::draw(graphics, image, bounds, size); return false; }
-        }
+        static CaptionCache cache(4u * 1024u * 1024u, 512);
+        if (drawCachedCaption(graphics, cache, text, bounds, *cacheColour, justification, 0.0f,
+            [&](juce::Graphics& target, juce::Rectangle<int> local)
+            { drawCompactControlTextUncached(target, text, local, justification); })) return false;
     }
     return drawCompactControlTextUncached(graphics, text, bounds, justification);
 }
@@ -410,23 +422,10 @@ bool drawScrollableText(juce::Graphics& graphics, const juce::String& source,
     if (!ava::manual_text::needsCellPan(text) && cacheColour && !text.isEmpty() && text.length() <= 256
         && font == makeUiFont() && getTextPixelWidth(font, text) <= bounds.getWidth() - 2 * ava::manual_text::textInset)
     {
-        const auto size = ava::ui_paint_cache::physicalSize(graphics, bounds);
-        if (size.usable())
-        {
-            using Key = std::tuple<juce::String, juce::uint32, int, float, int, int, ava::ui_paint_cache::Size::Key>;
-            static ava::ui_paint_cache::Cache<Key> cache(8u * 1024u * 1024u, 1024);
-            const Key key { text, cacheColour->getARGB(), justification.getFlags(), verticalOffset,
-                            bounds.getWidth(), bounds.getHeight(), size.key() };
-            const auto image = cache.get(key, size.bytes(), [&]
-            {
-                return ava::ui_paint_cache::render(size, bounds, [&](juce::Graphics& target, juce::Rectangle<int> local)
-                {
-                    target.setColour(*cacheColour);
-                    drawScrollableTextUncached(target, text, local, font, justification, verticalOffset);
-                });
-            });
-            if (image.isValid()) { ava::ui_paint_cache::draw(graphics, image, bounds, size); return false; }
-        }
+        static CaptionCache cache(8u * 1024u * 1024u, 1024);
+        if (drawCachedCaption(graphics, cache, text, bounds, *cacheColour, justification, verticalOffset,
+            [&](juce::Graphics& target, juce::Rectangle<int> local)
+            { drawScrollableTextUncached(target, text, local, font, justification, verticalOffset); })) return false;
     }
     return drawScrollableTextUncached(graphics, text, bounds, font, justification,
                                    verticalOffset);

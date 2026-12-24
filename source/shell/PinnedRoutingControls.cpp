@@ -27,7 +27,7 @@ std::vector<int> pinnedInstanceIds(const ava::routing::State& topology, const ju
         rootState.getProperty(shell_editor_ui::key("pinned_routing_order")).toString(), "|", "");
     for (const auto& item : tokens)
     {
-        // Old/corrupt presets must never inject invalid routing identifiers.
+        // A damaged preset must never inject invalid routing identifiers.
         const auto id = item.getLargeIntValue();
         if (item.length() <= 10 && item.containsOnly("0123456789")
             && id > 0 && id <= std::numeric_limits<int>::max()
@@ -214,14 +214,25 @@ void AvaAudioProcessorEditor::persistPinnedInstanceOrder(const std::vector<uint6
     refreshPinnedRoutingStrip();
 }
 
-void AvaAudioProcessorEditor::movePinnedInstanceByStep(uint64_t id, int delta)
+// 0 when the pinned tile can move by that step, -1 when it cannot.
+int AvaAudioProcessorEditor::getPinnedMoveState(const uint64_t id, const int delta) const
 {
-    if (unitNavigation || pinnedRoutingDragSourceId != 0) return;
+    const auto found = std::find(pinnedRoutingButtonIds.begin(), pinnedRoutingButtonIds.end(), id);
+    if (found == pinnedRoutingButtonIds.end()) return -1;
+    return juce::isPositiveAndBelow(int(found - pinnedRoutingButtonIds.begin()) + delta,
+                                    int(pinnedRoutingButtonIds.size())) ? 0 : -1;
+}
+
+void AvaAudioProcessorEditor::movePinnedByStep(const uint64_t id, const int delta)
+{
+    if (pinnedRoutingDragSourceId != 0) return;
     auto order = pinnedRoutingButtonIds;
     const auto found = std::find(order.begin(), order.end(), id);
     if (found == order.end()) return;
     const auto from = int(found - order.begin());
-    if (ava::pinned_routing::moveToIndex(order, from, from + delta)) persistPinnedInstanceOrder(order);
+    if (!ava::pinned_routing::moveToIndex(order, from, from + delta)) return;
+    if (unitNavigation) persistPinnedUnitOrder(order);
+    else persistPinnedInstanceOrder(order);
 }
 
 void AvaAudioProcessorEditor::refreshPinnedRoutingStrip()
@@ -329,10 +340,7 @@ void AvaAudioProcessorEditor::refreshPinnedRoutingStrip()
                 [this, id, unitView, delta]
                 {
                     if (unitNavigation || unitView == nullptr || getDisplayedUnitView() != unitView.getComponent()) return -1;
-                    const auto found = std::find(pinnedRoutingButtonIds.begin(), pinnedRoutingButtonIds.end(), static_cast<uint64_t>(id));
-                    if (found == pinnedRoutingButtonIds.end()) return -1;
-                    const auto to = int(found - pinnedRoutingButtonIds.begin()) + delta;
-                    return juce::isPositiveAndBelow(to, int(pinnedRoutingButtonIds.size())) ? 0 : -1;
+                    return getPinnedMoveState(static_cast<uint64_t>(id), delta);
                 },
                 [safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this), id, unitView, delta](bool)
                 {
@@ -340,7 +348,7 @@ void AvaAudioProcessorEditor::refreshPinnedRoutingStrip()
                     {
                         if (safe != nullptr && !safe->unitNavigation && unitView != nullptr
                             && safe->getDisplayedUnitView() == unitView.getComponent())
-                            safe->movePinnedInstanceByStep(static_cast<uint64_t>(id), delta);
+                            safe->movePinnedByStep(static_cast<uint64_t>(id), delta);
                     });
                 }
             }, caption);
@@ -400,16 +408,6 @@ void AvaAudioProcessorEditor::persistPinnedUnitOrder(const std::vector<uint64_t>
         audioProcessor.notifyHostOfStateChange();
     }
     if (unitNavigation) refreshPinnedRoutingStrip();
-}
-
-void AvaAudioProcessorEditor::movePinnedUnitByStep(uint64_t id, int delta)
-{
-    if (!unitNavigation || pinnedRoutingDragSourceId != 0) return;
-    auto order = pinnedRoutingButtonIds;
-    const auto found = std::find(order.begin(), order.end(), id);
-    if (found == order.end()) return;
-    const auto from = int(found - order.begin()), to = from + delta;
-    if (ava::pinned_routing::moveToIndex(order, from, to)) persistPinnedUnitOrder(order);
 }
 
 void AvaAudioProcessorEditor::refreshPinnedUnitStrip()
@@ -479,18 +477,11 @@ void AvaAudioProcessorEditor::refreshPinnedUnitStrip()
         const auto bindMove = [this, id = item.id, button = tile.get()](int index, int delta, const char* label)
         {
             button->setBottomIndicator(index, {
-                [this, id, delta]
-                {
-                    if (!unitNavigation) return -1;
-                    const auto found = std::find(pinnedRoutingButtonIds.begin(), pinnedRoutingButtonIds.end(), id);
-                    if (found == pinnedRoutingButtonIds.end()) return -1;
-                    const auto to = int(found - pinnedRoutingButtonIds.begin()) + delta;
-                    return juce::isPositiveAndBelow(to, int(pinnedRoutingButtonIds.size())) ? 0 : -1;
-                },
+                [this, id, delta] { return unitNavigation ? getPinnedMoveState(id, delta) : -1; },
                 [safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this), id, delta](bool)
                 {
                     juce::MessageManager::callAsync([safe, id, delta]
-                    { if (safe != nullptr) safe->movePinnedUnitByStep(id, delta); });
+                    { if (safe != nullptr && safe->unitNavigation) safe->movePinnedByStep(id, delta); });
                 }
             }, label);
         };
@@ -555,8 +546,7 @@ void AvaAudioProcessorEditor::selectUnit(uint64_t session)
         foreignUnitEditor->setBounds(getLocalBounds());
     }
     previous.reset();
-    // Navigate to the regular page on a newly selected UNIT, not a restored
-    // ABOUT popup that would hide the fixed navigation/search row.
+    // A newly selected UNIT opens on its main page.
     if (auto* visible = getVisibleEditor(); visible->unitPage != UnitPage::main)
         visible->showUnitPage(UnitPage::main);
     if (pinnedRoutingDragSourceId != 0)

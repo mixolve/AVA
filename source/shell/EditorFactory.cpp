@@ -7,7 +7,7 @@
 namespace
 {
 // The host scales this outer editor for display DPI. Window height is selected
-// from UNIT / WINDOW HEIGHT, not by dragging a host/window edge.
+// with the WINDOW control, not by dragging a host/window edge.
 class ZoomedEditor final : public juce::AudioProcessorEditor,
                            public DockWindowResizer,
                            private juce::ValueTree::Listener,
@@ -64,19 +64,21 @@ public:
     {
         if (synchronisingBounds || getWidth() <= 0 || getHeight() <= 0) return;
         // The host has no free-resize path. If it nevertheless changes the
-        // bounds, restore the dimensions selected by WINDOW WIDTH / HEIGHT.
+        // bounds, restore the dimensions selected with WINDOW and ZOOM.
         const juce::ScopedValueSetter<bool> guard(synchronisingBounds, true);
-        const auto previousDock = captureDockResize();
-        updateResizeLimits();
-        const auto width = scaled(getEditorWidth(content));
-        const auto height = scaled(juce::jlimit(content.getMinimumEditorHeight(),
-                                                content.getMaximumEditorHeight(), content.getHeight()));
-        if (getWidth() != width || getHeight() != height)
-            setSize(width, height);
-        finishDockResize(previousDock);
+        fitToContent();
     }
 
 private:
+    void fitToContent()
+    {
+        const auto previousDock = captureDockResize();
+        const auto size = updateResizeLimits();
+        if (getWidth() != size.x || getHeight() != size.y)
+            setSize(size.x, size.y);
+        finishDockResize(previousDock);
+    }
+
     struct DockResizeStart
     {
         juce::Rectangle<int> frame;
@@ -144,7 +146,7 @@ private:
         repaint();
     }
 
-    void updateResizeLimits()
+    juce::Point<int> updateResizeLimits()
     {
         getConstrainer()->setFixedAspectRatio(0.0);
         const auto width = scaled(getEditorWidth(content));
@@ -153,6 +155,7 @@ private:
         // Fixed both ways: a host edge drag cannot change height. The UNIT
         // control changes content first, then the outer window follows.
         setResizeLimits(width, height, width, height);
+        return { width, height };
     }
 
     void childBoundsChanged(juce::Component* child) override
@@ -160,14 +163,7 @@ private:
         if (child == &content && !synchronisingBounds)
         {
             const juce::ScopedValueSetter<bool> guard(synchronisingBounds, true);
-            const auto previousDock = captureDockResize();
-            updateResizeLimits();
-            const auto width = scaled(getEditorWidth(content));
-            const auto height = scaled(juce::jlimit(content.getMinimumEditorHeight(), content.getMaximumEditorHeight(),
-                                                     content.getHeight()));
-            if (getWidth() != width || getHeight() != height)
-                setSize(width, height);
-            finishDockResize(previousDock);
+            fitToContent();
         }
     }
 

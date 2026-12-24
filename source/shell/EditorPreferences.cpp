@@ -36,8 +36,7 @@ int editorPropertyPolicy(const juce::Identifier& property)
         || name.startsWith("ava.editor.ui.")
         || (name.startsWith("ava.editor.eql.band_") && (name.endsWith(".filter_display_order") || name.endsWith(".filter_display_order.cells")))
         || (name.startsWith("ava.crossover.")
-            && (name.endsWith(".visible_band_index")
-                || name.endsWith(".page_scroll_y") || name.endsWith(".has_ui_state"))))
+            && (name.endsWith(".visible_band_index") || name.endsWith(".has_ui_state"))))
         policy = static_cast<EditorPropertyPolicy>(policy | viewState);
     return policy;
 }
@@ -57,6 +56,14 @@ void preserveEditorWindowState(juce::XmlElement& targetStateElement, const juce:
         if ((editorPropertyPolicy(property) & preservedPreference) != 0)
             targetStateElement.setAttribute(property.toString(), sourceState.getProperty(property).toString());
     }
+}
+
+// The places of the EQL filters in FILTERS. They number the filters, so they
+// only fit the set of filters they were saved with.
+static bool isFilterPlaceProperty(const juce::String& name)
+{
+    return !name.endsWith(".expanded")
+        && (name.startsWith("ava.editor.eql.band_") || name.startsWith("ava.editor.ui.eql.copy.order."));
 }
 
 bool isEditorViewProperty(const juce::Identifier& property)
@@ -81,6 +88,14 @@ EmbeddedState decodeEmbeddedState(const juce::String& value)
     if (value.length() >= 16 && binary.fromBase64Encoding(value))
         return { juce::AudioProcessor::getXmlFromBinary(binary.getData(), static_cast<int>(binary.getSize())), true };
     return {};
+}
+
+bool isEmbeddedState(const juce::String& name)
+{
+    return name == AvaAudioProcessor::eqlModuleStateKey
+        || name == AvaAudioProcessor::blockChainModuleStateKey || name == AvaAudioProcessor::dynModuleStateKey
+        || name == "ava.routing.processor_states" || name == "state"
+        || name == AvaAudioProcessor::abCompareSnapshotAStateKey || name == AvaAudioProcessor::abCompareSnapshotBStateKey;
 }
 
 // ANA window geometry lives inside the JSON module stack, unlike the root editor
@@ -157,8 +172,13 @@ bool transformAnaStackPositions(juce::XmlElement& target, const juce::XmlElement
 
 // Module states are binary XML attributes; routing contains XML with further
 // binary instance states. Traverse both formats so nested windows obey history.
-bool transformEditorViews(juce::XmlElement& target, const juce::XmlElement* current, bool onlyAna = false)
+bool transformEditorViews(juce::XmlElement& target, const juce::XmlElement* current, bool onlyAna = false,
+                          bool keepFilterPlaces = false)
 {
+    const auto isTransformed = [keepFilterPlaces](const juce::String& name)
+    {
+        return isEditorViewProperty(juce::Identifier(name)) && !(keepFilterPlaces && isFilterPlaceProperty(name));
+    };
     bool changed = transformAnaStackPositions(target, current);
     if (!onlyAna)
     {
@@ -169,7 +189,7 @@ bool transformEditorViews(juce::XmlElement& target, const juce::XmlElement* curr
                 && (name.endsWith(".auto_solo_enabled") || name.endsWith(".manual_solo_inclusive")
                     || name.contains(".manual_solo.")))
             { target.removeAttribute(name); changed = true; continue; }
-            if (!isEditorViewProperty(juce::Identifier(name))) continue;
+            if (!isTransformed(name)) continue;
             if (current != nullptr && current->hasAttribute(name))
             {
                 const auto value = current->getStringAttribute(name);
@@ -181,7 +201,7 @@ bool transformEditorViews(juce::XmlElement& target, const juce::XmlElement* curr
             for (int i = 0; i < current->getNumAttributes(); ++i)
             {
                 const auto name = current->getAttributeName(i);
-                if (isEditorViewProperty(juce::Identifier(name))
+                if (isTransformed(name)
                     && (!target.hasAttribute(name) || target.getStringAttribute(name) != current->getStringAttribute(name)))
                 { target.setAttribute(name, current->getStringAttribute(name)); changed = true; }
             }
@@ -189,15 +209,11 @@ bool transformEditorViews(juce::XmlElement& target, const juce::XmlElement* curr
     for (int i = 0; i < target.getNumAttributes(); ++i)
     {
         const auto name = target.getAttributeName(i);
-        const auto embedded = name == AvaAudioProcessor::eqlModuleStateKey
-            || name == AvaAudioProcessor::blockChainModuleStateKey || name == AvaAudioProcessor::dynModuleStateKey
-            || name == "ava.routing.processor_states" || name == "state"
-            || name == AvaAudioProcessor::abCompareSnapshotAStateKey || name == AvaAudioProcessor::abCompareSnapshotBStateKey;
-        if (!embedded) continue;
+        if (!isEmbeddedState(name)) continue;
         auto nested = decodeEmbeddedState(target.getStringAttribute(name));
         if (nested.xml == nullptr) continue;
         auto source = current != nullptr ? decodeEmbeddedState(current->getStringAttribute(name)) : EmbeddedState {};
-        if (!transformEditorViews(*nested.xml, source.xml.get(), onlyAna)) continue;
+        if (!transformEditorViews(*nested.xml, source.xml.get(), onlyAna, keepFilterPlaces)) continue;
         if (nested.binary)
         {
             juce::MemoryBlock encoded;
@@ -237,27 +253,52 @@ bool transformEditorViews(juce::XmlElement& target, const juce::XmlElement* curr
                 { source = candidate; break; }
         }
         if (source != nullptr && !source->hasTagName(child->getTagName())) source = nullptr;
-        changed = transformEditorViews(*child, source, onlyAna) || changed;
+        changed = transformEditorViews(*child, source, onlyAna, keepFilterPlaces) || changed;
         ++index;
     }
     return changed;
 }
+
+void collectFilterPlaces(const juce::XmlElement& state, juce::StringArray& places)
+{
+    for (int i = 0; i < state.getNumAttributes(); ++i)
+    {
+        const auto& name = state.getAttributeName(i);
+        if (isFilterPlaceProperty(name)) places.add(name + "=" + state.getAttributeValue(i));
+        else if (isEmbeddedState(name))
+            if (const auto nested = decodeEmbeddedState(state.getAttributeValue(i)); nested.xml != nullptr)
+                collectFilterPlaces(*nested.xml, places);
+    }
+    for (const auto* child : state.getChildIterator())
+        if (child->getNumAttributes() > 0 || child->getNumChildElements() > 0) collectFilterPlaces(*child, places);
+}
+
+std::unique_ptr<juce::XmlElement> decodeSnapshot(const juce::MemoryBlock& data)
+{
+    return juce::AudioProcessor::getXmlFromBinary(data.getData(), static_cast<int>(data.getSize()));
+}
+}
+
+bool filterPlacesDiffer(const juce::MemoryBlock& a, const juce::MemoryBlock& b)
+{
+    juce::StringArray first, second;
+    if (const auto xml = decodeSnapshot(a)) collectFilterPlaces(*xml, first);
+    if (const auto xml = decodeSnapshot(b)) collectFilterPlaces(*xml, second);
+    return first != second;
 }
 
 bool historySnapshotsMatchIgnoringViews(const juce::MemoryBlock& a, const juce::MemoryBlock& b)
 {
     if (a == b) return true;
-    const auto decode = [](const juce::MemoryBlock& data)
-    { return juce::AudioProcessor::getXmlFromBinary(data.getData(), static_cast<int>(data.getSize())); };
-    auto first = decode(a), second = decode(b);
+    auto first = decodeSnapshot(a), second = decodeSnapshot(b);
     if (first == nullptr || second == nullptr) return false;
     transformEditorViews(*first, nullptr);
     transformEditorViews(*second, nullptr);
     return first->isEquivalentTo(second.get(), true);
 }
-void preserveEditorViewState(juce::XmlElement& target, const juce::XmlElement& current)
+void preserveEditorViewState(juce::XmlElement& target, const juce::XmlElement& current, const bool keepFilterPlaces)
 {
-    transformEditorViews(target, &current);
+    transformEditorViews(target, &current, false, keepFilterPlaces);
 }
 
 void preserveAnaWindowState(juce::XmlElement& target, const juce::XmlElement& current)

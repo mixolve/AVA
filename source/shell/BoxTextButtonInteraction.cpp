@@ -21,7 +21,6 @@ void BoxTextButton::enablementChanged()
     if (! isEnabled())
     {
         pointerDown = false;
-        quickPointerDown = false;
         dragActive = false;
         pressedBottomIndicator = -1;
     }
@@ -56,15 +55,6 @@ void BoxTextButton::mouseDown(const juce::MouseEvent& event)
     }
     if(bool(getProperties().getWithDefault("passiveIndicator",false)))return;
     captionPointerDown = false;
-    quickPointerDown = false;
-    if (isQuickActionButtonAt(event.getPosition()))
-    {
-        if (isEnabled() && hasQuickActions() && event.mods.isLeftButtonDown() && !event.mods.isAnyModifierKeyDown())
-            quickPointerDown = true;
-        repaint();
-        return;
-    }
-    if (quickActionsOpen && bottomIndicatorAt(event.getPosition()) < 0) return;
     if (reservesInternalControlRow(*this, getLocalBounds())
         && getInternalControlStrip(*this, getLocalBounds()).contains(event.getPosition())
         && bottomIndicatorAt(event.getPosition()) < 0) return;
@@ -88,12 +78,8 @@ void BoxTextButton::mouseDown(const juce::MouseEvent& event)
         return;
     }
 
-    if (bool(getProperties().getWithDefault("rowReadout", false)))
-    {
-        if (!bool(getProperties().getWithDefault("rowReadoutDrag", false))
-            || !getActionBounds().contains(event.getPosition())) return;
-    }
-    else if (bool(getProperties().getWithDefault("informationalReadout", false))) return;
+    if (bool(getProperties().getWithDefault("rowReadout", false))
+        || bool(getProperties().getWithDefault("informationalReadout", false))) return;
 
     if (selectsByName() && !getDockNameBounds().contains(event.getPosition())) return;
     if (hasActionRow() && !getActionBounds().contains(event.getPosition()))
@@ -114,14 +100,13 @@ void BoxTextButton::mouseDown(const juce::MouseEvent& event)
     pointerDown = true;
     dragActive = false;
     repaint();
-    if (bool(getProperties().getWithDefault("moduleCatalogTile", false))) updateMouseCursor();
 }
 
 void BoxTextButton::mouseDrag(const juce::MouseEvent& event)
 {
     if (slotGesture.isActive()) return;
     if(bool(getProperties().getWithDefault("passiveIndicator",false)))return;
-    if (quickPointerDown || quickActionsOpen || selectionGesture.isActive()) return;
+    if (selectionGesture.isActive()) return;
     if (! isEnabled())
         return;
 
@@ -158,16 +143,6 @@ void BoxTextButton::mouseUp(const juce::MouseEvent& event)
 {
     if (slotGesture.finish(*this, event)) return;
     if(bool(getProperties().getWithDefault("passiveIndicator",false)))return;
-    if (std::exchange(quickPointerDown, false))
-    {
-        if (isEnabled() && hasQuickActions() && isQuickActionButtonAt(event.getPosition()) && !event.mouseWasDraggedSinceMouseDown())
-        {
-            quickActionsOpen = !quickActionsOpen;
-            resized();
-        }
-        repaint();
-        return;
-    }
     if (selectionGesture.finish(event)) return;
     if (pressedBottomIndicator >= 0)
     {
@@ -178,7 +153,7 @@ void BoxTextButton::mouseUp(const juce::MouseEvent& event)
         return;
     }
 
-    if (! isEnabled() || quickActionsOpen)
+    if (! isEnabled())
         return;
 
     if (controlDragActive)
@@ -208,7 +183,6 @@ void BoxTextButton::mouseUp(const juce::MouseEvent& event)
     pointerDown = false;
     dragActive = false;
     repaint();
-    if (bool(getProperties().getWithDefault("moduleCatalogTile", false))) updateMouseCursor();
 
     if ((hasMenuEntries() || !menuButtons.empty() || bool(getProperties().getWithDefault("rowReadout", false)))
         && !event.mods.isAnyModifierKeyDown() && !event.mouseWasDraggedSinceMouseDown()

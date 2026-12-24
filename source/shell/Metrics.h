@@ -5,7 +5,6 @@ inline constexpr int uiGapDouble = uiGap * 2;
 inline constexpr int viewportControlColumns = 7;
 inline constexpr int squareControlSize = 80;
 inline constexpr int editorRows = 7;
-inline constexpr int controlBlockPadding = uiGap;
 
 inline constexpr int controlInnerGap = 2;
 // A 1px outer frame inset plus its edge thickness. Keep the same extra

@@ -10,7 +10,6 @@
 #include "../msbal/Descriptor.h"
 #include "../ort/Descriptor.h"
 #include "../rect/Descriptor.h"
-#include "../cmb/Descriptor.h"
 #include "../fshift/Descriptor.h"
 #include "../vspeed/Descriptor.h"
 #include "../sibil/Descriptor.h"
@@ -33,7 +32,6 @@ inline constexpr std::array<Description, count> descriptions {{
     ava::modules::msbal::description,
     ava::modules::ortho::description,
     ava::modules::rect::description,
-    ava::modules::comb::description,
     ava::modules::shift::description,
     ava::modules::varispeed::description,
     ava::modules::sibil::description,

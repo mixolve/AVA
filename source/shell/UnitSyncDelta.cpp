@@ -45,8 +45,7 @@ bool isLocalNavigation(const juce::Identifier& key)
         || key == shell_editor_ui::controlTextureSeedKey
         || key == shell_editor_ui::pinnedUnitOrderKey
         || name.startsWith("ava.editor.ui.scroll.")
-        || name.startsWith("ava.editor.ui.module.selected.")
-        || (name.startsWith("ava.crossover.") && name.endsWith(".page_scroll_y"));
+        || name.startsWith("ava.editor.ui.module.selected.");
 }
 
 void removeLocalNavigation(juce::ValueTree state)

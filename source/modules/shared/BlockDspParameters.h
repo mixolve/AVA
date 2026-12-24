@@ -10,7 +10,6 @@
 #include "../msbal/Parameters.h"
 #include "../ort/Parameters.h"
 #include "../rect/Parameters.h"
-#include "../cmb/Parameters.h"
 #include "../fshift/Parameters.h"
 #include "../vspeed/Parameters.h"
 #include "../sibil/Parameters.h"
@@ -30,7 +29,6 @@ struct BlockParameters final {
     ava::modules::msbal::Parameters msbal;
     ava::modules::ortho::Parameters ortho;
     ava::modules::rect::Parameters rect;
-    ava::modules::comb::Parameters comb;
     ava::modules::shift::Parameters shift;
     ava::modules::varispeed::Parameters varispeed;
     ava::modules::sibil::Parameters sibil;
@@ -39,7 +37,7 @@ struct BlockParameters final {
     ava::modules::declick::Parameters declick;
     ava::modules::lcr::Parameters lcr;
     ava::modules::mts::Parameters mts;
-    ava::modules::comb::Parameters staticComb; // MTS, STATIC + LEVEL
+    ava::modules::mts::CombParameters comb; // MTS, STATIC + LEVEL
     ava::modules::delay::Parameters haas; // MTS, STATIC + PHASE
     ava::modules::phase::Parameters haasShift;
     gain::Order gainOrder = gain::defaultOrder;

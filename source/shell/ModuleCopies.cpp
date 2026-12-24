@@ -75,7 +75,7 @@ std::shared_ptr<ava::modules::ana_module::Processor> AvaAudioProcessor::getAnaPr
 std::shared_ptr<AvaAudioProcessor::ModuleCopy> AvaAudioProcessor::makeModuleCopy(
     int type, int band)
 {
-    if(type<0||type>=ava::module_stack::typeCount||band<0||band>=int(moduleStacks.size()))return {};
+    if(!ava::module_stack::typeExists(type)||band<0||band>=int(moduleStacks.size()))return {};
     auto result=std::make_shared<ModuleCopy>();
     result->type = type;
     result->range = band;
@@ -137,7 +137,7 @@ int AvaAudioProcessor::addModuleCopy(size_t band, int sourceType, std::optional<
 {
     const juce::ScopedLock ownerLock(getRoutingOwner().processingLock);
     const juce::ScopedLock lock(processingLock);
-    if (band >= moduleStacks.size() || !juce::isPositiveAndBelow(sourceType, ava::module_stack::typeCount)
+    if (band >= moduleStacks.size() || !ava::module_stack::typeExists(sourceType)
         || moduleStacks[band].size() >= ava::module_stack::maximumSlotsPerBand)
         return -1;
     if (nextModuleCopyUid >= ava::module_stack::state::maximumSavedSerial

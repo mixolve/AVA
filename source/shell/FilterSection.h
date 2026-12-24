@@ -23,8 +23,11 @@ struct AvaAudioProcessorEditor::FilterSection
     void updatePhaseForType(bool normalizeSelection);
     void refreshTypeDependentControls(bool normalizePhaseSelection = true);
     void setSelected(bool selected);
+    std::array<juce::Component*, 5> getControls() const
+    {
+        return { typeControl.get(), orderControl.get(), frequencyControl.get(), bandwidthControl.get(), gainControl.get() };
+    }
 
-    BackgroundClickComponent body;
     std::unique_ptr<PushControl> header;
     std::unique_ptr<juce::Button> deleteButton;
     std::unique_ptr<ChoiceControl> typeControl;
@@ -40,7 +43,6 @@ struct AvaAudioProcessorEditor::FilterSection
     juce::AudioParameterBool* bypassParameter = nullptr;
     int filterIndex = 0;
     int lastBypassState = -2;
-    bool expanded = false;
     bool gainDisplaysDegrees = false;
 
 };

@@ -53,24 +53,17 @@ void BlockChainProcessor::resetProcessingState() noexcept
 
 void BlockChainProcessor::getStateInformation(juce::MemoryBlock& destData) const
 {
-    auto state = const_cast<juce::AudioProcessorValueTreeState&>(valueTreeState).copyState();
+    auto state = ava::modules::state::copyParameterState(valueTreeState);
     for (size_t band = 0; band < nstSessions.size(); ++band)
         state.setProperty("ava.nst.session." + juce::String(int(band)),
                           ava::modules::nst_drop::saveSessionState(*nstSessions[band]), nullptr);
-    if (auto stateXml = state.createXml())
-        juce::AudioProcessor::copyXmlToBinary(*stateXml, destData);
+    ava::modules::state::writeState(state, destData);
 }
 
 bool BlockChainProcessor::setStateInformation(const void* data, const int sizeInBytes)
 {
-    auto xmlState = juce::AudioProcessor::getXmlFromBinary(data, sizeInBytes);
-
-    if (xmlState == nullptr)
-        return false;
-
-    auto restoredState = juce::ValueTree::fromXml(*xmlState);
-
-    if (!ava::modules::state::prepareParameterState(restoredState, valueTreeState)) return false;
+    auto restoredState = ava::modules::state::readParameterState(data, sizeInBytes, valueTreeState);
+    if (!restoredState.isValid()) return false;
     crossover_ui::removeInvalidStateProperties(restoredState, "chain");
 
     // Restoring a saved pair must not apply the link to intermediate values.

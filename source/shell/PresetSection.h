@@ -6,7 +6,7 @@
 
 struct AvaAudioProcessorEditor::PresetsSection
 {
-    explicit PresetsSection(const juce::String& identityPrefix);
+    PresetsSection();
 
     juce::String getSelectedPresetName() const;
     void setPresetNames(const juce::StringArray& names, const juce::String& preferredSelection);

@@ -23,7 +23,6 @@ public:
                      int editorDecimalsIn);
 
     juce::String getTitleText() const override { return titleText; }
-    int getPreferredHeight() const noexcept;
     double getValue() const noexcept;
     void detach() noexcept;
     void rebind(juce::AudioProcessorValueTreeState& state);
@@ -87,7 +86,6 @@ class AccessoryButton final : public juce::Button, private ParameterControl::Lis
 public:
     explicit AccessoryButton(const juce::String& label);
     bool isActive() const;
-    bool isAvailable() const { return isEnabled() && parameter!=nullptr; }
     // Embedded auxiliary buttons have an independent parameter identity in the dock.
     juce::String getParameterId() const { return parameter != nullptr ? parameter->getParameterID() : juce::String(); }
     juce::AudioProcessorValueTreeState* getBoundState() const noexcept { return boundState; }
@@ -99,7 +97,6 @@ public:
     // Lit state of a button that selects something instead of owning a parameter.
     std::function<bool()> activeProvider;
     void bindLowerMuteThreshold(ParameterControl& gain, double threshold);
-    void placeIn(juce::Rectangle<int> valueBounds);
     void paintButton(juce::Graphics&, bool hovered, bool pressed) override;
     void mouseMove(const juce::MouseEvent& event) override;
     void mouseDown(const juce::MouseEvent& event) override;

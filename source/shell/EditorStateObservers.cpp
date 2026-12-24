@@ -1,10 +1,9 @@
-#include "EqlCopyEditor.h"
+#include "EqlEditor.h"
 #include "Editor.h"
 #include "PresetSection.h"
 #include "EditorPreferences.h"
 #include "EditorStateSchema.h"
 #include "ChoiceControl.h"
-#include "FilterSection.h"
 #include "EditorSetup.h"
 #include "../modules/shared/BlockChainProcessor.h"
 #include "../modules/dyn/Processor.h"
@@ -44,7 +43,7 @@ void AvaAudioProcessorEditor::scheduleModuleControlsRefresh(const bool rebind)
             if (safe->moduleControlsRebindPending.exchange(false, std::memory_order_acq_rel))
             {
                 safe->rebindModuleEditors();
-                safe->restoreFilterDisplayOrderFromValueTree();
+                safe->restoreEqlOrders();
             }
             safe->updateSectionStates();
             safe->resized();
@@ -65,7 +64,7 @@ void AvaAudioProcessorEditor::resyncEditorFromProcessorState()
             isDockOnly() ? getMinimumEditorHeight() : expandedHeight);
     }
     restoreEditorStateFromValueTree();
-    refreshQuickAccessControls();
+    refreshDockControls();
     refreshModuleStateListeners();
     updateSectionStates();
     resized();
@@ -107,11 +106,9 @@ void AvaAudioProcessorEditor::valueTreePropertyChanged(juce::ValueTree& treeWhos
     // Actual value edits arrive through parameterChanged. APVTS flushing its
     // PARAM nodes during serialization must not create another undo snapshot.
     if (treeWhosePropertyHasChanged.hasType("PARAM")) return;
-    const auto orderKey = AvaAudioProcessor::getEditorFilterDisplayOrderStateKey(
-        audioProcessor.getSelectedCrossoverRange());
-    if (treeWhosePropertyHasChanged == valueTreeState.state
-        && (property == juce::Identifier(orderKey) || property == juce::Identifier(orderKey + ".cells"))
-        && !suppressProcessorStateResync)
+    if (treeWhosePropertyHasChanged == valueTreeState.state && !suppressProcessorStateResync
+        && std::any_of(eqlEditors.begin(), eqlEditors.end(),
+                       [&](const auto& entry) { return entry.second->isOrderProperty(property); }))
         scheduleModuleControlsRefresh(true);
 
     if (treeWhosePropertyHasChanged == valueTreeState.state
@@ -301,21 +298,16 @@ void AvaAudioProcessorEditor::detachModuleEditorBindings()
 {
     dismissTextPrompt();
     // DOCK mirrors can hold attachments into the same module processors.
-    quickAccessContent.removeAllChildren();
-    quickAccessItems.clear();
-    quickAccessOrderCache.clear();
+    dockContent.removeAllChildren();
+    dockItems.clear();
+    dockOrderCache.clear();
     clearModuleStateListeners();
-    boundEqlState = nullptr;
     // Existing copied editors can still hold parameter attachments to the
     // previous processors. Destroy them before state restore replaces copies.
     copiedModuleEditors.clear();
     detachAnaSnapshotsPage(anaSnapshotsPanel.getComponent());
     anaModuleEditors.clear();
-    eqlCopyEditors.clear();
-
-    for (auto& section : filterSections)
-        if (section != nullptr)
-            section->detach();
+    for (auto& [uid, editor] : eqlEditors) editor->detach();
 
     shell_setup_support::removeOwnedChild(*this, blockChainModuleEditor);
     shell_setup_support::removeOwnedChild(*this, dynModuleEditor);

@@ -87,11 +87,6 @@ ParameterControl::ParameterControl(juce::AudioProcessorValueTreeState& state,
     rebind(state);
 }
 
-int ParameterControl::getPreferredHeight() const noexcept
-{
-    return getSquareControlSize(*this);
-}
-
 double ParameterControl::getValue() const noexcept
 {
     return slider.getValue();
@@ -157,7 +152,7 @@ void ParameterControl::rebind(juce::AudioProcessorValueTreeState& state,
             const auto prefix = parameterId.upToFirstOccurrenceOf("_", true, false);
             secondAccessory->bindParameter(state, prefix + spec.control.secondAuxiliarySuffix);
             secondAccessory->setEnabled(interactionEnabled);
-            setBottomComponent(*secondAccessory);
+            addMenuButton(*secondAccessory);
             break;
         }
     }
@@ -280,8 +275,7 @@ void ParameterControl::resized()
 {
     valueBox->setBounds(getLocalBounds());
     slider.setBounds(valueBox->getBounds());
-    layoutBottomAccessory(valueBox->getBounds());
-
+    layoutButtons(valueBox->getBounds());
 }
 
 double ParameterControl::parseText(const juce::String& text) const
@@ -408,24 +402,11 @@ void AccessoryButton::bindLowerMuteThreshold(ParameterControl& gain, double thre
     gain.addListener(this);
 }
 
-void AccessoryButton::placeIn(juce::Rectangle<int> valueBounds)
-{
-    const auto* field = findParentComponentOfClass<ParameterField>();
-    const auto zone = field != nullptr ? field->getBottomTextZone(valueBounds, 0, field->getBottomComponentCount())
-                                       : valueBounds.reduced(RangeIndicator::edgeInset).removeFromBottom(RangeIndicator::compactMarkerSize);
-    // Mouse hit testing, button fill and the hover frame all use this exact
-    // indicator rectangle. An invisible hit area above it made presses
-    // and hover highlights appear before the pointer reached the button.
-    setBounds(zone);
-    toFront(false);
-}
-
 bool AccessoryButton::isActive() const
 {
     if (activeProvider != nullptr) return activeProvider();
-    const auto active = (parameter!=nullptr && parameter->convertFrom0to1(parameter->getValue())>=.5f)
-        || (thresholdSource!=nullptr && thresholdSource->getValue()<muteThreshold);
-    return active;
+    return (parameter != nullptr && parameter->convertFrom0to1(parameter->getValue()) >= 0.5f)
+        || (thresholdSource != nullptr && thresholdSource->getValue() < muteThreshold);
 }
 
 void AccessoryButton::paintButton(juce::Graphics& graphics, bool hovered, bool pressed)
@@ -445,15 +426,13 @@ void AccessoryButton::paintButton(juce::Graphics& graphics, bool hovered, bool p
                                           pressed, hover, false, persistentToggle, &face);
     const auto text = getButtonText();
     drawEmbeddedButtonText(graphics, text, face, textColour);
-    // The existing indicator hover outline is drawn by ParameterField after
-    // children, so its expanded frame is never clipped at this button's edge.
 }
 
 void AccessoryButton::mouseMove(const juce::MouseEvent& event)
 {
     juce::Button::mouseMove(event);
     if (auto* field = findParentComponentOfClass<ParameterField>())
-        field->repaintBottomHover(*this);
+        field->repaintButtonHover(*this);
     else if (auto* parent = getParentComponent())
         parent->repaint(getBounds().expanded(3));
 }

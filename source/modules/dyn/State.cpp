@@ -5,21 +5,13 @@
 
 void DynModuleProcessor::getStateInformation(juce::MemoryBlock& destData) const
 {
-    auto state = const_cast<juce::AudioProcessorValueTreeState&>(valueTreeState).copyState();
-    if (auto stateXml = state.createXml())
-        juce::AudioProcessor::copyXmlToBinary(*stateXml, destData);
+    ava::modules::state::writeState(ava::modules::state::copyParameterState(valueTreeState), destData);
 }
 
 bool DynModuleProcessor::setStateInformation(const void* data, const int sizeInBytes)
 {
-    auto xmlState = juce::AudioProcessor::getXmlFromBinary(data, sizeInBytes);
-
-    if (xmlState == nullptr)
-        return false;
-
-    auto restoredState = juce::ValueTree::fromXml(*xmlState);
-
-    if (!ava::modules::state::prepareParameterState(restoredState, valueTreeState)) return false;
+    auto restoredState = ava::modules::state::readParameterState(data, sizeInBytes, valueTreeState);
+    if (!restoredState.isValid()) return false;
     crossover_ui::removeInvalidStateProperties(restoredState, "dyn");
 
     setParameterListenersEnabled(false);

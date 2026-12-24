@@ -9,7 +9,6 @@
 class ChoiceField : public ParameterField
 {
 public:
-    int getPreferredHeight() const noexcept { return getSquareControlSize(*this); }
     void setInteractionEnabled(bool enabled);
     bool isInteractionEnabled() const noexcept { return interactionEnabled; }
     void setSelectionHighlighted(bool selected) { valueBox->setSelectionHighlighted(selected); }
@@ -85,7 +84,6 @@ public:
     LocalChoiceControl(const juce::String& title, const juce::StringArray& choices, int defaultIndex);
     int getSelectedChoiceIndex() const noexcept { return getDisplayIndex(); }
     void setSelectedChoiceIndex(int index, bool sendNotification);
-    void setNameAction(std::function<void()> action) { valueBox->onNameClick = std::move(action); valueBox->repaint(); }
     void setChoiceEnabled(int index, bool enabled) { setDisplayItemEnabled(index, enabled); }
     void setAlwaysUseChoiceList(bool enabled) { alwaysUseChoiceList = enabled; valueBox->setAlwaysUseChoiceList(enabled); }
     bool usesChoiceListWithTwoOptions() const noexcept { return alwaysUseChoiceList; }

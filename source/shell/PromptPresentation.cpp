@@ -1,5 +1,5 @@
 #include "PinnedRoutingOrder.h"
-#include "EqlCopyEditor.h"
+#include "EqlEditor.h"
 #include "Editor.h"
 #include "ChoiceControl.h"
 #include "Style.h"
@@ -25,7 +25,7 @@ void AvaAudioProcessorEditor::showTextPrompt(const juce::String& currentText,
                                              std::function<void()> resetAction,
                                              juce::Component* anchorComponent)
 {
-    prepareChildPrompt();
+    dismissTextPrompt();
 
     const auto preservedFilterScrollY = filterViewport.getViewPositionY();
 
@@ -39,15 +39,10 @@ void AvaAudioProcessorEditor::showTextPrompt(const juce::String& currentText,
                                  uppercaseInput && !freeform, freeform, numericControl, std::move(textToValue),
                                  std::move(valueToText), freeform);
     prompt->setResetAction(std::move(resetAction));
-    if (!suspendedPromptOverlays.empty())
-        for (const auto* property : { "hidesModuleContent", "paintControlIndicators" })
-            prompt->getProperties().set(property,
-                suspendedPromptOverlays.back()->getProperties().getWithDefault(property, false));
     auto* promptComponent = prompt.get();
     textPromptOverlay = std::move(prompt);
     addAndMakeVisible(*textPromptOverlay);
-    const bool anchoredNumericEdit = anchorComponent != nullptr && numericControl != nullptr
-        && !bool(textPromptOverlay->getProperties().getWithDefault("hidesModuleContent", false));
+    const bool anchoredNumericEdit = anchorComponent != nullptr && numericControl != nullptr;
     if (anchoredNumericEdit)
     {
         // The numeric prompt overlays an existing control; opening it must not
@@ -84,35 +79,13 @@ void AvaAudioProcessorEditor::showTextPrompt(const juce::String& currentText,
                                     });
 }
 
-void AvaAudioProcessorEditor::prepareChildPrompt()
-{
-    if (textPromptOverlay != nullptr
-        && bool(textPromptOverlay->getProperties().getWithDefault("allowsChildPrompts", false)))
-        suspendedPromptOverlays.push_back(std::move(textPromptOverlay));
-    else
-        dismissTextPrompt();
-}
-
-void AvaAudioProcessorEditor::closeTextPrompt()
-{
-    if (textPromptOverlay == nullptr) return;
-    const auto restoreModuleContent = bool(textPromptOverlay->getProperties().getWithDefault("hidesModuleContent", false));
-    removeChildComponent(textPromptOverlay.get());
-    textPromptOverlay.reset();
-    if (!suspendedPromptOverlays.empty())
-    {
-        textPromptOverlay = std::move(suspendedPromptOverlays.back());
-        suspendedPromptOverlays.pop_back();
-    }
-    if (restoreModuleContent) resized();
-    clearKeyboardFocus(*this);
-    if (auto* prompt = dynamic_cast<PromptComponent*>(textPromptOverlay.get())) prompt->focusEditor();
-    repaint();
-}
-
 void AvaAudioProcessorEditor::dismissTextPrompt()
 {
-    while (textPromptOverlay != nullptr) closeTextPrompt();
+    if (textPromptOverlay == nullptr) return;
+    removeChildComponent(textPromptOverlay.get());
+    textPromptOverlay.reset();
+    clearKeyboardFocus(*this);
+    repaint();
 }
 
 std::function<void()> AvaAudioProcessorEditor::makeScrollPreservingPromptClose(AvaAudioProcessorEditor& editor,
@@ -125,7 +98,7 @@ std::function<void()> AvaAudioProcessorEditor::makeScrollPreservingPromptClose(A
             return;
 
         const auto closePreservedFilterScrollY = safeEditor->filterViewport.getViewPositionY();
-        safeEditor->closeTextPrompt();
+        safeEditor->dismissTextPrompt();
 
         if (safeEditor->filterViewport.isVisible())
         {

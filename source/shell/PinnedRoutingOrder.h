@@ -59,19 +59,4 @@ inline bool moveToIndex(Items& items, const int from, const int to)
         std::rotate(items.begin() + to, items.begin() + from, items.begin() + from + 1);
     return true;
 }
-
-inline bool move(std::vector<int>& order, const int sourceId, const int targetId, const bool after)
-{
-    if (sourceId == targetId) return false;
-    const auto source = std::find(order.begin(), order.end(), sourceId);
-    const auto target = std::find(order.begin(), order.end(), targetId);
-    if (source == order.end() || target == order.end()) return false;
-    auto updated = order;
-    updated.erase(std::find(updated.begin(), updated.end(), sourceId));
-    const auto destination = std::find(updated.begin(), updated.end(), targetId);
-    updated.insert(destination + (after ? 1 : 0), sourceId);
-    if (updated == order) return false;
-    order = std::move(updated);
-    return true;
-}
 }

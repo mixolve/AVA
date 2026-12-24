@@ -817,7 +817,7 @@ void View::buildControls()
         return offlineReady() && !processor->isParameterEnabled(P::offlineMonitorParameterId);
     };
     const auto toggleChoices = juce::StringArray { "OFF", "ON" };
-    // A standard toggle like ONTOP: pressed in and filled while the window is open.
+    // Pressed in and filled while the window is open.
     // Its face names the action, OPEN when the window is closed and CLOSE when it is open.
     windowButton = addLocalChoice(mainRow, "WINDOW", { "OPEN", "CLOSE" }, [this](int index) {
         const bool open = index != 0;
@@ -974,15 +974,7 @@ void View::buildControls()
 
     const auto embedValue = [this](juce::Component& group, ParameterField& field, bool showName = false)
     {
-        field.getProperties().set("embeddedValueRow", true);
-        field.setBypassIndicatorVisible(false);
-        field.setRangeIndicatorsVisible(true);
-        for (auto* child : field.getChildren())
-            if (auto* box = dynamic_cast<ValueBoxComponent*>(child))
-            {
-                box->getProperties().set("embeddedValueRow", true);
-                box->getProperties().set("embeddedValueOnly", !showName);
-            }
+        field.embedValue(showName);
         group.addAndMakeVisible(field);
         groupedFields.push_back(&field);
     };
@@ -1466,7 +1458,6 @@ void WindowSession::syncAnalyzerWindow(bool raise)
 }
 
 void View::ensureAnalyzer() { session->ensureAnalyzer(); }
-bool View::isAnalyzerRequestedOpen() const { return session->isAnalyzerRequestedOpen(); }
 void View::setAnalyzerRequestedOpen(bool open) { session->setAnalyzerRequestedOpen(open); }
 void View::syncAnalyzerWindow(bool raise)
 {

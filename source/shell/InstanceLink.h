@@ -7,7 +7,7 @@
 
 class AvaAudioProcessor;
 
-// Directed synchronisation of host UNITs and internal ROUTING INSTANCEs.
+// Directed synchronisation of host UNITs.
 // Peer selections are saved in the owning plugin's state chunk; no audio
 // buffers are shared. Only subsequent edits are sent to linked recipients.
 class InstanceLinkRegistry final : private juce::Timer
@@ -65,11 +65,6 @@ public:
     bool linkDraggedUnit(uint64_t source, uint64_t target);
     using RoutingEdit = std::function<bool(juce::ValueTree&, int, int)>;
     bool editRouting(AvaAudioProcessor&, RoutingEdit, int first, int second = 0);
-    // Internal routing links use stable node IDs within ONE root AVA.
-    // They are independent of external UNIT links and the UNIT RECEIVE toggle.
-    std::vector<Peer> routingPeers(AvaAudioProcessor& root, int sourceNodeId);
-    void setRoutingLinked(AvaAudioProcessor& root, int sourceNodeId, int targetNodeId, bool linked);
-    void pollRouting(AvaAudioProcessor& root);
     // Dispatch runs independently of editors.
     void poll(uint64_t source);
 
@@ -82,7 +77,6 @@ private:
     // order; unresolved UUIDs remain stored until their instances appear.
     void reconcileSavedLinks();
     void linkUnlocked(uint64_t source, uint64_t target);
-    void refreshRoutingEntries(AvaAudioProcessor& root);
     void rebaseRecipient(uint64_t recipient);
     std::unique_ptr<Impl> impl;
 };

@@ -420,7 +420,6 @@ public:
             const auto label = getDisplayNameFor(id);
             InstanceControls instance;
             instance.revealClip = std::make_unique<juce::Component>();
-            instance.revealClip->getProperties().set("controlViewportClip", true);
             instance.revealBody = std::make_unique<juce::Component>();
             instance.revealClip->setInterceptsMouseClicks(false, true);
             instance.revealBody->setInterceptsMouseClicks(false, true);
@@ -545,7 +544,6 @@ public:
                 continue;
             GroupControls group;
             group.revealClip = std::make_unique<juce::Component>();
-            group.revealClip->getProperties().set("controlViewportClip", true);
             group.revealBody = std::make_unique<juce::Component>();
             group.revealClip->setInterceptsMouseClicks(false, true);
             group.revealBody->setInterceptsMouseClicks(false, true);
@@ -909,22 +907,6 @@ private:
     // between its inner frame and this viewport. Do not add a second gap.
     int canvasPaddingX() const { return 0; }
     int terminalTailWidth() const { return getUiGap(*this) + signalClearance; }
-
-    std::optional<std::pair<juce::Point<int>, SignalVisual>> findInputSignal(int id) const
-    {
-        const auto* first = findLayoutNode(id);
-        if (first == nullptr) return {};
-        if (first->parallelNext != 0) {
-            const auto group = groupBodies.find(id);
-            if (group == groupBodies.end()) return {};
-            const auto& bounds = group->second;
-            return std::pair {juce::Point<int>(bounds.getX() - (containersVisible() ? petalExtent : 0), bounds.getCentreY()), SignalVisual {id, true}};
-        }
-        if (first->container) return findInputSignal(first->serialNext);
-        const auto instance = locations.find(id);
-        if (instance == locations.end()) return {};
-        return std::pair {juce::Point<int>(instance->second.getX() - petalExtent, instance->second.getCentreY()), SignalVisual {id, false}};
-    }
 
     struct SignalPorts
     {
@@ -1566,7 +1548,7 @@ RoutingPanel::RoutingPanel(AvaAudioProcessor& processor)
                      "Scrolls routing graph vertically");
     addScrollControl(horizontalScroll, viewport_scroll::Axis::horizontal, "routing-horizontal-scroll",
                      "Scrolls routing graph horizontally");
-    horizontalScroll.setBottomActions({{
+    horizontalScroll.setActions({{
         "CN",
         [this]
         {
@@ -1576,7 +1558,7 @@ RoutingPanel::RoutingPanel(AvaAudioProcessor& processor)
         },
         [this] { return content->containersVisible(); }
     }});
-    if (auto* button = horizontalScroll.findChildWithID("sort-CN"))
+    if (auto* button = horizontalScroll.getActionButton("CN"))
         button->setComponentID("routing.containers");
     refreshContainerVisibility();
 

@@ -18,5 +18,7 @@ void preserveEditorWindowState(juce::XmlElement& targetStateElement,
 // View navigation is persisted in projects, but is not a parameter edit.
 bool isEditorViewProperty(const juce::Identifier& property);
 bool historySnapshotsMatchIgnoringViews(const juce::MemoryBlock& a, const juce::MemoryBlock& b);
-void preserveEditorViewState(juce::XmlElement& target, const juce::XmlElement& current);
+bool filterPlacesDiffer(const juce::MemoryBlock& a, const juce::MemoryBlock& b);
+// keepFilterPlaces: the EQL filters stand where they stood in the target state.
+void preserveEditorViewState(juce::XmlElement& target, const juce::XmlElement& current, bool keepFilterPlaces = false);
 void preserveAnaWindowState(juce::XmlElement& target, const juce::XmlElement& current);

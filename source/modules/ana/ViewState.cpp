@@ -130,35 +130,22 @@ void Processor::forceOfflineRefresh() { if(offlineProvider && isOfflineMode()) o
 void Processor::cancelOfflineAnalysis() { if(offlineProvider) offlineProvider->stop(); }
 double Processor::getScopTimeMilliseconds() const noexcept
 {
-    if (isScopTimeNoteBased())
-    {
-        const auto* noteValue = getRawParameterValue(scopNoteLengthParameterId);
-        const auto noteIndex = noteValue != nullptr
-            ? juce::roundToInt(noteValue->load(std::memory_order_relaxed))
-            : ana::scop::defaultNoteLengthIndex;
-        return ana::scop::noteLengthMilliseconds(
-            noteIndex, hostTempoBpm.load(std::memory_order_relaxed));
-    }
-
-    if (const auto* value = getRawParameterValue(scopTimeParameterId))
-        return static_cast<double>(value->load(std::memory_order_relaxed));
-
-    return ana::scop::defaultTimeMilliseconds;
-}
-
-bool Processor::isScopTimeNoteBased() const noexcept
-{
-    if (const auto* value = getRawParameterValue(scopTimeBaseParameterId))
-        return value->load(std::memory_order_relaxed) >= 0.5f;
-
-    return false;
+    return getTimeMilliseconds(isScopTimeNoteBased(), scopNoteLengthParameterId,
+                               scopTimeParameterId, ana::scop::defaultTimeMilliseconds);
 }
 
 double Processor::getSpecMapTimeMilliseconds() const noexcept
 {
-    if (isSpecMapTimeNoteBased())
+    return getTimeMilliseconds(isSpecMapTimeNoteBased(), specMapNoteLengthParameterId,
+                               specMapTimeParameterId, ana::spec::defaultMapTimeMilliseconds);
+}
+
+double Processor::getTimeMilliseconds(const bool noteBased, const char* noteId, const char* timeId,
+                                      const double fallback) const noexcept
+{
+    if (noteBased)
     {
-        const auto* noteValue = getRawParameterValue(specMapNoteLengthParameterId);
+        const auto* noteValue = getRawParameterValue(noteId);
         const auto noteIndex = noteValue != nullptr
             ? juce::roundToInt(noteValue->load(std::memory_order_relaxed))
             : ana::scop::defaultNoteLengthIndex;
@@ -166,18 +153,20 @@ double Processor::getSpecMapTimeMilliseconds() const noexcept
             noteIndex, hostTempoBpm.load(std::memory_order_relaxed));
     }
 
-    if (const auto* value = getRawParameterValue(specMapTimeParameterId))
-        return static_cast<double>(value->load(std::memory_order_relaxed));
+    const auto* value = getRawParameterValue(timeId);
+    return value != nullptr ? static_cast<double>(value->load(std::memory_order_relaxed)) : fallback;
+}
 
-    return ana::spec::defaultMapTimeMilliseconds;
+bool Processor::isScopTimeNoteBased() const noexcept
+{
+    const auto* value = getRawParameterValue(scopTimeBaseParameterId);
+    return value != nullptr && value->load(std::memory_order_relaxed) >= 0.5f;
 }
 
 bool Processor::isSpecMapTimeNoteBased() const noexcept
 {
-    if (const auto* value = getRawParameterValue(specMapTimeBaseParameterId))
-        return value->load(std::memory_order_relaxed) >= 0.5f;
-
-    return false;
+    const auto* value = getRawParameterValue(specMapTimeBaseParameterId);
+    return value != nullptr && value->load(std::memory_order_relaxed) >= 0.5f;
 }
 
 bool Processor::isScopFilledStyle() const noexcept
@@ -335,22 +324,6 @@ bool Processor::isScopFullSourceView() const noexcept
 juce::RangedAudioParameter* Processor::getActiveParameter(const char* id) const noexcept
 {
     return parameters.getParameter(resolveParameterId(id));
-}
-
-void Processor::setCorrMode(const int mode)
-{
-    const auto nextMode = juce::jlimit(0, ana::corr::CorrProcessor::modeCount - 1, mode);
-    auto* modeParameter = getActiveParameter(corrModeParameterId);
-    if (modeParameter == nullptr)
-        return;
-
-    const auto previousMode = juce::roundToInt(modeParameter->getValue()
-                                               * static_cast<float>(modeParameter->getNumSteps() - 1));
-    if (previousMode == nextMode)
-        return;
-
-    modeParameter->setValueNotifyingHost(modeParameter->convertTo0to1(static_cast<float>(nextMode)));
-    constrainCorrRangeForMode(nextMode);
 }
 
 void Processor::constrainCorrRangeForMode(const int mode)

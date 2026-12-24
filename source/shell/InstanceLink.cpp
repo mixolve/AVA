@@ -7,79 +7,20 @@
 #include "UnitSyncDelta.h"
 #include "../modules/shared/BlockChainProcessor.h"
 #include "../modules/sibil/Synchronization.h"
-#include "../modules/dyn/Processor.h"
-#include "../modules/ana/Processor.h"
-#include "../modules/eql/RangeBank.h"
-#include "../modules/eql/Processor.h"
 
 #include <algorithm>
-#include <cmath>
-#include <compare>
 #include <map>
-#include <limits>
 #include <mutex>
 #include <set>
 #include <utility>
-
-namespace
-{
-struct ModuleKey
-{
-    int band = 0, type = 0, serial = 1;
-    auto operator<=>(const ModuleKey&) const = default;
-};
-
-struct SlotInfo { int uid = -1; bool enabled = true; bool shown = false; };
-
-struct ParameterValue
-{
-    int owner = 0;
-    ModuleKey module;
-    juce::String id;
-    float normalized = 0.0f;
-};
-
-struct Snapshot
-{
-    std::map<juce::String, ParameterValue> values;
-    std::map<ModuleKey, SlotInfo> slots;
-    std::map<int, std::vector<ModuleKey>> order;
-    std::map<ModuleKey, int> filterCounts;
-    struct ChainOrder
-    {
-        ava::modules::chain::gain::Order gains;
-    };
-    std::map<ModuleKey, ChainOrder> chainOrders;
-};
-
-void appendParameters(Snapshot& result, juce::AudioProcessorValueTreeState& state,
-                      int owner, ModuleKey key, const juce::String& prefix)
-{
-    for (auto* base : state.processor.getParameters())
-    {
-        auto* parameter = dynamic_cast<juce::RangedAudioParameter*>(base);
-        if (parameter == nullptr || base == state.processor.getBypassParameter()) continue;
-        const auto id = parameter->getParameterID();
-        // Host-slot *assignments* are private to each plugin instance. They
-        // must not be linked as though they were ordinary audio parameters.
-        if (owner == 0 && id.startsWith(AvaAudioProcessor::paramHostSlotPrefix)) continue;
-        result.values.emplace(prefix + id, ParameterValue {owner, key, id, parameter->getValue()});
-    }
-}
-}
 
 // The access shim is the only part of LINK allowed to inspect processor-owned
 // module stores. It never exposes an internal pointer to the UI or registry.
 class InstanceLinkAccess
 {
 public:
-    static Snapshot capture(AvaAudioProcessor&);
     static juce::ValueTree captureUnit(AvaAudioProcessor&);
     static bool applyUnit(AvaAudioProcessor&, const juce::ValueTree&);
-    static juce::AudioProcessorValueTreeState* destinationState(
-        AvaAudioProcessor&, const ParameterValue&, const std::map<ModuleKey, int>&);
-    static EqlModuleProcessor* destinationEql(
-        AvaAudioProcessor&, const ModuleKey&, const std::map<ModuleKey, int>&);
 };
 
 namespace
@@ -280,131 +221,6 @@ bool mergeUnit(const juce::ValueTree& before, const juce::ValueTree& after,
 }
 }
 
-Snapshot InstanceLinkAccess::capture(AvaAudioProcessor& p)
-{
-    Snapshot snapshot;
-    // Processing and module-copy mutations take this same lock. Capture a
-    // coherent set of parameter owners without keeping stale pointers.
-    {
-        const juce::ScopedLock lock(p.processingLock);
-    appendParameters(snapshot, p.parameters, 0, {}, "S|");
-    if (p.blockChainModuleProcessor)
-        appendParameters(snapshot, p.blockChainModuleProcessor->getValueTreeState(), 1, {}, "C|");
-    if (p.dynModuleProcessor)
-        appendParameters(snapshot, p.dynModuleProcessor->getValueTreeState(), 2, {}, "D|");
-
-    const auto bandCount = size_t(p.getCrossoverSettings().activeSplitCount + 1);
-    if (p.blockChainModuleProcessor)
-        for (size_t band = 0; band < bandCount; ++band)
-            snapshot.chainOrders.emplace(ModuleKey {int(band), -1, 1}, Snapshot::ChainOrder {
-                p.blockChainModuleProcessor->getGainOrder(band)});
-    if (p.eqlProcessorBank)
-        for (size_t band = 0; band < bandCount; ++band)
-            if (auto* eql = p.eqlProcessorBank->getProcessor(band))
-            {
-                ModuleKey key {int(band), module_order::eql, 1};
-                snapshot.filterCounts.emplace(key, eql->getActiveFilterCount());
-                appendParameters(snapshot, eql->getValueTreeState(), 3, key,
-                                 "E|" + juce::String(int(band)) + "|");
-            }
-
-    for (size_t band = 0; band < bandCount && band < p.moduleStacks.size(); ++band)
-        for (const auto& slot : p.moduleStacks[band])
-        {
-            ModuleKey key {int(band), slot.type, slot.created};
-            snapshot.order[int(band)].push_back(key);
-            snapshot.slots.emplace(key, SlotInfo {slot.uid, slot.enabled, slot.shown});
-            if (slot.type == module_order::ana && slot.uid < ava::module_stack::originalCount)
-                if (const auto& ana = p.anaOriginals[band])
-                    appendParameters(snapshot, ana->getValueTreeState(), 7, key,
-                        "A|" + juce::String(int(band)) + "|");
-        }
-
-    for (const auto& [uid, copy] : p.moduleCopies)
-    {
-        if (copy == nullptr) continue;
-        const auto* slot = ava::module_stack::find(p.moduleStacks[size_t(copy->range)], uid);
-        if (slot == nullptr) continue;
-        ModuleKey key {copy->range, slot->type, slot->created};
-        const auto prefix = "X|" + juce::String(key.band) + "|" + juce::String(key.type)
-                          + "|" + juce::String(key.serial) + "|";
-        if (copy->blocks)
-        {
-            appendParameters(snapshot, copy->blocks->getValueTreeState(), 4, key, prefix);
-            snapshot.chainOrders.emplace(key, Snapshot::ChainOrder {
-                copy->blocks->getGainOrder(size_t(key.band))});
-        }
-        if (copy->dyn)
-            appendParameters(snapshot, copy->dyn->getValueTreeState(), 5, key, prefix);
-        if (copy->ana)
-            appendParameters(snapshot, copy->ana->getValueTreeState(), 8, key, prefix);
-        if (copy->eql)
-        {
-            if (auto* eql = copy->eql->getProcessor(size_t(key.band)))
-            {
-                snapshot.filterCounts.emplace(key, eql->getActiveFilterCount());
-                appendParameters(snapshot, eql->getValueTreeState(), 6, key, prefix);
-            }
-        }
-    }
-    } // Release DSP/module lock before accessing routing handles and editor UI.
-    return snapshot;
-}
-
-juce::AudioProcessorValueTreeState* InstanceLinkAccess::destinationState(AvaAudioProcessor& p,
-                                                       const ParameterValue& value,
-                                                       const std::map<ModuleKey, int>& mappings)
-{
-    switch (value.owner)
-    {
-        case 0: return &p.parameters;
-        case 1: return p.blockChainModuleProcessor ? &p.blockChainModuleProcessor->getValueTreeState() : nullptr;
-        case 2: return p.dynModuleProcessor ? &p.dynModuleProcessor->getValueTreeState() : nullptr;
-        case 3:
-            if (p.eqlProcessorBank)
-                if (auto* eql = p.eqlProcessorBank->getProcessor(size_t(value.module.band)))
-                    return &eql->getValueTreeState();
-            return nullptr;
-        case 7:
-        {
-            const auto mapped = mappings.find(value.module);
-            if (mapped == mappings.end()) return nullptr;
-            const auto ana = p.getAnaProcessor(size_t(value.module.band), mapped->second);
-            return ana ? &ana->getValueTreeState() : nullptr;
-        }
-        case 4: case 5: case 6: case 8:
-        {
-            const auto it = mappings.find(value.module);
-            if (it == mappings.end()) return nullptr;
-            const auto copy = p.moduleCopies.find(it->second);
-            if (copy == p.moduleCopies.end() || !copy->second) return nullptr;
-            if (value.owner == 4 && copy->second->blocks)
-                return &copy->second->blocks->getValueTreeState();
-            if (value.owner == 5 && copy->second->dyn)
-                return &copy->second->dyn->getValueTreeState();
-            if (value.owner == 8 && copy->second->ana)
-                return &copy->second->ana->getValueTreeState();
-            if (value.owner == 6 && copy->second->eql)
-                if (auto* eql = copy->second->eql->getProcessor(size_t(value.module.band)))
-                    return &eql->getValueTreeState();
-            return nullptr;
-        }
-        default: return nullptr;
-    }
-}
-
-EqlModuleProcessor* InstanceLinkAccess::destinationEql(AvaAudioProcessor& p, const ModuleKey& key,
-                                  const std::map<ModuleKey, int>& mappings)
-{
-    if (key.serial == 1)
-        return p.eqlProcessorBank ? p.eqlProcessorBank->getProcessor(size_t(key.band)) : nullptr;
-    const auto it = mappings.find(key);
-    if (it == mappings.end()) return nullptr;
-    const auto copy = p.moduleCopies.find(it->second);
-    if (copy == p.moduleCopies.end() || !copy->second || !copy->second->eql) return nullptr;
-    return copy->second->eql->getProcessor(size_t(key.band));
-}
-
 struct InstanceLinkRegistry::Impl
 {
     // The processor destructor detaches before touching its owned state.
@@ -421,7 +237,6 @@ struct InstanceLinkRegistry::Impl
         std::shared_ptr<RootLifetime> lifetime;
         uint64_t observedRevision = 0;
         uint64_t observedViewRevision = 0;
-        int quietTicks = 0;
         Activity activity;
         ava::host::FxLocation hostLocation;
         juce::String pluginUuid() const
@@ -435,27 +250,16 @@ struct InstanceLinkRegistry::Impl
         }
         bool acceptsPeer(const Entry& other) const
         {
-            return !other.internal && (hostLocation.project == 0 || other.hostLocation.project == 0
-                || hostLocation.project == other.hostLocation.project);
+            return hostLocation.project == 0 || other.hostLocation.project == 0
+                || hostLocation.project == other.hostLocation.project;
         }
         juce::String linkIdentity(const Entry& other) const
         {
             const auto guid = other.hostUuid();
             return hostLocation.project != 0 && guid.isNotEmpty() ? guid : other.pluginUuid();
         }
-        // Only nested routing nodes are synthetic entries. The root UNIT
-        // uses its existing registry ID for both external and internal links.
-        bool internal = false;
-        uint64_t rootSessionId = 0;
-        int routingNodeId = 0;
-        std::shared_ptr<AvaAudioProcessor> routingHandle;
         struct Destination
         {
-            std::shared_ptr<const Snapshot> baseline;
-            std::map<ModuleKey, int> mapping;
-            // Each source filter index maps to its own position in the
-            // recipient. Existing, unmatched recipient filters are untouched.
-            std::map<ModuleKey, std::map<int, int>> eqlFilterIndices;
             juce::ValueTree unitBaseline;
             NodeMap nodes;
             struct PendingRoutingEdit
@@ -473,7 +277,6 @@ struct InstanceLinkRegistry::Impl
     mutable std::mutex mutex;
     uint32_t lastHostRefresh = 0;
     uint64_t nextId = 1;
-    uint64_t nextInternalId = uint64_t(1) << 62; // Never consume UNIT numbers.
     std::map<uint64_t, Entry> entries;
     struct DetachedUnit
     {
@@ -556,13 +359,15 @@ void InstanceLinkRegistry::timerCallback()
         for (const auto& [id, entry] : impl->entries)
         {
             juce::ignoreUnused(id);
-            if (!entry.internal && entry.lifetime) roots.push_back(entry.lifetime);
+            if (entry.lifetime) roots.push_back(entry.lifetime);
         }
     }
     for (const auto& root : roots)
     {
         std::lock_guard lifetimeLock(root->mutex);
-        if (root->processor != nullptr) pollRouting(*root->processor);
+        if (root->processor == nullptr) continue;
+        poll(root->processor->getLinkSessionId());
+        ava::modules::sibil::syncRouting(*root->processor);
     }
 }
 
@@ -587,7 +392,7 @@ uint64_t InstanceLinkRegistry::attach(AvaAudioProcessor& processor)
 
 void InstanceLinkRegistry::detach(uint64_t id)
 {
-    if (!impl || id == 0) return;
+    if (id == 0) return;
     std::shared_ptr<Impl::RootLifetime> lifetime;
     {
         std::lock_guard lock(impl->mutex);
@@ -599,7 +404,7 @@ void InstanceLinkRegistry::detach(uint64_t id)
     if (lifetime) lifetimeLock = std::unique_lock(lifetime->mutex);
     std::lock_guard lock(impl->mutex);
     if (const auto it = impl->entries.find(id); it != impl->entries.end()
-        && !it->second.internal && it->second.hostLocation.project != 0
+        && it->second.hostLocation.project != 0
         && it->second.hostLocation.fxGuid.isNotEmpty())
         impl->detachedUnits[id] = {it->second.hostLocation,
             readUnitNumber(it->second.processor->getValueTreeState().state), juce::Time::getMillisecondCounter(),
@@ -607,10 +412,6 @@ void InstanceLinkRegistry::detach(uint64_t id)
     if (lifetime) lifetime->processor = nullptr;
     impl->entries.erase(id);
     ava::modules::sibil::forgetRouting(id);
-    for (auto it = impl->entries.begin(); it != impl->entries.end();)
-        if (it->second.internal && it->second.rootSessionId == id)
-            it = impl->entries.erase(it);
-        else ++it;
     for (auto& [peerId, peer] : impl->entries)
     {
         juce::ignoreUnused(peerId);
@@ -727,7 +528,6 @@ void InstanceLinkRegistry::setUnitHostBypass(AvaAudioProcessor& source, uint64_t
 std::vector<InstanceLinkRegistry::Peer> InstanceLinkRegistry::peers(uint64_t source)
 {
     std::vector<Peer> result;
-    if (!impl) return result;
     std::lock_guard lock(impl->mutex);
     reconcileSavedLinks();
     const auto sender = impl->entries.find(source);
@@ -778,7 +578,6 @@ juce::StringArray sizedUnitLinkTargets(const juce::ValueTree& state, int count)
 
 int InstanceLinkRegistry::unitLinkCount(uint64_t source)
 {
-    if (!impl) return 1;
     std::lock_guard lock(impl->mutex);
     const auto it = impl->entries.find(source);
     return it == impl->entries.end() ? 1 : readUnitLinkCount(it->second.processor->getValueTreeState().state);
@@ -786,7 +585,6 @@ int InstanceLinkRegistry::unitLinkCount(uint64_t source)
 
 juce::StringArray InstanceLinkRegistry::unitLinkTargets(uint64_t source)
 {
-    if (!impl) return { juce::String() };
     std::lock_guard lock(impl->mutex);
     const auto it = impl->entries.find(source);
     if (it == impl->entries.end()) return { juce::String() };
@@ -796,11 +594,11 @@ juce::StringArray InstanceLinkRegistry::unitLinkTargets(uint64_t source)
 
 bool InstanceLinkRegistry::linkDraggedUnit(uint64_t source, uint64_t target)
 {
-    if (!impl || source == target) return false;
+    if (source == target) return false;
     std::lock_guard lock(impl->mutex);
     reconcileSavedLinks();
     const auto from = impl->entries.find(source), to = impl->entries.find(target);
-    if (from == impl->entries.end() || to == impl->entries.end() || from->second.internal
+    if (from == impl->entries.end() || to == impl->entries.end()
         || !from->second.acceptsPeer(to->second))
         return false;
     auto& senderState = from->second.processor->parameters.state;
@@ -824,15 +622,12 @@ bool InstanceLinkRegistry::linkDraggedUnit(uint64_t source, uint64_t target)
     if (newSend || newReceive)
         for (auto& [id, entry] : impl->entries)
         {
-            if (entry.internal) continue;
             for (auto& [destination, relation] : entry.linked)
                 if ((newSend && id == source) || (newReceive && destination == target))
-                    if (const auto peer = impl->entries.find(destination);
-                        peer != impl->entries.end() && !peer->second.internal)
-                    {
-                        relation.unitBaseline = InstanceLinkAccess::captureUnit(*entry.processor);
-                        relation.routingEdits.clear();
-                    }
+                {
+                    relation.unitBaseline = InstanceLinkAccess::captureUnit(*entry.processor);
+                    relation.routingEdits.clear();
+                }
         }
     return true;
 }
@@ -851,7 +646,7 @@ bool InstanceLinkRegistry::editRouting(AvaAudioProcessor& processor, RoutingEdit
     const auto entry = impl->entries.find(root.getLinkSessionId());
     if (entry != impl->entries.end() && canTransfer(tree, AvaAudioProcessor::linkSendStateKey))
         for (auto& [id, relation] : entry->second.linked)
-            if (const auto target = impl->entries.find(id); target != impl->entries.end() && !target->second.internal
+            if (const auto target = impl->entries.find(id); target != impl->entries.end()
                 && canTransfer(target->second.processor->parameters.state, AvaAudioProcessor::linkReceiveStateKey))
                 relation.routingEdits.push_back({edit, before, first, second, added, removed, addedName});
     return true;
@@ -859,38 +654,32 @@ bool InstanceLinkRegistry::editRouting(AvaAudioProcessor& processor, RoutingEdit
 
 bool InstanceLinkRegistry::isSendEnabled(uint64_t unit)
 {
-    if (!impl) return false;
     std::lock_guard lock(impl->mutex);
     const auto it = impl->entries.find(unit);
-    return it != impl->entries.end() && !it->second.internal
-        && bool(it->second.processor->getValueTreeState().state
-            .getProperty(AvaAudioProcessor::linkSendStateKey, false));
+    return it != impl->entries.end() && canTransfer(it->second.processor->parameters.state, AvaAudioProcessor::linkSendStateKey);
 }
 
 void InstanceLinkRegistry::setSendEnabled(uint64_t unit, bool enabled)
 {
-    if (!impl) return;
     std::lock_guard lock(impl->mutex);
     reconcileSavedLinks();
     const auto it = impl->entries.find(unit);
-    if (it == impl->entries.end() || it->second.internal) return;
+    if (it == impl->entries.end()) return;
     auto& entry = it->second;
     auto& state = entry.processor->getValueTreeState().state;
     if (bool(state.getProperty(AvaAudioProcessor::linkSendStateKey, false)) == enabled) return;
     state.setProperty(AvaAudioProcessor::linkSendStateKey, enabled, nullptr);
     if (enabled)
         for (auto& [id, relation] : entry.linked)
-            if (const auto receiver = impl->entries.find(id);
-                receiver != impl->entries.end() && !receiver->second.internal)
-            {
-                relation.unitBaseline = InstanceLinkAccess::captureUnit(*entry.processor);
-                relation.routingEdits.clear();
-            }
+        {
+            juce::ignoreUnused(id);
+            relation.unitBaseline = InstanceLinkAccess::captureUnit(*entry.processor);
+            relation.routingEdits.clear();
+        }
 }
 
 InstanceLinkRegistry::Activity InstanceLinkRegistry::activity(uint64_t unit)
 {
-    if (!impl) return {};
     std::lock_guard lock(impl->mutex);
     const auto it = impl->entries.find(unit);
     return it != impl->entries.end() ? it->second.activity : Activity {};
@@ -898,39 +687,34 @@ InstanceLinkRegistry::Activity InstanceLinkRegistry::activity(uint64_t unit)
 
 bool InstanceLinkRegistry::isReceiveEnabled(uint64_t unit)
 {
-    if (!impl) return false;
     std::lock_guard lock(impl->mutex);
     const auto it = impl->entries.find(unit);
-    return it != impl->entries.end() && !it->second.internal
-        && bool(it->second.processor->getValueTreeState().state
-            .getProperty(AvaAudioProcessor::linkReceiveStateKey, false));
+    return it != impl->entries.end() && canTransfer(it->second.processor->parameters.state, AvaAudioProcessor::linkReceiveStateKey);
 }
 
 void InstanceLinkRegistry::setReceiveEnabled(uint64_t unit, bool enabled)
 {
-    if (!impl) return;
     std::lock_guard lock(impl->mutex);
     reconcileSavedLinks();
     const auto it = impl->entries.find(unit);
-    if (it == impl->entries.end() || it->second.internal) return;
+    if (it == impl->entries.end()) return;
     auto& state = it->second.processor->getValueTreeState().state;
     if (bool(state.getProperty(AvaAudioProcessor::linkReceiveStateKey, false)) == enabled) return;
     state.setProperty(AvaAudioProcessor::linkReceiveStateKey, enabled, nullptr);
     if (enabled)
         for (auto& [source, sender] : impl->entries)
-            if (!sender.internal)
-                if (const auto relation = sender.linked.find(unit); relation != sender.linked.end())
-                {
-                    relation->second.unitBaseline = InstanceLinkAccess::captureUnit(*sender.processor);
-                    relation->second.routingEdits.clear();
-                }
+            if (const auto relation = sender.linked.find(unit); relation != sender.linked.end())
+            {
+                relation->second.unitBaseline = InstanceLinkAccess::captureUnit(*sender.processor);
+                relation->second.routingEdits.clear();
+            }
 }
 
 int InstanceLinkRegistry::unitNumber(uint64_t unit)
 {
     std::lock_guard lock(impl->mutex);
     const auto it = impl->entries.find(unit);
-    return it != impl->entries.end() && !it->second.internal
+    return it != impl->entries.end()
         ? readUnitNumber(it->second.processor->parameters.state) : 1;
 }
 
@@ -943,7 +727,7 @@ void InstanceLinkRegistry::setUnitNumber(uint64_t unit, int number)
 {
     std::lock_guard lock(impl->mutex);
     const auto it = impl->entries.find(unit);
-    if (it == impl->entries.end() || it->second.internal) return;
+    if (it == impl->entries.end()) return;
     auto& state = it->second.processor->parameters.state;
     const auto next = juce::jlimit(1, maxUnitNumber, number);
     if (readUnitNumber(state) != next)
@@ -955,37 +739,18 @@ void InstanceLinkRegistry::linkUnlocked(uint64_t source, uint64_t target)
     auto from = impl->entries.find(source), to = impl->entries.find(target);
     if (from == impl->entries.end() || to == impl->entries.end()
         || from->second.linked.contains(target)) return;
-    if (!from->second.internal && !to->second.internal)
-    {
-        auto& relation = from->second.linked[target];
-        relation.unitBaseline = InstanceLinkAccess::captureUnit(*from->second.processor);
-        relation.nodes = matchRouting(ava::routing::readState(from->second.processor->parameters.state),
-                                      ava::routing::readState(to->second.processor->parameters.state));
-        return;
-    }
-    // Baseline once when the destination becomes available, so reloading a
-    // project never replays stale values from the sender's loaded preset.
-    const auto baselineTarget = InstanceLinkAccess::capture(*to->second.processor);
-    Impl::Entry::Destination destination;
-    destination.baseline = std::make_shared<Snapshot>(InstanceLinkAccess::capture(*from->second.processor));
-    for (const auto& [key, slot] : destination.baseline->slots)
-        if (const auto it = baselineTarget.slots.find(key); it != baselineTarget.slots.end())
-            destination.mapping.emplace(key, it->second.uid);
-    for (const auto& [key, count] : destination.baseline->filterCounts)
-        if (auto* eql = InstanceLinkAccess::destinationEql(*to->second.processor, key, destination.mapping))
-            for (int index = 0; index < std::min(count, eql->getActiveFilterCount()); ++index)
-                destination.eqlFilterIndices[key][index] = index;
-    from->second.linked[target] = std::move(destination);
+    auto& relation = from->second.linked[target];
+    relation.unitBaseline = InstanceLinkAccess::captureUnit(*from->second.processor);
+    relation.nodes = matchRouting(ava::routing::readState(from->second.processor->parameters.state),
+                                  ava::routing::readState(to->second.processor->parameters.state));
 }
 
 void InstanceLinkRegistry::reconcileSavedLinks()
 {
-    if (!impl) return;
     std::map<juce::String, uint64_t> byUuid;
     std::map<std::pair<uintptr_t, juce::String>, uint64_t> byHostUuid;
     for (auto& [id, entry] : impl->entries)
     {
-        if (entry.internal) continue; // Only host UNITs carry UUID identities.
         auto& state = entry.processor->getValueTreeState().state;
         auto uuid = state.getProperty(AvaAudioProcessor::linkUuidStateKey).toString();
         if (uuid.isEmpty() || byUuid.contains(uuid))
@@ -1012,7 +777,6 @@ void InstanceLinkRegistry::reconcileSavedLinks()
 
     for (auto& [id, entry] : impl->entries)
     {
-        if (entry.internal) continue;
         auto& state = entry.processor->getValueTreeState().state;
         const auto uuids = sizedUnitLinkTargets(state, readUnitLinkCount(state));
         std::set<uint64_t> desired;
@@ -1030,183 +794,14 @@ void InstanceLinkRegistry::reconcileSavedLinks()
             if (target != 0 && target != id && entry.acceptsPeer(impl->entries.at(target)))
                 desired.insert(target);
         }
-        for (auto it = entry.linked.begin(); it != entry.linked.end();)
-        {
-            const auto receiver = impl->entries.find(it->first);
-            if (receiver != impl->entries.end() && receiver->second.internal)
-                ++it;
-            else if (!desired.contains(it->first)) it = entry.linked.erase(it);
-            else ++it;
-        }
+        std::erase_if(entry.linked, [&desired](const auto& link) { return !desired.contains(link.first); });
         for (auto target : desired)
             linkUnlocked(id, target);
     }
 }
 
-namespace
-{
-juce::Identifier routingLinkKey(int sourceNodeId)
-{
-    return juce::Identifier("ava.link.routing." + juce::String(sourceNodeId));
-}
-
-juce::StringArray readRoutingTargets(const juce::ValueTree& state, int sourceNodeId)
-{
-    return juce::StringArray::fromTokens(
-        state.getProperty(routingLinkKey(sourceNodeId)).toString(), ";", "");
-}
-}
-
-void InstanceLinkRegistry::refreshRoutingEntries(AvaAudioProcessor& root)
-{
-    if (!impl || root.getLinkSessionId() == 0) return;
-    // Acquire processor handles outside the registry lock. Runtime nodes may
-    // be replaced when the routing graph changes or a project is restored.
-    const auto topology = ava::routing::readState(root.getValueTreeState().state);
-    std::map<int, std::shared_ptr<AvaAudioProcessor>> live;
-    for (const auto& node : topology.nodes)
-        if (!node.container && node.id != topology.rootInstanceId)
-            if (auto handle = root.getRoutingInstanceHandle(node.id))
-                live.emplace(node.id, std::move(handle));
-
-    const auto rootId = root.getLinkSessionId();
-    std::lock_guard lock(impl->mutex);
-    if (!impl->entries.contains(rootId)) return;
-    std::map<int, uint64_t> ids { {topology.rootInstanceId, rootId} };
-    std::set<uint64_t> removed;
-    for (auto it = impl->entries.begin(); it != impl->entries.end();)
-    {
-        auto& entry = it->second;
-        if (entry.internal && entry.rootSessionId == rootId)
-        {
-            const auto found = live.find(entry.routingNodeId);
-            if (found == live.end() || found->second.get() != entry.processor)
-            {
-                removed.insert(it->first);
-                it = impl->entries.erase(it);
-                continue;
-            }
-            ids.emplace(entry.routingNodeId, it->first);
-        }
-        ++it;
-    }
-    if (!removed.empty())
-        for (auto& [id, entry] : impl->entries)
-        {
-            juce::ignoreUnused(id);
-            for (auto removedId : removed) entry.linked.erase(removedId);
-        }
-    for (const auto& [nodeId, handle] : live)
-    {
-        if (ids.contains(nodeId)) continue;
-        const auto id = impl->nextInternalId++;
-        Impl::Entry entry;
-        entry.processor = handle.get();
-        entry.routingHandle = handle;
-        entry.rootSessionId = rootId;
-        entry.routingNodeId = nodeId;
-        entry.internal = true;
-        entry.observedRevision = handle->getStateRevision();
-        entry.observedViewRevision = handle->getRoutingOwner().viewStateRevision.load(std::memory_order_relaxed);
-        impl->entries.emplace(id, std::move(entry));
-        ids[nodeId] = id;
-    }
-
-    // State is per SOURCE node and contains stable DESTINATION node IDs,
-    // never transient registry IDs. Reopening the editor does not copy any
-    // existing parameter values into recipients.
-    const auto& state = root.getValueTreeState().state;
-    for (const auto& [sourceNode, sourceId] : ids)
-    {
-        const auto source = impl->entries.find(sourceId);
-        if (source == impl->entries.end()) continue;
-        std::set<uint64_t> desired;
-        for (const auto& token : readRoutingTargets(state, sourceNode))
-        {
-            const auto nodeId = token.getIntValue();
-            if (token != juce::String(nodeId) || nodeId == sourceNode) continue;
-            const auto destination = ids.find(nodeId);
-            if (destination != ids.end()) desired.insert(destination->second);
-        }
-        // Preserve the separately configured external UNIT recipients.
-        for (auto it = source->second.linked.begin(); it != source->second.linked.end();)
-        {
-            const auto target = impl->entries.find(it->first);
-            const bool inThisRoutingGraph = target != impl->entries.end()
-                && ((target->second.internal && target->second.rootSessionId == rootId)
-                    || it->first == rootId);
-            if (inThisRoutingGraph && !desired.contains(it->first))
-                it = source->second.linked.erase(it);
-            else ++it;
-        }
-        for (auto targetId : desired) linkUnlocked(sourceId, targetId);
-    }
-}
-
-std::vector<InstanceLinkRegistry::Peer> InstanceLinkRegistry::routingPeers(
-    AvaAudioProcessor& root, int sourceNodeId)
-{
-    refreshRoutingEntries(root);
-    std::vector<Peer> result;
-    if (!impl) return result;
-    const auto topology = ava::routing::readState(root.getValueTreeState().state);
-    const auto linked = readRoutingTargets(root.getValueTreeState().state, sourceNodeId);
-    for (const auto& node : topology.nodes)
-        if (!node.container && node.id != sourceNodeId
-            && (node.id == topology.rootInstanceId || root.getRoutingInstanceHandle(node.id)))
-        {
-            const auto name = ava::routing::getDisplayName(topology, node.id);
-            result.push_back({uint64_t(node.id), name.isNotEmpty()
-                ? name : "INSTANCE " + juce::String(node.id),
-                linked.contains(juce::String(node.id)), {}, {}});
-        }
-    std::sort(result.begin(), result.end(), [](const auto& left, const auto& right)
-    { return left.id < right.id; });
-    return result;
-}
-
-void InstanceLinkRegistry::setRoutingLinked(AvaAudioProcessor& root,
-                                           int sourceNodeId, int targetNodeId, bool shouldLink)
-{
-    if (sourceNodeId == targetNodeId || root.getLinkSessionId() == 0) return;
-    const auto topology = ava::routing::readState(root.getValueTreeState().state);
-    const auto validNode = [&topology](int id)
-    {
-        return std::any_of(topology.nodes.begin(), topology.nodes.end(), [id](const auto& node)
-        { return node.id == id && !node.container; });
-    };
-    if (!validNode(sourceNodeId) || !validNode(targetNodeId)) return;
-    auto& state = root.getValueTreeState().state;
-    const auto key = routingLinkKey(sourceNodeId);
-    auto targets = readRoutingTargets(state, sourceNodeId);
-    if (shouldLink) targets.addIfNotAlreadyThere(juce::String(targetNodeId));
-    else targets.removeString(juce::String(targetNodeId));
-    state.setProperty(key, targets.joinIntoString(";"), nullptr);
-    root.notifyHostOfStateChange();
-    refreshRoutingEntries(root);
-}
-
-void InstanceLinkRegistry::pollRouting(AvaAudioProcessor& root)
-{
-    refreshRoutingEntries(root);
-    if (!impl) return;
-    std::vector<uint64_t> sources;
-    {
-        std::lock_guard lock(impl->mutex);
-        for (const auto& [id, entry] : impl->entries)
-            if (entry.internal && entry.rootSessionId == root.getLinkSessionId())
-                sources.push_back(id);
-    }
-    // The root uses its ordinary UNIT poll, which also dispatches to its
-    // internal routing links. Every nested node has an independent baseline.
-    poll(root.getLinkSessionId());
-    for (auto id : sources) poll(id);
-    ava::modules::sibil::syncRouting(root);
-}
-
 void InstanceLinkRegistry::poll(uint64_t source)
 {
-    if (!impl) return;
     // The processor-lifetime registry timer runs on the message thread,
     // independently of plugin windows. No dispatch runs on the audio thread.
     std::lock_guard lock(impl->mutex);
@@ -1221,339 +816,99 @@ void InstanceLinkRegistry::poll(uint64_t source)
     const bool viewEdited = viewRevision != entry.observedViewRevision;
     const bool pending = std::any_of(entry.linked.begin(), entry.linked.end(),
         [] (const auto& link) { return !link.second.routingEdits.empty(); });
-    if (!audioChanged && !viewEdited && !pending && ++entry.quietTicks < 12)
-        return;
+    if (!audioChanged && !viewEdited && !pending) return;
     entry.observedRevision = revision;
     entry.observedViewRevision = viewRevision;
-    entry.quietTicks = 0;
 
-    std::shared_ptr<const Snapshot> freshBaseline;
     juce::ValueTree unitSnapshot;
     for (auto& [receiverId, relation] : entry.linked)
     {
         const auto receiver = impl->entries.find(receiverId);
         if (receiver == impl->entries.end() || !receiver->second.processor) continue;
         auto& recipient = receiver->second;
-        if (!entry.internal && !recipient.internal)
-        {
-            if (!audioChanged && !viewEdited && relation.routingEdits.empty()) continue;
-            if (!unitSnapshot.isValid()) unitSnapshot = InstanceLinkAccess::captureUnit(*entry.processor);
-            if (!unitSnapshot.isValid()) continue;
-            const auto previous = std::exchange(relation.unitBaseline, unitSnapshot);
-            auto routingEdits = std::exchange(relation.routingEdits, {});
-            if (!canTransfer(entry.processor->parameters.state, AvaAudioProcessor::linkSendStateKey)
-                || !canTransfer(recipient.processor->parameters.state, AvaAudioProcessor::linkReceiveStateKey))
-                continue;
-
-            auto& target = *recipient.processor;
-            bool routingChanged = false;
-            for (const auto& action : routingEdits)
-            {
-                auto& tree = target.parameters.state;
-                const auto local = ava::routing::readState(tree);
-                if (action.added != 0)
-                    if (const auto existing = findNamedInstance(local, action.addedName); existing != 0)
-                    {
-                        relation.nodes[action.added] = existing;
-                        continue;
-                    }
-                const auto resolve = [&](int id)
-                {
-                    return action.added != 0 || action.removed
-                        ? namedRoutingTarget(action.before, local, id)
-                        : nodeOnTarget(relation.nodes, action.before, local, id);
-                };
-                const auto first = resolve(action.first);
-                const auto second = resolve(action.second);
-                if (first == 0 || (second == 0 && action.second != 0)) continue;
-                if (!action.edit(tree, first, second)) continue;
-                routingChanged = true;
-                if (action.removed) relation.nodes.erase(action.first);
-                if (action.added != 0)
-                {
-                    relation.nodes[action.added] = local.nextInstanceId;
-                    ava::routing::renameInstance(tree, local.nextInstanceId, action.addedName, true);
-                }
-                target.synchronizeRouting();
-                for (auto* editor : target.getContentEditors()) editor->requestStructureRestoreResync();
-            }
-
-            if (previous.isValid())
-            {
-                const auto oldRouting = ava::routing::readState(previous);
-                const auto newRouting = ava::routing::readState(unitSnapshot);
-                if (oldRouting.rootBypassed != newRouting.rootBypassed)
-                {
-                    const auto root = nodeOnTarget(relation.nodes, newRouting,
-                        ava::routing::readState(target.parameters.state), newRouting.rootInstanceId);
-                    if (root != 0)
-                        target.setRoutingInstanceBypassValue(root, newRouting.rootBypassed);
-                }
-                if (routingEdits.empty())
-                    for (const auto& node : newRouting.nodes)
-                    {
-                        const auto* old = ava::routing::findStateNode(oldRouting.nodes, node.id);
-                        if (old == nullptr || old->compensated == node.compensated) continue;
-                        const auto local = nodeOnTarget(relation.nodes, newRouting,
-                            ava::routing::readState(target.parameters.state), node.id);
-                        if (local != 0)
-                            routingChanged |= ava::routing::setGroupCompensated(target.parameters.state, local, node.compensated);
-                    }
-                if (routingChanged && routingEdits.empty()) target.synchronizeRouting();
-            }
-
-            auto merged = InstanceLinkAccess::captureUnit(target);
-            // Capture omits local SYNC settings for comparison. Restore them
-            // from the recipient before passing the merged result to APVTS.
-            for (const auto* key : unitSyncProperties)
-                if (target.parameters.state.hasProperty(key))
-                    merged.setProperty(key, target.parameters.state.getProperty(key), nullptr);
-            const bool stateChanged = mergeUnit(previous, unitSnapshot, merged, relation.nodes);
-            if (stateChanged && InstanceLinkAccess::applyUnit(target, merged))
-            {
-                if (audioChanged) target.notifyHostOfStateChange();
-                else target.notifyHostOfViewChange();
-            }
-            if (routingChanged || stateChanged)
-            {
-                const auto now = juce::Time::getMillisecondCounter();
-                entry.activity.sentAt = now;
-                recipient.activity.receivedAt = now;
-                if (routingChanged)
-                    for (auto& [id, node] : impl->entries)
-                        if (node.internal && node.rootSessionId == receiverId)
-                        {
-                            recipient.linked.erase(id);
-                            node.linked.clear();
-                        }
-                rebaseRecipient(receiverId);
-            }
+        if (!audioChanged && !viewEdited && relation.routingEdits.empty()) continue;
+        if (!unitSnapshot.isValid()) unitSnapshot = InstanceLinkAccess::captureUnit(*entry.processor);
+        if (!unitSnapshot.isValid()) continue;
+        const auto previous = std::exchange(relation.unitBaseline, unitSnapshot);
+        auto routingEdits = std::exchange(relation.routingEdits, {});
+        if (!canTransfer(entry.processor->parameters.state, AvaAudioProcessor::linkSendStateKey)
+            || !canTransfer(recipient.processor->parameters.state, AvaAudioProcessor::linkReceiveStateKey))
             continue;
-        }
 
-        if (freshBaseline == nullptr)
-            freshBaseline = std::make_shared<Snapshot>(InstanceLinkAccess::capture(*entry.processor));
-        const auto& fresh = *freshBaseline;
-        const auto previousBaseline = std::exchange(relation.baseline, freshBaseline);
-        if (!previousBaseline) continue;
-        const auto& previous = *previousBaseline;
-        auto& target = *receiver->second.processor;
-        auto& mapping = relation.mapping;
-        auto& filterMappings = relation.eqlFilterIndices;
-        bool changed = false;
-        bool viewChanged = false;
-
-        // Mirror explicit module removals and copy additions. Copies are paired
-        // using type + band + creation serial.
-        for (const auto& [key, oldSlot] : previous.slots)
-            if (!fresh.slots.contains(key))
-            {
-                const auto mapped = mapping.find(key);
-                if (mapped != mapping.end())
+        auto& target = *recipient.processor;
+        bool routingChanged = false;
+        for (const auto& action : routingEdits)
+        {
+            auto& tree = target.parameters.state;
+            const auto local = ava::routing::readState(tree);
+            if (action.added != 0)
+                if (const auto existing = findNamedInstance(local, action.addedName); existing != 0)
                 {
-                    changed |= target.deleteModuleSlot(size_t(key.band), mapped->second);
-                    mapping.erase(mapped);
-                    filterMappings.erase(key);
+                    relation.nodes[action.added] = existing;
+                    continue;
                 }
-            }
-        for (const auto& [key, newSlot] : fresh.slots)
-            if (key.serial > 1 && !previous.slots.contains(key))
+            const auto resolve = [&](int id)
             {
-                const int newUid = target.addModuleCopy(size_t(key.band), key.type);
-                if (newUid >= 0)
-                {
-                    changed = true;
-                    mapping[key] = newUid;
-                    // Newly created copies get the sender's active filter
-                    // count, while pre-existing copies are never reset.
-                    if (key.type == module_order::eql)
-                        if (const auto wanted = fresh.filterCounts.find(key);
-                            wanted != fresh.filterCounts.end())
-                            if (auto* eql = InstanceLinkAccess::destinationEql(target, key, mapping))
-                            {
-                                while (eql->getActiveFilterCount() < wanted->second && eql->addFilter()) {}
-                                while (eql->getActiveFilterCount() > wanted->second)
-                                    { changed = true; eql->removeFilter(eql->getActiveFilterCount() - 1); }
-                                for (int index = 0; index < eql->getActiveFilterCount(); ++index)
-                                    filterMappings[key][index] = index;
-                            }
-                }
+                return action.added != 0 || action.removed
+                    ? namedRoutingTarget(action.before, local, id)
+                    : nodeOnTarget(relation.nodes, action.before, local, id);
+            };
+            const auto first = resolve(action.first);
+            const auto second = resolve(action.second);
+            if (first == 0 || (second == 0 && action.second != 0)) continue;
+            if (!action.edit(tree, first, second)) continue;
+            routingChanged = true;
+            if (action.removed) relation.nodes.erase(action.first);
+            if (action.added != 0)
+            {
+                relation.nodes[action.added] = local.nextInstanceId;
+                ava::routing::renameInstance(tree, local.nextInstanceId, action.addedName, true);
             }
-
-        // INSTANCE links mirror both per-module states. MODULES `shown` controls
-        // processing activation and editor display; BP stays independent.
-        for (const auto& [key, newSlot] : fresh.slots)
-        {
-            const auto old = previous.slots.find(key);
-            if (old == previous.slots.end()) continue;
-            const auto mapped = mapping.find(key);
-            if (mapped == mapping.end()) continue;
-            if (old->second.enabled != newSlot.enabled)
-                changed |= target.setModuleSlotEnabled(size_t(key.band), mapped->second, newSlot.enabled);
-            if (old->second.shown != newSlot.shown)
-                viewChanged |= target.setModuleSlotShown(size_t(key.band), mapped->second, newSlot.shown);
-        }
-        for (const auto& [band, newOrder] : fresh.order)
-        {
-            const auto old = previous.order.find(band);
-            if (old != previous.order.end() && old->second == newOrder) continue;
-            const auto slots = target.getModuleStackForRange(size_t(band));
-            std::vector<int> newMapped;
-            std::set<int> linkedUids;
-            for (const auto& key : newOrder)
-                if (const auto it = mapping.find(key); it != mapping.end())
-                {
-                    newMapped.push_back(it->second);
-                    linkedUids.insert(it->second);
-                }
-            std::vector<int> order;
-            order.reserve(slots.size());
-            size_t next = 0;
-            for (const auto& slot : slots)
-                order.push_back(linkedUids.contains(slot.uid) && next < newMapped.size()
-                    ? newMapped[next++] : slot.uid);
-            if (order.size() == slots.size() && !order.empty())
-                changed |= target.moveModuleSlots(size_t(band), order);
+            target.synchronizeRouting();
+            for (auto* editor : target.getContentEditors()) editor->requestStructureRestoreResync();
         }
 
-        // GAIN's channel ordering is metadata rather than an
-        // APVTS parameter; synchronise it separately for original and copies.
-        for (const auto& [key, orders] : fresh.chainOrders)
+        if (previous.isValid())
         {
-            const auto previousOrder = previous.chainOrders.find(key);
-            if (previousOrder != previous.chainOrders.end()
-                && previousOrder->second.gains == orders.gains)
-                continue;
-            BlockChainProcessor* destination = nullptr;
-            if (key.type < 0) destination = target.getBlockChainProcessor();
-            else if (const auto found = mapping.find(key); found != mapping.end())
-                destination = target.getCopiedBlockChainProcessor(found->second);
-            if (destination == nullptr) continue;
-            if (destination->getGainOrder(size_t(key.band)) != orders.gains)
+            const auto oldRouting = ava::routing::readState(previous);
+            const auto newRouting = ava::routing::readState(unitSnapshot);
+            if (oldRouting.rootBypassed != newRouting.rootBypassed)
             {
-                destination->setGainOrder(size_t(key.band), orders.gains);
-                changed = true;
+                const auto root = nodeOnTarget(relation.nodes, newRouting,
+                    ava::routing::readState(target.parameters.state), newRouting.rootInstanceId);
+                if (root != 0)
+                    target.setRoutingInstanceBypassValue(root, newRouting.rootBypassed);
             }
+            if (routingEdits.empty())
+                for (const auto& node : newRouting.nodes)
+                {
+                    const auto* old = ava::routing::findStateNode(oldRouting.nodes, node.id);
+                    if (old == nullptr || old->compensated == node.compensated) continue;
+                    const auto local = nodeOnTarget(relation.nodes, newRouting,
+                        ava::routing::readState(target.parameters.state), node.id);
+                    if (local != 0)
+                        routingChanged |= ava::routing::setGroupCompensated(target.parameters.state, local, node.compensated);
+                }
+            if (routingChanged && routingEdits.empty()) target.synchronizeRouting();
         }
 
-        // EQL count changes are operations, not absolute preset copies. A
-        // receiver can have more filters than the sender at link time, so a
-        // newly added filter needs its own destination index.
-        for (const auto& [key, count] : fresh.filterCounts)
+        auto merged = InstanceLinkAccess::captureUnit(target);
+        // Capture omits local SYNC settings for comparison. Restore them
+        // from the recipient before passing the merged result to APVTS.
+        for (const auto* key : unitSyncProperties)
+            if (target.parameters.state.hasProperty(key))
+                merged.setProperty(key, target.parameters.state.getProperty(key), nullptr);
+        const bool stateChanged = mergeUnit(previous, unitSnapshot, merged, relation.nodes);
+        if (stateChanged && InstanceLinkAccess::applyUnit(target, merged))
         {
-            const auto old = previous.filterCounts.find(key);
-            if (old == previous.filterCounts.end() || old->second == count) continue;
-            auto* eql = InstanceLinkAccess::destinationEql(target, key, mapping);
-            if (eql == nullptr) continue;
-            auto& indices = filterMappings[key];
-            const int delta = count - old->second;
-            for (int index = 0; index < delta; ++index)
-            {
-                const int destinationIndex = eql->getActiveFilterCount();
-                if (!eql->addFilter()) break;
-                indices[old->second + index] = destinationIndex;
-                changed = true;
-            }
-            for (int removed = 0; removed < -delta; ++removed)
-            {
-                // Detect which source filter was removed by comparing the
-                // surviving seven parameter values. If filters are identical,
-                // removing the last equivalent filter has the same DSP result.
-                const int oldCount = old->second - removed;
-                int removedSourceIndex = oldCount - 1;
-                if (delta == -1)
-                {
-                    auto bestScore = std::numeric_limits<double>::infinity();
-                    for (int candidate = 0; candidate < oldCount; ++candidate)
-                    {
-                        double score = 0.0;
-                        for (int destinationIndex = 0; destinationIndex < count; ++destinationIndex)
-                        {
-                            const int sourceIndex = destinationIndex + (destinationIndex >= candidate ? 1 : 0);
-                            for (auto suffix : {"_type", "_phase", "_order", "_freq", "_bw", "_gain", "_bp"})
-                            {
-                                const auto prefix = key.serial == 1
-                                    ? "E|" + juce::String(key.band) + "|"
-                                    : "X|" + juce::String(key.band) + "|"
-                                        + juce::String(key.type) + "|" + juce::String(key.serial) + "|";
-                                const auto oldKey = prefix + "filter-" + juce::String(sourceIndex + 1) + suffix;
-                                const auto newKey = prefix + "filter-" + juce::String(destinationIndex + 1) + suffix;
-                                const auto before = previous.values.find(oldKey);
-                                const auto after = fresh.values.find(newKey);
-                                if (before != previous.values.end() && after != fresh.values.end())
-                                    score += std::abs(double(before->second.normalized - after->second.normalized));
-                            }
-                        }
-                        if (score <= bestScore) { bestScore = score; removedSourceIndex = candidate; }
-                    }
-                }
-                const auto affected = indices.find(removedSourceIndex);
-                if (affected == indices.end()) continue;
-                const int removedDestinationIndex = affected->second;
-                if (!eql->removeFilter(removedDestinationIndex).has_value()) continue;
-                changed = true;
-                auto oldIndices = std::move(indices);
-                indices.clear();
-                for (const auto& [sourceIndex, destinationIndex] : oldIndices)
-                {
-                    if (sourceIndex == removedSourceIndex) continue;
-                    const int newSourceIndex = sourceIndex - (sourceIndex > removedSourceIndex ? 1 : 0);
-                    const int newDestinationIndex = destinationIndex - (destinationIndex > removedDestinationIndex ? 1 : 0);
-                    indices[newSourceIndex] = newDestinationIndex;
-                }
-            }
+            if (audioChanged) target.notifyHostOfStateChange();
+            else target.notifyHostOfViewChange();
         }
-
-        // Apply *only* changed normalized values; never clone complete
-        // snapshots or replace the recipient's APVTS.
-        for (const auto& [key, value] : fresh.values)
+        if (routingChanged || stateChanged)
         {
-            // Routing monitor/mute switches belong to individual nodes.
-            // Mirroring MT silences every linked branch instead of just the
-            // node selected in the pinned strip. UNIT-to-UNIT sync is separate.
-            if (value.owner == 0
-                && (value.id == AvaAudioProcessor::paramInstanceMuteId
-                    || value.id == AvaAudioProcessor::paramSoloChannelId)) continue;
-            // The root's BP is the global plugin bypass; a nested node's BP
-            // bypasses only that node. Never equate the two during routing sync.
-            if (value.owner == 0 && value.id == AvaAudioProcessor::paramGlobalBypassId
-                && (sender->second.internal != receiver->second.internal))
-                continue;
-            const auto old = previous.values.find(key);
-            if (old != previous.values.end()
-                && std::abs(old->second.normalized - value.normalized) < 1.0e-7f)
-                continue;
-            // Preserve the independent filter layouts that existed when
-            // LINK was enabled. A newly appended filter in the source maps
-            // to the newly appended filter in each recipient, not to an
-            // unrelated filter with the same numeric index.
-            auto parameterId = value.id;
-            if ((value.owner == 3 || value.owner == 6) && parameterId.startsWith("filter-"))
-            {
-                const int underscore = parameterId.indexOfChar('_');
-                if (underscore < 8) continue;
-                const int sourceFilterIndex = parameterId.substring(7, underscore).getIntValue() - 1;
-                const auto foundModule = filterMappings.find(value.module);
-                if (foundModule == filterMappings.end()) continue;
-                const auto foundIndex = foundModule->second.find(sourceFilterIndex);
-                if (foundIndex == foundModule->second.end()) continue;
-                parameterId = "filter-" + juce::String(foundIndex->second + 1)
-                              + parameterId.substring(underscore);
-            }
-            if (auto* destinationParameters = InstanceLinkAccess::destinationState(target, value, mapping))
-                if (auto* parameter = destinationParameters->getParameter(parameterId))
-                    if (std::abs(parameter->getValue() - value.normalized) >= 1.0e-7f)
-                    {
-                        changed = true;
-                        parameter->beginChangeGesture();
-                        parameter->setValueNotifyingHost(value.normalized);
-                        parameter->endChangeGesture();
-                    }
-        }
-        // A target that also drives other targets must not echo changes back.
-        if (changed || viewChanged)
-        {
-            if (changed) target.notifyHostOfStateChange();
+            const auto now = juce::Time::getMillisecondCounter();
+            entry.activity.sentAt = now;
+            recipient.activity.receivedAt = now;
             rebaseRecipient(receiverId);
         }
     }
@@ -1563,25 +918,13 @@ void InstanceLinkRegistry::rebaseRecipient(uint64_t recipient)
 {
     auto& entry = impl->entries.at(recipient);
     auto& target = *entry.processor;
-    std::shared_ptr<const Snapshot> localSnapshot;
     juce::ValueTree unitSnapshot;
     for (auto& [outgoingId, outgoing] : entry.linked)
     {
-        const auto destination = impl->entries.find(outgoingId);
-        if (destination == impl->entries.end()) continue;
-        if (!entry.internal && !destination->second.internal)
-        {
-            if (!unitSnapshot.isValid()) unitSnapshot = InstanceLinkAccess::captureUnit(target);
-            outgoing.unitBaseline = unitSnapshot;
-        }
-        else
-        {
-            if (localSnapshot == nullptr)
-                localSnapshot = std::make_shared<Snapshot>(InstanceLinkAccess::capture(target));
-            outgoing.baseline = localSnapshot;
-        }
+        juce::ignoreUnused(outgoingId);
+        if (!unitSnapshot.isValid()) unitSnapshot = InstanceLinkAccess::captureUnit(target);
+        outgoing.unitBaseline = unitSnapshot;
     }
     entry.observedRevision = target.getStateRevision();
     entry.observedViewRevision = target.getRoutingOwner().viewStateRevision.load(std::memory_order_relaxed);
-    entry.quietTicks = 0;
 }

@@ -275,14 +275,14 @@ public:
             // receive hover/click events during text editing.
             if (auto* field = anchorComponent != nullptr
                     ? anchorComponent->findParentComponentOfClass<ParameterField>() : nullptr;
-                field != nullptr && field->hasBottomInternalControls())
+                field != nullptr && field->hasFooter())
             {
                 const auto valueArea = getLocalArea(anchorComponent.getComponent(), anchorComponent->getLocalBounds());
                 // Indicator hover outlines extend 1px ABOVE the bottom strip.
                 // Leave that extra pixel uncovered by the floating value editor,
                 // or its last painted row hides the upper edge of accessory hover.
                 const auto upperArea = valueArea.withTrimmedBottom(
-                    RangeIndicator::edgeInset + field->getBottomIndicatorSize() + 1);
+                    RangeIndicator::edgeInset + RangeIndicator::bottomControlSize(*field, field->getLocalBounds()) + 1);
                 visible = visible.getIntersection(upperArea);
             }
             auto* anchor = anchorComponent.getComponent();
@@ -318,7 +318,6 @@ public:
         if (checkingBackground) return false;
         if (inlineClipboard.isVisible() && inlineClipboard.getBounds().contains(x, y)) return true;
         auto* target = underlyingComponentAt({x, y});
-        if (isQuickActionAt(target, {x, y})) return true;
         if (auto* field = target != nullptr ? target->findParentComponentOfClass<ParameterField>() : nullptr;
             field != nullptr && bool(field->getProperties().getWithDefault("unitPageBack", false)))
             return false;
@@ -359,7 +358,6 @@ public:
         // On macOS it can run AFTER the editor opens CP/PT. Never treat that
         // popup gesture as an outside click and close the menu immediately.
         const auto position = getLocalPoint(nullptr, event.getScreenPosition());
-        if (isQuickActionAt(underlyingComponentAt(position), position)) return;
         const auto editArea = anchorBounds.isEmpty()
             ? getLocalArea(&textEditor, textEditor.getLocalBounds()).getIntersection(editorClip.getBounds())
             : editorClip.getBounds();
@@ -403,11 +401,9 @@ private:
         auto* anchor = anchorComponent.getComponent();
         if (anchor == nullptr) return {};
         if (auto* field = anchor->findParentComponentOfClass<ParameterField>();
-            field != nullptr && field->hasBottomInternalControls())
+            field != nullptr && field->hasFooter())
         {
-            const auto local = field->getLocalBounds();
-            auto strip = getInternalControlStrip(*field, local);
-            if (field->hasQuickActions()) strip.setLeft(controlStripCell(strip, 1, 3).getX());
+            const auto strip = getInternalControlStrip(*field, field->getLocalBounds());
             return getLocalArea(field, strip).getIntersection(getVisibleControlBounds(*field, *this));
         }
         if (auto* box = dynamic_cast<BoxTextButton*>(anchor);
@@ -417,22 +413,7 @@ private:
                                    .getUnion(box->getBottomIndicatorBounds(1));
             return getLocalArea(box, strip).getIntersection(getVisibleControlBounds(*box, *this));
         }
-        if (auto* value = dynamic_cast<ValueBoxComponent*>(anchor);
-            value != nullptr && value->hasBottomInternalControls())
-        {
-            const auto area = RangeIndicator::boundsInside(*value, value->getLocalBounds());
-            const auto strip = value->getBypassIndicatorBounds(area);
-            return getLocalArea(value, strip).getIntersection(getVisibleControlBounds(*value, *this));
-        }
         return {};
-    }
-
-    bool isQuickActionAt(juce::Component* target, juce::Point<int> position) const
-    {
-        for (auto* c = target; c != nullptr; c = c->getParentComponent())
-            if (auto* field = dynamic_cast<ParameterField*>(c))
-                if (field->isQuickActionAt(field->getLocalPoint(this, position))) return true;
-        return false;
     }
 
     juce::Component* underlyingComponentAt(juce::Point<int> position)

@@ -7,13 +7,10 @@
 
 #include <algorithm>
 #include <cmath>
-#include <numeric>
 #include <utility>
 
 using ana::ui::analyzer_detail::readParameterValue;
 using ana::ui::analyzer_detail::setParameterPlainValue;
-
-using namespace ana::scop::display;
 
 namespace
 {
@@ -184,12 +181,18 @@ int AnaOfflineScopView::minimumBandHeight() const noexcept
 const ana::scop::Envelope* AnaOfflineScopView::getBandEnvelope(
     const size_t bandIndex, const size_t channelIndex) const noexcept
 {
-    if (displayedOfflineAnalysis == nullptr || bandIndex >= displayedBandCount)
+    if (! isBandNormalizationEnabled(bandIndex))
         return nullptr;
     const auto& envelopes = fullSourceView
         ? displayedOfflineAnalysis->wideband
         : displayedOfflineAnalysis->bands[bandIndex];
     return channelIndex < envelopes.size() ? &envelopes[channelIndex] : nullptr;
+}
+
+std::pair<float, float> AnaOfflineScopView::getVisibleRange(const size_t bandIndex) const
+{
+    const auto& slider = *bandRangeSliders[bandIndex];
+    return { slider.getRangeStart(), slider.getRangeEnd() };
 }
 
 void AnaOfflineScopView::refreshWaveform()
@@ -229,21 +232,7 @@ void AnaOfflineScopView::updateFrame()
     if (!isShowing()) return;
     if (!processor.isOfflineMode())
         return;
-    if (draggedBandSeparator < 0)
-    {
-        const auto storedWeights = processor.getScopBandHeightWeights();
-        const auto localTotal = std::max(0.001f, std::accumulate(
-            bandHeightWeights.begin(), bandHeightWeights.end(), 0.0f));
-        auto changed = false;
-        for (size_t index = 0; index < bandHeightWeights.size(); ++index)
-            changed = changed
-                || std::abs(bandHeightWeights[index] / localTotal - storedWeights[index]) > 1.0e-4f;
-        if (changed)
-        {
-            bandHeightWeights = storedWeights;
-            resized();
-        }
-    }
+    syncBandHeights();
 
     const auto waveformColumnCount = getWaveformColumnCount();
     const auto activeBandCount = processor.getCrossoverCount() + 1;
@@ -292,80 +281,6 @@ void AnaOfflineScopView::updateFrame()
         refreshBandModeButtons();
         repaint();
     }
-    return;
-}
-
-void AnaOfflineScopView::paint(juce::Graphics& graphics)
-{
-    const auto activeBandCount = processor.getCrossoverCount() + 1;
-    const auto filledStyle = processor.isScopFilledStyle();
-    graphics.setColour(ana::ui::opacityShade(processor.getScopOpacity()));
-
-    for (size_t bandIndex = 0; bandIndex < activeBandCount; ++bandIndex)
-    {
-        if ((fullSourceView && widebandCleared)
-            || (! fullSourceView && clearedBands[bandIndex]))
-            continue;
-
-        const auto laneBounds = getBandBounds(bandIndex, activeBandCount);
-
-        if (laneBounds.isEmpty())
-            continue;
-
-        // Zoom controls overlay the lane, as in realtime. Reserving space
-        // only below the waveform shifts its zero line above the lane centre.
-        auto waveformBounds = laneBounds;
-        waveformBounds.setRight(std::max(waveformBounds.getX()+1.0f,static_cast<float>(getWidth()-ana::scop::waveformRightInset())));
-
-        const auto rangeStart = bandRangeSliders[bandIndex]->getRangeStart();
-        const auto rangeEnd = bandRangeSliders[bandIndex]->getRangeEnd();
-        const auto mode = getDisplayedChannelMode(bandIndex);
-        const auto displayedModes = getDisplayedModes(mode);
-
-        if (mode == ana::ScopChannelMode::st)
-        {
-            if (displayedOfflineAnalysis != nullptr)
-            {
-                const auto& stereo = fullSourceView
-                    ? displayedOfflineAnalysis->wideband
-                    : displayedOfflineAnalysis->bands[bandIndex];
-                drawStereoWaveformEnvelope(graphics, stereo[0], stereo[1], waveformBounds,
-                                           rangeStart, rangeEnd,
-                                           processor.getScopVerticalZoomDecibels(bandIndex),
-                                           filledStyle);
-            }
-            continue;
-        }
-
-        for (size_t displayIndex = 0; displayIndex < displayedModes.count; ++displayIndex)
-        {
-            auto displayBounds = waveformBounds;
-
-            if (displayedModes.count == 2)
-            {
-                const auto halfHeight = waveformBounds.getHeight() * 0.5f;
-                displayBounds.setY(waveformBounds.getY() + halfHeight * static_cast<float>(displayIndex));
-                displayBounds.setHeight(displayIndex == 0
-                    ? halfHeight
-                    : waveformBounds.getBottom() - displayBounds.getY());
-            }
-
-            const auto modeIndex = displayedModes.indices[displayIndex];
-            const auto* envelope = displayedOfflineAnalysis != nullptr
-                ? (fullSourceView
-                    ? &displayedOfflineAnalysis->wideband[modeIndex]
-                    : &displayedOfflineAnalysis->bands[bandIndex][modeIndex])
-                : nullptr;
-
-            if (envelope != nullptr)
-                drawWaveformEnvelope(graphics, envelope->minimums, envelope->maximums, displayBounds,
-                                     rangeStart, rangeEnd,
-                                     processor.getScopVerticalZoomDecibels(bandIndex),
-                                     filledStyle);
-        }
-    }
-
-    paintBandGuides(graphics, activeBandCount);
 }
 
 void AnaOfflineScopView::resized()

@@ -449,7 +449,7 @@ public:
         const auto line = tileHeightForRows(2);
         const auto bounds = getLocalBounds();
         // ABOUT content starts at the top and stays centred on the page: the
-        // VSCR column on the right is mirrored by an equal empty one.
+        // scroll column on the right is mirrored by an equal empty one.
         auto viewportBounds = bounds;
         document.fitQr(juce::jmax(1, viewportBounds.getWidth()), viewportBounds.getHeight());
         const bool overflow = document.getPreferredHeight(juce::jmax(1, viewportBounds.getWidth())) > viewportBounds.getHeight();

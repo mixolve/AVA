@@ -90,47 +90,11 @@ bool ValueBoxComponent::isBypassIndicatorVisible() const
     return field == nullptr || field->isBypassIndicatorVisible();
 }
 
-bool ValueBoxComponent::hasBottomInternalControls() const noexcept
-{
-    return isBypassIndicatorVisible();
-}
-
-bool ValueBoxComponent::areRangeIndicatorsVisible() const
-{
-    const auto* field = findParentComponentOfClass<ParameterField>();
-    return field == nullptr || field->areRangeIndicatorsVisible();
-}
-
 juce::Rectangle<int> ValueBoxComponent::getBypassIndicatorBounds(juce::Rectangle<int> bounds) const
 {
-    const auto controlBounds = bounds.expanded(RangeIndicator::edgeInset);
-    if (const auto* field = findParentComponentOfClass<ParameterField>())
-        return field->getBypassIndicatorBounds(controlBounds);
-    const auto strip = getInternalControlStrip(*this, controlBounds);
-    if (!hasSeparateValueZone() && !reservesInternalControlRow(*this, getValueBounds()))
-        return RangeIndicator::bottomMarker(strip, 1, RangeIndicator::bottomControlSize(*this, getValueBounds()));
-    return controlStripCell(strip, 0, 1);
-}
-
-namespace
-{
-// Word-wraps into the upper line; the remainder stays on the lower line and
-// scrolls there if it is still too long.
-bool drawTwoRowText(juce::Graphics& g, const juce::String& source, juce::Rectangle<int> area, juce::Colour colour)
-{
-    const auto text = uppercaseText(source).trim();
-    const auto font = makeUiFont();
-    const auto width = area.getWidth() - 2 * ava::manual_text::textInset;
-    if (getTextPixelWidth(font, text) <= width)
-        return drawScrollableText(g, text, area, font, juce::Justification::centred, 0.0f, colour);
-    int count = 1;
-    while (count < text.length() && getTextPixelWidth(font, text.substring(0, count + 1)) <= width) ++count;
-    const auto space = text.substring(0, count + 1).lastIndexOfChar(' ');
-    if (space > 0) count = space;
-    const auto upper = area.removeFromTop(area.getHeight() / 2);
-    drawScrollableText(g, text.substring(0, count).trimEnd(), upper, font, juce::Justification::centred, 0.0f, colour);
-    return drawScrollableText(g, text.substring(count).trimStart(), area, font, juce::Justification::centred, 0.0f, colour);
-}
+    const auto* field = findParentComponentOfClass<ParameterField>();
+    return field != nullptr ? field->getBypassIndicatorBounds(bounds.expanded(RangeIndicator::edgeInset))
+                            : juce::Rectangle<int>();
 }
 
 void ValueBoxComponent::enablementChanged()
@@ -164,21 +128,6 @@ juce::Rectangle<int> ValueBoxComponent::getValueBounds() const
     return getLocalBounds();
 }
 
-bool ValueBoxComponent::quickActionsOpen() const
-{
-    const auto* field = findParentComponentOfClass<ParameterField>();
-    return field != nullptr && field->quickActionsOpen();
-}
-
-bool ValueBoxComponent::quickActionsHidden() const
-{
-    if (const auto* owner = getParentComponent(); owner != nullptr
-        && bool(owner->getProperties().getWithDefault("menuOnlyFooter", false))) return true;
-    const auto* field = findParentComponentOfClass<ParameterField>();
-    return field != nullptr && field->hasQuickActions() && !field->quickActionsOpen()
-        && !field->keepsIndicatorsInFooter();
-}
-
 bool ValueBoxComponent::hasSeparateValueZone() const
 {
     if (idleTextProvider == nullptr)
@@ -195,54 +144,25 @@ bool ValueBoxComponent::hasSeparateValueZone() const
     return valueBearing && reservesInternalControlRow(*this, getValueBounds());
 }
 
-bool ValueBoxComponent::valueInFooter() const
-{
-    const auto* owner = getParentComponent();
-    return owner != nullptr && bool(owner->getProperties().getWithDefault("valueInFooter", false));
-}
-
-juce::Rectangle<int> ValueBoxComponent::getValueEditBounds() const
-{
-    if (valueInFooter()) return getInternalControlStrip(*this, getValueBounds());
-    return getMiddleRowBounds();
-}
-
 juce::Rectangle<int> ValueBoxComponent::getLeadingReadoutBounds() const
 {
     const auto* owner = getParentComponent();
     if (owner == nullptr || !bool(owner->getProperties().getWithDefault("leadingReadout", false))) return {};
     // The right third of the name row; the name keeps the other two thirds.
     auto name = getControlTextBounds(*this, getValueBounds());
-    name.setBottom(getMiddleRowBounds().getY() - controlInnerGap);
+    name.setBottom(getValueEditBounds().getY() - controlInnerGap);
     return name.removeFromRight((name.getWidth() - controlInnerGap) / 3);
 }
 
-juce::Rectangle<int> ValueBoxComponent::getMiddleRowBounds() const
+juce::Rectangle<int> ValueBoxComponent::getValueEditBounds() const
 {
     auto area = getControlTextBounds(*this, getValueBounds());
-    if (bool(getProperties().getWithDefault("embeddedValueOnly", false))) return area;
-    if (const auto* field = findParentComponentOfClass<ParameterField>(); field != nullptr && field->getBottomValue() != nullptr)
-        area = field->primaryTextBounds(getValueBounds());
-    if (hasSeparateValueZone())
-    {
-        // The value always occupies the middle row of a standard tile.
-        // The bottom row remains reserved even without internal controls.
-        const auto available = juce::jmax(0, area.getHeight() - controlInnerGap);
-        const auto contentRow = controlContentRowHeight(getHeight());
-        const auto row = bool(getProperties().getWithDefault("embeddedValueRow", false)) ? available / 2
-            : bool(getProperties().getWithDefault("twoRowValue", false)) ? 2 * contentRow + controlInnerGap
-            : contentRow;
-        area = area.removeFromBottom(juce::jmin(available, row));
-    }
-    if (const auto* field = findParentComponentOfClass<ParameterField>();
-        field != nullptr && bool(field->getProperties().getWithDefault("compactMiddleAction", false)))
-    {
-        const auto count = field->getMiddleActionCount();
-        const auto usable = juce::jmax(0, area.getWidth() - count * controlInnerGap);
-        const auto width = juce::jmin(area.getHeight(), usable / (count + 1));
-        area.removeFromRight(count * (width + controlInnerGap));
-    }
-    return area;
+    if (bool(getProperties().getWithDefault("embeddedValueOnly", false)) || !hasSeparateValueZone()) return area;
+    // The value takes the row under the name. An embedded value has half of its tile.
+    const auto available = juce::jmax(0, area.getHeight() - controlInnerGap);
+    const auto row = bool(getProperties().getWithDefault("embeddedValueRow", false)) ? available / 2
+        : controlContentRowHeight(getHeight());
+    return area.removeFromBottom(juce::jmin(available, row));
 }
 
 bool ValueBoxComponent::selectsByName() const
@@ -257,7 +177,7 @@ juce::Rectangle<int> ValueBoxComponent::getSelectionNameBounds() const
     auto name = getControlTextBounds(*this, getValueBounds());
     if (const auto* owner = getParentComponent(); owner != nullptr
         && int(owner->getProperties().getWithDefault("tileRows", 3)) == 1) return name;
-    name.setBottom(getMiddleRowBounds().getY() - controlInnerGap);
+    name.setBottom(getValueEditBounds().getY() - controlInnerGap);
     if (const auto readout = getLeadingReadoutBounds(); !readout.isEmpty())
         name.setRight(readout.getX() - controlInnerGap);
     return name;
@@ -265,7 +185,6 @@ juce::Rectangle<int> ValueBoxComponent::getSelectionNameBounds() const
 
 bool ValueBoxComponent::isValueInteractionAt(juce::Point<int> point) const
 {
-    if (quickActionsOpen()) return false;
     if (const auto* owner = getParentComponent(); owner != nullptr
         && int(owner->getProperties().getWithDefault("tileRows", 3)) == 1) return false;
     if (selectsByName()) return getSelectionNameBounds().contains(point);
@@ -308,7 +227,6 @@ void ValueBoxComponent::setTextInputActive(const bool shouldBeActive)
         return;
 
     textInputActive = shouldBeActive;
-    if (auto* field = findParentComponentOfClass<ParameterField>()) field->setQuickEditing(shouldBeActive);
     if (shouldBeActive)
     {
         reverseStepClickPending = false;
@@ -321,7 +239,7 @@ void ValueBoxComponent::setTextInputActive(const bool shouldBeActive)
     // Keep the active dock tile alive while its floating value editor owns
     // the attachment. A layout refresh may otherwise recreate it mid-edit.
     if (auto* field = findParentComponentOfClass<ParameterField>())
-        if (field->getProperties().contains("quickAccessSelectionKey"))
+        if (field->getProperties().contains("dockSelectionKey"))
             field->getProperties().set("dockValueEditing", shouldBeActive);
 
     if (! shouldBeActive)
@@ -513,14 +431,6 @@ void ValueBoxComponent::paintLinkTip(juce::Graphics& g, juce::Rectangle<int> til
 ValueBoxComponent* ValueBoxComponent::rangeActivityTarget()
 {
     if (!bool(getProperties().getWithDefault("embeddedValueRow", false))) return this;
-    // An embedded value owns its range but not the outer tile frame.
-    auto* field = findParentComponentOfClass<ParameterField>();
-    auto* owner = field != nullptr ? field->findParentComponentOfClass<ParameterField>() : nullptr;
-    if (owner != nullptr && owner->getBottomValue() == field)
-        for (auto* child : owner->getChildren())
-            if (auto* box = dynamic_cast<ValueBoxComponent*>(child);
-                box != nullptr && !bool(box->getProperties().getWithDefault("embeddedValueRow", false)))
-                return box;
     return anaRangeActivityTile(*this) != nullptr ? this : nullptr;
 }
 
@@ -661,9 +571,18 @@ void ValueBoxComponent::paintRangeActivityOverlays(juce::Graphics& g, juce::Comp
                 break;
             }
         if (!dirty.intersects(activityVisible.expanded(getUiGap(item), rangeActivityThickness + rangeActivityFrameGap + 1))) return;
+        const auto clipCovered = [&](const ValueBoxComponent& value)
+        {
+            for (const auto* cover : foreground)
+                if (cover != &value && !cover->isParentOf(&value))
+                    g.excludeClipRegion(getVisibleControlBounds(*cover, root));
+            for (const auto& mask : popupMasks)
+                if (mask.first != &value && !mask.first->isParentOf(&value))
+                    g.excludeClipRegion(mask.second);
+            ava::ui_pixel_context::applyScrollOverlayCorrection(g, value, root);
+        };
         if (auto* value = dynamic_cast<ValueBoxComponent*>(&item))
         {
-            if (value->quickActionsOpen()) return;
             const auto bounds = root.getLocalArea(value, value->getValueBounds());
             if (const auto tip = value->getLinkTipBounds(bounds); !tip.isEmpty())
             {
@@ -673,13 +592,7 @@ void ValueBoxComponent::paintRangeActivityOverlays(juce::Graphics& g, juce::Comp
                 const juce::Graphics::ScopedSaveState tipSaved(g);
                 if (!tipClip.isEmpty() && g.reduceClipRegion(tipClip))
                 {
-                    for (const auto* cover : foreground)
-                        if (cover != value && !cover->isParentOf(value))
-                            g.excludeClipRegion(getVisibleControlBounds(*cover, root));
-                    for (const auto& mask : popupMasks)
-                        if (mask.first != value && !mask.first->isParentOf(value))
-                            g.excludeClipRegion(mask.second);
-                    ava::ui_pixel_context::applyScrollOverlayCorrection(g, *value, root);
+                    clipCovered(*value);
                     value->paintLinkTip(g, bounds);
                 }
             }
@@ -695,13 +608,7 @@ void ValueBoxComponent::paintRangeActivityOverlays(juce::Graphics& g, juce::Comp
             if (clip.isEmpty()) return;
             const juce::Graphics::ScopedSaveState saved(g);
             if (!g.reduceClipRegion(clip)) return;
-            for (const auto* cover : foreground)
-                if (cover != value && !cover->isParentOf(value))
-                    g.excludeClipRegion(getVisibleControlBounds(*cover, root));
-            for (const auto& mask : popupMasks)
-                if (mask.first != value && !mask.first->isParentOf(value))
-                    g.excludeClipRegion(mask.second);
-            ava::ui_pixel_context::applyScrollOverlayCorrection(g, *value, root);
+            clipCovered(*value);
             value->paintRangeActivity(g, bounds);
             return;
         }
@@ -713,13 +620,6 @@ void ValueBoxComponent::paintRangeActivityOverlays(juce::Graphics& g, juce::Comp
 void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
 {
     ava::manual_text::Scope manualText(*this, {}, false, ava::manual_text::isInsideSingleCell(*this));
-    if (quickActionsOpen())
-    {
-        ControlAppearance style;
-        style.paintBackground(g, getValueBounds(), this);
-        paintValueFrame(g, getValueBounds());
-        return;
-    }
     if (bool(getProperties().getWithDefault("embeddedValueRow", false)))
     {
         const bool enabled = isEnabled() && interactionEnabled;
@@ -729,7 +629,7 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
         juce::Colour nameInk, valueInk;
         const auto* tabOwner = getParentComponent();
         const bool tabbed = tabOwner != nullptr
-            && bool(tabOwner->getProperties().getWithDefault("middleActionsInName", false));
+            && bool(tabOwner->getProperties().getWithDefault("nameTabs", false));
         if (!tabbed && !bool(getProperties().getWithDefault("embeddedValueOnly", false)))
         {
             const auto nameFace = paintControlTextButton(g, nameBounds,
@@ -756,7 +656,7 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
     }
     const auto* nameTabOwner = getParentComponent();
     const bool nameTabs = nameTabOwner != nullptr
-        && bool(nameTabOwner->getProperties().getWithDefault("middleActionsInName", false));
+        && bool(nameTabOwner->getProperties().getWithDefault("nameTabs", false));
     const bool composeTile = ava::manual_text::hasNoContentChildren(*this) && !paintsRangeLocally(*this);
     if (!composeTile) paintValueFrame(g, getValueBounds());
     const auto fittedText = bool(getProperties().getWithDefault("fittedText", false));
@@ -767,10 +667,7 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
     const bool actionRow = pushRow || toggleRow;
     const auto valueBounds = getValueEditBounds();
     auto captionBounds = getControlTextBounds(*this, getValueBounds());
-    if (const auto* field = findParentComponentOfClass<ParameterField>(); field != nullptr && field->getBottomValue() != nullptr
-        && !bool(field->getProperties().getWithDefault("sharedValueTitle", false)))
-        captionBounds = field->primaryTextBounds(getValueBounds());
-    if (splitValue) captionBounds.setBottom(getMiddleRowBounds().getY() - controlInnerGap);
+    if (splitValue) captionBounds.setBottom(getValueEditBounds().getY() - controlInnerGap);
     if (const auto readout = getLeadingReadoutBounds(); splitValue && !readout.isEmpty())
         captionBounds.setRight(readout.getX() - controlInnerGap);
     const auto base = getParentComponent() != nullptr
@@ -782,8 +679,6 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
         && (selectionHighlighted || (isBinaryToggle() && getDisplayedValue() >= 0.5));
     const auto arrangementDragging = getParentComponent() != nullptr
         && bool(getParentComponent()->getProperties().getWithDefault("arrangementDragging", false));
-    const bool arrangementHover = getParentComponent() != nullptr
-        && bool(getParentComponent()->getProperties().getWithDefault("arrangementHover", false));
     // A name only tile stays lit: its values are in the menu.
     const bool nameOnlyTile = getParentComponent() != nullptr
         && int(getParentComponent()->getProperties().getWithDefault("tileRows", 3)) == 1;
@@ -791,7 +686,12 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
         || bool(getProperties().getWithDefault("keepScrollCaptionActive", false)));
     // Scroll tiles with nothing to scroll look like an idle VSCR, even when
     // their name still accepts clicks and drags.
-    const bool captionFilled = captionActive && !bool(getProperties().getWithDefault("scrollHandleDisabled", false));
+    // The name of a module tells its state instead: grey is bypassed.
+    const bool moduleName = getParentComponent() != nullptr
+        && bool(getParentComponent()->getProperties().getWithDefault("moduleHeader", false));
+    const bool captionFilled = captionActive && !(moduleName
+        ? bool(getParentComponent()->getProperties().getWithDefault("moduleBypassed", false))
+        : bool(getProperties().getWithDefault("scrollHandleDisabled", false)));
     // An idle scroll tile keeps readable text, but has no hover/press
     // feedback unless its viewport can actually be scrolled.
     const auto bodyHeld = pointerDown && canAdjustValue();
@@ -827,14 +727,10 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
     const bool menuSource = actionOwner != nullptr && bool(actionOwner->getProperties().getWithDefault("menuSource", false));
     const bool selectedName = menuSource || (selectionHighlighted && isEnabled() && (pickRow
         || (actionOwner != nullptr && bool(actionOwner->getProperties().getWithDefault("namePicked", false)))));
-    const bool opensWindow = pushRow && actionOwner != nullptr
-        && bool(actionOwner->getProperties().getWithDefault("pushOpensWindow", false));
-    const bool windowOpen = opensWindow && momentaryRestingState;
     const auto customActionLabel = actionOwner != nullptr
         ? actionOwner->getProperties()["pushActionLabel"].toString() : juce::String();
     const auto actionLabel = customActionLabel.isNotEmpty() ? customActionLabel
-        : juce::String(opensWindow ? (windowOpen ? "CLOSE" : "OPEN")
-        : actionOwner != nullptr && bool(actionOwner->getProperties().getWithDefault("pageCornerArrow", false)) ? "OPEN" : "PUSH");
+        : juce::String(actionOwner != nullptr && bool(actionOwner->getProperties().getWithDefault("pageCornerArrow", false)) ? "OPEN" : "PUSH");
     const auto singleLineValue = pushRow ? juce::String(actionLabel)
         : toggleRow ? (actionOwner != nullptr && actionOwner->getProperties().contains("toggleOnText")
             ? actionOwner->getProperties()[latchedToggleOn ? "toggleOnText" : "toggleOffText"].toString()
@@ -856,21 +752,20 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
         && getWidth() <= getCompactControlSize(*this) + 2;
     const bool squareCaption = std::abs(getHeight() - getSquareControlSize(*this)) <= 1;
     const bool dockMarked = isManualControlSelected(*this);
-    const bool plainActionRows = actionOwner != nullptr && bool(actionOwner->getProperties().getWithDefault("plainActionRows", false));
     const auto nameAccent = informationalReadout && !splitValue && !dockMarked ? juce::Colours::transparentBlack : controlNameAccent(*this);
     const auto drawCaption = [&](juce::Graphics& target) -> bool
     {
         juce::Colour captionColour;
         const auto textBounds = nameTabs ? juce::Rectangle<int>() : paintControlTextButton(target, captionBounds,
-            (!splitValue && captionHovered) || sortNameHover || arrangementHover,
+            (!splitValue && captionHovered) || sortNameHover,
             selectedName || (interactionEnabled && isEnabled()
                 && (!actionRow ? (compactOn || latchedToggleOn) : pushRow && selectionHighlighted)),
             (!splitValue && captionPressed) || sortNamePressed || arrangementDragging,
             informationalReadout && splitValue ? uiGreyLight
                 : (captionFilled || customActionLabel.isNotEmpty()) && !informationalReadout
-                    ? (plainActionRows ? uiGreyLight : juce::Colour(juce::uint32(juce::int64(base)))) : uiIndicatorDisabled,
+                    ? juce::Colour(juce::uint32(juce::int64(base))) : uiIndicatorDisabled,
             selectedName || (!actionRow && latchedToggleOn), informationalReadout && !splitValue, &captionColour,
-            (dockMarked || (!plainActionRows && (splitValue || (idleTextProvider != nullptr && showIdleContent)))) ? nameAccent : juce::Colours::transparentBlack,
+            (dockMarked || splitValue || (idleTextProvider != nullptr && showIdleContent)) ? nameAccent : juce::Colours::transparentBlack,
             dockMarked);
         const auto cacheColour = std::optional<juce::Colour>{captionColour};
         if (splitValue)
@@ -882,10 +777,10 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
             if (pickRow) return captionScrolling;
             juce::Colour valueColour;
             const auto valueTextBounds = paintControlTextButton(target, valueBounds,
-                captionHovered, windowOpen || (toggleRow && captionActive && latchedToggleOn),
+                captionHovered, toggleRow && captionActive && latchedToggleOn,
                 actionRow ? (captionActive && (pushRow ? (momentaryPressed && pressPreviewPosition >= 0.0) || momentaryDragging : bodyHeld)) : captionPressed,
                 captionFilled && !informationalReadout ? (actionRow ? uiGreyLight : juce::Colour(juce::uint32(juce::int64(base)))) : uiIndicatorDisabled,
-                windowOpen || (toggleRow && latchedToggleOn), !actionRow, &valueColour);
+                toggleRow && latchedToggleOn, !actionRow, &valueColour);
             if (editingNumeric) return captionScrolling;
             if (fittedText)
             {
@@ -893,8 +788,6 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
                     valueTextBounds.reduced(getUiGap(*this), 0),
                     juce::Justification::centred, valueColour) || captionScrolling;
             }
-            if (bool(getProperties().getWithDefault("twoRowValue", false)))
-                return drawTwoRowText(target, singleLineValue, valueTextBounds, valueColour) || captionScrolling;
             const bool valueScrolling = drawScrollableText(target, singleLineValue, valueTextBounds,
                 makeUiFont(), juce::Justification::centred, 0.0f, valueColour);
             return captionScrolling || valueScrolling;
@@ -948,8 +841,8 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
             size.key(), scale, captionBounds.getX(), captionBounds.getY(),
             captionBounds.getWidth(), captionBounds.getHeight(), juce::int64(base), nameAccent.getARGB(),
             isManualControlSelected(*this), captionHovered, interactionEnabled && isEnabled() && (compactOn || latchedToggleOn),
-            captionPressed, sortNameHover, sortNamePressed, arrangementDragging, arrangementHover, captionActive, captionFilled, latchedToggleOn, informationalReadout,
-            pushRow, toggleRow, pickRow, selectionHighlighted, selectedName, windowOpen, momentaryPressed, momentaryDragging,
+            captionPressed, sortNameHover, sortNamePressed, arrangementDragging, captionActive, captionFilled, latchedToggleOn, informationalReadout,
+            pushRow, toggleRow, pickRow, selectionHighlighted, selectedName, momentaryPressed, momentaryDragging,
             pressPreviewPosition >= 0.0, bodyHeld,
             fittedText, compact, squareCaption, getUiGap(*this), idleTextProvider != nullptr && showIdleContent,
             splitValue, nameTabs, valueBounds.getY(), valueBounds.getHeight(), ava::manual_text::limitCellLines, text, singleLineValue);
@@ -975,7 +868,7 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
 
 bool ValueBoxComponent::isBypassIndicatorAt(juce::Point<int> point) const
 {
-    return !quickActionsHidden() && isBypassIndicatorVisible()
+    return isBypassIndicatorVisible()
         && getBypassIndicatorBounds(RangeIndicator::boundsInside(*this, getValueBounds())).contains(point);
 }
 
@@ -1070,17 +963,16 @@ void ValueBoxComponent::paintRangeIndicators(juce::Graphics& g, juce::Component&
             const auto indicatorBounds = RangeIndicator::boundsInside(*value, bounds);
             const auto enabled = value->interactionEnabled && value->isEnabled();
             const auto scale = juce::jmax(0.01f, g.getInternalContext().getPhysicalPixelScaleFactor());
-            if (value->quickActionsHidden()) return;
+            // Without a footer BP is in the menu cell.
             const auto* field = value->findParentComponentOfClass<ParameterField>();
+            if (field == nullptr || !field->hasFooter()) return;
             const auto marker = value->getBypassIndicatorBounds(indicatorBounds);
-            if (!value->isBypassIndicatorVisible() || marker.isEmpty()
-                || (field != nullptr && field->hasQuickButton() && !field->hasQuickBypass()))
+            if (marker.isEmpty())
             {
                 value->paintValueFrame(g, bounds, true);
                 return;
             }
             const auto state = value->bypassIndicator.state();
-            const bool passive = value->bypassIndicator.write == nullptr;
             struct IndicatorLayer final : juce::DynamicObject
             {
                 juce::String key;
@@ -1096,7 +988,7 @@ void ValueBoxComponent::paintRangeIndicators(juce::Graphics& g, juce::Component&
             const auto key = juce::String(value->getWidth()) + ":" + juce::String(value->getHeight())
                 + ":" + juce::String(scale, 6) + ":" + juce::String(defaultUiCornerRadius)
                 + ":" + juce::String(enabled ? 1 : 0)
-                + ":" + juce::String(state) + ":" + juce::String(int(passive))
+                + ":" + juce::String(state)
                 + ":" + marker.toString();
             if (layer->key != key || !layer->image.isValid())
             {
@@ -1125,8 +1017,8 @@ void ValueBoxComponent::paintRangeIndicators(juce::Graphics& g, juce::Component&
             }
             g.drawImageTransformed(layer->image, indicatorTransform);
             auto textColour = juce::Colour(0xff222222);
-            const bool active = !passive && state == 1;
-            bool depressed = passive || (enabled && active);
+            const bool active = state == 1;
+            bool depressed = enabled && active;
             if (paintHover(*value, "value.bypass", marker,
                 value->canUseBypassIndicator() && (value == hoveredControl || value->bypassPressed),
                 value->bypassPressed, active))

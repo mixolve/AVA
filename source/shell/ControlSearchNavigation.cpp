@@ -1,8 +1,7 @@
 #include "Editor.h"
 #include "ChoiceControl.h"
-#include "FilterSection.h"
 #include "OscPanel.h"
-#include "EqlCopyEditor.h"
+#include "EqlEditor.h"
 #include "ModuleCatalog.h"
 #include "../crossover/Editor.h"
 
@@ -35,20 +34,11 @@ std::vector<ControlSearchEntry> AvaAudioProcessorEditor::findControls(const juce
     visit = [&](juce::Component& component, juce::StringArray ancestors)
     {
         if (&component == controlSearchPanel.get()) return;
-        if (bool(component.getProperties().getWithDefault("inactiveCrossoverBand", false))) return;
         // Search every active module in this band, including those currently
         // hidden by the single-module viewport. Exclude inactive processors.
         if (component.getParentComponent() == &instanceContent
             && !bool(component.getProperties().getWithDefault("moduleSlotShown", component.isVisible()))) return;
         if (bool(component.getProperties().getWithDefault("modulePicker", false)) && !component.isVisible()) return;
-        // Filter objects are allocated at maximum capacity but only the active
-        // ones have a position in the EQL page.
-        for (size_t index = static_cast<size_t>(getActiveFilterCount());
-             index < filterSections.size(); ++index)
-            if (auto* section = filterSections[index].get(); section != nullptr
-                && (&component == &section->body || &component == section->header.get()))
-                return;
-
         if (const auto caption = component.getProperties()["moduleSearchCaption"].toString(); caption.isNotEmpty())
             ancestors.add(visibleControlCaption(caption));
 
@@ -58,7 +48,6 @@ std::vector<ControlSearchEntry> AvaAudioProcessorEditor::findControls(const juce
             auto path = ancestors;
             path.add(title);
             append(title, path.joinIntoString(" / "), component);
-            if (title == "BSPLITS") append("XOVERS", path.joinIntoString(" / "), component);
             if (title == "OSC")
                 append("FREE/BUSY", path.joinIntoString(" / ") + " / FREE/BUSY", component);
             if (title == "UNIT-N")
@@ -74,7 +63,7 @@ std::vector<ControlSearchEntry> AvaAudioProcessorEditor::findControls(const juce
             if (title == "CH-IN")
                 for (auto alias : {"MUT", "SOL"}) append(alias, path.joinIntoString(" / ") + " / " + alias, component);
             if (title == "TMSYNC") append("BPM", path.joinIntoString(" / ") + " / BPM", component);
-            if (title == "BSMODE") append("AUTO-S", path.joinIntoString(" / ") + " / AUTO S", component);
+            if (title == "BSMODE") append("AUTO-S", path.joinIntoString(" / ") + " / AUTO-S", component);
             return;
         }
         if (auto* button = dynamic_cast<BoxTextButton*>(&component))
@@ -110,7 +99,7 @@ std::vector<ControlSearchEntry> AvaAudioProcessorEditor::findControls(const juce
             if (component.getName() == "sample-rate")
                 append("SAMPLE RATE / LATENCY", path.joinIntoString(" / ") + " / SAMPLE RATE / LATENCY", component);
             else if (component.getProperties()["controlHelpIdentity"].toString() == "position-readout")
-                append("POS", path.joinIntoString(" / ") + " / POS", component);
+                append("INFO", path.joinIntoString(" / ") + " / INFO", component);
             else if (component.getName() == "unit-clippn" || component.getName() == "instance-clippn")
                 append("CLIPPING / CLEAR", path.joinIntoString(" / ") + " / CLIPPING / CLEAR", component);
             else if (component.getName() == "unit-link-status")
@@ -216,19 +205,6 @@ void AvaAudioProcessorEditor::navigateToSearchResult(ControlSearchEntry result)
         splitsOpen = false;
         valueTreeState.state.setProperty(shell_editor_ui::moduleSelectionKey(audioProcessor.getSelectedCrossoverRange()), moduleUid, nullptr);
     }
-    bool changed = false;
-    // EQL filter parameters can additionally be hidden behind selection of a different filter.
-    for (int i = 0; i < getActiveFilterCount(); ++i)
-            if (auto* section = filterSections[static_cast<size_t>(i)].get(); section != nullptr
-                && (&section->body == target || section->body.isParentOf(target))
-                && !section->expanded)
-            {
-                enforceSingleExpandedFilterSection(i);
-                changed = true;
-                break;
-            }
-    for (auto& [uid, editor] : eqlCopyEditors)
-        if (editor != nullptr) editor->revealTarget(target);
     if (moduleCatalog != nullptr && moduleCatalog->containsTarget(target)) mainHeaderPage = MainHeaderPage::modules;
     else if (unitMainRow.containsTarget(target)) mainHeaderPage = MainHeaderPage::unit;
     else if (instanceMainRow.containsTarget(target)) mainHeaderPage = MainHeaderPage::instance;
@@ -243,7 +219,6 @@ void AvaAudioProcessorEditor::navigateToSearchResult(ControlSearchEntry result)
     }
     else if (mainHeaderPage != MainHeaderPage::instance) splitsOpen = false;
     presetsOpen = false;
-    if (changed) updateSectionStates();
     resized();
     target = result.target.getComponent();
     if (target == nullptr) return;

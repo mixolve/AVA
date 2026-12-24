@@ -20,44 +20,28 @@ double Splitter::clampFrequency(const double frequency, const double sampleRate)
     return std::clamp(frequency, minFrequency, nyquistMargin * sampleRate);
 }
 
-Splitter::BiquadCoefficients Splitter::makeLowpass(const double sampleRate,
-                                                     const double frequency,
-                                                     const double q)
+Splitter::BiquadCoefficients Splitter::makeFilter(const Pass pass, const double sampleRate,
+                                                  const double frequency, const double q)
 {
-    const auto clampedFrequency = clampFrequency(frequency, sampleRate);
-    const auto w0 = 2.0 * pi * clampedFrequency / sampleRate;
+    const auto w0 = 2.0 * pi * clampFrequency(frequency, sampleRate) / sampleRate;
     const auto cs = std::cos(w0);
-    const auto sn = std::sin(w0);
-    const auto alpha = sn / (2.0 * q);
+    const auto alpha = std::sin(w0) / (2.0 * q);
+    const auto edge = pass == Pass::low ? 1.0 - cs : 1.0 + cs;
 
-    const auto b0 = (1.0 - cs) * 0.5;
-    const auto b1 = 1.0 - cs;
-    const auto b2 = (1.0 - cs) * 0.5;
+    const auto b0 = edge * 0.5;
+    const auto b1 = pass == Pass::low ? edge : -edge;
     const auto a0 = 1.0 + alpha;
     const auto a1 = -2.0 * cs;
     const auto a2 = 1.0 - alpha;
 
-    return { b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0 };
+    return { b0 / a0, b1 / a0, b0 / a0, a1 / a0, a2 / a0 };
 }
 
-Splitter::BiquadCoefficients Splitter::makeHighpass(const double sampleRate,
-                                                      const double frequency,
-                                                      const double q)
+Splitter::Cascade Splitter::makeCascade(const Pass pass, const double sampleRate, const double frequency)
 {
-    const auto clampedFrequency = clampFrequency(frequency, sampleRate);
-    const auto w0 = 2.0 * pi * clampedFrequency / sampleRate;
-    const auto cs = std::cos(w0);
-    const auto sn = std::sin(w0);
-    const auto alpha = sn / (2.0 * q);
-
-    const auto b0 = (1.0 + cs) * 0.5;
-    const auto b1 = -(1.0 + cs);
-    const auto b2 = (1.0 + cs) * 0.5;
-    const auto a0 = 1.0 + alpha;
-    const auto a1 = -2.0 * cs;
-    const auto a2 = 1.0 - alpha;
-
-    return { b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0 };
+    const auto first = makeFilter(pass, sampleRate, frequency, qA);
+    const auto second = makeFilter(pass, sampleRate, frequency, qB);
+    return { first, second, first, second };
 }
 
 size_t Splitter::compIndex(const size_t splitIndex, const size_t rangeIndex)
@@ -150,19 +134,8 @@ void Splitter::setActiveSplitCount(const size_t newActiveSplitCount)
 
 void Splitter::updateSplit(const size_t splitIndex, const double frequency)
 {
-    lowpassCoefficients[splitIndex] = {
-        makeLowpass(currentSampleRate, frequency, qA),
-        makeLowpass(currentSampleRate, frequency, qB),
-        makeLowpass(currentSampleRate, frequency, qA),
-        makeLowpass(currentSampleRate, frequency, qB),
-    };
-
-    highpassCoefficients[splitIndex] = {
-        makeHighpass(currentSampleRate, frequency, qA),
-        makeHighpass(currentSampleRate, frequency, qB),
-        makeHighpass(currentSampleRate, frequency, qA),
-        makeHighpass(currentSampleRate, frequency, qB),
-    };
+    lowpassCoefficients[splitIndex] = makeCascade(Pass::low, currentSampleRate, frequency);
+    highpassCoefficients[splitIndex] = makeCascade(Pass::high, currentSampleRate, frequency);
 }
 
 Splitter::RangeArray Splitter::processSample(const double leftInput, const double rightInput)

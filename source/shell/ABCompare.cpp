@@ -1,6 +1,5 @@
 #include "Editor.h"
 #include "ChoiceControl.h"
-#include "FilterSection.h"
 #include "EditorPreferences.h"
 
 void AvaAudioProcessorEditor::captureCurrentABState()
@@ -64,8 +63,6 @@ bool AvaAudioProcessorEditor::restoreABStateSnapshot(const juce::MemoryBlock& sn
 
     restoreEditorStateFromValueTree();
 
-    if (audioProcessor.getEqlModuleProcessor() != nullptr) refreshEqlFilterSectionsFromProcessor();
-
     unitPage = preservedUiState.page == UnitPage::anaSnapshots ? UnitPage::main : preservedUiState.page;
     storeEditorUiState();
     updateEditorResizeLimits();
@@ -114,7 +111,7 @@ void AvaAudioProcessorEditor::refreshABCompareCopyAction(ChoiceField& field)
     const juce::String label = active == 0 ? "CATB" : "CBTA";
     if (field.getProperties().getWithDefault("compareCopyLabel", juce::var()).toString() == label) return;
     field.getProperties().set("compareCopyLabel", label);
-    field.setBottomActions({{label, [this]
+    field.setActions({{label, [this]
     {
         captureCurrentABState();
         const auto slot = audioProcessor.getABCompareActiveSlot();

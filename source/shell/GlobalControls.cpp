@@ -27,8 +27,6 @@ void AvaAudioProcessorEditor::setupShellControls()
     compensation->getProperties().set(juce::Identifier("oscParameterId"),
         AvaAudioProcessor::paramBypassCompensationId);
     compensation->setBypassIndicatorVisible(false);
-    compensation->setRangeIndicatorsVisible(false);
-    globalCompensationControl = compensation.get();
     globalBypassButton->setMenuValue(std::move(compensation));
 
     globalBypassButton->onValueChanged = [this] {
@@ -49,7 +47,7 @@ void AvaAudioProcessorEditor::setupShellControls()
         performHistoryStep(HistoryAction::undo);
         clearKeyboardFocus(*this);
     };
-    historyControl->setBottomActions({{"REDO", [this]
+    historyControl->setActions({{"REDO", [this]
     {
         performHistoryStep(HistoryAction::redo);
         clearKeyboardFocus(*this);
@@ -92,7 +90,7 @@ void AvaAudioProcessorEditor::setupShellControls()
         const auto size = unitDockSizeControl->getSelectedChoiceIndex() + 1;
         getRootWindowState().setProperty(shell_editor_ui::key("dock_count"), size, nullptr);
     };
-    unitDockSizeControl->setBottomActions({{"HID",
+    unitDockSizeControl->setActions({{"HID",
         [safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this)]
         {
             // A pinned DOCK can also be clicked in compact mode. Expand first

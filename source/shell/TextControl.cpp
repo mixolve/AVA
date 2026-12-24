@@ -25,27 +25,11 @@ bool TextControl::setValue(const juce::String& text, bool notify)
 void TextControl::resized()
 {
     field.setBounds(getLocalBounds());
-    layoutBottomAccessory(getLocalBounds());
+    layoutButtons(getLocalBounds());
 }
 
 void TextControl::setTitleText(const juce::String& title)
 {
     titleText = title;
     field.repaint();
-}
-
-void TextControl::bindParameterIndicators(juce::AudioProcessorValueTreeState* state, const juce::String& parameterId)
-{
-    if (state != nullptr)
-    {
-        parameter_control_support::bindParameterIndicators(field, *this, [parameterId] { return parameterId; },
-            [state, parameterId] { return state->getParameter(parameterId); }, *state);
-        getProperties().set(juce::Identifier("oscParameterId"), parameterId);
-    }
-    else
-    {
-        field.bypassIndicator = {};
-        field.slotAssignment = {};
-        getProperties().remove(juce::Identifier("oscParameterId"));
-    }
 }

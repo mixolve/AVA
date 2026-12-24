@@ -270,14 +270,6 @@ void AvaAudioProcessor::synchronizeRouting()
                     else
                         promotedState.removeProperty(key, nullptr);
                 }
-                // Promoting another routing node to root must not discard
-                // directed LINK INSTANCE selections stored on the owner.
-                for (int propertyIndex = 0; propertyIndex < currentState.getNumProperties(); ++propertyIndex)
-                {
-                    const auto property = currentState.getPropertyName(propertyIndex);
-                    if (property.toString().startsWith("ava.link.routing."))
-                        promotedState.setProperty(property, currentState.getProperty(property), nullptr);
-                }
                 if (const auto promotedXml = promotedState.createXml())
                 {
                     for (int slot = 0; slot < assignableHostSlotCount; ++slot)
@@ -312,14 +304,20 @@ void AvaAudioProcessor::synchronizeRouting()
         }
     }
     const juce::ScopedLock lock(processingLock);
-    auto nextRuntime = std::make_shared<ava::routing::Runtime>(*this, routingRuntime.get());
-    nextRuntime->synchronize(parameters.state);
-    if (currentSampleRate > 0.0) nextRuntime->prepare(currentSampleRate, preparedBlockSize, routingChannelCount);
-    routingRuntime = std::move(nextRuntime);
+    rebuildRoutingRuntime();
     publishRenderGraph();
     refreshHostSlotTargets();
     updateShellLatency();
     notifyHostOfStateChange();
+}
+
+// Processors of unchanged instances are carried over from the current runtime.
+void AvaAudioProcessor::rebuildRoutingRuntime()
+{
+    auto next = std::make_shared<ava::routing::Runtime>(*this, routingRuntime.get());
+    next->synchronize(parameters.state);
+    if (currentSampleRate > 0.0) next->prepare(currentSampleRate, preparedBlockSize, routingChannelCount);
+    routingRuntime = std::move(next);
 }
 
 OscSettings AvaAudioProcessor::getOscSettings() const
@@ -328,9 +326,7 @@ OscSettings AvaAudioProcessor::getOscSettings() const
         return routingOwner->getOscSettings();
     OscSettings settings;
     const auto& state = parameters.state;
-    settings.enabled = state.hasProperty(oscEnabledStateKey)
-        ? static_cast<bool>(state.getProperty(oscEnabledStateKey))
-        : false;
+    settings.enabled = static_cast<bool>(state.getProperty(oscEnabledStateKey, false));
     settings.inputPort = static_cast<int>(state.getProperty(oscInputPortStateKey,
                                                             OscSettings::defaultInputPort));
     settings.outputHost = state.getProperty(oscOutputHostStateKey, "127.0.0.1").toString();
@@ -360,16 +356,7 @@ void AvaAudioProcessor::refreshOscConfiguration()
     if (oscController == nullptr)
         return;
 
-    OscSettings settings;
-    const auto& state = parameters.state;
-    settings.enabled = state.hasProperty(oscEnabledStateKey)
-        && static_cast<bool>(state.getProperty(oscEnabledStateKey));
-    settings.inputPort = static_cast<int>(state.getProperty(oscInputPortStateKey,
-                                                            OscSettings::defaultInputPort));
-    settings.outputHost = state.getProperty(oscOutputHostStateKey, "127.0.0.1").toString();
-    settings.outputPort = static_cast<int>(state.getProperty(oscOutputPortStateKey,
-                                                             OscSettings::defaultOutputPort));
-    oscController->applySettingsAsync(settings);
+    oscController->applySettingsAsync(getOscSettings());
 }
 
 bool AvaAudioProcessor::isOscInputPortBusy() const noexcept

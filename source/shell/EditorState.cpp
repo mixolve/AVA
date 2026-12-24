@@ -5,9 +5,8 @@
 #include "../routing/State.h"
 #include "EditorSetup.h"
 #include "ChoiceControl.h"
-#include "FilterSection.h"
+#include "EqlEditor.h"
 #include "EditorPreferences.h"
-#include "FilterOrderState.h"
 #include "../modules/eql/Processor.h"
 #include "../modules/eql/RangeBank.h"
 #include "../modules/shared/BlockChainProcessor.h"
@@ -40,57 +39,18 @@ void AvaAudioProcessorEditor::performHistoryStep(const HistoryAction action)
     const auto entry = sourceHistory.back();
     sourceHistory.pop_back();
 
-    const auto currentSnapshot = committedHistorySnapshot;
-    if (applyHistorySnapshot(entry.snapshot))
-        destinationHistory.emplace_back(currentSnapshot);
+    auto currentSnapshot = committedHistorySnapshot;
+    if (entry.restoresPresetName) // the committed one may still have an earlier name
+        audioProcessor.getStateInformationForABCompareSnapshot(currentSnapshot);
+    if (applyHistorySnapshot(entry.snapshot, entry.restoresFilterPlaces))
+    {
+        destinationHistory.push_back({ currentSnapshot, entry.restoresFilterPlaces, entry.restoresPresetName });
+        if (entry.restoresPresetName) restoreUnitPresetName(entry.snapshot);
+    }
     else
         sourceHistory.push_back(entry);
 
     updateUndoRedoButtons();
-}
-
-void AvaAudioProcessorEditor::restoreFilterDisplayOrderFromValueTree()
-{
-    cancelFilterDrag();
-    filterDisplayOrder = shell_filter_order_state::makeIdentity(EqlModuleProcessor::maxFilterCount);
-
-    if (audioProcessor.getEqlModuleProcessor() == nullptr)
-        return;
-
-    const auto activeCount = getActiveFilterCount();
-
-    if (activeCount <= 0)
-        return;
-
-    const auto key = AvaAudioProcessor::getEditorFilterDisplayOrderStateKey(
-        audioProcessor.getSelectedCrossoverRange());
-    const auto savedOrder = valueTreeState.state.getProperty(key).toString();
-
-    if (const auto restored = shell_filter_order_state::decode(savedOrder,
-                                                                activeCount,
-                                                                EqlModuleProcessor::maxFilterCount))
-        filterDisplayOrder = *restored;
-    filterCells = shell_filter_order_state::fitCells(shell_filter_order_state::decodeCells(
-        valueTreeState.state.getProperty(key + ".cells").toString()), activeCount);
-}
-
-void AvaAudioProcessorEditor::storeFilterDisplayOrderToValueTree() noexcept
-{
-    if (audioProcessor.getEqlModuleProcessor() == nullptr)
-        return;
-
-    auto& state = valueTreeState.state;
-    const auto key = AvaAudioProcessor::getEditorFilterDisplayOrderStateKey(
-        audioProcessor.getSelectedCrossoverRange());
-    const auto activeCount = getActiveFilterCount();
-    const auto encodedOrder = shell_filter_order_state::encode(filterDisplayOrder, activeCount);
-    filterCells = shell_filter_order_state::fitCells(filterCells, activeCount);
-    state.setProperty(key + ".cells", shell_filter_order_state::encodeCells(filterCells), nullptr);
-
-    if (encodedOrder.isEmpty())
-        state.removeProperty(key, nullptr);
-    else
-        state.setProperty(key, encodedOrder, nullptr);
 }
 
 void AvaAudioProcessorEditor::restoreEditorStateFromValueTree()
@@ -100,16 +60,13 @@ void AvaAudioProcessorEditor::restoreEditorStateFromValueTree()
 
     refreshHostSlotButtons();
     rebindModuleEditors();
-    restoreFilterDisplayOrderFromValueTree();
+    restoreEqlOrders();
     restoreEditorUiState();
 }
 
-int AvaAudioProcessorEditor::getActiveFilterCount() const noexcept
+void AvaAudioProcessorEditor::restoreEqlOrders()
 {
-    if (const auto* eqlProcessor = audioProcessor.getEqlModuleProcessor())
-        return eqlProcessor->getActiveFilterCount();
-
-    return 0;
+    for (auto& [uid, editor] : eqlEditors) editor->restoreOrder();
 }
 
 bool AvaAudioProcessorEditor::canStoreEditorUiState() const noexcept
@@ -128,17 +85,11 @@ void AvaAudioProcessorEditor::storeEditorUiState()
     const auto put = [&state](const char* name, juce::var value) { state.setProperty(shell_editor_ui::key(name), value, nullptr); };
     put("about.expanded", unitPage == UnitPage::about);
 
-    {
-        // Layout can temporarily clamp the viewport to zero while the page is
-        // rebuilt; only a real scroll should replace the persisted position.
-        if (!layingOutEditor)
-            put("scroll.eql", filterViewport.getViewPositionY());
-        int expanded = -1;
-        for (size_t i = 0; i < filterSections.size(); ++i)
-            if (filterSections[i] != nullptr && filterSections[i]->expanded) expanded = static_cast<int>(i);
-        state.setProperty(shell_editor_ui::key("eql.expanded." + juce::String(static_cast<int>(audioProcessor.getSelectedCrossoverRange()))), expanded, nullptr);
-    }
-
+    // Layout can temporarily clamp the viewport to zero while the page is
+    // rebuilt; only a real scroll should replace the persisted position.
+    if (!layingOutEditor)
+        put("scroll.eql", filterViewport.getViewPositionY());
+    for (auto& [uid, editor] : eqlEditors) editor->storeSelection();
 }
 
 void AvaAudioProcessorEditor::restoreEditorUiState()
@@ -150,8 +101,7 @@ void AvaAudioProcessorEditor::restoreEditorUiState()
         unitPage = bool(get("about.expanded", false)) ? UnitPage::about : UnitPage::main;
     if (routingPanel != nullptr) routingPanel->restoreUiState();
 
-    const auto expanded = static_cast<int>(state.getProperty(shell_editor_ui::key("eql.expanded." + juce::String(static_cast<int>(audioProcessor.getSelectedCrossoverRange()))), -1));
-    enforceSingleExpandedFilterSection(expanded);
+    for (auto& [uid, editor] : eqlEditors) editor->restoreSelection();
     updateSectionStates();
     resized();
     filterViewport.setViewPosition(0, static_cast<int>(get("scroll.eql", 0)));

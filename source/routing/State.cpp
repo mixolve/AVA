@@ -458,6 +458,23 @@ bool isValidTopology(const juce::ValueTree& tree)
     return decode(tree, ignored);
 }
 
+static bool writeValid(juce::ValueTree& tree, const State& state)
+{
+    auto candidate = tree.createCopy();
+    write(candidate, state);
+    if (! isValidTopology(candidate)) return false;
+    write(tree, state);
+    return true;
+}
+
+// The next instance of a group once its first one is taken out.
+static bool stepToNextInGroup(State& state, int& firstId)
+{
+    const auto* first = findNode(state, firstId);
+    firstId = first->serialNext != 0 ? first->serialNext : first->parallelNext;
+    return firstId != 0;
+}
+
 State readState(const juce::ValueTree& tree)
 {
     State state;
@@ -541,11 +558,7 @@ static bool insertParallelAtInstance(juce::ValueTree& tree, const int targetId, 
     const auto id = state.nextInstanceId++;
     state.nodes.push_back({ id, 0, 0, 0 });
     if (! attachParallelAtInstance(state, id, targetId, before)) return false;
-    auto candidate = tree.createCopy();
-    write(candidate, state);
-    if (! isValidTopology(candidate)) return false;
-    write(tree, state);
-    return true;
+    return writeValid(tree, state);
 }
 
 static bool moveParallelAtInstance(juce::ValueTree& tree, const int id, const int targetId, const bool before)
@@ -553,11 +566,7 @@ static bool moveParallelAtInstance(juce::ValueTree& tree, const int id, const in
     State state;
     if (id == targetId || ! decode(tree, state) || ! detachForMove(state, id)
         || ! attachParallelAtInstance(state, id, targetId, before)) return false;
-    auto candidate = tree.createCopy();
-    write(candidate, state);
-    if (! isValidTopology(candidate)) return false;
-    write(tree, state);
-    return true;
+    return writeValid(tree, state);
 }
 
 static bool insertInstanceBefore(juce::ValueTree& tree, const int targetId, const bool parallel)
@@ -622,13 +631,8 @@ static bool moveInstanceAtGroup(juce::ValueTree& tree, const int id, int firstId
     State state;
     if (! decode(tree, state) || findNode(state, firstId) == nullptr || findNode(state, id) == nullptr)
         return false;
-    if (id == firstId)
-    {
-        const auto* first = findNode(state, firstId);
-        firstId = first->serialNext != 0 ? first->serialNext : first->parallelNext;
-        if (firstId == 0)
-            return false;
-    }
+    if (id == firstId && ! stepToNextInGroup(state, firstId))
+        return false;
     if (! detachForMove(state, id))
         return false;
     if (before)
@@ -643,12 +647,7 @@ static bool moveInstanceAtGroup(juce::ValueTree& tree, const int id, int firstId
         source->serialNext = first->groupNext;
         first->groupNext = id;
     }
-    auto candidate = tree.createCopy();
-    write(candidate, state);
-    if (! isValidTopology(candidate))
-        return false;
-    write(tree, state);
-    return true;
+    return writeValid(tree, state);
 }
 
 bool moveInstanceBeforeGroup(juce::ValueTree& tree, const int id, const int firstId)
@@ -712,29 +711,17 @@ bool insertParallelOutsideGroup(juce::ValueTree& tree, const int firstId, const 
     const auto id = state.nextInstanceId++;
     state.nodes.push_back({ id, 0, 0, 0 });
     if (! attachParallelOutsideGroup(state, id, firstId, before)) return false;
-    auto candidate = tree.createCopy();
-    write(candidate, state);
-    if (! isValidTopology(candidate)) return false;
-    write(tree, state);
-    return true;
+    return writeValid(tree, state);
 }
 
 bool moveParallelOutsideGroup(juce::ValueTree& tree, const int id, int firstId, const bool before)
 {
     State state;
     if (! decode(tree, state) || findNode(state, id) == nullptr || findNode(state, firstId) == nullptr) return false;
-    if (id == firstId)
-    {
-        const auto* first = findNode(state, firstId);
-        firstId = first->serialNext != 0 ? first->serialNext : first->parallelNext;
-        if (firstId == 0) return false;
-    }
+    if (id == firstId && ! stepToNextInGroup(state, firstId))
+        return false;
     if (! detachForMove(state, id) || ! attachParallelOutsideGroup(state, id, firstId, before)) return false;
-    auto candidate = tree.createCopy();
-    write(candidate, state);
-    if (! isValidTopology(candidate)) return false;
-    write(tree, state);
-    return true;
+    return writeValid(tree, state);
 }
 
 bool removeInstance(juce::ValueTree& tree, const int instanceId)
@@ -811,12 +798,7 @@ static bool moveInstanceLink(juce::ValueTree& tree,
         return false;
     source->*link = target->*link;
     target->*link = instanceId;
-    auto candidate = tree.createCopy();
-    write(candidate, state);
-    if (! isValidTopology(candidate))
-        return false;
-    write(tree, state);
-    return true;
+    return writeValid(tree, state);
 }
 
 static bool moveInstanceBefore(juce::ValueTree& tree, const int instanceId, const int targetId, const bool parallel)
@@ -825,12 +807,7 @@ static bool moveInstanceBefore(juce::ValueTree& tree, const int instanceId, cons
     if (instanceId == targetId || ! decode(tree, state) || findNode(state, targetId) == nullptr
         || ! detachForMove(state, instanceId) || ! attachBefore(state, instanceId, targetId, parallel))
         return false;
-    auto candidate = tree.createCopy();
-    write(candidate, state);
-    if (! isValidTopology(candidate))
-        return false;
-    write(tree, state);
-    return true;
+    return writeValid(tree, state);
 }
 
 bool moveInstanceSerialBefore(juce::ValueTree& tree, const int instanceId, const int targetId)

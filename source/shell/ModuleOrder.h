@@ -4,6 +4,7 @@
 #include "../modules/dyn/Descriptor.h"
 #include "ModuleStackCore.h"
 #include <juce_core/juce_core.h>
+#include <algorithm>
 #include <array>
 
 namespace module_order
@@ -13,48 +14,39 @@ inline constexpr int eql = 12, dyn = 13, sibil = 14, sat = 15, nst = 16, declick
 inline constexpr int dynSpectral = ava::module_stack::copyOnlyType;
 inline constexpr bool isDyn(int type) { return type == dyn || type == dynSpectral; }
 inline constexpr int shear = 5, ortho = 7;
-inline constexpr bool isChain(int type) { return (type >= 0 && type < eql) || type == sibil || type == sat || type == nst || type == declick || type == lcr || type == mts; }
-// LCR and MTS came after ANA: their types are last, their block indices follow DECLICK.
-inline constexpr int lcrBlock = int(ava::modules::chain::blocks::Id::lcr);
-inline constexpr int chainIndex(int type) { return type >= lcr ? type - (lcr - lcrBlock) : type >= sibil ? type - 2 : type; }
-inline constexpr int fromChain(int index) { return index >= lcrBlock ? index + (lcr - lcrBlock) : index >= eql ? index + 2 : index; }
-using Order = std::array<int, 14>;
-inline constexpr Order defaultOrder {eql,0,1,2,3,4,5,6,7,8,9,10,11,dyn};
+using Order = std::array<int, 13>;
+inline constexpr Order defaultOrder {eql,0,1,2,3,4,5,6,7,8,10,11,dyn};
 struct Description { int id; const char* name; };
-inline constexpr std::array<Description, 22> descriptions {{
-    {0, ava::modules::chain::blocks::descriptions[0].name},
-    {1, ava::modules::chain::blocks::descriptions[1].name},
-    {2, ava::modules::chain::blocks::descriptions[2].name},
-    {3, ava::modules::chain::blocks::descriptions[3].name},
-    {4, ava::modules::chain::blocks::descriptions[4].name},
-    {5, ava::modules::chain::blocks::descriptions[5].name},
-    {6, ava::modules::chain::blocks::descriptions[6].name},
-    {7, ava::modules::chain::blocks::descriptions[7].name},
-    {8, ava::modules::chain::blocks::descriptions[8].name},
-    {9, ava::modules::chain::blocks::descriptions[9].name},
-    {10, ava::modules::chain::blocks::descriptions[10].name},
-    {11, ava::modules::chain::blocks::descriptions[11].name},
-    {eql, ava::modules::eql::displayName},
-    {dyn, ava::modules::dyn::displayName},
-    {sibil, ava::modules::sibil::description.name},
-    {sat, ava::modules::sat::description.name},
-    {nst, ava::modules::nst_drop::description.name},
-    {declick, ava::modules::declick::description.name},
-    {ana, "ANA"},
-    {lcr, ava::modules::lcr::description.name},
-    {mts, ava::modules::mts::description.name},
-    {dynSpectral, ava::modules::dyn::spectralDisplayName}
-}};
-// CMB lives on in MTS: no catalog tile, its cell stays empty.
-inline constexpr int retired = 9;
-using CatalogOrder = std::array<int, descriptions.size()>;
-// Signal-type grouping used by the colour settings.
-inline constexpr CatalogOrder defaultCatalogOrder {
-    0, 1, 4, 6, ortho, shear,  // Matrix: LISTEN, GAINS, PAN, MSBAL, ORT, SHEAR
-    eql, dyn, dynSpectral, sat, sibil, declick, ana,
-    2, 3, 10, 11, 9, 8,
-    nst, lcr, mts
-};
+// The type numbers are saved in projects.
+inline constexpr std::array<int, ava::modules::chain::blocks::count> chainTypes {
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, sibil, sat, nst, declick, lcr, mts };
+inline constexpr int fromChain(int index) { return chainTypes[size_t(index)]; }
+inline constexpr int chainIndex(int type)
+{
+    for (size_t index = 0; index < chainTypes.size(); ++index)
+        if (chainTypes[index] == type) return int(index);
+    return -1;
+}
+inline constexpr bool isChain(int type) { return chainIndex(type) >= 0; }
+inline constexpr auto descriptions = []
+{
+    std::array<Description, chainTypes.size() + 4> result {{
+        {eql, ava::modules::eql::displayName},
+        {dyn, ava::modules::dyn::displayName},
+        {ana, "ANA"},
+        {dynSpectral, ava::modules::dyn::spectralDisplayName}
+    }};
+    for (size_t index = 0; index < chainTypes.size(); ++index)
+        result[index + 4] = { chainTypes[index], ava::modules::chain::blocks::descriptions[index].name };
+    std::sort(result.begin(), result.end(), [](const auto& a, const auto& b) { return a.id < b.id; });
+    return result;
+}();
+inline constexpr const char* name(int type)
+{
+    for (const auto& description : descriptions)
+        if (description.id == type) return description.name;
+    return "";
+}
 // The module picker: fixed columns, top to bottom; -1 ends a column.
 // ANA sits in the bottom cell of the first column, DECLICK in the last column.
 inline constexpr std::array<std::array<int, 10>, 4> pickerColumns {{

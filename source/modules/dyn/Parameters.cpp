@@ -258,7 +258,6 @@ ControlPolicy getControlPolicy(const juce::AudioProcessorValueTreeState& state, 
         && (!suffix.startsWith("corr-") || correlation);
     if (suffix == "mode")
     {
-        result.cellSpan = 1;
         result.title = "MODE";
         result.choices = spectral ? juce::StringArray { "FREQ", "CORR" }
                                   : juce::StringArray { "CMP/CLP", "TRS/SUS" };

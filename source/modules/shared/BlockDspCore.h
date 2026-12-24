@@ -11,7 +11,6 @@
 #include "../msbal/Processor.h"
 #include "../ort/Processor.h"
 #include "../rect/Processor.h"
-#include "../cmb/Processor.h"
 #include "../fshift/Processor.h"
 #include "../vspeed/Processor.h"
 #include "../sibil/Processor.h"
@@ -19,6 +18,7 @@
 #include "../declick/Processor.h"
 #include "../lcr/Processor.h"
 #include "../mts/Processor.h"
+#include "../mts/Comb.h"
 #include "../mts/LowKeeper.h"
 
 #include <array>
@@ -67,7 +67,7 @@ private:
     MsbalProcessor msbal;
     OrthoProcessor ortho;
     RectProcessor rect;
-    CombProcessor comb, staticComb;
+    mts::Comb comb;
     DelayProcessor haas;
     mts::LowKeeper haasLows;
     PhaseProcessor haasShift;

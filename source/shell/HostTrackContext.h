@@ -33,7 +33,6 @@ public:
     void setIHostApplication(Steinberg::FUnknown*) override;
 
     void setTrackName(juce::String name);
-    juce::String getDisplayName() const;
     FxLocation getFxLocation() const;
     // REAPER extensions are resolved only on the message thread.
     void* getReaperApi(const char* name) const;

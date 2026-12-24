@@ -90,6 +90,33 @@ bool isVolumeFilterType(EqlModuleProcessor::FilterType type) noexcept;
 ShelfSlopeBlend mapBellSlopeToBlend(double slope) noexcept;
 ShelfSlopeBlend mapShelfSlopeToBlend(double slope) noexcept;
 ShelfSlopeBlend mapCutSlopeToBlend(EqlModuleProcessor::FilterType type, double slope) noexcept;
+
+// Coefficients come as b0, b1, b2, a0, a1, a2.
+template <typename Section, typename Coefficients>
+void setNormalisedSection(Section& section, const Coefficients& coefficients) noexcept
+{
+    const auto a0 = std::max(1.0e-12, static_cast<double>(coefficients[3]));
+    section.b = { static_cast<double>(coefficients[0]) / a0,
+                  static_cast<double>(coefficients[1]) / a0,
+                  static_cast<double>(coefficients[2]) / a0 };
+    section.a = { static_cast<double>(coefficients[4]) / a0,
+                  static_cast<double>(coefficients[5]) / a0 };
+}
+
+template <typename Cascade>
+void clearUnusedSections(Cascade& filter) noexcept
+{
+    for (auto index = static_cast<size_t>(filter.stageCount); index < filter.sections.size(); ++index)
+        filter.sections[index].setIdentity();
+}
+
+template <typename Cascade>
+void scaleCascade(Cascade& filter, const double gain) noexcept
+{
+    for (auto& coefficient : filter.sections[0].b)
+        coefficient *= gain;
+}
+
 double computeButterworthStageQ(int biquadStageIndex, int order) noexcept;
 double computeDesignFrequency(double displayedFrequency, double sampleRate) noexcept;
 double mapBandwidthToShelfShape(double octaveBandwidth) noexcept;

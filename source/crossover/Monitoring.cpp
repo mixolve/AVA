@@ -179,6 +179,5 @@ void CrossoverModuleComponent::updateRangeNavigation()
 
 bool CrossoverModuleComponent::revealCrossoverTarget(const juce::Component* target)
 {
-    if (crossoverSettingsControls != nullptr && crossoverSettingsControls->revealTarget(target)) return true;
-    return false;
+    return crossoverSettingsControls != nullptr && crossoverSettingsControls->revealTarget(target);
 }

@@ -84,7 +84,8 @@ inline std::optional<Decoded> decode(const juce::String& serialized, size_t expe
             const int uid = exactInteger(entry, "id");
             const int type = exactInteger(entry, "type");
             const int created = exactInteger(entry, "created");
-            if (type < 0 || type >= typeCount || created < 1 || created > maximumSavedSerial
+            if (!typeExists(type)) continue;
+            if (created < 1 || created > maximumSavedSerial
                 || (uid < originalCount && (uid != originalUid(type) || created != 1))
                 || (uid >= originalCount && uid >= result.nextUid)
                 || !slotData->getProperty("enabled").isBool()
@@ -128,21 +129,20 @@ inline std::optional<Decoded> decode(const juce::String& serialized, size_t expe
         result.lastCreated.push_back(counters);
     }
 
-    if (copies->size() != int(result.copies.size()))
-        return std::nullopt;
     std::set<int> decoded;
     for (const auto& entry : *copies)
     {
         const int uid = exactInteger(entry, "id");
         const auto* object = entry.getDynamicObject();
         const auto found = result.copies.find(uid);
-        if (object == nullptr || found == result.copies.end() || !decoded.insert(uid).second)
-            return std::nullopt;
+        if (found == result.copies.end()) continue;
+        if (object == nullptr || !decoded.insert(uid).second) return std::nullopt;
         const auto saved = object->getProperty("state");
         auto& bytes = found->second.state;
         if (saved.isString() && !bytes.fromBase64Encoding(saved.toString()))
             bytes.reset();
     }
+    if (decoded.size() != result.copies.size()) return std::nullopt;
     return result;
 }
 }

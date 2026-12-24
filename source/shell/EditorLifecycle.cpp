@@ -1,4 +1,4 @@
-#include "EqlCopyEditor.h"
+#include "EqlEditor.h"
 #include "ModuleCatalog.h"
 #include "Editor.h"
 #include "ControlMenu.h"
@@ -6,7 +6,6 @@
 #include "ControlHelp.h"
 #include "EditorStateSchema.h"
 #include "LookAndFeel.h"
-#include "FilterSection.h"
 #include "../crossover/Editor.h"
 #include "../routing/Panel.h"
 #include "OscPanel.h"
@@ -33,14 +32,13 @@ AvaAudioProcessorEditor::~AvaAudioProcessorEditor()
         removeMouseListener(hostStateActionTracker.get());
         hostStateActionTracker.reset();
     }
-    cancelFilterDrag();
     audioProcessor.removeContentEditor(this);
     commitPendingHistorySnapshot(true);
     unregisterParameterListeners();
     storeEditorUiState();
     stopTimer();
     pinnedRoutingViewport.onViewChanged = {};
-    quickAccessViewport.onViewChanged = {};
+    dockViewport.onViewChanged = {};
     pinnedRoutingViewport.setViewedComponent(nullptr, false);
     if (hostSlotMoveSourceIndex >= 0) cancelHostSlotMove();
     linkingViewport.onViewChanged = {};
@@ -127,6 +125,9 @@ void AvaAudioProcessorEditor::timerCallback()
             scheduleModuleControlsRefresh(true);
     }
 
+    if (moduleCatalog != nullptr && moduleCatalog->isShowing() && !bandChanged && !modelChanged)
+        moduleCatalog->refreshBypassedNames([this, band = audioProcessor.getSelectedCrossoverRange()](int uid)
+            { return audioProcessor.isModuleSlotBypassed(band, uid); });
     updateInstanceScrollLabel();
     const auto clipEventCount = audioProcessor.getRoutingOwner().getGlobalClipEventCount();
     const auto now = juce::Time::getMillisecondCounter();
@@ -161,7 +162,7 @@ void AvaAudioProcessorEditor::timerCallback()
             instanceClipCountControl->setText(count, juce::dontSendNotification);
         instanceClipCountControl->setStatusActivity(audioProcessor.isInstanceClipActive(now));
     }
-    syncQuickAccessControls();
+    syncDockControls();
 
     if (auto* blockChainEditor = dynamic_cast<CrossoverModuleComponent*>(blockChainModuleEditor.get()); blockChainEditor != nullptr && filterViewport.isVisible())
         blockChainEditor->refreshExternalState();
@@ -327,7 +328,7 @@ bool AvaAudioProcessorEditor::keyPressed(const juce::KeyPress& key)
     {
         if (hasViewportPage()) { closeViewportPage(); return true; }
         if (splitsOpen) { toggleSplits(); return true; }
-        if (presetsOpen) { togglePresets(); return true; }
+        if (presetsOpen) { closePresets(); return true; }
         if (pendingModuleCell < 0) return false;
         closeModulePicker();
         return true;

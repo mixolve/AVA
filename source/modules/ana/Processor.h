@@ -198,7 +198,6 @@ public:
     std::array<float, ana::dsp::ScopCrossover::numBands> getScopBandHeightWeights() const noexcept;
     int getScopSingleViewBand() const noexcept;
     bool isScopFullSourceView() const noexcept;
-    void setCorrMode(int);
     void constrainCorrRangeForMode(int);
     void setScopBandHeightWeights(const std::array<float, ana::dsp::ScopCrossover::numBands>&);
     void setScopSingleViewBand(int);
@@ -232,6 +231,7 @@ public:
     ana::lvls::LvlsProcessor& getLvlsProcessor() noexcept { return lvlsProcessor; }
     ana::MultibandScop& getMultibandScop() noexcept { return multibandScop; }
 private:
+    double getTimeMilliseconds(bool noteBased, const char* noteId, const char* timeId, double fallback) const noexcept;
     // These controls have model-side consequences in addition to the APVTS
     // value itself. A fixed bitset lets automation defer UI/REAPER work without
     // allocating a queue or executing it inside a parameter callback.

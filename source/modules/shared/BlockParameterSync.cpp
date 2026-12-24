@@ -51,7 +51,6 @@ ava::modules::chain::dsp::DspCore::Parameters BlockChainProcessor::readCrossover
     parameters.msbal.active = active(Id::balance);
     parameters.ortho.active = active(Id::ortho);
     parameters.rect.active = active(Id::rect);
-    parameters.comb.active = active(Id::comb);
     parameters.shift.active = active(Id::shift);
     parameters.varispeed.active = active(Id::varispeed);
     for(size_t i=0;i<parameters.gain.gainBypass.size();++i)
@@ -168,12 +167,11 @@ ava::modules::chain::dsp::DspCore::Parameters BlockChainProcessor::readCrossover
     mts.window = juce::roundToInt(loadFloat(ParameterSlot::mtsWindow));
     mts.overlap = juce::roundToInt(loadFloat(ParameterSlot::mtsOverlap));
     mts.protectHz = loadFloat(ParameterSlot::mtsProtect);
-    // MTS STATIC runs the comb with the same knobs as the former CMB module.
     mts.protectTopHz = loadFloat(ParameterSlot::mtsProtectTop);
-    parameters.staticComb = parameters.comb;
-    parameters.staticComb.active = active(Id::mts) && mts.type == 0 && mts.mode == 1;
-    parameters.staticComb.protectHz = loadFloat(ParameterSlot::mtsProtect);
-    parameters.staticComb.protectTopHz = loadFloat(ParameterSlot::mtsProtectTop);
+    // STATIC + LEVEL is the comb.
+    parameters.comb.active = active(Id::mts) && mts.type == 0 && mts.mode == 1;
+    parameters.comb.protectHz = loadFloat(ParameterSlot::mtsProtect);
+    parameters.comb.protectTopHz = loadFloat(ParameterSlot::mtsProtectTop);
     // STATIC + PHASE is Haas: the DELAY delays without their common knob.
     parameters.haas.active = active(Id::mts) && mts.type == 0 && mts.mode == 0;
     parameters.haas.leftDelayMs = loadBool(ParameterSlot::mtsHaasLeftBypass) ? 0.0f : loadFloat(ParameterSlot::mtsHaasLeft);

@@ -46,17 +46,13 @@ public:
         const char* suffix = "";
         const char* label = "";
         int decimals = 2;
-        const char* modeSuffix = "";
-        bool hasTopGap = true;
-        int sourceRangeIndex = -1;
-        int controlsInRow = 1;
-        bool startNewControlRow = false;
+        const char* flipSuffix = "";      // ORTHO INFO reads this parameter too
+        bool startsLine = false;
+        bool lastColumn = false;
+        int cellSpan = 1;
         int blockIndex = -1;
-        const char* menuSuffix = nullptr; // a setting behind the tile's MENU button
+        const char* menuSuffix = nullptr; // a setting shown in the menu of this control
         const char* menuLabel = nullptr;
-        const char* secondSuffix = nullptr; // a second setting in the same tile
-        const char* secondLabel = nullptr;
-        int secondDecimals = 2;
     };
 
     struct Config
@@ -81,9 +77,7 @@ public:
         std::function<std::unique_ptr<juce::Component>(size_t,const juce::String&)> makeCustomControl;
         std::function<ava::modules::parameters::ControlPolicy(size_t, const juce::String&)> getControlPolicy;
         int crossoverDecimals = 0;
-        bool showCrossoverControls = true;
-        bool showCrossoverNavigation = true;
-        bool showCrossoverSolo = true;
+        bool ownsCrossover = false; // splits, band choice and band solos
         std::function<void()> onPageChanged;
         std::function<void()> onSplitsRequested;
         std::function<juce::StringArray()> getNoteChoices;
@@ -102,9 +96,8 @@ public:
     void refreshExternalState();
     void refreshRangeControls();
     LocalContinuousControl* configureModuleScrollTile(const juce::String& title, const ModuleActions& actions);
-    std::vector<juce::Component*> getMainControls();
-    std::array<juce::Component*, 2> getMainSyncControls() const;
-    InstanceMainRows getInstanceMainRows() const;
+    std::vector<juce::Component*> getBandControls() const;
+    InstanceControls getInstanceControls() const;
     std::vector<juce::Component*> getSplitControls() const;
     std::vector<std::pair<int, juce::Component*>> independentBlocks(juce::Component& parent, int width);
     int getPreferredHeight() const noexcept;
@@ -130,9 +123,8 @@ private:
     void updateRangeNavigation();
     void updateSoloState();
     void updatePageVisibility();
-    void updatePageViewport();
+    void layoutPage();
     CrossoverModulePage* getCurrentPageComponent() const noexcept;
-    int getCurrentPagePreferredHeight() const noexcept;
     size_t getActiveSplitCount() const;
     size_t getActiveRangeCount() const;
     bool setParameterNormalisedValue(juce::RangedAudioParameter& parameter, float normalisedValue);
@@ -170,12 +162,8 @@ private:
     juce::RangedAudioParameter* activeSplitCountParameter = nullptr;
     std::array<std::unique_ptr<CrossoverModulePage>, numRanges> rangePages;
     std::unique_ptr<CrossoverSettingsControls> crossoverSettingsControls;
-    UiScrollViewport pageViewport;
-    std::unique_ptr<LocalContinuousControl> pageScroll;
     bool uiStateLoaded = false;
-    bool pageScrollRestored = false;
     size_t visibleRangeIndex = 0;
-    int restoredPageScrollY = 0;
     juce::String uiStateSignature;
     std::array<bool, numRanges> manualSoloMask {};
     bool autoSoloEnabled = false;
