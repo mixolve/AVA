@@ -127,10 +127,13 @@ void AnaCorrView::paint(juce::Graphics& graphics)
                                                        ana::corr::defaultHighCoefficient));
     const auto zeroY = plotBounds.getBottom() - juce::jlimit(0.0f, 1.0f,
         (0.0f - lowRange) / (highRange - lowRange)) * plotBounds.getHeight();
-    drawCorr(graphics, primaryCorr, plotBounds, lowFrequency, highFrequency,
-                    lowRange, highRange, sampleRate, fftSize,
-                    primaryColour,
-                    primaryColour.withAlpha(graphOpacity));
+    const auto* firstGraph = processor.getRawParameterValue(
+        AnaModuleProcessor::corrFirstGraphParameterId);
+    if (firstGraph == nullptr || firstGraph->load(std::memory_order_relaxed) >= 0.5f)
+        drawCorr(graphics, primaryCorr, plotBounds, lowFrequency, highFrequency,
+                        lowRange, highRange, sampleRate, fftSize,
+                        primaryColour,
+                        primaryColour.withAlpha(graphOpacity));
 
     const auto* secondGraph = processor.getRawParameterValue(
         AnaModuleProcessor::corrSecondGraphParameterId);

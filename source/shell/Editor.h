@@ -108,10 +108,10 @@ struct EqlEmptyCells
 class DockSlotContent final : public juce::Component
 {
 public:
-    int countFittingSlots(int length) const
+    int countFittingSlots(int length, int slot = 0) const
     {
         const auto gap = getUiGap(*this);
-        return (length + gap) / (getSquareControlSize(*this) + gap);
+        return (length + gap) / ((slot > 0 ? slot : getSquareControlSize(*this)) + gap);
     }
 
     void layoutTrailingSlots(int occupied, int visibleLength, int minimumSlots = 0, bool vertical = false,
@@ -119,13 +119,14 @@ public:
     {
         const auto side = getSquareControlSize(*this);
         const auto gap = getUiGap(*this);
-        const auto step = side + gap;
         const auto height = cellHeight > 0 ? cellHeight : side;
-        const auto count = juce::jmax(occupied, minimumSlots, countFittingSlots(visibleLength));
+        const auto along = vertical ? height : side;
+        const auto step = along + gap;
+        const auto count = juce::jmax(occupied, minimumSlots, countFittingSlots(visibleLength, along));
         std::vector<juce::Rectangle<int>> slots;
         slots.reserve(size_t(count - occupied));
         for (int index = occupied; index < count; ++index)
-            slots.push_back(vertical ? juce::Rectangle<int>(0, index * step, side, side)
+            slots.push_back(vertical ? juce::Rectangle<int>(0, index * step, side, height)
                                      : juce::Rectangle<int>(index * step, 0, side, height));
         setEmptySlots(std::move(slots));
         const auto length = juce::jmax(visibleLength, count * step - gap);
@@ -133,6 +134,23 @@ public:
     }
 
     const std::vector<juce::Rectangle<int>>& getEmptySlots() const noexcept { return emptySlots; }
+    std::function<void()> onEmptyClick; // a click on a free cell
+    bool isClickableAt(juce::Point<int> point) const
+    {
+        return onEmptyClick && std::any_of(emptySlots.begin(), emptySlots.end(),
+            [point](const auto& slot) { return slot.contains(point); });
+    }
+    void mouseMove(const juce::MouseEvent& event) override
+    {
+        setMouseCursor(isClickableAt(event.getPosition()) ? juce::MouseCursor::PointingHandCursor
+                                                          : juce::MouseCursor::NormalCursor);
+    }
+    // The tiles standing here inherit the cursor of this component.
+    void mouseExit(const juce::MouseEvent&) override { setMouseCursor(juce::MouseCursor::NormalCursor); }
+    void mouseUp(const juce::MouseEvent& event) override
+    {
+        if (!event.mouseWasDraggedSinceMouseDown() && isClickableAt(event.getPosition())) onEmptyClick();
+    }
 
     void setEmptySlots(std::vector<juce::Rectangle<int>> slots)
     {
@@ -222,6 +240,10 @@ public:
     int layoutModuleControls(juce::Rectangle<int> bounds, std::span<const ModuleControlItem> controls);
     void disableModuleScroll();
     void syncScrollControl();
+    // A horizontal row that scrolls like the columns: drag and wheel move it
+    // smoothly, only a click turns a whole page.
+    void setColumnGaps(int top, int between) noexcept { topGapOverride = top; gapOverride = between; }
+    void useViewportScroll();
 
     DockSlotContent content;
     ControlStripViewport viewport;
@@ -230,8 +252,10 @@ private:
     void scrollToPosition();
     // A row with a scroll tile turns by whole pages: these are their left edges.
     std::vector<int> pageStarts { 0 };
+    bool viewportScroll = false;
     // Cell height and gap of a sidebar column.
     int columnStride = 0, columnGap = 0;
+    int topGapOverride = 0, gapOverride = 0; // a column's own gaps, when set
     int getPage() const noexcept;
     void showPage(int page);
     void layoutRow(juce::Rectangle<int> bounds, std::span<juce::Component* const> controls,
@@ -293,7 +317,7 @@ public:
     void toggleParameterLink(juce::Component& component);
     void renameParameterLink(int group);
     void addParameterLink();
-    void removeParameterLink();
+    void removeParameterLink(int group);
     void dragParameterLink(int cell, const juce::MouseEvent&, bool released);
     void refreshQuickAccessControls();
     void openAnaSnapshotsPage(juce::Component& panel);
@@ -510,17 +534,6 @@ private:
     UiScrollViewport filterViewport;
     BackgroundClickComponent moduleContent;
     QuickAccessStrip quickAccessStrip;
-    struct DockControls final : juce::Component
-    {
-        DockControls();
-        void resized() override;
-        InternalControlButton collapse {"dock-collapse", InternalControlButton::Mode::toggle};
-        InternalControlButton vertical {"dock-vertical", InternalControlButton::Mode::toggle};
-        InternalControlButton add {"dock-link-add", InternalControlButton::Mode::action};
-        InternalControlButton del {"dock-link-del", InternalControlButton::Mode::action};
-        void setLinkMode(bool links) { if (linkMode == links) return; linkMode = links; resized(); }
-        bool linkMode = false;
-    } dockControls;
     void dragDockControl(juce::Component&, const juce::MouseEvent&, bool released);
     std::shared_ptr<juce::MouseListener> bindDockNameDrag(juce::Component&);
     UiScrollViewport quickAccessViewport;

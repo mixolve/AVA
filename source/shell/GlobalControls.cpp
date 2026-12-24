@@ -92,7 +92,7 @@ void AvaAudioProcessorEditor::setupShellControls()
         const auto size = unitDockSizeControl->getSelectedChoiceIndex() + 1;
         getRootWindowState().setProperty(shell_editor_ui::key("dock_count"), size, nullptr);
     };
-    unitDockSizeControl->setBottomActions({{"HIDE",
+    unitDockSizeControl->setBottomActions({{"HID",
         [safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this)]
         {
             // A pinned DOCK can also be clicked in compact mode. Expand first
@@ -108,7 +108,23 @@ void AvaAudioProcessorEditor::setupShellControls()
                 host->getWindowGeometryState().setProperty(key, hide, nullptr);
             });
         },
-        [this] { return bool(getWindowGeometryState().getProperty(shell_editor_ui::key("dock_hidden"), false)); }}});
+        [this] { return bool(getWindowGeometryState().getProperty(shell_editor_ui::key("dock_hidden"), false)); }},
+        {"VRT", [safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this)]
+        {
+            // Kept while the window is expanded and applied by the compact DOCK.
+            juce::MessageManager::callAsync([safe]
+            {
+                if (safe == nullptr) return;
+                auto* host = safe->getNavigationHost();
+                const auto key = shell_editor_ui::key("dock_vertical");
+                const bool vertical = !bool(host->getWindowGeometryState().getProperty(key, false));
+                host->getWindowGeometryState().setProperty(key, vertical, nullptr);
+                if (!host->isDockOnly()) return;
+                host->applyDockWindowSize(getEditorWidth(*host), host->getMinimumEditorHeight());
+                host->resized();
+            });
+        },
+        [this] { return bool(getWindowGeometryState().getProperty(shell_editor_ui::key("dock_vertical"), false)); }}});
     unitMainRow.content.addAndMakeVisible(*unitDockSizeControl);
 
 

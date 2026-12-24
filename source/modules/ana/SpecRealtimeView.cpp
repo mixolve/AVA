@@ -213,6 +213,8 @@ void AnaRealtimeSpecView::paint(juce::Graphics& graphics)
     const auto secondColour = readGraphColour(processor,
         AnaModuleProcessor::specSecondGraphColourParameterId, ana::ui::defaultSecondGraphColourIndex);
     const auto graphOpacity = readGraphOpacity(processor);
+    const auto* firstGraph = processor.getRawParameterValue(AnaModuleProcessor::specFirstGraphParameterId);
+    const auto drawFirstGraph = firstGraph == nullptr || firstGraph->load(std::memory_order_relaxed) >= 0.5f;
     const auto copySpectra = [&] (const ana::spec::SpecProcessor& spec)
     {
         spec.copySpectrum(firstChannel, firstType, primarySpec, fftSize);
@@ -244,7 +246,8 @@ void AnaRealtimeSpecView::paint(juce::Graphics& graphics)
         graphics.fillRect(plotBounds.getX(), upperBounds.getBottom(), plotBounds.getWidth(), dividerHeight);
         drawSpec(processor, graphics, secondarySpec, fftSize, sampleRate, lowerBounds,
                      secondColour, secondColour.withAlpha(graphOpacity));
-        drawSpec(processor, graphics, primarySpec, fftSize, sampleRate, upperBounds,
+        if (drawFirstGraph)
+            drawSpec(processor, graphics, primarySpec, fftSize, sampleRate, upperBounds,
                      firstColour, firstColour.withAlpha(graphOpacity));
     }
     else
@@ -264,7 +267,8 @@ void AnaRealtimeSpecView::paint(juce::Graphics& graphics)
         if (drawSecondGraph)
             drawSpec(processor, graphics, secondarySpec, fftSize, sampleRate, plotBounds,
                          secondColour, secondColour.withAlpha(graphOpacity));
-        drawSpec(processor, graphics, primarySpec, fftSize, sampleRate, plotBounds,
+        if (drawFirstGraph)
+            drawSpec(processor, graphics, primarySpec, fftSize, sampleRate, plotBounds,
                      firstColour, firstColour.withAlpha(graphOpacity));
     }
 

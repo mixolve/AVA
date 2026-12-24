@@ -415,15 +415,21 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
             && bool(getWindowGeometryState().getProperty(shell_editor_ui::key("dock_vertical"), false));
         viewport_scroll::step(activeDockViewport(),
             vertical ? viewport_scroll::Axis::vertical : viewport_scroll::Axis::horizontal,
-            direction, *quickAccessScrollControl);
+            direction, *quickAccessScrollControl,
+            vertical ? viewport_scroll::Cells {tileHeightForRows(2) + uiGap, uiGap} : viewport_scroll::Cells {});
     };
     quickAccessViewport.onViewChanged = [this] { syncQuickAccessScrollControl(); };
     linkViewport.onViewChanged = [this] { syncQuickAccessScrollControl(); };
-    quickAccessScrollControl->setBottomComponent(dockControls);
+    quickAccessScrollControl->getProperties().set("tileRows", 2);
+    quickAccessScrollControl->getProperties().set("menuOnlyFooter", true);
     quickAccessScrollControl->getProperties().set("middleActionsInName", true);
     quickAccessScrollControl->setMiddleActions({
-        {"DCK", [this] { showDockTab(false); }, [this] { return !linkNavigation; },
-         -1, false, {}, false, "Shows the docked controls"},
+        {"DCK", [this]
+         {
+             if (juce::ModifierKeys::getCurrentModifiers().isCtrlDown()) setDockOnly(!isDockOnly());
+             else showDockTab(false);
+         }, [this] { return !linkNavigation; },
+         -1, false, {}, false, "Shows the docked controls. Ctrl+click: compact dock"},
         {"PLK", [this] { showDockTab(true); }, [this] { return linkNavigation; },
          -1, false, {}, false, "Link groups; ctrl+click a value: +, then -, then off"}});
     quickAccessStrip.addAndMakeVisible(*quickAccessScrollControl);
@@ -431,24 +437,6 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     // mirrored dock controls use their ordinary neutral frame and rail.
     quickAccessContent.getProperties().set("suppressManualSelectionHighlight", true);
     quickAccessStrip.getProperties().set("foregroundOccluder", true);
-    dockControls.add.onClick = [this] { addParameterLink(); };
-    dockControls.del.onClick = [this] { removeParameterLink(); };
-    dockControls.collapse.onClick = [this] { setDockOnly(dockControls.collapse.getToggleState()); };
-    dockControls.vertical.onClick = [this]
-    {
-        auto* root = this;
-        while (auto* parent = root->findParentComponentOfClass<AvaAudioProcessorEditor>()) root = parent;
-        if (!root->isDockOnly())
-        {
-            dockControls.vertical.setToggleState(false, juce::dontSendNotification);
-            return;
-        }
-        const bool vertical = dockControls.vertical.getToggleState();
-        root->getWindowGeometryState().setProperty(shell_editor_ui::key("dock_vertical"), vertical, nullptr);
-        const auto width = getEditorWidth(*root);
-        root->applyDockWindowSize(width, root->getMinimumEditorHeight());
-        root->resized();
-    };
     pinnedRoutingScrollControl->getProperties().set("middleActionsInName", true);
     pinnedRoutingScrollControl->setMiddleActions({
         {"INS", [this] { showPinnedTab(false); }, [this] { return !unitNavigation; },

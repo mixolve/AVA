@@ -37,12 +37,16 @@ public:
     // With a menu value, MENU shares the footer with BP instead of hiding it.
     bool keepsIndicatorsInFooter() const noexcept { return menuValue != nullptr; }
     void mirrorBottomActions(const ParameterField& source);
+    // Another control whose value this one also shows in the MENU cell.
+    void addMenuValue(ParameterField& value) { linkedMenuValues.emplace_back(&value); }
+    const std::vector<juce::Component::SafePointer<ParameterField>>& getLinkedMenuValues() const noexcept { return linkedMenuValues; }
     // What the MENU page holds, for the MENU cell in the top left corner.
     struct MenuItem
     {
         juce::String caption, help;
         std::function<void()> click;
         std::function<bool()> active, enabled;
+        std::function<juce::String()> title {}; // a name that changes with the state
     };
     std::vector<MenuItem> getMenuItems();
     ParameterField* getMenuField() const noexcept { return menuValue.get(); }
@@ -120,6 +124,7 @@ private:
     int bottomIndicatorSize = 8;
     AccessoryButton* bottomAccessory = nullptr;
     std::vector<juce::Component::SafePointer<juce::Button>> menuButtons;
+    std::vector<juce::Component::SafePointer<ParameterField>> linkedMenuValues;
     juce::Component::SafePointer<juce::Component> bottomComponent;
     std::unique_ptr<ParameterField> ownedBottomValue, secondBottomValue;
     std::vector<std::unique_ptr<juce::Button>> bottomActions;

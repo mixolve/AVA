@@ -168,6 +168,8 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks()
             }
         return std::vector<int>(controls.size(), tileHeightForRows(1));
     };
+    unitMainRow.setColumnGaps(sidebarTopGap, sidebarGap);
+    instanceMainRow.setColumnGaps(sidebarTopGap, sidebarGap);
     const auto unitHeights = nameOnly(unitControls);
     unitMainRow.layoutInline(unitMainContent.getLocalBounds(), unitControls, true, {}, unitHeights);
 

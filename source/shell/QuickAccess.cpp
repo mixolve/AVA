@@ -822,35 +822,8 @@ void AvaAudioProcessorEditor::syncQuickAccessScrollControl()
         && bool(getWindowGeometryState().getProperty(shell_editor_ui::key("dock_vertical"), false));
     const auto& shown = activeDockViewport();
     viewport_scroll::sync(*quickAccessScrollControl, shown,
-        vertical ? viewport_scroll::Axis::vertical : viewport_scroll::Axis::horizontal);
-}
-
-AvaAudioProcessorEditor::DockControls::DockControls()
-{
-    setInterceptsMouseClicks(false, true);
-    collapse.setTitle("Collapse or expand dock");
-    collapse.setButtonText("CMP");
-    vertical.setTitle("Vertical dock");
-    vertical.setButtonText("VRT");
-    addAndMakeVisible(collapse);
-    addAndMakeVisible(vertical);
-    add.setTitle("Add link group");
-    add.setButtonText("ADD");
-    del.setTitle("Delete link group");
-    del.setButtonText("DEL");
-    addChildComponent(add);
-    addChildComponent(del);
-}
-
-void AvaAudioProcessorEditor::DockControls::resized()
-{
-    const auto bounds = getLocalBounds();
-    vertical.setVisible(!linkMode); collapse.setVisible(!linkMode);
-    add.setVisible(linkMode); del.setVisible(linkMode);
-    for (auto* button : { &vertical, &add })
-        button->setBounds(controlStripCell(bounds, 0, 2));
-    for (auto* button : { &collapse, &del })
-        button->setBounds(controlStripCell(bounds, 1, 2));
+        vertical ? viewport_scroll::Axis::vertical : viewport_scroll::Axis::horizontal,
+        vertical ? viewport_scroll::Cells {tileHeightForRows(2) + uiGap, uiGap} : viewport_scroll::Cells {});
 }
 
 void AvaAudioProcessorEditor::layoutQuickAccessStrip()
@@ -879,13 +852,16 @@ void AvaAudioProcessorEditor::layoutQuickAccessStrip()
     const auto count = isDockOnly() ? configuredCount : viewportControlColumns;
     // The DCK tile, then the pinned controls.
     const auto visibleSlots = count + (isDockOnly() ? 1 : 0);
-    const auto visibleLength = visibleSlots * side + (visibleSlots - 1) * gap;
-    const juce::Rectangle<int> strip(0, layoutHeight - height,
-        visibleLength + 2 * inset, height);
+    const auto line = tileHeightForRows(2);
+    const auto along = vertical ? line : side; // a tile's length along the dock
+    const auto visibleLength = visibleSlots * along + (visibleSlots - 1) * gap;
+    const auto thickness = vertical ? side + 2 * gap : height;
+    const juce::Rectangle<int> strip(0, layoutHeight - thickness,
+        visibleLength + 2 * inset, thickness);
     const auto dockBounds = strip.reduced(inset);
     quickAccessStrip.setBounds(rotate(strip));
-    const auto scrollStep = side + gap;
-    const auto scrollBounds = rotate(dockBounds.withWidth(side));
+    const auto scrollStep = along + gap;
+    const auto scrollBounds = rotate(dockBounds.withWidth(along));
     const auto viewportBounds = rotate(dockBounds.withTrimmedLeft(scrollStep));
     const auto toStrip = [this](juce::Rectangle<int> bounds)
     {
@@ -904,11 +880,16 @@ void AvaAudioProcessorEditor::layoutQuickAccessStrip()
         linkViewport.setBounds(cells);
         const auto groups = parameterLinks->count();
         const auto length = vertical ? cells.getHeight() : cells.getWidth();
-        linkSlotContent.layoutTrailingSlots(groups, length, 0, vertical);
+        // A full page of groups gets an empty one after it, to add more there.
+        const auto fit = juce::jmax(1, linkSlotContent.countFittingSlots(length, along));
+        const auto cellsShown = groups < ParameterLinks::groupCount ? (groups / fit + 1) * fit : 0;
+        linkSlotContent.layoutTrailingSlots(groups, length, cellsShown, vertical, line);
+        if (isDockOnly() || groups >= ParameterLinks::groupCount) linkSlotContent.onEmptyClick = nullptr;
+        else linkSlotContent.onEmptyClick = [this] { addParameterLink(); };
         for (int group = 0; group < ParameterLinks::groupCount; ++group)
         {
             auto& cell = *parameterLinks->cells[size_t(group)];
-            cell.setBounds(vertical ? 0 : group * (side + gap), vertical ? group * (side + gap) : 0, side, side);
+            cell.setBounds(vertical ? 0 : group * (side + gap), vertical ? group * (line + gap) : 0, side, line);
             cell.setVisible(group < groups);
         }
         const auto maximum = juce::jmax(0, (vertical ? linkSlotContent.getHeight() : linkSlotContent.getWidth()) - length);
@@ -916,19 +897,17 @@ void AvaAudioProcessorEditor::layoutQuickAccessStrip()
                                      vertical ? juce::jmin(maximum, linkViewport.getViewPositionY()) : 0);
     }
 
-    dockControls.vertical.setEnabled(isDockOnly());
-    dockControls.setLinkMode(linkNavigation && !isDockOnly());
     const auto occupied = int(quickAccessItems.size());
     // The configured count is the collapsed size; expanded, cells follow the pinned controls
     // and empty ones only fill the width.
     quickAccessContent.layoutTrailingSlots(occupied,
         vertical ? viewportBounds.getHeight() : viewportBounds.getWidth(),
-        isDockOnly() ? configuredCount : 0, vertical);
-    const auto step = side + gap;
+        isDockOnly() ? configuredCount : 0, vertical, line);
+    const auto step = along + gap;
     if (vertical)
     {
         for (size_t i = 0; i < quickAccessItems.size(); ++i)
-            if (auto* control = quickAccessItems[i].control.get()) control->setBounds(0, int(i) * step, side, side);
+            if (auto* control = quickAccessItems[i].control.get()) control->setBounds(0, int(i) * step, side, line);
         const auto actualLength = juce::jmax(0, occupied * step - gap);
         if (actualLength <= quickAccessViewport.getHeight()) quickAccessViewport.setViewPosition(0, 0);
         else quickAccessViewport.setViewPosition(0, juce::jlimit(0,
@@ -942,7 +921,7 @@ void AvaAudioProcessorEditor::layoutQuickAccessStrip()
     const auto width = quickAccessContent.getWidth();
     for (size_t index = 0; index < quickAccessItems.size(); ++index)
         if (auto* control = quickAccessItems[index].control.get())
-            control->setBounds(int(index) * step, 0, side, side);
+            control->setBounds(int(index) * step, 0, side, line);
 
     const auto actualLength = juce::jmax(0, occupied * step - gap);
     quickAccessViewport.setViewPosition(
@@ -1621,6 +1600,8 @@ void AvaAudioProcessorEditor::refreshQuickAccessControls()
             if (auto* accessory = dynamic_cast<AccessoryButton*>(child))
                 accessory->getProperties().set("independentDockSelection", false);
         copy->getProperties().set("quickAccessSelectionKey", prefix + id);
+        copy->getProperties().set("tileRows", 2);
+        copy->getProperties().set("menuOnlyFooter", true);
         quickAccessContent.addAndMakeVisible(*copy);
         auto nameDrag = bindDockNameDrag(*copy);
         quickAccessItems.push_back({ id, juce::Component::SafePointer<juce::Component>(source),
@@ -2028,6 +2009,8 @@ void AvaAudioProcessorEditor::ensureParameterLinks()
         cell->setBypassIndicatorVisible(false);
         cell->setPermanentFooterActions(true);
         cell->getProperties().set("disableDockSelection", true);
+        cell->getProperties().set("tileRows", 2);
+        cell->getProperties().set("menuOnlyFooter", true);
         cell->getProperties().set("controlHelp", "Name: picks the group, drag to reorder. Value: moves every member");
         // The name picks the group that ctrl+click on names adds to.
         cell->getProperties().set("namePicked", true);
@@ -2037,6 +2020,7 @@ void AvaAudioProcessorEditor::ensureParameterLinks()
         const auto edit = [this, group](auto change)
         {
             auto& links = *parameterLinks;
+            if (!juce::isPositiveAndBelow(group, links.count())) return;
             change(links, group);
             links.store(getDisplayedUnitView()->audioProcessor.getRoutingOwner());
             syncParameterLinkCells();
@@ -2045,16 +2029,20 @@ void AvaAudioProcessorEditor::ensureParameterLinks()
         cell->setNameAction([edit] { edit([](ParameterLinks& links, int index)
             { ParameterLinks::object(links.data)->setProperty("active", index); }); });
         cell->setBottomActions({
-            {"RN", [this, group] { renameParameterLink(group); }, {},
+            {"RENAME", [this, group] { renameParameterLink(group); }, {},
              -1, false, {}, false, "Renames this group"},
             {"BP", [edit] { edit([](ParameterLinks& links, int index)
                   {
                       auto item = links.groups().getReference(index);
                       ParameterLinks::object(item)->setProperty("off", !bool(item.getProperty("off", false)));
                   }); },
-             [this, group] { return bool(parameterLinks->groups().getReference(group).getProperty("off", false)); },
-             -1, false, {}, false, "Switches this link group off"}
+             [this, group] { return juce::isPositiveAndBelow(group, parameterLinks->count())
+                 && bool(parameterLinks->groups().getReference(group).getProperty("off", false)); },
+             -1, false, {}, false, "Switches this link group off"},
+            {"DEL", [this, group] { removeParameterLink(group); }, {},
+             -1, false, {}, false, "Deletes this link group"}
         });
+        cell->getProperties().set("menuFirstRow", 1); // RENAME, then BP and DEL
         for (auto* child : cell->getChildren())
             if (auto* value = dynamic_cast<ValueBoxComponent*>(child))
             {
@@ -2081,12 +2069,11 @@ void AvaAudioProcessorEditor::syncParameterLinkCells()
         cell.setSelectionHighlighted(parameterLinks->active() == group);
         cell.repaint();
     }
-    dockControls.add.setEnabled(groups < ParameterLinks::groupCount);
-    dockControls.del.setEnabled(groups > 0);
 }
 
 void AvaAudioProcessorEditor::renameParameterLink(int group)
 {
+    if (!juce::isPositiveAndBelow(group, parameterLinks->count())) return;
     auto& cell = *parameterLinks->cells[size_t(group)];
     juce::Component* value = nullptr;
     for (auto* child : cell.getChildren())
@@ -2098,6 +2085,7 @@ void AvaAudioProcessorEditor::renameParameterLink(int group)
         [this, group](const juce::String& entered)
         {
             auto& links = *parameterLinks;
+            if (!juce::isPositiveAndBelow(group, links.count())) return true;
             const auto name = entered.trim().substring(0, 7);
             ParameterLinks::object(links.groups().getReference(group))->setProperty("name",
                 name.isNotEmpty() ? name : juce::String(group + 1).paddedLeft('0', 2));
@@ -2117,7 +2105,7 @@ void AvaAudioProcessorEditor::dragParameterLink(int cellIndex, const juce::Mouse
     const auto point = linkSlotContent.getLocalPoint(event.eventComponent, event.getPosition());
     const bool vertical = isDockOnly()
         && bool(getWindowGeometryState().getProperty(shell_editor_ui::key("dock_vertical"), false));
-    const auto step = getSquareControlSize(*this) + getUiGap(*this);
+    const auto step = (vertical ? tileHeightForRows(2) : getSquareControlSize(*this)) + getUiGap(*this);
     const auto shown = links.count();
     const auto target = juce::jlimit(0, juce::jmax(0, shown - 1),
         (vertical ? point.y - first.getY() : point.x - first.getX()) / juce::jmax(1, step));
@@ -2171,18 +2159,18 @@ void AvaAudioProcessorEditor::addParameterLink()
     repaint();
 }
 
-void AvaAudioProcessorEditor::removeParameterLink()
+void AvaAudioProcessorEditor::removeParameterLink(int removed)
 {
-    if (parameterLinks == nullptr || parameterLinks->count() == 0) return;
+    if (parameterLinks == nullptr || !juce::isPositiveAndBelow(removed, parameterLinks->count())) return;
     auto& owner = getDisplayedUnitView()->audioProcessor.getRoutingOwner();
     auto& links = *parameterLinks;
-    const auto removed = links.active();
+    const auto active = links.active();
     std::vector<float> values;
     for (int index = 0; index < ParameterLinks::groupCount; ++index) values.push_back(owner.getLinkGroupValue(index));
     values.erase(values.begin() + removed);
     values.push_back(0.0f);
     links.groups().remove(removed);
-    ParameterLinks::object(links.data)->setProperty("active", juce::jmax(0, juce::jmin(removed, links.count() - 1)));
+    ParameterLinks::object(links.data)->setProperty("active", juce::jmax(0, juce::jmin(active > removed ? active - 1 : active, links.count() - 1)));
     for (int index = 0; index < ParameterLinks::groupCount; ++index) owner.setLinkGroupValue(index, values[size_t(index)]);
     links.store(owner);
     syncParameterLinkCells();

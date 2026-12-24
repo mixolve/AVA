@@ -93,38 +93,51 @@ juce::String parameterHelp(const juce::String& id)
     return {};
 }
 
-class AnaRowsControl final : public juce::Component
+// A two row tile; its third row is in the menu cell, after a click on the name.
+class AnaRowsControl final : public juce::Component, public MenuSource
 {
 public:
-    explicit AnaRowsControl(juce::String name) : caption(std::move(name)) { setName(caption); getProperties().set("anaRangeActivityTile", true); }
+    explicit AnaRowsControl(juce::String name) : caption(std::move(name))
+    {
+        setName(caption);
+        getProperties().set("anaRangeActivityTile", true);
+        getProperties().set("tileRows", 2);
+        addAndMakeVisible(nameButton);
+    }
     void paint(juce::Graphics& g) override
     {
         ava::manual_text::Scope manualText(*this, {}, false, ava::manual_text::isSingleCell(*this));
         ControlAppearance style;
         style.paint(g, getLocalBounds(), this);
-        if (headerAndMiddle != nullptr) return;
-        auto area = getLocalBounds().reduced(controlEdgeInset);
-        juce::Colour ink;
-        auto header = area.removeFromTop(controlContentRowHeight(getHeight()));
-        if (headerAccessory != nullptr) header = controlStripCell(header, 0, 2);
-        const auto face = paintControlTextButton(g, header, false, false, false, uiGreyLight,
-            false, false, &ink, controlNameAccent(*this), isManualControlSelected(*this));
-        drawScrollableText(g, caption, face, makeUiFont(), juce::Justification::centred, 0.0f, ink);
     }
-    // Ctrl+click on the tile name docks or undocks the whole composite tile.
-    void mouseDown(const juce::MouseEvent& event) override
+    std::vector<juce::Button*> getMenuButtons() override
     {
-        const auto headerBottom = controlEdgeInset + controlContentRowHeight(getHeight());
-        if (headerAndMiddle == nullptr && event.getPosition().y < headerBottom)
-            selectionGesture.begin(*this, event);
+        std::vector<juce::Button*> result;
+        for (auto* item : bottom)
+            if (auto* button = dynamic_cast<juce::Button*>(item)) result.push_back(button);
+        return result;
     }
-    void mouseUp(const juce::MouseEvent& event) override { selectionGesture.finish(event); }
+    std::vector<ParameterField*> getMenuFields() override
+    {
+        std::vector<ParameterField*> result;
+        for (auto* item : bottom)
+            if (auto* value = dynamic_cast<ParameterField*>(item)) result.push_back(value);
+        return result;
+    }
+    void showMenu()
+    {
+        if (bottom.empty()) return;
+        if (auto* editor = findParentComponentOfClass<AvaAudioProcessorEditor>())
+            editor->showControlMenu(static_cast<juce::Component&>(*this));
+    }
     void resized() override
     {
         auto area = getLocalBounds().reduced(controlEdgeInset);
         const int h = controlContentRowHeight(getHeight());
         const auto header = area.removeFromTop(h);
         if (headerAccessory != nullptr) headerAccessory->setBounds(controlStripCell(header, 1, 2));
+        nameButton.setVisible(headerAndMiddle == nullptr);
+        nameButton.setBounds(headerAccessory != nullptr ? controlStripCell(header, 0, 2) : header);
         const auto layoutRow = [&](const std::vector<juce::Component*>& row, juce::Rectangle<int> line)
         {
             for (size_t i = 0; i < row.size(); ++i)
@@ -143,8 +156,7 @@ public:
         const auto middleBounds = area.removeFromTop(h);
         if (headerAndMiddle != nullptr) headerAndMiddle->setBounds(header.getUnion(middleBounds));
         else layoutRow(middle, middleBounds);
-        area.removeFromTop(controlInnerGap);
-        layoutRow(bottom, area.removeFromTop(h));
+        for (auto* item : bottom) item->setBounds({}); // in the menu cell
     }
     juce::Component* headerAndMiddle = nullptr;
     juce::Component* headerAccessory = nullptr;
@@ -152,7 +164,7 @@ public:
     std::vector<std::unique_ptr<InternalControlButton>> buttons;
 private:
     juce::String caption;
-    ControlSelectionGesture selectionGesture;
+    ControlName nameButton {*this, caption, [this] { showMenu(); }};
 };
 // Layout taken from ANA/shell/EditorGeometry.cpp. Use the original graph views,
 // control dimensions, background and reserved UD overlay, not a new graph renderer.
@@ -685,7 +697,12 @@ View::View(std::shared_ptr<WindowSession> s)
         rows[i] = std::make_unique<HeaderControlRow>(*this);
         rows[i]->attach("ana-" + juce::String(names[i]).toLowerCase(), true, i == mainRow);
         rows[i]->setScrollLabel(names[i]);
+        rows[i]->useViewportScroll();
     }
+    topRow = std::make_unique<HeaderControlRow>(*this);
+    topRow->attach("ana-top");
+    topRow->setScrollLabel("MAIN");
+    topRow->useViewportScroll();
     buildControls();
     // Stable identities let the DOCK rebuild a tile without its source page.
     for (const auto& [anchor, group] : groupAnchors)
@@ -701,6 +718,20 @@ View::View(std::shared_ptr<WindowSession> s)
         group->getProperties().set("anaTile", true);
     }
     snapshotsButton->getProperties().set("anaTile", true);
+    // Every tile is two rows high.
+    const auto twoRows = [](juce::Component& tile)
+    {
+        tile.getProperties().set("tileRows", 2);
+        tile.getProperties().set("menuOnlyFooter", true);
+    };
+    for (const auto& row : fields)
+        for (const auto& setting : row)
+            if (std::find(groupedFields.begin(), groupedFields.end(), setting.field.get()) == groupedFields.end())
+                twoRows(*setting.field);
+    for (size_t i = 0; i < rows.size(); ++i)
+        if (i != mainRow)
+            if (auto* header = rows[i]->getScrollControl()) twoRows(*header);
+    if (auto* header = topRow->getScrollControl()) twoRows(*header);
     refreshControls();
     startTimerHz(15);
 }
@@ -795,13 +826,15 @@ void View::buildControls()
         refreshWindowControls();
     });
     windowButton->setToggleAppearance(true);
+    windowButton->getProperties().set("toggleOffText", "OPEN");
+    windowButton->getProperties().set("toggleOnText", "CLOSE");
     windowButton->getProperties().set("controlHelp", "Opens or closes the separate analyzer window");
     snapshotsButton = addAction(mainRow, "SNAPS", [this] { showSnapshots(); });
     snapshotsButton->getProperties().set("pageCornerArrow", true);
     snapshotsButton->getProperties().set("controlHelp", "Shows the spectrum snapshots you saved");
-    auto* modeField = addParameter(mainRow, P::analysisModeParameterId, "MODE",
+    addParameter(mainRow, P::analysisModeParameterId, "MODE",
         [this] { return offline.isAvailable() || processor->isOfflineMode(); });
-    auto* displayField = addParameter(mainRow, P::displayChoiceParameterId, "DISPLAY");
+    addParameter(mainRow, P::displayChoiceParameterId, "DISPLAY");
     takeControl = addLocalChoice(mainRow, "TAKE", { "TAKE 1", "TAKE 2" },
         [this](int index) { processor->setSelectedOfflineTakeNumber(index + 1); }, trackTake);
     freezeControl = addLocalChoice(mainRow, "FREEZE", toggleChoices, [this](int index) { setFrozen(index != 0); }, realtime);
@@ -810,7 +843,7 @@ void View::buildControls()
     freezeControl->setToggleAppearance(true);
     addParameter(mainRow, P::compensationParameterId, "COMP", realtime);
     auto* offlineMonitorField = addParameter(mainRow, P::offlineMonitorParameterId, "MONITOR", offlineReady);
-    auto* keepField = addParameter(mainRow, P::offlineKeepSecondTakeParameterId, "KST", offlineReady);
+    auto* keepField = addParameter(mainRow, P::offlineKeepSecondTakeParameterId, "KEEP2T", offlineReady);
     auto* refreshField = addAction(mainRow, "REFR", [this] { processor->forceOfflineRefresh(); }, offlineReady);
     refreshField->setDisplayText("REFR");
     refreshField->getProperties().set("controlHelp", "Analyses the audio again");
@@ -872,23 +905,52 @@ void View::buildControls()
         return result;
     };
 
+    const auto addMenuToggle = [this](ParameterField* tile, const char* label, const char* help,
+                                      Predicate active, std::function<void()> action, Predicate enabled)
+    {
+        auto button = std::make_shared<InternalControlButton>(label, InternalControlButton::Mode::toggle);
+        button->getProperties().set("controlHelp", help);
+        button->readActive = active;
+        button->onClick = [this, trigger = std::move(action)] { trigger(); settingsChanged(); };
+        tile->addMenuButton(*button);
+        // The refresh list owns the button.
+        groupRefresh.push_back([button, active, isEnabled = std::move(enabled)]
+        {
+            button->setEnabled(!isEnabled || isEnabled());
+            button->setActive(active());
+        });
+        groupRefresh.back()();
+    };
+    addMenuToggle(offlineMonitorField, "KEEP2T", "Keeps the second captured take",
+        [this] { return processor->isParameterEnabled(P::offlineKeepSecondTakeParameterId); },
+        [this] { processor->setPlainParameter(P::offlineKeepSecondTakeParameterId,
+                     processor->isParameterEnabled(P::offlineKeepSecondTakeParameterId) ? 0.0f : 1.0f); },
+        offlineReady);
+    addMenuToggle(windowButton, "ONTOP", "Keeps the analyzer window on top of other windows",
+        [this] { return alwaysOnTop(); },
+        [this] { topControl->setSelectedChoiceIndex(alwaysOnTop() ? 0 : 1, true); }, {});
+    groupedFields.push_back(keepField);
+    groupedFields.push_back(topControl);
+
     const auto addGraphViews = [&](Row row, bool map, int corrMode, Predicate visible = {})
     {
         const auto select = [&](const char* spec, const char* corr) {
             return ana::submodules::selectedId(row == corrRow ? corr : spec, map, corrMode);
         };
         const auto* verticalZoom = select(P::specVerticalZoomParameterId, P::corrVerticalZoomParameterId);
-        auto& views = addControlGroup(row, verticalZoom, "VIEWS", "Views: zoom bars and readouts", visible);
+        auto& views = addControlGroup(row, verticalZoom, "VIEWS-V", "Vertical zoom bar and readouts", visible);
         const auto horizontal = [this, map] { return !map || processor->isOfflineMode(); };
         views.middle = {
             makeToggle(views, verticalZoom, "ZMV", "Vertical zoom bar"),
             makeToggle(views, select(P::specVerticalReadoutsParameterId, P::corrVerticalReadoutsParameterId),
                        "ROV", "Vertical axis readouts")
         };
-        views.bottom = {
-            makeToggle(views, select(P::specHorizontalZoomParameterId, P::corrHorizontalZoomParameterId),
+        const auto* horizontalZoom = select(P::specHorizontalZoomParameterId, P::corrHorizontalZoomParameterId);
+        auto& across = addControlGroup(row, horizontalZoom, "VIEWS-H", "Horizontal zoom bar and readouts", visible);
+        across.middle = {
+            makeToggle(across, horizontalZoom,
                        "ZMH", "Horizontal zoom bar", horizontal),
-            makeToggle(views, select(P::specHorizontalReadoutsParameterId, P::corrHorizontalReadoutsParameterId),
+            makeToggle(across, select(P::specHorizontalReadoutsParameterId, P::corrHorizontalReadoutsParameterId),
                        "ROH", "Horizontal axis readouts", horizontal)
         };
 
@@ -925,69 +987,12 @@ void View::buildControls()
         groupedFields.push_back(&field);
     };
 
-    const auto groupTime = [this](ParameterField* timeMs, ParameterField* timeNote, ParameterField* timeBase, bool map)
+    const auto timeHints = [](ParameterField* timeMs, ParameterField* timeNote, ParameterField* timeBase)
     {
-    auto time = std::make_unique<AnaRowsControl>("TIME");
-    auto* timePtr = time.get();
-    for (auto* field : {timeBase, timeMs, timeNote})
-    {
-        field->getProperties().set("embeddedValueRow", true);
-        field->setBypassIndicatorVisible(false);
-        field->setRangeIndicatorsVisible(true);
-        for (auto* child : field->getChildren())
-            if (auto* box = dynamic_cast<ValueBoxComponent*>(child))
-            {
-                box->getProperties().set("embeddedValueRow", true);
-                box->getProperties().set("embeddedValueOnly", true);
-            }
-        time->addChildComponent(*field);
-        groupedFields.push_back(field);
-    }
     timeBase->getProperties().set("controlHelp", "Time is set in milliseconds or as a note length");
     timeMs->getProperties().set("controlHelp", "How many milliseconds of audio the view spans");
     timeNote->getProperties().set("controlHelp", "How long a stretch the view spans, as a note length");
-    timeBase->setVisible(true);
-    time->middle = {timeBase};
-    groupRefresh.push_back([this, timePtr, timeMs, timeNote, map] {
-        const bool note = map ? processor->isSpecMapTimeNoteBased() : processor->isScopTimeNoteBased();
-        timeMs->setVisible(!note); timeNote->setVisible(note);
-        timePtr->bottom = {note ? timeNote : timeMs}; timePtr->resized();
-    });
-    groupAnchors.emplace_back(timeBase, time.get());
-    groupedControls.push_back(std::move(time));
-    groupRefresh.back()();
     };
-
-    const auto groupLevelValues = [&](const char* title, const char* help, ParameterField* first,
-                                      ParameterField* second)
-    {
-        auto group = std::make_unique<AnaRowsControl>(title);
-        group->getProperties().set("controlHelp", help);
-        embedValue(*group, *first);
-        embedValue(*group, *second);
-        for (auto* field : {first, second})
-            if (field->getTitleText() != title)
-                field->getProperties().set("valueDisplayPrefix", field->getTitleText() + " ");
-        group->middle = {first};
-        group->bottom = {second};
-        groupAnchors.emplace_back(first, group.get());
-        groupedControls.push_back(std::move(group));
-    };
-
-    groupLevelValues("MODE", "Analysis mode and display", modeField, displayField);
-    auto takeGroup = std::make_unique<AnaRowsControl>("TAKE");
-    takeGroup->getProperties().set("controlHelp", "Take and monitoring");
-    embedValue(*takeGroup, *takeControl);
-    embedValue(*takeGroup, *keepField);
-    embedValue(*takeGroup, *offlineMonitorField);
-    keepField->getProperties().set("valueDisplayPrefix", "KST ");
-    offlineMonitorField->getProperties().set("valueDisplayPrefix", "MON ");
-    takeGroup->middle = {takeControl};
-    takeGroup->bottom = {keepField, offlineMonitorField};
-    groupAnchors.emplace_back(takeControl, takeGroup.get());
-    groupedControls.push_back(std::move(takeGroup));
-    groupLevelValues("WINDOW", "Analyzer window", windowButton, topControl);
-    groupLevelValues("REFR", "Refresh offline, freeze live", refreshField, freezeControl);
 
     for (bool map : {false, true})
     {
@@ -995,61 +1000,61 @@ void View::buildControls()
         const auto add = [&](const char* id, const char* title, Predicate enabled = {}, Predicate visible = {}) {
             return addParameter(row, ana::submodules::selectedId(id, map, 0), title, std::move(enabled), std::move(visible));
         };
-        auto* monitorField = add(P::specMonitorModeParameterId, "MONITOR");
+        add(P::specMonitorModeParameterId, "MONITOR");
         if (map)
         {
-            auto* leftToRight = add(P::specMapLeftToRightParameterId, "L-TO-R", realtime);
-            groupLevelValues("MONITOR", "Monitored channels and direction", monitorField, leftToRight);
-            auto* scale = add(P::specFrequencyScaleParameterId, "SCALE");
-            auto* slope = add(P::specSlopeParameterId, "SLOPE");
-            groupLevelValues("SHAPE", "Frequency scale and slope", scale, slope);
+            add(P::specMapLeftToRightParameterId, "L-TO-R", realtime);
+            add(P::specFrequencyScaleParameterId, "SCALE");
+            add(P::specSlopeParameterId, "SLOPE");
             auto* mapMs = add(P::specMapTimeParameterId, "TIME", realtime, [this] { return !processor->isSpecMapTimeNoteBased(); });
             auto* mapNote = add(P::specMapNoteLengthParameterId, "TIME", realtime, [this] { return processor->isSpecMapTimeNoteBased(); });
             auto* mapBase = add(P::specMapTimeBaseParameterId, "TIMEBAS", realtime);
-            groupTime(mapMs, mapNote, mapBase, true);
-            auto* palette = add(P::specMapColourMapParameterId, "PALETTE");
-            auto* hqr = add(P::specMapHighQualityRenderingParameterId, "HQR");
-            groupLevelValues("PALETTE", "Palette and quality", palette, hqr);
-            auto* fftSize = add(P::specFftSizeParameterId, "FFT-SZ");
-            auto* overlap = add(P::specMapTimeOverlapParameterId, "TIME-OVR");
-            groupLevelValues("FFT", "Fast Fourier transform size and overlap", fftSize, overlap);
-            auto* high = add(P::specRangeHighParameterId, "AMP-HI");
-            auto* low = add(P::specRangeLowParameterId, "AMP-LO");
-            groupLevelValues("AMP-R", "Amplitude range", high, low);
+            timeHints(mapMs, mapNote, mapBase);
+            mapBase->getProperties().set("valueDisplayPrefix", "TIMEBAS ");
+            groupedFields.push_back(mapBase);
+            mapMs->addMenuValue(*mapBase);
+            mapNote->addMenuValue(*mapBase);
+            add(P::specMapColourMapParameterId, "PALETTE");
+            add(P::specMapHighQualityRenderingParameterId, "HQR");
+            add(P::specFftSizeParameterId, "FFT-SZ");
+            add(P::specMapTimeOverlapParameterId, "TM-OVR");
+            add(P::specRangeHighParameterId, "AMP-HI");
+            add(P::specRangeLowParameterId, "AMP-LO");
         }
         else
         {
-            auto* splitField = add(P::specSplitViewParameterId, "SPLIT", [this] {
+            add(P::specSplitViewParameterId, "SPLIT", [this] {
                 auto* mode = processor->getParameters().getRawParameterValue(P::specMonitorModeParameterId);
                 const auto value = mode ? static_cast<ana::spec::MonitorMode>(juce::roundToInt(mode->load())) : ana::spec::MonitorMode::stereo;
                 return value == ana::spec::MonitorMode::leftRight || value == ana::spec::MonitorMode::midSide;
             });
-            groupLevelValues("MONITOR", "Monitored channels and split view", monitorField, splitField);
-            auto* scale = add(P::specFrequencyScaleParameterId, "SCALE");
-            auto* fftSize = add(P::specFftSizeParameterId, "FFT-SZ");
-            auto* fftOverlap = add(P::specFftOverlapParameterId, "FFT-OVR");
-            groupLevelValues("FFT", "Fast Fourier transform size and overlap", fftSize, fftOverlap);
-            auto* avg = add(P::specAverageTimeParameterId, "AVG-TM", realtime);
-            auto* smooth = add(P::specSmoothingParameterId, "SMOOTH");
-            groupLevelValues("FILTER", "Averaging time and smoothing", avg, smooth);
-            auto* slope = add(P::specSlopeParameterId, "SLOPE");
-            groupLevelValues("SHAPE", "Frequency scale and slope", scale, slope);
+            add(P::specFrequencyScaleParameterId, "SCALE");
+            add(P::specFftSizeParameterId, "FFT-SZ");
+            add(P::specFftOverlapParameterId, "FFT-OVR");
+            add(P::specAverageTimeParameterId, "AVG-TM", realtime);
+            add(P::specSmoothingParameterId, "SMOOTH");
+            add(P::specSlopeParameterId, "SLOPE");
             auto& style = addControlGroup(row, P::specFilledDisplayParameterId, "STYLE", "Graph fill and anti-aliasing", {});
             style.middle = {makeToggle(style, P::specFilledDisplayParameterId, "FILLED", "Fills the area under the graph line")};
             style.bottom = {makeToggle(style, P::specAntiAliasParameterId, "ALIAS", "Draws smoother graph lines")};
-            auto& graph2 = addControlGroup(row, P::specSecondGraphParameterId, "GRAPH-2", "Second graph and opacity", {});
+            auto& graph1 = addControlGroup(row, P::specFirstGraphParameterId, "GRAPH-1", "First graph: on or off, type and colour", {});
+            graph1.middle = {makeToggle(graph1, P::specFirstGraphParameterId, "ON/OFF", "First graph on or off")};
+            auto& graph2 = addControlGroup(row, P::specSecondGraphParameterId, "GRAPH-2", "Second graph: on or off, type and colour", {});
             auto* opacity = add(P::specGraphOpacityParameterId, "OPACITY");
-            graph2.middle = {makeToggle(graph2, P::specSecondGraphParameterId, "ON/OFF", "Second graph on or off", realtime),
-                             makeToggle(graph2, P::specFirstGraphAofParameterId, "AOF", "Average in offline mode")};
-            embedValue(graph2, *opacity);
-            graph2.bottom = {opacity};
+            opacity->getProperties().set("valueDisplayPrefix", "OPACITY ");
+            groupedFields.push_back(opacity);
+            style.bottom.push_back(opacity);
+            graph2.middle = {makeToggle(graph2, P::specSecondGraphParameterId, "ON/OFF", "Second graph on or off", realtime)};
             auto* first = add(P::specFirstGraphTypeParameterId, "1ST-TYP");
             firstGraphControl = dynamic_cast<ChoiceControl*>(first);
             auto* firstColour = add(P::specFirstGraphColourParameterId, "1ST-COL");
-            groupLevelValues("1ST", "First graph type and colour", first, firstColour);
             auto* second = add(P::specSecondGraphTypeParameterId, "2ND-TYP", realtime);
             auto* secondColour = add(P::specSecondGraphColourParameterId, "2ND-COL", realtime);
-            groupLevelValues("2ND", "Second graph type and colour", second, secondColour);
+            for (auto* value : {first, firstColour, second, secondColour}) groupedFields.push_back(value);
+            graph1.bottom = {first, firstColour};
+            graph2.bottom = {second, secondColour,
+                             makeToggle(graph2, P::specFirstGraphAofParameterId, "AOF", "Average in offline mode")};
+            graph2.getProperties().set("menuButtonsBesideFirst", true); // TYP AOF, then COL
         }
         addGraphViews(row, map, 0);
     }
@@ -1062,40 +1067,41 @@ void View::buildControls()
             return addParameter(corrRow, ana::submodules::selectedId(id, false, mode), title, std::move(enabled), visible);
         };
         add(P::corrFrequencyScaleParameterId, "SCALE");
-        auto* fftSize = add(P::corrFftSizeParameterId, "FFT-SZ");
-        auto* fftOverlap = add(P::corrFftOverlapParameterId, "FFT-OVR");
-        groupLevelValues("FFT", "Fast Fourier transform size and overlap", fftSize, fftOverlap);
-        auto* avg = add(P::corrAverageTimeParameterId, "AVG-TM", realtime);
-        auto* smooth = add(P::corrSmoothingParameterId, "SMOOTH");
-        groupLevelValues("FILTER", "Averaging time and smoothing", avg, smooth);
+        add(P::corrFftSizeParameterId, "FFT-SZ");
+        add(P::corrFftOverlapParameterId, "FFT-OVR");
+        add(P::corrAverageTimeParameterId, "AVG-TM", realtime);
+        add(P::corrSmoothingParameterId, "SMOOTH");
         const auto* filled = ana::submodules::selectedId(P::corrFilledDisplayParameterId, false, mode);
         const auto* alias = ana::submodules::selectedId(P::corrAntiAliasParameterId, false, mode);
         auto& style = addControlGroup(corrRow, filled, "STYLE", "Graph fill and anti-aliasing", visible);
         style.middle = {makeToggle(style, filled, "FILLED", "Fills the area under the graph line")};
         style.bottom = {makeToggle(style, alias, "ALIAS", "Draws smoother graph lines")};
+        auto* graph1 = addParameter(corrRow, ana::submodules::selectedId(P::corrFirstGraphParameterId, false, mode), "GRAPH-1", {}, visible);
         auto* graph2 = add(P::corrSecondGraphParameterId, "GRAPH-2", realtime);
         auto* opacity = add(P::corrGraphOpacityParameterId, "OPACITY");
-        groupLevelValues("GRAPH-2", "Second graph and opacity", graph2, opacity);
-        auto* first = add(P::corrFirstGraphTypeParameterId, "1ST-TYP", realtime);
-        auto* firstColour = add(P::corrFirstGraphColourParameterId, "1ST-COL");
-        groupLevelValues("1ST", "First graph type and colour", first, firstColour);
-        auto* second = add(P::corrSecondGraphTypeParameterId, "2ND-TYP", realtime);
-        auto* secondColour = add(P::corrSecondGraphColourParameterId, "2ND-COL", realtime);
-        groupLevelValues("2ND", "Second graph type and colour", second, secondColour);
+        opacity->getProperties().set("valueDisplayPrefix", "OPACITY ");
+        groupedFields.push_back(opacity);
+        style.bottom.push_back(opacity);
+        const auto intoMenu = [this](ParameterField* tile, ParameterField* value)
+        {
+            groupedFields.push_back(value);
+            tile->addMenuValue(*value);
+        };
+        intoMenu(graph1, add(P::corrFirstGraphTypeParameterId, "1ST-TYP", realtime));
+        intoMenu(graph1, add(P::corrFirstGraphColourParameterId, "1ST-COL"));
+        intoMenu(graph2, add(P::corrSecondGraphTypeParameterId, "2ND-TYP", realtime));
+        intoMenu(graph2, add(P::corrSecondGraphColourParameterId, "2ND-COL", realtime));
         addGraphViews(corrRow, false, mode, visible);
     }
 
-    auto* rmsWindow = addParameter(lvlsRow, P::lvlsRmsWindowMsParameterId, "RMS-WIN", realtime);
-    auto* peakHold = addParameter(lvlsRow, P::lvlsPeakHoldMsParameterId, "PK-HOLD", realtime);
-    groupLevelValues("TIME", "RMS window and peak hold", rmsWindow, peakHold);
+    addParameter(lvlsRow, P::lvlsRmsWindowMsParameterId, "RMS-WIN", realtime);
+    addParameter(lvlsRow, P::lvlsPeakHoldMsParameterId, "PK-HOLD", realtime);
 
-    auto* peakHigh = addParameter(lvlsRow, P::lvlsPeakRangeHighParameterId, "PEAK-HI");
-    auto* peakLow = addParameter(lvlsRow, P::lvlsPeakRangeLowParameterId, "PEAK-LO");
-    groupLevelValues("PEAK-R", "Peak meter range", peakHigh, peakLow);
+    addParameter(lvlsRow, P::lvlsPeakRangeHighParameterId, "PEAK-HI");
+    addParameter(lvlsRow, P::lvlsPeakRangeLowParameterId, "PEAK-LO");
 
-    auto* lufsHigh = addParameter(lvlsRow, P::lvlsLoudnessRangeHighParameterId, "LUFS-HI");
-    auto* lufsLow = addParameter(lvlsRow, P::lvlsLoudnessRangeLowParameterId, "LUFS-LO");
-    groupLevelValues("LUFS-R", "Loudness meter range (LUFS)", lufsHigh, lufsLow);
+    addParameter(lvlsRow, P::lvlsLoudnessRangeHighParameterId, "LUFS-HI");
+    addParameter(lvlsRow, P::lvlsLoudnessRangeLowParameterId, "LUFS-LO");
 
     auto cursor = std::make_unique<AnaRowsControl>("CURSOR");
     cursor->getProperties().set("controlHelp", "Readout time and reset");
@@ -1122,7 +1128,11 @@ void View::buildControls()
     auto* timeMs = addParameter(scopRow, P::scopTimeParameterId, "TIME", realtime, [this] { return !processor->isScopTimeNoteBased(); });
     auto* timeNote = addParameter(scopRow, P::scopNoteLengthParameterId, "TIME", realtime, [this] { return processor->isScopTimeNoteBased(); });
     auto* timeBase = addParameter(scopRow, P::scopTimeBaseParameterId, "TIMEBAS", realtime);
-    groupTime(timeMs, timeNote, timeBase, false);
+    timeHints(timeMs, timeNote, timeBase);
+    timeBase->getProperties().set("valueDisplayPrefix", "TIMEBAS ");
+    groupedFields.push_back(timeBase);
+    timeMs->addMenuValue(*timeBase);
+    timeNote->addMenuValue(*timeBase);
     auto* slope = addParameter(scopRow, P::scopSlopeParameterId, "SLOPE", {}, {}, [this] {
         if (window) window->content.scop.refreshWaveform();
     });
@@ -1152,51 +1162,26 @@ void View::buildControls()
         makeButton(*actions, nullptr, "CLR", "Clear the waveform",
             [this] { processor->requestScopClear(); }, {}, realtime)
     };
-    embedValue(*actions, *slope);
-    actions->bottom = {slope};
     groupedFields.push_back(normControl);
     groupAnchors.emplace_back(normControl, actions.get());
     groupedControls.push_back(std::move(actions));
-    auto* monitor = addParameter(scopRow, P::scopOverallMonitorParameterId, "FULL-V",
-        [this] { return processor->isScopFullSourceView(); });
-    auto fullView = std::make_unique<AnaRowsControl>("FULL-V");
-    fullView->getProperties().set("controlHelp", "Full view of the waveform");
-    fullView->middle = {
-        makeButton(*fullView, P::scopOverallFullParameterId, "ON/OFF", "Full source view",
+    auto& fullView = addControlGroup(scopRow, P::scopOverallFullParameterId, "FULL-V", "Full view of the waveform", {});
+    fullView.middle = {
+        makeButton(fullView, P::scopOverallFullParameterId, "ON/OFF", "Full source view",
             [this] { processor->setScopFullSourceView(!processor->isScopFullSourceView()); },
             [this] { return processor->isScopFullSourceView(); })
     };
-    embedValue(*fullView, *monitor);
-    fullView->bottom = {monitor};
-    groupAnchors.emplace_back(monitor, fullView.get());
-    groupedControls.push_back(std::move(fullView));
+    addParameter(scopRow, P::scopOverallMonitorParameterId, "MONITOR",
+        [this] { return processor->isScopFullSourceView(); });
 
     auto* crossovers = addParameter(scopRow, P::crossoverCountParameterId, "XOVERS", {}, {}, [this] {
         if (window) window->content.scop.refreshBandLayout();
+        resized();
     });
     crossovers->getProperties().set("controlHelp", "Crossover split point count");
-    auto splitGroup = std::make_unique<AnaRowsControl>("SPLIT");
-    splitGroup->getProperties().set("controlHelp", "Split frequency. Click the name to show the next split point");
-    auto cycle = std::make_unique<CrossoverControlCycle>();
-    auto* cyclePtr = cycle.get();
-    std::vector<ParameterControl*> splits;
     for (size_t i = 0; i < P::crossoverParameterIds.size(); ++i)
-    {
-        auto* split = dynamic_cast<ParameterControl*>(addParameter(scopRow, P::crossoverParameterIds[i], "SPLIT-" + juce::String(int(i + 1)),
-            [this, i] { return i < processor->getCrossoverCount(); }));
-        embedValue(*cycle, *split, true);
-        splits.push_back(split);
-    }
-    for (size_t i = 0; i < splits.size(); ++i)
-        splits[i]->setNameAction([cyclePtr, splits, i] { cyclePtr->showOnly(splits[(i + 1) % splits.size()]); });
-    cycle->showOnly(splits.front());
-    splitGroup->addAndMakeVisible(*cycle);
-    splitGroup->headerAndMiddle = cycle.get();
-    embedValue(*splitGroup, *crossovers);
-    splitGroup->bottom = {crossovers};
-    groupAnchors.emplace_back(crossovers, splitGroup.get());
-    groupedControls.push_back(std::move(cycle));
-    groupedControls.push_back(std::move(splitGroup));
+        addParameter(scopRow, P::crossoverParameterIds[i], "SPLIT-" + juce::String(int(i + 1)),
+            [this, i] { return i < processor->getCrossoverCount(); });
     auto style = std::make_unique<AnaRowsControl>("STYLE");
     style->getProperties().set("controlHelp", "How the waveform is drawn: layout, style and transparency");
     const auto filled = [this] {
@@ -1214,33 +1199,28 @@ void View::buildControls()
             filled)
     };
     auto* opacity = addParameter(scopRow, P::scopOpacityParameterId, "OPACITY");
-    opacity->getProperties().set("embeddedValueRow", true);
     opacity->getProperties().set("controlHelp", "How solid or see-through the waveform is");
-    opacity->setBypassIndicatorVisible(false);
-    opacity->setRangeIndicatorsVisible(true);
-    for (auto* child : opacity->getChildren())
-        if (auto* box = dynamic_cast<ValueBoxComponent*>(child))
-        {
-            box->getProperties().set("embeddedValueRow", true);
-            box->getProperties().set("embeddedValueOnly", true);
-        }
-    style->addAndMakeVisible(*opacity);
-    style->bottom = {opacity};
+    opacity->getProperties().set("valueDisplayPrefix", "OPACITY ");
     groupedFields.push_back(opacity);
-    groupAnchors.emplace_back(opacity, style.get());
+    style->bottom = {opacity};
+    auto* styleAnchor = addParameter(scopRow, P::scopEqualHeightParameterId, "STYLE");
+    groupedFields.push_back(styleAnchor);
+    groupAnchors.emplace_back(styleAnchor, style.get());
     groupedControls.push_back(std::move(style));
 
-    auto& scopeViews = addControlGroup(scopRow, P::scopToolsParameterId, "VIEWS",
-                                       "Switches for zoom bars, value readouts and tools", {});
+    auto& scopeViews = addControlGroup(scopRow, P::scopToolsParameterId, "VIEWS-V",
+                                       "Vertical zoom bar, readouts and tools", {});
     scopeViews.middle = {
         makeToggle(scopeViews, P::scopVerticalZoomControlsParameterId, "ZV", "Vertical zoom bar"),
         makeToggle(scopeViews, P::scopVerticalReadoutsParameterId, "RV", "Vertical axis readouts"),
         makeToggle(scopeViews, P::scopToolsParameterId, "TZ", "Shows or hides the waveform tools")
     };
-    scopeViews.bottom = {
-        makeToggle(scopeViews, P::scopHorizontalZoomControlsParameterId, "ZH", "Shows or hides the horizontal zoom bar", offlineReady),
-        makeToggle(scopeViews, P::scopHorizontalReadoutsParameterId, "RH", "Shows or hides the values along the horizontal axis", offlineReady),
-        makeToggle(scopeViews, P::scopMonitorControlsParameterId, "BM", "Shows or hides the buttons for listening to single bands")
+    auto& scopeAcross = addControlGroup(scopRow, P::scopHorizontalZoomControlsParameterId, "VIEWS-H",
+                                        "Horizontal zoom bar, readouts and band buttons", {});
+    scopeAcross.middle = {
+        makeToggle(scopeAcross, P::scopHorizontalZoomControlsParameterId, "ZH", "Shows or hides the horizontal zoom bar", offlineReady),
+        makeToggle(scopeAcross, P::scopHorizontalReadoutsParameterId, "RH", "Shows or hides the values along the horizontal axis", offlineReady),
+        makeToggle(scopeAcross, P::scopMonitorControlsParameterId, "BM", "Shows or hides the buttons for listening to single bands")
     };
 
     auto saver = std::make_unique<AnaRowsControl>("SAVER");
@@ -1260,33 +1240,18 @@ void View::buildControls()
         const char* title;
         const char* help;
     };
-    const auto groupAnimation = [&](const char* title, const AnimationValue& first, const AnimationValue& second)
+    const auto groupAnimation = [&](const AnimationValue& first, const AnimationValue& second)
     {
-        auto group = std::make_unique<AnaRowsControl>(title);
-        const auto addValue = [&](const AnimationValue& spec)
-        {
-            auto* value = addParameter(animRow, spec.id.toRawUTF8(), spec.title);
-            value->getProperties().set("controlHelp", spec.help);
-            embedValue(*group, *value);
-            value->getProperties().set("valueDisplayPrefix", value->getTitleText() + " ");
-            return value;
-        };
-        auto* anchor = addValue(first);
-        group->middle = {anchor};
-        group->bottom = {addValue(second)};
-        groupAnchors.emplace_back(anchor, group.get());
-        groupedControls.push_back(std::move(group));
+        for (const auto* spec : {&first, &second})
+            addParameter(animRow, spec->id.toRawUTF8(), spec->title)->getProperties().set("controlHelp", spec->help);
     };
 
     using animation::burningFilmProperty;
-    groupAnimation("TIMING",
-        {burningFilmProperty("speed"), "SPEED", "Sets the animation speed."},
+    groupAnimation({burningFilmProperty("speed"), "SPEED", "Sets the animation speed."},
         {"animation-pause-delay", "DELAY", "Sets screensaver start delay in ms"});
-    groupAnimation("LIGHT",
-        {burningFilmProperty("color"), "COLOR", "Sets the animation color."},
+    groupAnimation({burningFilmProperty("color"), "COLOR", "Sets the animation color."},
         {burningFilmProperty("glow"), "GLOW", "Sets the glow intensity."});
-    groupAnimation("FRAMING",
-        {burningFilmProperty("scale-factor"), "SCALE", "Sets the scale of the animation."},
+    groupAnimation({burningFilmProperty("scale-factor"), "SCALE", "Sets the scale of the animation."},
         {burningFilmProperty("crop-y"), "CROP-Y", "Sets the vertical crop of the animation."});
 
 }
@@ -1301,30 +1266,28 @@ LocalContinuousControl* View::configure(juce::String name, const ModuleActions& 
     return rows[mainRow]->getScrollControl();
 }
 
-std::vector<ModuleControlItem> View::collectModuleControls() const
+std::vector<juce::Component*> View::rowControls(size_t row, std::vector<int>& spans) const
 {
-    std::vector<ModuleControlItem> controls;
-    for (size_t i = 0; i < rows.size(); ++i)
+    std::vector<juce::Component*> controls;
+    for (const auto& setting : fields[row])
     {
-        if (i != mainRow)
-            if (auto* header = rows[i]->getScrollControl()) controls.push_back({header});
-        for (const auto& setting : fields[i])
+        auto* field = setting.field.get();
+        const auto anchor = std::find_if(groupAnchors.begin(), groupAnchors.end(),
+            [field](const auto& item) { return item.first == field; });
+        if (setting.visible && !setting.visible()) continue;
+        if (anchor != groupAnchors.end()) { controls.push_back(anchor->second); spans.push_back(1); }
+        else if (std::find(groupedFields.begin(), groupedFields.end(), field) == groupedFields.end())
         {
-            auto* field = setting.field.get();
-            const auto anchor = std::find_if(groupAnchors.begin(), groupAnchors.end(),
-                [field](const auto& item) { return item.first == field; });
-            if (setting.visible && !setting.visible()) continue;
-            if (anchor != groupAnchors.end()) controls.push_back({anchor->second});
-            else if (std::find(groupedFields.begin(), groupedFields.end(), field) == groupedFields.end())
-                controls.push_back({field, field->getLayoutCellSpan()});
+            controls.push_back(field);
+            spans.push_back(field->getLayoutCellSpan());
         }
     }
     return controls;
 }
 
-int View::preferredHeight(int width) const
+int View::preferredHeight(int) const
 {
-    return rows[mainRow]->measureModuleControls(width, collectModuleControls());
+    return int(rows.size()) * (tileHeightForRows(2) + getUiGap(*this)) - getUiGap(*this);
 }
 
 juce::Component* View::showOnlyTile(const juce::String& id)
@@ -1347,11 +1310,18 @@ void View::resized()
         laidOutCorrMode = processor->getCorrModeIndex();
         laidOutMapNote = processor->isSpecMapTimeNoteBased();
         laidOutScopNote = processor->isScopTimeNoteBased();
+        laidOutCrossovers = processor->getCrossoverCount();
         return;
     }
     for (size_t i = 0; i < rows.size(); ++i)
-        if (i != mainRow) rows[i]->disableModuleScroll();
-    const auto height = rows[mainRow]->layoutModuleControls(getLocalBounds(), collectModuleControls());
+    {
+        std::vector<int> spans;
+        const auto controls = rowControls(i, spans);
+        auto& row = i == mainRow ? *topRow : *rows[i];
+        const auto line = tileHeightForRows(2);
+        row.layoutInline({0, int(i) * (line + getUiGap(*this)), getWidth(), line}, controls, true, spans);
+    }
+    const auto height = preferredHeight(getWidth());
     if (isShowing() && getHeight() != height)
         if (auto* editor = findParentComponentOfClass<AvaAudioProcessorEditor>())
             juce::MessageManager::callAsync([safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(editor)]
@@ -1359,6 +1329,7 @@ void View::resized()
     laidOutCorrMode = processor->getCorrModeIndex();
     laidOutMapNote = processor->isSpecMapTimeNoteBased();
     laidOutScopNote = processor->isScopTimeNoteBased();
+    laidOutCrossovers = processor->getCrossoverCount();
 }
 
 bool View::alwaysOnTop() const { return session->alwaysOnTop(); }
@@ -1522,7 +1493,8 @@ void View::settingsChanged()
     if (window) window->content.refreshSettings();
     if (laidOutCorrMode != processor->getCorrModeIndex()
         || laidOutMapNote != processor->isSpecMapTimeNoteBased()
-        || laidOutScopNote != processor->isScopTimeNoteBased())
+        || laidOutScopNote != processor->isScopTimeNoteBased()
+        || laidOutCrossovers != processor->getCrossoverCount())
         resized();
 }
 
@@ -1593,7 +1565,8 @@ void View::timerCallback()
     refreshControls();
     if (laidOutCorrMode != processor->getCorrModeIndex()
         || laidOutMapNote != processor->isSpecMapTimeNoteBased()
-        || laidOutScopNote != processor->isScopTimeNoteBased()) resized();
+        || laidOutScopNote != processor->isScopTimeNoteBased()
+        || laidOutCrossovers != processor->getCrossoverCount()) resized();
 }
 
 void WindowSession::timerCallback()

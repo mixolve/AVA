@@ -49,7 +49,8 @@ public:
         for (auto* item = pressed; item != nullptr; item = item->getParentComponent())
             if (item == this || dynamic_cast<ParameterField*>(item) != nullptr
                 || dynamic_cast<juce::Button*>(item) != nullptr || dynamic_cast<juce::TextEditor*>(item) != nullptr
-                || dynamic_cast<SquareTextLabel*>(item) != nullptr)
+                || dynamic_cast<SquareTextLabel*>(item) != nullptr
+                || dynamic_cast<MenuSource*>(item) != nullptr)
                 return;
         clear();
     }
@@ -70,8 +71,19 @@ public:
             area.removeFromTop(juce::jmin(controlInnerGap, area.getHeight()));
             return row;
         };
-        for (auto& value : values) value->setBounds(nextRow());
         const auto count = int(buttons.size());
+        // The buttons share the line of the first value, to leave a line for the second.
+        if (auto* chosen = source.getComponent(); chosen != nullptr && !values.empty() && count > 0
+            && bool(chosen->getProperties().getWithDefault("menuButtonsBesideFirst", false)))
+        {
+            const auto top = nextRow();
+            values.front()->setBounds(controlStripCell(top, 0, 2));
+            const auto right = controlStripCell(top, 1, 2);
+            for (int index = 0; index < count; ++index) buttons[size_t(index)]->setBounds(controlStripCell(right, index, count));
+            for (size_t index = 1; index < values.size(); ++index) values[index]->setBounds(nextRow());
+            return;
+        }
+        for (auto& value : values) value->setBounds(nextRow());
         // Two buttons alone take a line each. Under a value there is one line for both.
         auto* field = source.getComponent();
         const bool stacked = field != nullptr
@@ -142,6 +154,18 @@ private:
                 [safe, index] { return safe != nullptr && safe->getMenuState(index) >= 0; }});
         }
         return items;
+    }
+
+    // A copy of a control that stands nowhere else.
+    void embedCopy(ParameterField* value)
+    {
+        const auto before = values.size();
+        if (auto* parameter = dynamic_cast<ParameterControl*>(value)) embedParameter(*parameter);
+        else if (auto* list = dynamic_cast<ChoiceField*>(value)) embedChoice(*list);
+        if (values.size() == before) return;
+        for (const auto* name : {"valueDisplayPrefix", "controlHelp", "anaHostSlotTarget"})
+            if (const auto property = value->getProperties()[name]; !property.isVoid())
+                values.back()->getProperties().set(name, property);
     }
 
     // The value of the source, as the first row of the menu.
@@ -255,6 +279,7 @@ private:
                 embedParameter(*hidden);
             else if (auto* list = dynamic_cast<ChoiceField*>(parameterField->getMenuField()))
                 embedChoice(*list);
+            for (const auto& value : parameterField->getLinkedMenuValues()) embedCopy(value.getComponent());
         }
         else if (auto* readout = dynamic_cast<SquareTextLabel*>(field))
         {
@@ -277,6 +302,11 @@ private:
                 }
             }
             if (auto* clear = readout->getClearButton()) addButtonItem(*clear);
+        }
+        else if (auto* composite = dynamic_cast<MenuSource*>(field))
+        {
+            for (auto* value : composite->getMenuFields()) embedCopy(value);
+            for (auto* button : composite->getMenuButtons()) addButtonItem(*button);
         }
         else if (auto* tile = dynamic_cast<BoxTextButton*>(field))
         {
@@ -320,6 +350,9 @@ private:
         {
             auto& button = *buttons[index];
             button.setEnabled(shown[index].enabled());
+            if (shown[index].title && shown[index].caption != "BP") // BP may read BYPASS here
+                if (const auto text = shown[index].title(); text.isNotEmpty() && text != button.getButtonText())
+                    button.setButtonText(text);
             const bool active = shown[index].active();
             if (button.getToggleState() != active) button.setActive(active);
         }

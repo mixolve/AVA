@@ -463,7 +463,8 @@ juce::String embeddedActionHint(juce::Button& button)
         return copy ? lookup("module-copy-settings", identities) : lookup("module-paste-settings", identities);
     }
     if (label == "?") return "Turns these hover hints on or off";
-    if (label == "HIDE" && owner == "DOCK") return "Hides or shows the dock. Pinned controls stay pinned";
+    if (label == "HID" && owner == "DOCK") return "Hides or shows the dock. Pinned controls stay pinned";
+    if (label == "VRT" && owner == "DOCK") return "Compact dock as a column";
     if (label == "RANDOM" && (owner == "SEED-1" || owner == "SEED-2"))
         return "Picks a new random seed for this voice";
     if (label == "ADD" || label == "AD") return "Adds a new filter and selects it";

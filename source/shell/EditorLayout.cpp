@@ -189,11 +189,6 @@ void paintControlFrameShadows(juce::Graphics& graphics, juce::Component& root,
 void AvaAudioProcessorEditor::paint(juce::Graphics& g)
 {
     paintPluginBackground(g, getLocalBounds());
-    if (filterViewport.isVisible())
-    {
-        g.setColour(juce::Colour(0xff14243a));
-        g.fillRect(filterViewport.getBounds().withTrimmedLeft(getUiGap(*this)).withTrimmedRight(getUiGap(*this)));
-    }
 }
 
 void AvaAudioProcessorEditor::paintOverChildren(juce::Graphics& g)
@@ -597,7 +592,7 @@ void HeaderControlRow::attach(const juce::String& name, bool withScrollControl, 
     viewport.onViewChanged = [this]
     {
         // Wherever the view was sent, it settles on the page holding that spot.
-        if (scrollControl != nullptr && !viewport.isVertical())
+        if (scrollControl != nullptr && !viewport.isVertical() && !viewportScroll)
         {
             const auto start = pageStarts[size_t(getPage())];
             if (viewport.getViewPositionX() != start) { viewport.setViewPosition(start, 0); return; }
@@ -635,6 +630,17 @@ void HeaderControlRow::attach(const juce::String& name, bool withScrollControl, 
         scrollControl->setVisible(true);
     }
     else block.addAndMakeVisible(*scrollControl);
+}
+
+void HeaderControlRow::useViewportScroll()
+{
+    if (scrollControl == nullptr) return;
+    viewportScroll = true;
+    scrollControl->onValueChanged = [this]
+    {
+        viewport_scroll::scroll(viewport, *scrollControl, viewport_scroll::Axis::horizontal);
+    };
+    viewport_scroll::enableClickSteps(*scrollControl, viewport, viewport_scroll::Axis::horizontal);
 }
 
 void HeaderControlRow::setScrollLabel(const juce::String& label)
@@ -849,10 +855,14 @@ void HeaderControlRow::layoutRow(juce::Rectangle<int> bounds,
                                  std::span<const int> cellWidths)
 {
     const auto side = getSquareControlSize(block);
-    const auto gap = getUiGap(block);
-    const auto step = side + gap;
     const auto vertical = viewport.isVertical();
+    const auto gap = vertical && gapOverride > 0 ? gapOverride : getUiGap(block);
+    const auto topGap = vertical && topGapOverride > 0 ? topGapOverride : gap;
+    const auto step = side + gap;
+    // A row that scrolls like a column is as high as the line it is given.
+    const auto line = viewportScroll ? bounds.getHeight() : side;
     const auto previousScrollY = viewport.getViewPositionY();
+    const auto previousScrollX = viewport.getViewPositionX();
     const auto cellLength = [&](size_t index)
     {
         if (index < cellWidths.size()) return cellWidths[index];
@@ -862,15 +872,15 @@ void HeaderControlRow::layoutRow(juce::Rectangle<int> bounds,
     const auto cellBounds = [&](int offset, int length)
     {
         return vertical ? juce::Rectangle<int>(0, offset, side, length)
-                        : juce::Rectangle<int>(offset, 0, length, side);
+                        : juce::Rectangle<int>(offset, 0, length, line);
     };
     int contentLength = controls.empty() ? 0 : -gap;
     for (size_t index = 0; index < controls.size(); ++index)
         contentLength += cellLength(index) + gap;
     const auto usedLength = contentLength;
     const auto headerHeight = vertical && scrollControl != nullptr
-        && int(scrollControl->getProperties().getWithDefault("tileRows", 3)) == 2 ? tileHeightForRows(2) : side;
-    const auto inset = scrollControl != nullptr && !scrollControlExternal ? headerHeight + gap : 0;
+        && int(scrollControl->getProperties().getWithDefault("tileRows", 3)) == 2 ? tileHeightForRows(2) : line;
+    const auto inset = scrollControl != nullptr && !scrollControlExternal ? (vertical ? headerHeight + topGap : side + gap) : 0;
     auto viewLength = juce::jmax(0, (vertical ? bounds.getHeight() : bounds.getWidth()) - inset);
     if (vertical)
     {
@@ -886,6 +896,13 @@ void HeaderControlRow::layoutRow(juce::Rectangle<int> bounds,
         const auto page = viewLength + gap;
         contentLength = viewLength + (juce::jmax(0, contentLength - viewLength) + page - 1) / page * page;
     }
+    else if (scrollControl != nullptr && viewportScroll)
+    {
+        // Whole pages, as in a column.
+        const auto page = juce::jmax(1, (viewLength + gap) / step) * step;
+        if (contentLength > viewLength)
+            contentLength = viewLength + (contentLength - viewLength + page - 1) / page * page;
+    }
     else if (scrollControl != nullptr)
     {
         // Horizontal module rows keep their existing whole-page navigation.
@@ -895,7 +912,7 @@ void HeaderControlRow::layoutRow(juce::Rectangle<int> bounds,
         if (pageStarts.size() > 1) contentLength = pageStarts.back() + viewLength;
     }
     contentLength = juce::jmax(0, contentLength);
-    content.setSize(vertical ? side : contentLength, vertical ? contentLength : side);
+    content.setSize(vertical ? side : contentLength, vertical ? contentLength : line);
     for (int index = content.getNumChildComponents(); --index >= 0;)
         if (std::find(controls.begin(), controls.end(), content.getChildComponent(index)) == controls.end())
             content.removeChildComponent(index);
@@ -914,7 +931,7 @@ void HeaderControlRow::layoutRow(juce::Rectangle<int> bounds,
         }
         offset += length + gap;
     }
-    if (vertical || pageStarts.size() > 1)
+    if (vertical || pageStarts.size() > 1 || (viewportScroll && contentLength > viewLength))
     {
         const auto fillLength = vertical && !cellWidths.empty() ? cellWidths.front() : side;
         for (int fill = controls.empty() ? 0 : usedLength + gap; fill + fillLength <= contentLength; fill += fillLength + gap)
@@ -929,11 +946,13 @@ void HeaderControlRow::layoutRow(juce::Rectangle<int> bounds,
     if (vertical)
         viewport.setBounds(bounds.getX(), bounds.getY() + inset, side, viewLength);
     else
-        viewport.setBounds(bounds.getX() + inset, bounds.getY(), viewLength, side);
+        viewport.setBounds(bounds.getX() + inset, bounds.getY(), viewLength, line);
     viewport.setVisible(visible);
     if (vertical)
         viewport.setViewPosition(0, juce::jlimit(0, contentLength - viewLength, previousScrollY));
     else if (content.getWidth() <= viewport.getWidth()) viewport.setViewPosition(0, 0);
+    else if (viewportScroll)
+        viewport.setViewPosition(juce::jlimit(0, content.getWidth() - viewport.getWidth(), previousScrollX), 0);
     else if (scrollControl != nullptr) viewport.setViewPosition(pageStarts[size_t(getPage())], 0);
     syncScrollControl();
     if (visible)
@@ -971,6 +990,11 @@ void HeaderControlRow::syncScrollControl()
         scrollControl->setValue(0.0, false);
         scrollControl->setInteractionEnabled(false);
         scrollControl->setValueText({});
+        return;
+    }
+    if (viewportScroll)
+    {
+        viewport_scroll::sync(*scrollControl, viewport, viewport_scroll::Axis::horizontal);
         return;
     }
     if (viewport.isVertical())
@@ -1013,7 +1037,7 @@ juce::Rectangle<int> AvaAudioProcessorEditor::getMainContentBounds() const noexc
 
 int AvaAudioProcessorEditor::getDockStripHeight() const noexcept
 {
-    return getSquareControlSize(*this) + 2 * getUiGap(*this);
+    return tileHeightForRows(2) + 2 * getUiGap(*this);
 }
 
 int AvaAudioProcessorEditor::getExpandedMinimumEditorHeight() const
@@ -1028,7 +1052,7 @@ int AvaAudioProcessorEditor::getMinimumEditorHeight() const
     if (!isDockOnly()) return getExpandedMinimumEditorHeight();
     const auto& state = getWindowGeometryState();
     return bool(state.getProperty(shell_editor_ui::key("dock_vertical"), false))
-        ? getDockLength(getDisplayedDockCount())
+        ? getDockLength(getDisplayedDockCount(), tileHeightForRows(2))
         : getDockStripHeight();
 }
 
@@ -1047,11 +1071,7 @@ bool AvaAudioProcessorEditor::shouldShowDock() const
 
 void AvaAudioProcessorEditor::applyDockVisibility()
 {
-    dockControls.collapse.setToggleState(isDockOnly(), juce::dontSendNotification);
-    dockControls.vertical.setToggleState(bool(getWindowGeometryState().getProperty(shell_editor_ui::key("dock_vertical"), false)), juce::dontSendNotification);
     const auto dockOnly = isDockOnly();
-    // Compact mode allows orientation changes; tiles are not reordered there.
-    dockControls.vertical.setEnabled(dockOnly);
     const auto showDock = shouldShowDock();
     quickAccessStrip.setVisible(showDock);
     if (quickAccessScrollControl != nullptr) quickAccessScrollControl->setVisible(showDock);

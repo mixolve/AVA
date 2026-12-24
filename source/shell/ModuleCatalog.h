@@ -92,8 +92,8 @@ public:
         if (const auto* slot = ava::module_stack::find(slots, uid); slot != nullptr && slot->shown)
         {
             // Show the page that holds the module.
-            const auto stride = tileHeightForRows(1) + getUiGap(*this);
-            const auto page = juce::jmax(1, (row.viewport.getHeight() + getUiGap(*this)) / stride) * stride;
+            const auto stride = tileHeightForRows(1) + sidebarGap;
+            const auto page = juce::jmax(1, (row.viewport.getHeight() + sidebarGap) / stride) * stride;
             row.viewport.setViewPosition(0, slot->cell * stride / page * page);
         }
     }
@@ -105,7 +105,7 @@ public:
         const auto gap = getUiGap(*this);
         if (inside && !released) row.viewport.autoScroll(point.x, point.y, 2 * gap, gap);
         const auto local = row.content.getLocalPoint(&row.viewport, point);
-        const auto target = inside ? local.y / (tileHeightForRows(1) + gap) : -1;
+        const auto target = inside ? local.y / (tileHeightForRows(1) + sidebarGap) : -1;
         for (int index = 0; index < int(cells.size()); ++index)
         {
             const bool highlight = !released && target == index && cells[size_t(index)].uid != uid;
@@ -178,10 +178,11 @@ private:
 
     void layoutCells()
     {
-        const auto gap = getUiGap(*this);
         const auto height = tileHeightForRows(1);
         // Under the two-row M/U/I tile.
-        int count = juce::jmax(1, (getHeight() - tileHeightForRows(2)) / (height + gap));
+        int count = juce::jmax(1, (getHeight() - tileHeightForRows(2) - sidebarTopGap + sidebarGap)
+                                      / (height + sidebarGap));
+        row.setColumnGaps(sidebarTopGap, sidebarGap);
         for (const auto& slot : slots)
             if (slot.shown) count = juce::jmax(count, slot.cell + 2);
         count = juce::jlimit(1, ava::module_stack::maximumSlotsPerBand, count);

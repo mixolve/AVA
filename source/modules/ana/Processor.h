@@ -55,6 +55,7 @@ public:
     static constexpr const char* specSmoothingParameterId = "spec/freq/smoothing";
     static constexpr const char* specFrequencyScaleParameterId = "spec/freq/freq-scale";
     static constexpr const char* specFilledDisplayParameterId = "spec/freq/filled";
+    static constexpr const char* specFirstGraphParameterId = "spec/freq/graph-1";
     static constexpr const char* specSecondGraphParameterId = "spec/freq/graph-2";
     static constexpr const char* specFirstGraphTypeParameterId = "spec/freq/graph-1-type";
     static constexpr const char* specFirstGraphAofParameterId = "spec/freq/graph-1-aof";
@@ -86,6 +87,7 @@ public:
     static constexpr const char* corrFrequencyScaleParameterId = "corr/phase/freq-scale";
     static constexpr const char* corrAntiAliasParameterId = "corr/phase/anti-alias";
     static constexpr const char* corrFilledDisplayParameterId = "corr/phase/filled";
+    static constexpr const char* corrFirstGraphParameterId = "corr/phase/graph-1";
     static constexpr const char* corrSecondGraphParameterId = "corr/phase/graph-2";
     static constexpr const char* corrFirstGraphTypeParameterId = "corr/phase/graph-1-type";
     static constexpr const char* corrSecondGraphTypeParameterId = "corr/phase/graph-2-type";

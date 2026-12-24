@@ -81,7 +81,8 @@ private:
     LocalChoiceControl* addLocalChoice(Row, const juce::String&, const juce::StringArray&,
                                       std::function<void(int)>, Predicate enabled = {});
     void buildControls();
-    std::vector<ModuleControlItem> collectModuleControls() const;
+    std::unique_ptr<HeaderControlRow> topRow;
+    std::vector<juce::Component*> rowControls(size_t row, std::vector<int>& spans) const;
     void refreshControls();
     void timerCallback() override;
     void ensureAnalyzer();
@@ -118,5 +119,6 @@ private:
     juce::String caption = "ANA";
     int laidOutCorrMode = -1;
     bool laidOutMapNote = false, laidOutScopNote = false;
+    size_t laidOutCrossovers = 0;
 };
 }

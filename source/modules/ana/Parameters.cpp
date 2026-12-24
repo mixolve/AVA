@@ -253,6 +253,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::createParameterLa
 
     for (const auto& [id, defaultValue] : std::array {
              std::tuple { specFilledDisplayParameterId, true },
+             std::tuple { specFirstGraphParameterId, true },
              std::tuple { specSecondGraphParameterId, false },
              std::tuple { specAntiAliasParameterId, true },
              std::tuple { specMapHighQualityRenderingParameterId, true },
@@ -375,6 +376,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::createParameterLa
 
     for (const auto& [id, defaultValue] : std::array {
              std::tuple { corrFilledDisplayParameterId, true },
+             std::tuple { corrFirstGraphParameterId, true },
              std::tuple { corrSecondGraphParameterId, false },
              std::tuple { corrClearOnPlayParameterId, false },
              std::tuple { corrResetClickParameterId, true },

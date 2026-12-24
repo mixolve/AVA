@@ -62,10 +62,10 @@ int getEditorContentInset(const juce::Component&) noexcept
     return uiGapDouble;
 }
 
-int getDockLength(const int controls) noexcept
+int getDockLength(const int controls, const int tileLength) noexcept
 {
     // The compact dock reserves a SCROLL tile before the pinned controls.
-    const auto stripLength = 2 * uiGap + (controls + 1) * squareControlSize + controls * uiGap;
+    const auto stripLength = 2 * uiGap + (controls + 1) * tileLength + controls * uiGap;
     return stripLength;
 }
 
@@ -77,7 +77,7 @@ int getEditorWidth(const juce::Component& component) noexcept
         if (editor->isDockOnly())
             return bool(state.getProperty(shell_editor_ui::key("dock_vertical"), false))
                 ? squareControlSize + 2 * uiGap
-                : getDockLength(editor->getDisplayedDockCount());
+                : getDockLength(editor->getDisplayedDockCount(), squareControlSize);
         return getExpandedEditorWidth();
     }
     return getExpandedEditorWidth();

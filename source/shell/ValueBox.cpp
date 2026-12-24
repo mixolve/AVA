@@ -836,7 +836,9 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
         : juce::String(opensWindow ? (windowOpen ? "CLOSE" : "OPEN")
         : actionOwner != nullptr && bool(actionOwner->getProperties().getWithDefault("pageCornerArrow", false)) ? "OPEN" : "PUSH");
     const auto singleLineValue = pushRow ? juce::String(actionLabel)
-        : toggleRow ? juce::String(latchedToggleOn ? "ON" : "OFF")
+        : toggleRow ? (actionOwner != nullptr && actionOwner->getProperties().contains("toggleOnText")
+            ? actionOwner->getProperties()[latchedToggleOn ? "toggleOnText" : "toggleOffText"].toString()
+            : juce::String(latchedToggleOn ? "ON" : "OFF"))
         : splitValue ? (actionOwner != nullptr ? actionOwner->getProperties()["valueDisplayPrefix"].toString() : juce::String())
             + valueText.replaceCharacters("\r\n", "  ").trim() : juce::String();
     const auto binaryStateText = (isBinaryToggle() || momentaryAction != nullptr)

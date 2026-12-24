@@ -545,7 +545,7 @@ std::vector<CrossoverModuleComponent::CrossoverControlSpec> makeDynRangeControls
     {
         const juce::String suffix(control.suffix);
         control.startNewControlRow = suffix == "fft-size" || suffix == "threshold" || suffix == "corr-threshold"
-            || suffix == "lookahead" || suffix == "processor-release-peak";
+            || suffix == "lookahead" || suffix == "processor-release-peak" || suffix == "morph";
     }
     return controls;
 }

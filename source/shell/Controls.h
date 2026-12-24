@@ -85,10 +85,13 @@ private:
 };
 
 // A tile's owner that puts its own buttons in the menu cell.
+class ParameterField;
 struct MenuSource
 {
     virtual ~MenuSource() = default;
     virtual std::vector<juce::Button*> getMenuButtons() = 0;
+    // Values shown in the menu cell above those buttons.
+    virtual std::vector<ParameterField*> getMenuFields() { return {}; }
 };
 
 class InternalControlButton final : public juce::Button
@@ -159,6 +162,43 @@ public:
 private:
     std::unique_ptr<juce::Component> contextMenu;
 
+};
+
+// The name of a tile: one look under the pointer, pressed and while the tile is in the menu cell.
+inline void paintControlName(juce::Graphics& g, juce::Component& owner, juce::Rectangle<int> bounds,
+                             const juce::String& text, bool hover, bool pressed)
+{
+    const bool chosen = bool(owner.getProperties().getWithDefault("menuSource", false));
+    juce::Colour ink;
+    const auto face = paintControlTextButton(g, bounds, hover, chosen, pressed,
+        uiGreyLight, chosen, false, &ink, controlNameAccent(owner), isManualControlSelected(owner));
+    drawScrollableText(g, text, face, makeUiFont(), juce::Justification::centred, 0.0f, ink);
+}
+
+// A clickable tile name for a tile made of several controls.
+// Ctrl+click docks or undocks the whole tile.
+class ControlName final : public juce::Component
+{
+public:
+    ControlName(juce::Component& tile, juce::String name, std::function<void()> click)
+        : owner(tile), text(std::move(name)), onClick(std::move(click)) { setRepaintsOnMouseActivity(true); }
+    void paint(juce::Graphics& g) override
+    {
+        ava::manual_text::Scope manualText(owner, {}, false, ava::manual_text::isSingleCell(owner));
+        paintControlName(g, owner, getLocalBounds(), text, isMouseOver(), isMouseButtonDown() && isMouseOver());
+    }
+    void mouseDown(const juce::MouseEvent& event) override { selectionGesture.begin(owner, event.getEventRelativeTo(&owner)); }
+    void mouseUp(const juce::MouseEvent& event) override
+    {
+        if (selectionGesture.finish(event.getEventRelativeTo(&owner))) return;
+        if (!event.mods.isPopupMenu() && !event.mouseWasDraggedSinceMouseDown()
+            && getLocalBounds().contains(event.getPosition()) && onClick) onClick();
+    }
+private:
+    juce::Component& owner;
+    juce::String text;
+    std::function<void()> onClick;
+    ControlSelectionGesture selectionGesture;
 };
 
 class SquareTextLabel final : public juce::Label
@@ -244,11 +284,7 @@ public:
         if (isNameOnly())
         {
             const bool hover = isEnabled() && bounds.contains(getMouseXYRelative());
-            const bool chosen = bool(getProperties().getWithDefault("menuSource", false));
-            juce::Colour ink;
-            const auto face = paintControlTextButton(g, bounds, hover, chosen, hover && isMouseButtonDown(),
-                uiGreyLight, chosen, false, &ink, controlNameAccent(*this), isManualControlSelected(*this));
-            drawScrollableText(g, getStatusName(), face, makeUiFont(), juce::Justification::centred, 0.0f, ink);
+            paintControlName(g, *this, bounds, getStatusName(), hover, hover && isMouseButtonDown());
             return;
         }
         const auto compact = getWidth() <= getCompactControlSize(*this) + 2

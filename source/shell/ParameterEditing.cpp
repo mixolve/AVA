@@ -443,7 +443,8 @@ std::vector<ParameterField::MenuItem> ParameterField::getMenuItems()
                 if (internal != nullptr && internal->readActive) return internal->readActive();
                 return safe != nullptr && safe->getToggleState();
             },
-            [safe] { return safe != nullptr && safe->isEnabled(); }});
+            [safe] { return safe != nullptr && safe->isEnabled(); },
+            [safe] { return safe != nullptr ? safe->getButtonText() : juce::String(); }});
     };
     if (bottomAccessory != nullptr && !bool(getProperties().getWithDefault("middleBandSolo", false)))
         addButton(*bottomAccessory);
