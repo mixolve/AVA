@@ -6,7 +6,7 @@ IF YOU FIND THIS PROJECT USEFUL, PLEASE CONSIDER SUPPORTING IT
 
 ![kofi-qr](https://ko-fi.com/J3J81WXJW3)
 
-VIBECODED. V:02
+VIBECODED. V:03
 
 [LICENSES](ava-licenses://open)
 
