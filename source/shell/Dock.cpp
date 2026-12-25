@@ -24,6 +24,7 @@
 #include "ParameterControl.h"
 #include "TextControl.h"
 #include "OscPanel.h"
+#include "ToggleGridControl.h"
 #include "../modules/nst/DropPanel.h"
 #include "../crossover/UiSupport.h"
 #include <map>
@@ -109,18 +110,111 @@ const juce::Component* dockSourceField(const juce::Component& component)
     return source;
 }
 
+// The SNAPS page can be open in the editor of another INSTANCE than its module's.
+int dockInstanceOf(const juce::Component& control, int editorInstance, int rootInstance)
+{
+    for (auto* part = &control; part != nullptr; part = part->getParentComponent())
+        if (part->getProperties().contains("dockInstance"))
+        {
+            const auto instance = int(part->getProperties()["dockInstance"]);
+            return instance == rootInstance ? 0 : instance;
+        }
+    return editorInstance;
+}
+
+// The bands of an INSTANCE: BCHOOSE picks one, BSOLOS plays the chosen ones.
+std::unique_ptr<juce::Component> makeDockBandGrid(AvaAudioProcessor& processor, const juce::String& id, juce::Component* source)
+{
+    const bool solo = id == "bands.solo";
+    auto grid = std::make_unique<ToggleGridControl>(solo ? "BSOLOS" : "BCHOOSE",
+        solo ? "Plays only the chosen frequency bands" : "Chooses which frequency band the modules below belong to", 3);
+    const auto safe = juce::Component::SafePointer<ToggleGridControl>(dynamic_cast<ToggleGridControl*>(source));
+    auto& state = processor.getValueTreeState();
+    for (size_t range = 0; range < ava::crossover::Splitter::numRanges; ++range)
+    {
+        auto button = std::make_unique<AccessoryButton>(juce::String(int(range + 1)));
+        std::function<void()> fallback;
+        if (solo)
+        {
+            button->bindParameter(state, AvaAudioProcessor::getCrossoverSoloParameterId(range));
+            fallback = button->onClick;
+            button->getProperties().set("independentDockSelection", false);
+        }
+        else
+        {
+            button->getProperties().set("disableDockSelection", true);
+            button->activeProvider = [&processor, range] { return processor.getSelectedCrossoverRange() == range; };
+            fallback = [&processor, range] { processor.setSelectedCrossoverRange(range); };
+        }
+        // The open page knows more than the parameter: the auto solo and the picture of the bands.
+        button->onClick = [safe, range, fallback]
+        {
+            if (safe != nullptr) { if (const auto& click = safe->getButtons()[range]->onClick) click(); }
+            else if (fallback) fallback();
+        };
+        grid->add(std::move(button));
+    }
+    return grid;
+}
+
+void syncDockBandGrid(AvaAudioProcessor& processor, ToggleGridControl& grid, const juce::Component* source)
+{
+    const auto* original = dynamic_cast<const ToggleGridControl*>(source);
+    const auto count = size_t(juce::roundToInt(crossover_ui::readRawParameter(processor.getValueTreeState(),
+        AvaAudioProcessor::paramCrossoverActiveSplitCountId, 0.0f))) + 1;
+    for (size_t range = 0; range < grid.getButtons().size(); ++range)
+    {
+        auto& button = *grid.getButtons()[range];
+        button.setEnabled(original != nullptr ? original->getButtons()[range]->isEnabled()
+                                              : count > 1 && range < count);
+        button.repaint();
+    }
+}
+
 // The menu value of a tile, so DOCK can rebuild it without its page.
 juce::var dockValueMetadata(const ParameterField* field)
 {
-    const auto* value = dynamic_cast<const ParameterControl*>(field);
-    if (value == nullptr || value->getBoundState() == nullptr) return {};
+    if (field == nullptr) return {};
     auto* data = new juce::DynamicObject();
-    data->setProperty("id", value->getParameterId());
-    data->setProperty("title", value->getTitleText());
-    data->setProperty("decimals", value->getEditorDecimals());
-    data->setProperty("state", value->getBoundState()->state.getType().toString());
-    data->setProperty("prefix", value->getProperties()["valueDisplayPrefix"]);
-    return juce::var(data);
+    const juce::var result(data);
+    const juce::AudioProcessorValueTreeState* state = nullptr;
+    if (const auto* value = dynamic_cast<const ParameterControl*>(field))
+    {
+        state = value->getBoundState();
+        data->setProperty("id", value->getParameterId());
+        data->setProperty("decimals", value->getEditorDecimals());
+    }
+    else if (const auto* list = dynamic_cast<const ChoiceControl*>(field))
+    {
+        state = list->getBoundState();
+        data->setProperty("id", list->getParameterId());
+    }
+    else if (const auto* pair = dynamic_cast<const LocalChoiceControl*>(field);
+             pair != nullptr && pair->getProperties().contains("switchParameter"))
+    {
+        // It belongs to the control that shows it, and has the same state.
+        data->setProperty("id", pair->getProperties()["switchParameter"]);
+        data->setProperty("switch", pair->getChoiceItems().joinIntoString("|"));
+    }
+    else return {};
+    data->setProperty("title", field->getTitleText());
+    if (state != nullptr) data->setProperty("state", state->state.getType().toString());
+    data->setProperty("prefix", field->getProperties()["valueDisplayPrefix"]);
+    return result;
+}
+
+// The menu value of a DOCK tile, bound to the same parameter as the original.
+std::unique_ptr<ParameterField> makeDockMenuValue(juce::AudioProcessorValueTreeState& state, const juce::var& saved)
+{
+    const auto id = saved["id"].toString(), title = saved["title"].toString();
+    const auto pair = juce::StringArray::fromTokens(saved["switch"].toString(), "|", "");
+    std::unique_ptr<ParameterField> value;
+    if (pair.size() == 2) value = makeSwitchList(*state.getParameter(id), title, pair);
+    else if (dynamic_cast<juce::AudioParameterChoice*>(state.getParameter(id)) != nullptr)
+        value = std::make_unique<ChoiceControl>(state, id, title);
+    else value = std::make_unique<ParameterControl>(state, id, title, int(saved.getProperty("decimals", 2)));
+    value->getProperties().set("valueDisplayPrefix", saved["prefix"]);
+    return value;
 }
 
 const AccessoryButton* dockEmbeddedAccessory(const juce::Component& source)
@@ -205,6 +299,7 @@ juce::var dockMetadata(const juce::Component& source, int instanceId, int select
         data->setProperty("bypassVisible", field->isBypassIndicatorVisible());
         data->setProperty("menu", dockValueMetadata(field->getMenuValue()));
         data->setProperty("prefix", field->getProperties()["valueDisplayPrefix"]);
+        data->setProperty("actions", field->describeParameterActions());
         if (const auto* accessory = dockEmbeddedAccessory(*field))
         {
             data->setProperty("auxiliaryId", accessory->getParameterId());
@@ -340,6 +435,15 @@ std::unique_ptr<juce::Component> makeDockAccessoryControl(
     return std::make_unique<ParameterControl>(state, parameterId, title, 0);
 }
 
+// False when the snapshot of an ANA tile is gone.
+bool dockAnaTileExists(AvaAudioProcessor& processor, const juce::var& metadata)
+{
+    if (metadata.getProperty("kind", {}).toString() != "anaTile") return true;
+    const auto ana = dockAnaProcessor(processor, metadata);
+    return ana != nullptr && processor.getAnaWindowSession(size_t(int(metadata.getProperty("band", -1))),
+        int(metadata.getProperty("uid", -1)), ana)->hasTile(metadata.getProperty("id", {}).toString());
+}
+
 BlockChainProcessor* dockReadoutChain(AvaAudioProcessor& processor, const juce::var& metadata)
 {
     const auto uid = int(metadata.getProperty("uid", -1));
@@ -389,9 +493,6 @@ juce::String dockReadoutText(AvaAudioProcessor& processor, const juce::var& meta
     {
         if (id == "dcl-repaired-count")
             return juce::String("COUNTER\n") + juce::String(static_cast<juce::int64>(chain->getDclRepairedClickCount(size_t(band))));
-        if (id == "nst-render-progress")
-            if (auto session = chain->getNstSession(size_t(band)))
-                return ava::modules::nst_drop::getProgressText(*session);
     }
     return "—";
 }
@@ -411,6 +512,7 @@ std::unique_ptr<juce::Component> makeDockReadout(AvaAudioProcessor& processor, c
         {
             control->getProperties().set("multilineStatusText", true);
             control->getProperties().set("controlHelpIdentity", "sample-rate");
+            control->setStatusTitle("INFO");
         }
         else if (id == "position-readout")
         {
@@ -432,7 +534,7 @@ std::unique_ptr<juce::Component> makeDockReadout(AvaAudioProcessor& processor, c
         }
         return control;
     }
-    if (id != "dcl-repaired-count" && id != "nst-render-progress") return {};
+    if (id != "dcl-repaired-count") return {};
     auto control = std::make_unique<BoxTextButton>();
     control->setButtonText(dockReadoutText(processor, metadata));
     control->getProperties().set("informationalReadout", true);
@@ -440,23 +542,19 @@ std::unique_ptr<juce::Component> makeDockReadout(AvaAudioProcessor& processor, c
     control->setInteractionOutlineEnabled(false);
     control->setComponentID(id);
     control->getProperties().set("rowReadout", true);
-    if (id == "nst-render-progress") control->getProperties().set("splitValueRow", true);
-    else
-    {
-        const auto band = int(metadata.getProperty("band", -1));
-        control->setBottomIndicator(0, {
-            [&processor, metadata, band]
-            {
-                return juce::isPositiveAndBelow(band, int(ava::crossover::Splitter::numRanges))
-                    && dockReadoutChain(processor, metadata) != nullptr ? 0 : -1;
-            },
-            [&processor, metadata, band](bool)
-            {
-                if (!juce::isPositiveAndBelow(band, int(ava::crossover::Splitter::numRanges))) return;
-                if (auto* chain = dockReadoutChain(processor, metadata)) chain->clearDclRepairedClickCount(size_t(band));
-            }
-        }, "CLEAR");
-    }
+    const auto band = int(metadata.getProperty("band", -1));
+    control->setBottomIndicator(0, {
+        [&processor, metadata, band]
+        {
+            return juce::isPositiveAndBelow(band, int(ava::crossover::Splitter::numRanges))
+                && dockReadoutChain(processor, metadata) != nullptr ? 0 : -1;
+        },
+        [&processor, metadata, band](bool)
+        {
+            if (!juce::isPositiveAndBelow(band, int(ava::crossover::Splitter::numRanges))) return;
+            if (auto* chain = dockReadoutChain(processor, metadata)) chain->clearDclRepairedClickCount(size_t(band));
+        }
+    }, "CLEAR");
     return control;
 }
 
@@ -673,6 +771,17 @@ void DockStrip::paintOverChildren(juce::Graphics& graphics)
     ValueBoxComponent::paintRangeIndicators(graphics, *this);
 }
 
+int AvaAudioProcessorEditor::dockEditorInstance(const juce::Component& control) const
+{
+    const auto* editor = control.findParentComponentOfClass<AvaAudioProcessorEditor>();
+    return editor != nullptr ? editor->routingInstanceId : routingInstanceId;
+}
+
+int AvaAudioProcessorEditor::dockInstanceId(const juce::Component& control) const
+{
+    return dockInstanceOf(control, dockEditorInstance(control), audioProcessor.getRoutingOwner().getRoutingInstanceId());
+}
+
 juce::Identifier AvaAudioProcessorEditor::controlSelectionStateKey(const juce::Component& component) const
 {
     const auto& source = dockTileSource(component);
@@ -690,10 +799,15 @@ juce::Identifier AvaAudioProcessorEditor::controlSelectionStateKey(const juce::C
     const bool ownValue = linkHost->linkNavigation && linkHost->parameterLinks != nullptr;
     if (!ownValue && bool(control->getProperties().getWithDefault("embeddedValueRow", false)))
         if (const auto* parent = control->findParentComponentOfClass<ParameterField>()) control = parent;
-    const auto explicitKey = control->getProperties()[explicitSelectionKey].toString();
+    auto explicitKey = control->getProperties()[explicitSelectionKey].toString();
+    // An ANA tile in DOCK is inside the view that has the key.
+    if (explicitKey.isEmpty() && isAnaDockControl(*control))
+        for (auto* parent = control->getParentComponent(); explicitKey.isEmpty() && parent != nullptr; parent = parent->getParentComponent())
+            explicitKey = parent->getProperties()[explicitSelectionKey].toString();
     if (explicitKey.isNotEmpty()) return juce::Identifier(explicitKey);
-    juce::String identity;
-    if (const auto* parameter = dynamic_cast<const ParameterControl*>(control)) identity = parameter->getParameterId();
+    juce::String identity = control->getProperties()["dockIdentity"].toString();
+    if (identity.isNotEmpty()) {}
+    else if (const auto* parameter = dynamic_cast<const ParameterControl*>(control)) identity = parameter->getParameterId();
     else if (const auto* choice = dynamic_cast<const ChoiceControl*>(control)) identity = choice->getParameterId();
     else identity = control->getProperties()[oscKey].toString();
     if (identity.startsWith("filter-")) return {}; // EQL filter parameters cannot be docked.
@@ -729,8 +843,8 @@ juce::Identifier AvaAudioProcessorEditor::controlSelectionStateKey(const juce::C
             + ":band:" + juce::String(module.band) + ":" + identity;
     // Routing instances have their own processors and repeat parameter IDs
     // and module-copy UIDs. Qualify the identity by the routing node first.
-    if (routingInstanceId != 0 && !isUnitWideDockControl(*control))
-        identity = "routing-instance:" + juce::String(routingInstanceId) + ":" + identity;
+    if (const auto instance = dockInstanceId(*control); instance != 0 && !isUnitWideDockControl(*control))
+        identity = "routing-instance:" + juce::String(instance) + ":" + identity;
     // Intern only on a miss. Key the bounded cache by the complete current
     // identity, not a Component pointer: rebinding, renaming and routing
     // changes therefore cannot leave a stale selection key behind.
@@ -779,6 +893,8 @@ void AvaAudioProcessorEditor::toggleControlManualSelection(juce::Component& comp
     if (!key.isValid()) return;
     auto& state = audioProcessor.getRoutingOwner().getValueTreeState().state;
     const auto selected = bool(state.getProperty(key, false));
+    if (!selected && juce::StringArray::fromTokens(state.getProperty(shell_editor_ui::key("quick_access")).toString(), "|", "").size()
+            >= shell_editor_ui::dockTileLimit) return;
     if (selected) state.removeProperty(key, nullptr);
     else
     {
@@ -787,8 +903,8 @@ void AvaAudioProcessorEditor::toggleControlManualSelection(juce::Component& comp
         if (bool(source->getProperties().getWithDefault("embeddedValueRow", false)))
             if (auto* parent = source->findParentComponentOfClass<ParameterField>()) source = parent;
         const auto topology = ava::routing::readState(state);
-        const auto instanceId = isUnitWideDockControl(*source) ? topology.rootInstanceId
-            : routingInstanceId != 0 ? routingInstanceId : topology.rootInstanceId;
+        const auto ownInstance = dockInstanceId(*source);
+        const auto instanceId = isUnitWideDockControl(*source) || ownInstance == 0 ? topology.rootInstanceId : ownInstance;
         const auto prefix = shell_editor_ui::key("selected.").toString();
         state.setProperty(dockMetadataKey(key.toString().substring(prefix.length())),
             juce::JSON::toString(dockMetadata(*source, instanceId, int(audioProcessor.getSelectedCrossoverRange())), false), nullptr);
@@ -936,6 +1052,9 @@ void AvaAudioProcessorEditor::layoutDockStrip()
 
 void AvaAudioProcessorEditor::refreshDockControls()
 {
+    // The refresh ends with a sync, and a sync can ask for a refresh.
+    if (refreshingDock) return;
+    const juce::ScopedValueSetter<bool> guard(refreshingDock, true);
     auto& dockState = audioProcessor.getRoutingOwner().getValueTreeState().state;
     const auto rawOrder = dockState.getProperty(
         shell_editor_ui::key("quick_access")).toString();
@@ -954,7 +1073,7 @@ void AvaAudioProcessorEditor::refreshDockControls()
             {
                 const auto suffix = id.substring(prefix.length());
                 const auto saved = savedMetadata(suffix);
-                if (matchesDockSourceOwner(&component, saved, audioProcessor.getRoutingOwner(), routingInstanceId))
+                if (matchesDockSourceOwner(&component, saved, audioProcessor.getRoutingOwner(), dockEditorInstance(component)))
                     sources[suffix] = &component;
             }
             // Accessory buttons inside a composite tile stay pinnable on their own.
@@ -979,7 +1098,7 @@ void AvaAudioProcessorEditor::refreshDockControls()
                     const auto module = dockModuleIdentity(component);
                     const auto* embedded = dockEmbeddedAccessory(component);
                     const auto auxiliaryId = embedded != nullptr ? embedded->getParameterId() : juce::String();
-                    if (matchesDockSourceOwner(&component, saved, audioProcessor.getRoutingOwner(), routingInstanceId)
+                    if (matchesDockSourceOwner(&component, saved, audioProcessor.getRoutingOwner(), dockEditorInstance(component))
                         && ((module.uid != -1
                          && (int(saved.getProperty("uid", -1)) != module.uid
                              || int(saved.getProperty("created", -1)) != module.created))
@@ -990,22 +1109,23 @@ void AvaAudioProcessorEditor::refreshDockControls()
                             const auto* field = dynamic_cast<const ParameterField*>(&component);
                             if (field == nullptr) return false;
                             const auto live = dockValueMetadata(field->getMenuValue());
-                            return !live.isVoid() && saved.getProperty("menu", {}).getProperty("id", {}).toString()
-                                != live.getProperty("id", {}).toString();
+                            return (!live.isVoid() && saved.getProperty("menu", {}).getProperty("id", {}).toString()
+                                    != live.getProperty("id", {}).toString())
+                                || juce::JSON::toString(saved["actions"]) != juce::JSON::toString(juce::var(field->describeParameterActions()));
                         }()))
                     {
                         const auto topology = ava::routing::readState(dockState);
                         dockState.setProperty(dockMetadataKey(suffix),
                             juce::JSON::toString(dockMetadata(component,
-                                isUnitWideDockControl(component) ? topology.rootInstanceId
-                                    : routingInstanceId != 0 ? routingInstanceId : topology.rootInstanceId,
+                                isUnitWideDockControl(component) || dockInstanceId(component) == 0
+                                    ? topology.rootInstanceId : dockInstanceId(component),
                                 int(audioProcessor.getSelectedCrossoverRange())), false), nullptr);
                         metadataChanged = true;
                     }
                     // Prefer the currently visible presentation when a module
                     // has alternate synced/time controls with the same ID.
                     const auto found = sources.find(suffix);
-                    if (matchesDockSourceOwner(&component, saved, audioProcessor.getRoutingOwner(), routingInstanceId)
+                    if (matchesDockSourceOwner(&component, saved, audioProcessor.getRoutingOwner(), dockEditorInstance(component))
                         && (found == sources.end() || (component.isVisible() && !found->second->isVisible())))
                         sources[suffix] = &component;
                 }
@@ -1031,12 +1151,18 @@ void AvaAudioProcessorEditor::refreshDockControls()
         }
         for (auto* child : component.getChildren()) self(self, *child);
     };
-    scan(scan, moduleContent);
-    for (auto* row : getHeaderRows())
-        if (row != nullptr) scan(scan, *row);
-    // The page can be closed, but its active selectors must remain valid DOCK sources.
-    for (auto* child : linkingContent.getChildren())
-        if (child->isVisible()) scan(scan, *child);
+    const auto scanEditor = [&scan](AvaAudioProcessorEditor& editor)
+    {
+        scan(scan, editor.moduleContent);
+        for (auto* row : editor.getHeaderRows())
+            if (row != nullptr) scan(scan, *row);
+        // The page can be closed, but its active selectors must remain valid DOCK sources.
+        for (auto* child : editor.linkingContent.getChildren())
+            if (child->isVisible()) scan(scan, *child);
+    };
+    scanEditor(*this);
+    // The dock belongs to the unit, the open page to one of its instances.
+    if (activeInstanceEditor != nullptr) scanEditor(*activeInstanceEditor);
     bool changed = metadataChanged || rawOrder != dockOrderCache;
     if (!changed)
     {
@@ -1046,11 +1172,10 @@ void AvaAudioProcessorEditor::refreshDockControls()
             const auto source = sources.find(id);
             const auto metadata = juce::JSON::parse(dockState.getProperty(dockMetadataKey(id)).toString());
             const auto* found = source == sources.end()
-                || !matchesDockSourceOwner(source->second, metadata, audioProcessor.getRoutingOwner(), routingInstanceId)
+                || !matchesDockSourceOwner(source->second, metadata, audioProcessor.getRoutingOwner(), dockEditorInstance(*source->second))
                 ? nullptr : source->second;
             if (found == nullptr && (metadata.isVoid()
-                || (bool(metadata.getProperty("anaControl", false))
-                    && metadata.getProperty("kind", {}).toString() == "action"))) continue;
+                || metadata.getProperty("kind", {}).toString() == "action")) continue;
             if (found == nullptr && metadata.getProperty("state", {}).toString() == "ANA_PARAMETERS")
             {
                 auto& owner = audioProcessor.getRoutingOwner();
@@ -1059,7 +1184,8 @@ void AvaAudioProcessorEditor::refreshDockControls()
                 auto instance = instanceId == topology.rootInstanceId
                     ? nullptr : owner.getRoutingInstanceHandle(instanceId);
                 auto* processor = instanceId == topology.rootInstanceId ? &owner : instance.get();
-                if (processor == nullptr || dockAnaProcessor(*processor, metadata) == nullptr) continue;
+                if (processor == nullptr || dockAnaProcessor(*processor, metadata) == nullptr
+                    || !dockAnaTileExists(*processor, metadata)) continue;
             }
             if (displayed >= dockItems.size()
                 || dockItems[displayed].key != id
@@ -1093,7 +1219,7 @@ void AvaAudioProcessorEditor::refreshDockControls()
         const auto found = sources.find(id);
         const auto metadata = juce::JSON::parse(dockState.getProperty(dockMetadataKey(id)).toString());
         auto* source = found != sources.end()
-            && matchesDockSourceOwner(found->second, metadata, audioProcessor.getRoutingOwner(), routingInstanceId)
+            && matchesDockSourceOwner(found->second, metadata, audioProcessor.getRoutingOwner(), dockEditorInstance(*found->second))
             ? found->second : nullptr;
         if (source == nullptr && metadata.isVoid()) continue;
         auto& rootProcessor = audioProcessor.getRoutingOwner();
@@ -1119,6 +1245,9 @@ void AvaAudioProcessorEditor::refreshDockControls()
         // even while another routing INSTANCE is the currently open page.
         if (metadata.getProperty("kind", {}).toString() == "readout")
             copy = makeDockReadout(*instanceProcessor, metadata);
+        else if (const auto grid = metadata.getProperty("id", {}).toString();
+                 metadata.getProperty("kind", {}).toString() == "custom" && grid.startsWith("bands."))
+            copy = makeDockBandGrid(*instanceProcessor, grid, source);
         else if (metadata.getProperty("kind", {}).toString() == "custom")
         {
             // Module removal tears the DOCK down first, so this chain outlives the tile.
@@ -1141,11 +1270,9 @@ void AvaAudioProcessorEditor::refreshDockControls()
             {
                 auto view = std::make_unique<ava::modules::ana_module::View>(instanceProcessor->getAnaWindowSession(
                     size_t(int(metadata.getProperty("band", -1))), int(metadata.getProperty("uid", -1)), anaHandle));
-                if (auto* tile = view->showOnlyTile(metadata.getProperty("id", {}).toString()))
-                {
-                    tile->getProperties().set("dockSelectionKey", prefix + id);
-                    copy = std::move(view);
-                }
+                const auto& faces = view->showOnlyTile(metadata.getProperty("id", {}).toString());
+                for (auto* face : faces) face->getProperties().set("dockSelectionKey", prefix + id);
+                if (!faces.empty()) copy = std::move(view);
             }
         }
         else if (source == nullptr || metadata.getProperty("kind", {}).toString() == "parameter"
@@ -1225,11 +1352,10 @@ void AvaAudioProcessorEditor::refreshDockControls()
         {
             auto control = std::make_unique<PushControl>(push->getTitleText(), false);
             control->setRestingState(push->getRestingState());
-            for (const auto* property : {"pageCornerArrow", "unitPageBack", "pushPicksItem"})
+            for (const auto* property : {"pageCornerArrow", "unitPageBack", "pushPicksItem", "namePicked"})
                 if (bool(push->getProperties().getWithDefault(property, false)))
                     control->getProperties().set(property, true);
-            if (bool(control->getProperties().getWithDefault("pushPicksItem", false)))
-                control->setSelectionHighlighted(push->isSelectionHighlighted());
+            control->setSelectionHighlighted(push->isSelectionHighlighted());
             if (push == historyControl.get())
             {
                 control->getProperties().set("pushActionLabel", "UNDO");
@@ -1242,6 +1368,7 @@ void AvaAudioProcessorEditor::refreshDockControls()
                 if (auto* original = dynamic_cast<PushControl*>(safe.getComponent()))
                     if (original->onTrigger) original->onTrigger();
             };
+            if (push->hasNameAction()) control->setNameAction(push->getNameAction());
             control->setBypassIndicatorVisible(false);
             copy = std::move(control);
         }
@@ -1316,23 +1443,11 @@ void AvaAudioProcessorEditor::refreshDockControls()
             const auto paramId = saved.getProperty("id", {}).toString();
             if (auto* state = paramId.isEmpty() ? nullptr : dockParameterState(*instanceProcessor, metadata, paramId,
                     saved.getProperty("state", {}).toString()))
-            {
-                auto value = std::make_unique<ParameterControl>(*state, paramId,
-                    saved.getProperty("title", {}).toString(), int(saved.getProperty("decimals", 2)));
-                value->getProperties().set("valueDisplayPrefix", saved.getProperty("prefix", {}));
-                mirror->setMenuValue(std::move(value));
-            }
-        }
-        // DYN's L / R direction buttons are plain parameters; keep them without their page.
-        if (auto* impact = dynamic_cast<ParameterControl*>(copy.get()); impact != nullptr && source == nullptr
-            && impact->getBoundState()->state.hasType("dyn_state") && impact->getParameterId().endsWith("_impact"))
-        {
-            const auto directionId = impact->getParameterId().dropLastCharacters(6) + "direction";
-            if (auto* direction = impact->getBoundState()->getParameter(directionId))
-            {
-                using parameter_control_support::makeChoiceAction;
-                impact->setActions({makeChoiceAction(*direction, 0, "L"), makeChoiceAction(*direction, 1, "R")});
-            }
+                mirror->setMenuValue(makeDockMenuValue(*state, saved));
+            // So do the menu buttons that switch a parameter.
+            if (metadata["actions"].size() > 0)
+                if (auto* state = dockParameterState(*instanceProcessor, metadata))
+                    mirror->restoreParameterActions(metadata["actions"], *state);
         }
         if (auto* numeric = dynamic_cast<ParameterControl*>(copy.get()))
             if (auto* state = numeric->getBoundState(); state != nullptr && state->state.hasType("chain_state")
@@ -1469,7 +1584,8 @@ void AvaAudioProcessorEditor::refreshDockControls()
                 const bool boundActions = (choice != nullptr
                     && (choice->getParameterId() == AvaAudioProcessor::paramProcessingInputId
                         || (anaHandle != nullptr && choice->getParameterId() == ava::modules::ana_module::Processor::specFirstGraphTypeParameterId)))
-                    || (numeric != nullptr && ava::modules::nst_drop::isSeedParameter(numeric->getParameterId()));
+                    || (numeric != nullptr && ava::modules::nst_drop::isSeedParameter(numeric->getParameterId()))
+                    || ((choice != nullptr || numeric != nullptr) && metadata["actions"].size() > 0);
                 if (!boundActions)
                     mirror->mirrorActions(*original);
                 if (original->getProperties().contains("pushActionLabel"))
@@ -1504,11 +1620,18 @@ void AvaAudioProcessorEditor::refreshDockControls()
         copy->getProperties().set("dockSelectionKey", prefix + id);
         copy->getProperties().set("tileRows", 2);
         copy->getProperties().set("menuOnlyFooter", true);
+        // A composite tile keeps its control one level down.
+        if (metadata.getProperty("kind", {}).toString() == "custom")
+            for (auto* child : copy->getChildren())
+            {
+                child->getProperties().set("tileRows", 2);
+                child->getProperties().set("menuOnlyFooter", true);
+            }
         dockContent.addAndMakeVisible(*copy);
         auto nameDrag = bindDockNameDrag(*copy);
         dockItems.push_back({ id, juce::Component::SafePointer<juce::Component>(source),
                                      std::move(instanceHandle), std::move(anaHandle), std::move(copy),
-                                     std::move(accessoryCopy), std::move(nameDrag) });
+                                     std::move(accessoryCopy), std::move(nameDrag), source != nullptr });
     }
     layoutDockStrip();
     syncDockControls();
@@ -1544,15 +1667,26 @@ void AvaAudioProcessorEditor::syncDockControls()
         }
         auto* source = item.source.getComponent();
         auto* copy = item.control.get();
-        auto* processor = item.instanceHandle != nullptr ? item.instanceHandle.get()
-            : &audioProcessor.getRoutingOwner();
-        if (item.anaHandle != nullptr && dockAnaProcessor(*processor, metadata) != item.anaHandle)
+        // The control this tile followed was closed: show what works without it.
+        if (item.hadSource && source == nullptr)
         {
             dockOrderCache.clear();
             refreshDockControls();
             return;
         }
-        if (auto* param = dynamic_cast<ParameterControl*>(copy))
+        auto* processor = item.instanceHandle != nullptr ? item.instanceHandle.get()
+            : &audioProcessor.getRoutingOwner();
+        if (item.anaHandle != nullptr && (dockAnaProcessor(*processor, metadata) != item.anaHandle
+                || !dockAnaTileExists(*processor, metadata)))
+        {
+            dockOrderCache.clear();
+            refreshDockControls();
+            return;
+        }
+        // A composite tile keeps no parameter in its metadata.
+        const auto kind = metadata.getProperty("kind", {}).toString();
+        const bool bound = kind == "parameter" || kind == "choice" || kind == "accessory";
+        if (auto* param = dynamic_cast<ParameterControl*>(copy); param != nullptr && bound)
         {
             if (dockParameterState(*processor, metadata) != param->getBoundState())
             {
@@ -1561,7 +1695,7 @@ void AvaAudioProcessorEditor::syncDockControls()
                 return;
             }
         }
-        else if (auto* choice = dynamic_cast<ChoiceControl*>(copy))
+        else if (auto* choice = dynamic_cast<ChoiceControl*>(copy); choice != nullptr && bound)
         {
             if (dockParameterState(*processor, metadata) != choice->getBoundState())
             {
@@ -1571,6 +1705,18 @@ void AvaAudioProcessorEditor::syncDockControls()
             }
         }
         if (copy == nullptr) continue;
+        if (auto* grid = dynamic_cast<ToggleGridControl*>(copy); grid != nullptr && grid->getButtons().size() == ava::crossover::Splitter::numRanges
+            && metadata["id"].toString().startsWith("bands."))
+        {
+            syncDockBandGrid(*processor, *grid, source);
+            continue;
+        }
+        if (auto* field = dynamic_cast<ParameterField*>(copy))
+            if (auto* pair = dynamic_cast<LocalChoiceControl*>(field->getMenuValue());
+                pair != nullptr && pair->getProperties().contains("switchParameter"))
+                if (auto* state = dockParameterState(*processor, metadata))
+                    if (auto* on = state->getParameter(pair->getProperties()["switchParameter"].toString()))
+                        pair->setSelectedChoiceIndex(int(parameter_control_support::isOn(*on)), false);
         const auto module = dockModuleStatus(*processor, metadata);
         // OFF is a DSP bypass, not a removal from the dock. Both visible
         // source controls and controls of unopened routing instances use the
@@ -1649,7 +1795,7 @@ void AvaAudioProcessorEditor::syncDockControls()
         // An unopened routing instance has no source component. Its parameter
         // mirror nevertheless stays live via the owning APVTS attachment.
         if (source == nullptr || !matchesDockSourceOwner(source, metadata,
-                audioProcessor.getRoutingOwner(), routingInstanceId)) continue;
+                audioProcessor.getRoutingOwner(), dockEditorInstance(*source))) continue;
         const auto base = source->getProperties().getWithDefault("textButtonBaseColour", juce::int64(0xffbbbbbb));
         if (copy->getProperties()["textButtonBaseColour"] != base)
         {
@@ -1711,7 +1857,7 @@ void AvaAudioProcessorEditor::syncDockControls()
                 mirror->setInteractionEnabled(module.enabled && original->isInteractionEnabled());
                 mirror->setTitleText(original->getTitleText());
                 if (original == historyControl.get()) mirror->mirrorActions(*original);
-                if (bool(mirror->getProperties().getWithDefault("pushPicksItem", false)))
+                if (mirror->isSelectionHighlighted() != original->isSelectionHighlighted())
                     mirror->setSelectionHighlighted(original->isSelectionHighlighted());
                 if (mirror->getRestingState() != original->getRestingState())
                     mirror->setRestingState(original->getRestingState());
@@ -1744,14 +1890,17 @@ std::shared_ptr<juce::MouseListener> AvaAudioProcessorEditor::bindDockNameDrag(j
             else value->onNameDrag = drag;
             return {};
         }
-    // Plain readouts have no name row of their own.
+    // Plain readouts have no name row of their own; composite tiles have it on top.
     struct Listener final : juce::MouseListener
     {
         std::function<void(const juce::MouseEvent&, bool)> drag;
+        juce::Component* composite = nullptr;
         bool dragging = false;
         void mouseDrag(const juce::MouseEvent& event) override
         {
             if (event.mods.isAnyModifierKeyDown() || (!dragging && event.getDistanceFromDragStart() < 4)) return;
+            if (composite != nullptr && !dragging && composite->getLocalPoint(event.eventComponent,
+                    event.getMouseDownPosition()).y >= composite->getHeight() / 2) return;
             dragging = true;
             drag(event, false);
         }
@@ -1762,6 +1911,7 @@ std::shared_ptr<juce::MouseListener> AvaAudioProcessorEditor::bindDockNameDrag(j
     };
     auto listener = std::make_shared<Listener>();
     listener->drag = drag;
+    if (dynamic_cast<SquareTextLabel*>(&tile) == nullptr) listener->composite = &tile;
     tile.addMouseListener(listener.get(), true);
     return listener;
 }
@@ -2083,8 +2233,8 @@ void AvaAudioProcessorEditor::toggleParameterLink(juce::Component& component)
     const auto* source = dockSourceField(component);
     auto& owner = audioProcessor.getRoutingOwner();
     const auto topology = ava::routing::readState(owner.getValueTreeState().state);
-    const auto instanceId = isUnitWideDockControl(*source) || routingInstanceId == 0
-        ? topology.rootInstanceId : routingInstanceId;
+    const auto ownInstance = dockInstanceId(*source);
+    const auto instanceId = isUnitWideDockControl(*source) || ownInstance == 0 ? topology.rootInstanceId : ownInstance;
     const auto metadata = dockMetadata(*source, instanceId, int(audioProcessor.getSelectedCrossoverRange()));
     const auto kind = metadata.getProperty("kind", {}).toString();
     if (kind != "parameter" && kind != "choice" && kind != "accessory") return;

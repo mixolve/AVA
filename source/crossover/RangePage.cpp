@@ -291,9 +291,9 @@ std::unique_ptr<CrossoverRangePage::RowBase> CrossoverRangePage::makeRow(const C
     if (spec.kind == ControlKind::custom)
     {
         auto custom = owner.config.makeCustomControl(rangeIndex, spec.suffix);
-        // Composite tiles dock as a whole. The two readouts already have their own DOCK form.
+        // Composite tiles dock as a whole. The click counter already has its own DOCK form.
         const juce::String name(spec.suffix);
-        if (custom != nullptr && name != "dcl.clicks" && name != "nst.progress")
+        if (custom != nullptr && name != "dcl.clicks")
         {
             custom->setComponentID("custom-" + name);
             custom->getProperties().set("customTile", name);

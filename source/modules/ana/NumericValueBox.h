@@ -1,6 +1,5 @@
 #pragma once
 #include "ValueEditor.h"
-#include "NumericTextRaster.h"
 #include "../../shell/HostSlotGesture.h"
 #include <optional>
 
@@ -38,24 +37,12 @@ public:
     }
     void paint(juce::Graphics& g) override
     {
-        const auto editing = editor != nullptr;
-        const auto hoverAmount = editing ? 0.0f : hover.amount(interactive && ana::ui::isMouseHovering(*this));
-        AnaControlAppearance(false, hoverAmount, editing).paintBackground(g, getLocalBounds());
-    }
-    void paintOverChildren(juce::Graphics& g) override
-    {
         ava::manual_text::Scope manualText(*this);
-        const auto editing=editor!=nullptr;
-        AnaControlAppearance style(false,editing?0.0f:hover.amount(interactive && ana::ui::isMouseHovering(*this)),editing);
-        style.paintFrame(g,getLocalBounds());
-        if(editor) return;
-        const auto text=uppercaseText(displayTextProvider?displayTextProvider():target.getTextFromValue(target.getValue()));
-        const auto textBounds=getLocalBounds().reduced(ana::ui::gap.pixels(),0);
-        textRaster.prepare(text,getLocalBounds(),textBounds,
-            g.getInternalContext().getPhysicalPixelScaleFactor());
-        g.setFont(ana::ui::makeFont()); g.setColour(interactive?style.contentColour():ana::ui::light);
-        textRaster.draw(g);
-
+        if (editor != nullptr) { ana::ui::paintReadoutEditing(g, getLocalBounds()); return; }
+        ana::ui::paintReadout(g, getLocalBounds(),
+            uppercaseText(displayTextProvider ? displayTextProvider() : target.getTextFromValue(target.getValue())),
+            ana::ui::makeFont(), juce::Justification::centred, ana::ui::gap.pixels(), interactive,
+            hover.amount(interactive && ana::ui::isMouseHovering(*this)));
     }
     void resized() override
     {
@@ -63,7 +50,7 @@ public:
         {
             editor->toFront(false);
             ana::ui::alignInlineEditorText(*editor, getLocalBounds(),
-                getLocalBounds().getCentreY() + ana::ui::readoutVerticalOffset());
+                controlFaceTextBounds(getLocalBounds(), true).getCentreY() + ana::ui::readoutVerticalOffset());
         }
     }
     void visibilityChanged() override
@@ -152,7 +139,7 @@ public:
         if(numeric) editor->setNumericControl(&target);
         editor->setFont(ana::ui::makeFont());
         editor->setJustification(juce::Justification::centred);
-        editor->setColour(juce::TextEditor::textColourId,ana::ui::white);
+        editor->setColour(juce::TextEditor::textColourId,ana::ui::background);
         editor->setColour(juce::TextEditor::backgroundColourId,juce::Colours::transparentBlack);
         editor->setColour(juce::TextEditor::outlineColourId,juce::Colours::transparentBlack);
         editor->setColour(juce::TextEditor::focusedOutlineColourId,juce::Colours::transparentBlack);
@@ -256,7 +243,6 @@ private:
     } external { *this };
     HostSlotGesture slotGesture;
     int choiceCount=0;
-    AnaNumericTextRaster textRaster;
     juce::Slider& target;
     std::unique_ptr<AnaValueEditor> editor;
     AnaHoverAnimation hover { *this };

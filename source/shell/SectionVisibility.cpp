@@ -79,7 +79,7 @@ void AvaAudioProcessorEditor::addMainHeaderTabs(HeaderControlRow& row,
 
 void AvaAudioProcessorEditor::updateMainHeaderVisibility()
 {
-    const bool shown = filterViewport.isVisible() && !isDockOnly() && !hasUnitPage();
+    const bool shown = filterViewport.isVisible() && !isDockOnly();
     if (moduleCatalog != nullptr) moduleCatalog->setVisible(shown && mainHeaderPage == MainHeaderPage::modules);
     unitMainContent.setVisible(shown && mainHeaderPage == MainHeaderPage::unit);
     mainContent.setVisible(shown && mainHeaderPage == MainHeaderPage::instance);
@@ -94,8 +94,6 @@ void AvaAudioProcessorEditor::updateSectionStates()
 {
     const juce::ScopeGuard dockVisibility {[this] { applyDockVisibility(); }};
     if (unitPage == UnitPage::anaSnapshots && anaSnapshotsPanel == nullptr) unitPage = UnitPage::main;
-    if (hasUnitPage())
-        for (auto& [uid, editor] : eqlEditors) editor->cancelDrag();
 
     const auto showPage = !isDockOnly();
     setComponentVisible(aboutPanel.get(), showPage && unitPage == UnitPage::about);
@@ -109,13 +107,11 @@ void AvaAudioProcessorEditor::updateSectionStates()
     if (routingControl != nullptr) routingControl->setSelectionHighlighted(showPage && unitPage == UnitPage::routing);
     updateInstanceScrollLabel();
 
-    const auto modulePageVisible = !hasUnitPage();
     if (!showLinking && hostSlotMoveSourceIndex >= 0) cancelHostSlotMove();
-    setComponentVisible(crossoverEditor.get(), modulePageVisible);
-    const auto moduleContentVisible = modulePageVisible && crossoverEditor != nullptr;
+    setComponentVisible(crossoverEditor.get(), true);
 
     // The left column and module stack share the main page visibility.
-    if (!moduleContentVisible)
+    if (crossoverEditor == nullptr)
     {
         filterViewport.setVisible(false);
         moduleContent.setVisible(false);
@@ -150,7 +146,19 @@ void AvaAudioProcessorEditor::showUnitPage(UnitPage page)
 
 void AvaAudioProcessorEditor::openAnaSnapshotsPage(juce::Component& panel)
 {
+    // A docked SNAPS tile belongs to the root editor; the page opens in the visible one.
+    if (auto* visible = getNavigationHost()->getVisibleEditor(); visible != this)
+    {
+        visible->openAnaSnapshotsPage(panel);
+        return;
+    }
     if (isDockOnly()) setDockOnly(false);
+    // The tile of an open page closes it again.
+    if (unitPage == UnitPage::anaSnapshots && anaSnapshotsPanel.getComponent() == &panel)
+    {
+        closeAnaSnapshotsPage();
+        return;
+    }
     if (anaSnapshotsPanel.getComponent() != &panel)
     {
         if (auto* old = anaSnapshotsPanel.getComponent()) { old->setVisible(false); removeChildComponent(old); }
@@ -172,7 +180,14 @@ void AvaAudioProcessorEditor::detachAnaSnapshotsPage(juce::Component* panel)
     panel->setVisible(false);
     removeChildComponent(panel);
     anaSnapshotsPanel = nullptr;
+    if (unitPage != UnitPage::anaSnapshots) return;
     // May be called while module editors are being destroyed/rebound. Do not
-    // re-enter their layout; the caller's normal state/layout pass will run.
-    if (unitPage == UnitPage::anaSnapshots) unitPage = UnitPage::main;
+    // re-enter their layout: the modules come back right after it.
+    unitPage = UnitPage::main;
+    juce::MessageManager::callAsync([safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(this)]
+    {
+        if (safe == nullptr) return;
+        safe->updateSectionStates();
+        safe->resized();
+    });
 }

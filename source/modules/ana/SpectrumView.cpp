@@ -145,6 +145,8 @@ bool AnaSpectrumView::captureSnapshot(const size_t snapshotIndex)
     captured.name = snapshots[snapshotIndex].name;
     captured.colour = snapshots[snapshotIndex].colour;
     captured.gainDb = snapshots[snapshotIndex].gainDb;
+    captured.cell = snapshots[snapshotIndex].cell;
+    captured.id = snapshots[snapshotIndex].id;
 
     const auto monitorMode = readSpecMonitorMode(processor);
     const auto [firstChannel, secondChannel] = specChannelsForMode(monitorMode);

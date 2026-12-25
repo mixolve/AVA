@@ -56,9 +56,7 @@ CrossoverRangePage::ParameterRow::ParameterRow(CrossoverRangePage& pageIn,
     if (suffix == "varispeed.rate")
         if (auto* units = owner.valueTreeState.getParameter(auxiliaryToggleParameterId))
         {
-            auto list = std::make_unique<LocalChoiceControl>("UNITS", juce::StringArray{"TIME", "NOTE"}, int(isOn(*units)));
-            list->onValueChanged = [units, choice = list.get()]
-                { setWithGesture(*units, choice->getSelectedChoiceIndex() == 1 ? 1.0f : 0.0f); };
+            auto list = makeSwitchList(*units, "UNITS", {"TIME", "NOTE"});
             unitsList = list.get();
             control->setMenuValue(std::move(list));
         }

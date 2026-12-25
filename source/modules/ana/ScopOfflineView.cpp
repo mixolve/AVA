@@ -47,12 +47,7 @@ void AnaOfflineScopView::createBandExtras(const size_t bandIndex)
         auto label = std::make_unique<AnaEllipsisLabel>();
         label->setFont(ana::ui::makeFont());
         label->setJustificationType(juce::Justification::centred);
-        label->setColour(juce::Label::textColourId, ana::ui::white);
-        label->setColour(juce::Label::textWhenEditingColourId, ana::ui::white);
-        label->setColour(juce::Label::backgroundColourId, ana::ui::dark);
-        label->setColour(juce::Label::outlineColourId, ana::ui::light);
         label->setBorderSize(juce::BorderSize<int>(1));
-        label->setTextVerticalOffset(ana::ui::readoutTextVerticalOffset);
         label->setEditable(true, false, false);
         addAndMakeVisible(*label);
         return label;

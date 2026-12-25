@@ -89,7 +89,8 @@ void paintControlFrameShadows(juce::Graphics& graphics, juce::Component& root,
         if (button != nullptr && !bool(button->getProperties().getWithDefault(compensationKey, false)))
             add(item.getLocalBounds());
         else if (dynamic_cast<const SquareTextLabel*>(&item) != nullptr
-                 || bool(item.getProperties().getWithDefault("emptyModuleCell", false)))
+                 || bool(item.getProperties().getWithDefault("emptyModuleCell", false))
+                 || bool(item.getProperties().getWithDefault("framedTile", false)))
             add(item.getLocalBounds());
 
         if (dynamic_cast<const ParameterField*>(&item) != nullptr)
@@ -219,21 +220,14 @@ void AvaAudioProcessorEditor::paintOverChildren(juce::Graphics& g)
         return;
     }
     paintControlFrameShadows(g, *this, textPromptOverlay.get());
-    const auto modulePageVisible = !hasUnitPage();
     {
     const juce::Graphics::ScopedSaveState saved(g);
-    ValueBoxComponent::paintRangeIndicators(g, *this, [this, modulePageVisible] (const juce::Component& component)
+    ValueBoxComponent::paintRangeIndicators(g, *this, [this] (const juce::Component& component)
     {
-        return &component != &dockStrip
-            && (modulePageVisible || (&component != crossoverEditor.get() && &component != blockChainModuleEditor.get()
-                && &component != dynModuleEditor.get() && &component != &filterViewport));
+        return &component != &dockStrip;
     });
     // Includes DOCK, whose own layer clips to the tile viewport.
-    ValueBoxComponent::paintRangeActivityOverlays(g, *this, [this, modulePageVisible] (const juce::Component& component)
-    {
-        return modulePageVisible || (&component != crossoverEditor.get() && &component != blockChainModuleEditor.get()
-            && &component != dynModuleEditor.get() && &component != &filterViewport);
-    });
+    ValueBoxComponent::paintRangeActivityOverlays(g, *this);
     if (searchFlashOn)
         if (auto* target = searchFlashTarget.getComponent(); target != nullptr && target->isShowing())
         {
@@ -323,7 +317,7 @@ void AvaAudioProcessorEditor::finalizeLayout() noexcept
     updatePinnedSearchPosition();
     // Clear the previous positions when controls move or pages change.
     repaint();
-    if (crossoverEditor != nullptr && !hasUnitPage())
+    if (crossoverEditor != nullptr)
         crossoverEditor->toFront(false);
     if (activeInstanceEditor != nullptr)
     {
@@ -377,14 +371,6 @@ void AvaAudioProcessorEditor::resized()
     const auto canvas = getLocalBounds();
     bounds = bounds.withY(canvas.getY() + editorInsetTop)
         .withHeight(canvas.getHeight() - editorInsetTop - editorInsetBottom);
-    if (hasUnitPage())
-    {
-        const auto popupBounds = canvas.withTrimmedTop(editorInsetTop)
-            .withTrimmedBottom(getUiGap(*this)).reduced(getUiGap(*this), 0);
-        layoutUnitPage(popupBounds);
-        finalizeLayout();
-        return;
-    }
     bounds.setRight(canvas.getRight() - getUiGap(*this));
     layoutCrossoverSection(bounds);
 
@@ -393,6 +379,11 @@ void AvaAudioProcessorEditor::resized()
     {
         aboutPanel->setBounds(getMainContentBounds().reduced(getUiGap(*this), 0));
         aboutPanel->toFront(false);
+    }
+    if (auto* panel = anaSnapshotsPanel.getComponent(); panel != nullptr && unitPage == UnitPage::anaSnapshots)
+    {
+        panel->setBounds(getMainContentBounds().reduced(getUiGap(*this), 0));
+        panel->toFront(false);
     }
     if (unitPage == UnitPage::linking) layoutLinkingPage();
     if (unitPage == UnitPage::routing && routingPanel != nullptr)
@@ -409,17 +400,6 @@ void AvaAudioProcessorEditor::resized()
         refreshPinnedRoutingStrip();
 
     finalizeLayout();
-}
-
-void AvaAudioProcessorEditor::layoutUnitPage(juce::Rectangle<int> bounds)
-{
-    const auto dockBottomLimit = dockStrip.getY();
-    bounds.setBottom(juce::jmax(bounds.getY(), juce::jmin(bounds.getBottom(), dockBottomLimit)));
-    if (unitPage == UnitPage::anaSnapshots)
-    {
-        if (auto* panel = anaSnapshotsPanel.getComponent()) panel->setBounds(bounds);
-        return;
-    }
 }
 
 void AvaAudioProcessorEditor::layoutLinkingPage()
@@ -956,9 +936,7 @@ int AvaAudioProcessorEditor::getMaximumEditorHeight() const
 
 bool AvaAudioProcessorEditor::shouldShowDock() const
 {
-    const auto* visibleEditor = getVisibleEditor();
-    return !visibleEditor->hasUnitPage()
-        && !bool(getWindowGeometryState().getProperty(shell_editor_ui::key("dock_hidden"), false))
+    return !bool(getWindowGeometryState().getProperty(shell_editor_ui::key("dock_hidden"), false))
         && shell_editor_ui::dockControlCount(getRootWindowState()) > 0;
 }
 

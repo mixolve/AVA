@@ -7,6 +7,7 @@
 #include "../../shell/UppercaseText.h"
 #include <JuceHeader.h>
 #include "ControlAppearance.h"
+#include "FaceAppearance.h"
 
 namespace ana::ui
 {
@@ -17,7 +18,6 @@ inline constexpr int resizeHandleThickness = 4;
 inline constexpr int letterSpacing = 0;
 inline constexpr int textPadding = 8;
 inline constexpr int borderWidth = 1;
-inline constexpr int readoutTextVerticalOffset = 0;
 
 inline juce::Font makeFont()
 {
@@ -69,12 +69,9 @@ inline bool drawScrollableText(juce::Graphics& graphics,
 
 inline int readoutVerticalOffset()
 {
-    // Centre the visible numeric outlines on whole pixels. Filling glyph
-    // outlines at a fractional offset spreads the antialiasing and makes the
-    // readouts look lighter than the same font elsewhere, so the correction is
-    // applied as an integer translation of the text bounds instead. Use one
-    // numeric reference for every value, so changing digits or opening the
-    // controller cannot move the baseline.
+    // Distance from the centre of the digits to the centre of the text line,
+    // where JUCE's inline editor places its text. One numeric reference for
+    // every value, so opening the editor cannot move the baseline.
     static const auto offset = []
     {
         juce::GlyphArrangement reference;
@@ -122,11 +119,6 @@ inline int textControlWidth(const int characterCount) noexcept
 {
     return textControlWidth(juce::String::repeatedString(
         "0", std::max(0, characterCount)));
-}
-
-inline juce::Rectangle<int> readoutTextBounds(const juce::Rectangle<int> bounds) noexcept
-{
-    return bounds.translated(0, readoutTextVerticalOffset);
 }
 
 static_assert(dragHandleSlotWidth == 30);

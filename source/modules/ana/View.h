@@ -30,6 +30,8 @@ public:
     void setOwner(juce::Component*);
     void retire();
     bool isRetired() const noexcept { return retired; }
+    // False for a DOCK tile whose snapshot is gone.
+    bool hasTile(const juce::String& id);
     void syncAnalyzerWindow(bool raise = false);
 private:
     friend class View;
@@ -65,8 +67,9 @@ public:
     LocalContinuousControl* configure(juce::String caption, const ModuleActions& actions);
     void resized() override;
     int preferredHeight(int width) const;
-    // Turns this view into a single DOCK tile; returns it, or null if unknown.
-    juce::Component* showOnlyTile(const juce::String& id);
+    // Turns this view into a single DOCK tile; returns its faces, or nothing if it is unknown.
+    // Two faces share a tile when a setting chooses between them.
+    const std::vector<juce::Component*>& showOnlyTile(const juce::String& id);
 private:
     enum Row : size_t { mainRow, freqRow, corrRow, mapRow, lvlsRow, scopRow, animRow, rowCount };
     using Predicate = std::function<bool()>;
@@ -104,7 +107,8 @@ private:
     std::vector<std::function<void()>> groupRefresh;
     std::vector<std::pair<ParameterField*, juce::Component*>> groupAnchors;
     std::vector<ParameterField*> groupedFields;
-    juce::Component* soloTile = nullptr;
+    void layoutSoloTile();
+    std::vector<juce::Component*> soloTiles;
     std::array<std::unique_ptr<HeaderControlRow>, rowCount> rows;
     std::unique_ptr<snapshot_ui::SnapshotsPanel> snapshotsPanel;
     LocalChoiceControl* windowButton = nullptr;

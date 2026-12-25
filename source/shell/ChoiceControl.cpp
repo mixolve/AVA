@@ -402,3 +402,13 @@ PushControl::PushControl(const juce::String& title, bool showStateIndicators) : 
         if (trigger != nullptr) trigger();
     });
 }
+
+std::unique_ptr<LocalChoiceControl> makeSwitchList(juce::RangedAudioParameter& parameter,
+                                                   const juce::String& title, const juce::StringArray& choices)
+{
+    auto list = std::make_unique<LocalChoiceControl>(title, choices, int(parameter_control_support::isOn(parameter)));
+    list->getProperties().set("switchParameter", parameter.getParameterID());
+    list->onValueChanged = [target = &parameter, control = list.get()]
+        { parameter_control_support::setWithGesture(*target, control->getSelectedChoiceIndex() == 1 ? 1.0f : 0.0f); };
+    return list;
+}

@@ -51,7 +51,6 @@ void paintPluginBackground(juce::Graphics& graphics, juce::Rectangle<int> bounds
 void paintSearchField(juce::Graphics& graphics, juce::Rectangle<int> bounds)
 {
     // SEARCH is a grey recessed field, not the white inline control editor.
-    // Do not use the white SVG search-field-fill as its visible background.
     graphics.setColour(uiGreyLight);
     graphics.fillRect(bounds);
     ava::ui_svg::paintControlRelief(graphics, bounds, true);

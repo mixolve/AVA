@@ -3,13 +3,11 @@
 
 struct AnaControlAppearance
 {
-    AnaControlAppearance(bool activeIn=false,float hoverIn=0.0f,bool editingIn=false)
-        : active(activeIn),hover(hoverIn),editing(editingIn) {}
+    AnaControlAppearance(bool activeIn=false,float hoverIn=0.0f)
+        : active(activeIn),hover(hoverIn) {}
 
     bool active=false;
     float hover=0.0f;
-    bool editing=false;
-    bool fillVisible=true, normalFrameVisible=true;
     juce::Colour normalFill=juce::Colour(0xff444444),activeFill=juce::Colour(0xffffffff);
     juce::Colour normalContent=juce::Colour(0xffffffff),normalBorder=juce::Colour(0xffbbbbbb);
     juce::Colour activeBorder=juce::Colour(0xff444444);
@@ -29,12 +27,10 @@ struct AnaControlAppearance
 
     void paintBackground(juce::Graphics& g,juce::Rectangle<int> bounds) const
     {
-        if(!fillVisible && !active && hover<=0.0f) return;
         g.setColour(backgroundColour());g.fillRect(bounds);
     }
     void paintBackground(juce::Graphics& g,const juce::Path& shape) const
     {
-        if(!fillVisible && !active && hover<=0.0f) return;
         g.setColour(backgroundColour());g.fillPath(shape);
     }
     void paintFrame(juce::Graphics& g,juce::Rectangle<int> bounds) const
@@ -45,15 +41,9 @@ struct AnaControlAppearance
     {
         const juce::Graphics::ScopedSaveState saved(g);
         g.reduceClipRegion(contour);
-        if(normalFrameVisible) {
-            g.setColour(active?activeBorder:normalBorder);
-            // The clipped 2px stroke leaves 1px inside the contour.
-            g.strokePath(contour,juce::PathStrokeType(2.0f));
-        }
-        if(editing) {
-            g.setColour(juce::Colour(0xffffffff));
-            g.strokePath(contour,juce::PathStrokeType(2.0f));
-        }
+        g.setColour(active?activeBorder:normalBorder);
+        // The clipped 2px stroke leaves 1px inside the contour.
+        g.strokePath(contour,juce::PathStrokeType(2.0f));
     }
     void paint(juce::Graphics& g,juce::Rectangle<int> bounds) const
     { paintBackground(g,bounds);paintFrame(g,bounds); }

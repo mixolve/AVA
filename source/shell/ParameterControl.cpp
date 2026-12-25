@@ -152,6 +152,7 @@ void ParameterControl::rebind(juce::AudioProcessorValueTreeState& state,
             const auto prefix = parameterId.upToFirstOccurrenceOf("_", true, false);
             secondAccessory->bindParameter(state, prefix + spec.control.secondAuxiliarySuffix);
             secondAccessory->setEnabled(interactionEnabled);
+            secondAccessory->getProperties().set("ownMenuButton", true); // a docked copy makes its own
             addMenuButton(*secondAccessory);
             break;
         }

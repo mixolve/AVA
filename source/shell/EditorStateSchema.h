@@ -75,6 +75,9 @@ inline bool hasPluginKeyboardFocus(const juce::Component& component)
     return topLevel->hasKeyboardFocus(true);
 }
 
+// More tiles than this are not added to DOCK: a longer list would not load with the project.
+inline constexpr int dockTileLimit = 256;
+
 inline std::optional<bool> validate(const juce::Identifier& property, const juce::var& value)
 {
     const auto selectionPrefix = key("selected.").toString();
@@ -93,9 +96,9 @@ inline std::optional<bool> validate(const juce::Identifier& property, const juce
     }
     if (property == key("quick_access"))
     {
-        if (!value.isString() || value.toString().length() > 32768) return false;
+        if (!value.isString() || value.toString().length() > dockTileLimit * 1024) return false;
         const auto order = juce::StringArray::fromTokens(value.toString(), "|", "");
-        if (order.size() > 64) return false;
+        if (order.size() > dockTileLimit) return false;
         for (const auto& id : order)
             if (id.isEmpty() || (id.length() % 2) != 0 || !id.containsOnly("0123456789abcdefABCDEF"))
                 return false;

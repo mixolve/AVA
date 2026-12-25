@@ -27,7 +27,7 @@ private:
     {
     public:
         juce::CaretComponent* createCaretComponent(juce::Component* owner) override;
-        void drawTextEditorOutline(juce::Graphics&,int,int,juce::TextEditor&) override;
+        void drawTextEditorOutline(juce::Graphics&,int,int,juce::TextEditor&) override {}
     } editorLookAndFeel;
     std::unique_ptr<juce::Component> contextMenu;
 };
@@ -42,8 +42,6 @@ public:
 class AnaEllipsisLabel final : public juce::Label
 {
 public:
-    AnaEllipsisLabel() { setColour(juce::Label::backgroundColourId,juce::Colour(0xff444444)); }
-    void paintOverChildren(juce::Graphics&) override;
     void mouseEnter(const juce::MouseEvent&) override { repaint(); }
     void mouseExit(const juce::MouseEvent&) override { repaint(); }
     void setHideWhenEmpty(const bool shouldHide) noexcept
@@ -51,12 +49,7 @@ public:
         hideWhenEmpty = shouldHide;
         repaint();
     }
-    void setTextVerticalOffset(const int offset) noexcept
-    {
-        textVerticalOffset = offset;
-        alignEditorToPaintedText();
-        repaint();
-    }
+    bool isBlank() const { return hideWhenEmpty && !isBeingEdited() && getText().isEmpty(); }
     void paint(juce::Graphics& graphics) override;
     void resized() override;
     juce::TextEditor* createEditorComponent() override;
@@ -69,7 +62,6 @@ public:
 private:
     AnaHoverAnimation hover { *this };
     void alignEditorToPaintedText();
-    int textVerticalOffset = 0;
     bool hideWhenEmpty = false;
 };
 
@@ -90,7 +82,6 @@ public:
         repaint();
     }
     bool isInteractionEnabled() const { return interactionEnabled; }
-    void setDrawBorder(bool shouldDraw) noexcept { drawBorder = shouldDraw; repaint(); }
     void setTextHorizontalInset(int inset) { textHorizontalInset=juce::jmax(0,inset); repaint(); }
     void mouseDown(const juce::MouseEvent& event) override;
     void mouseDrag(const juce::MouseEvent& event) override;
@@ -104,7 +95,6 @@ private:
     bool clickHeld = false;
     bool clickFlash = false;
     AnaHoverAnimation hoverAnimation { *this };
-    bool drawBorder = true;
 };
 
 class AnaSliderLookAndFeel final : public juce::LookAndFeel_V4
@@ -116,15 +106,6 @@ public:
                           int x, int y, int width, int height,
                           float sliderPosition, float minimumSliderPosition, float maximumSliderPosition,
                           juce::Slider::SliderStyle style, juce::Slider& slider) override;
-    void drawScrollbar(juce::Graphics& graphics,
-                       juce::ScrollBar& scrollbar,
-                       int x, int y, int width, int height,
-                       bool isScrollbarVertical,
-                       int thumbStartPosition,
-                       int thumbSize,
-                       bool isMouseOver,
-                       bool isMouseDown) override;
-    juce::Label* createSliderTextBox(juce::Slider& slider) override;
 };
 
 class AnaClickArmedSlider final : public juce::Slider

@@ -392,6 +392,7 @@ void AvaAudioProcessorEditor::layoutUnifiedBlocks()
     if (auto* host = getNavigationHost(); host != this && host->getVisibleEditor() == this)
         host->updatePinnedSearchPosition();
     refreshDockControls();
+    if (auto* unit = getUnitView(); unit != this) unit->refreshDockControls();
 }
 
 ControlSearchPanel* AvaAudioProcessorEditor::getSharedSearchPanel() const noexcept
@@ -423,8 +424,7 @@ void AvaAudioProcessorEditor::updatePinnedSearchPosition()
     if (search == nullptr || updatingPinnedSearchPosition) return;
     const juce::ScopedValueSetter<bool> guard(updatingPinnedSearchPosition, true);
     auto* visibleEditor = getVisibleEditor();
-    const bool showingEditor = !isDockOnly() && !visibleEditor->hasUnitPage()
-        && visibleEditor->filterViewport.isVisible();
+    const bool showingEditor = !isDockOnly() && visibleEditor->filterViewport.isVisible();
     const bool showSearch = showingEditor && getNavigationHost() == this;
     if (getNavigationHost() == this) search->setVisible(showSearch);
 

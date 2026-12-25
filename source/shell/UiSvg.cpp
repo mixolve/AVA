@@ -32,15 +32,15 @@ constexpr int sheetHeight = 224;
 const std::array specs {
     ElementSpec { "plugin-background",  {0, 0, sheetWidth, sheetHeight} },
     ElementSpec { "plugin-frame",       {1, 1, sheetWidth - 2, sheetHeight - 2}, true },
-    ElementSpec { "_x5F_control-tile-fill", {8, 80, 80, 80}, false, 0xff444444u },
-    ElementSpec { "control-caption-fill",       {11, 98, 74, 44}, false, 0xffbbbbbbu },
-    ElementSpec { "control-frame",      {8.5f, 80.5f, 79, 79}, true, 0xffbbbbbbu },
-    ElementSpec { "inner-button-fill",     {11, 144, 36, 13}, false, 0xffbbbbbbu },
-    ElementSpec { "inner-indicator-fill",  {49, 144, 36, 13}, false, 0xffbbbbbbu },
+    ElementSpec { "_x5F_control-tile-fill", {8, 80, 80, 56}, false, 0xff444444u },
+    ElementSpec { "control-caption-fill",       {13, 85, 70, 22}, false, 0xffbbbbbbu },
+    ElementSpec { "control-frame",      {10, 82, 76, 52}, true, 0xffbbbbbbu },
+    ElementSpec { "inner-button-fill",     {13, 109, 34, 22}, false, 0xffbbbbbbu },
+    ElementSpec { "inner-indicator-fill",  {49, 109, 34, 22}, false, 0xffbbbbbbu },
     ElementSpec { "routing-petal", {8, 176, 80, 8} },
 
-    ElementSpec { "control-raised-profile", {288, 80, 64, 32} },
-    ElementSpec { "control-depressed-profile", {288, 120, 64, 32} },
+    ElementSpec { "control-raised-profile", {13, 85, 70, 22} },
+    ElementSpec { "control-depressed-profile", {49, 109, 34, 22} },
     ElementSpec { "routing-petal-raised-profile", {8, 192, 80, 8} },
     ElementSpec { "routing-petal-depressed-profile", {8, 208, 80, 8} },
     // Each direction has its own illumination. Only the geometry rotates in RoutingPetal.
@@ -50,7 +50,7 @@ const std::array specs {
     ElementSpec { "routing-petal-depressed-profile-right", {96, 208, 80, 8} },
     ElementSpec { "routing-petal-depressed-profile-bottom", {184, 208, 80, 8} },
     ElementSpec { "routing-petal-depressed-profile-left", {272, 208, 80, 8} },
-    ElementSpec { "control-contact-shadow", {392, 80, 16, 16} },
+    ElementSpec { "control-contact-shadow", {14, 86, 70, 22} },
 };
 constexpr auto elementCount = static_cast<size_t>(Element::count);
 static_assert(std::tuple_size_v<decltype(specs)> == elementCount);
@@ -557,8 +557,11 @@ const Shape& getShape(Element element)
             {
                 const auto bounds = shape.artworkBounds.isEmpty() ? spec.artboardBounds : shape.artworkBounds;
                 if (!bounds.isEmpty())
-                    shape.path.applyTransform(juce::AffineTransform::translation(-bounds.getX(), -bounds.getY())
-                        .scaled(1.0f / bounds.getWidth(), 1.0f / bounds.getHeight()));
+                {
+                    // Two steps: one combined matrix rounds the edges off 0 and 1.
+                    shape.path.applyTransform(juce::AffineTransform::translation(-bounds.getX(), -bounds.getY()));
+                    shape.path.applyTransform(juce::AffineTransform::scale(1.0f / bounds.getWidth(), 1.0f / bounds.getHeight()));
+                }
             }
             shape.rectangle = shape.path == rectangle;
         }

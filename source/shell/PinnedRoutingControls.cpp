@@ -302,6 +302,7 @@ void AvaAudioProcessorEditor::refreshPinnedRoutingStrip()
         button->setButtonText(label);
         button->setTextJustification(juce::Justification::centred);
         button->getProperties().set("routingPinnedTile", true);
+        button->getProperties().set("disableDockSelection", true); // always on screen in this row
         button->setSelectionHighlighted(id == selected);
         button->setClickOnRelease(BoxTextButton::ClickOnRelease::withoutFlash);
         bindPinnedNavigationDrag(*button, static_cast<uint64_t>(id));

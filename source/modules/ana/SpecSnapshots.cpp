@@ -21,6 +21,7 @@ bool SnapshotStore::ensureDefaultSlot()
     auto& first = snapshots.back();
     first.name = defaultSnapshotName(0);
     first.visible = false;
+    first.id = makeSnapshotId();
     return true;
 }
 
@@ -51,6 +52,8 @@ void SnapshotStore::persistState()
         slot.setProperty("colour", snapshot.colour.toString(), nullptr);
         slot.setProperty("gain", snapshot.gainDb, nullptr);
         slot.setProperty("visible", snapshot.visible, nullptr);
+        slot.setProperty("cell", snapshot.cell, nullptr);
+        slot.setProperty("id", snapshot.id, nullptr);
         juce::MemoryOutputStream payload;
         if (snapshot.hasData && writeSnapshot(index, payload))
             slot.setProperty("data", juce::var(payload.getMemoryBlock()), nullptr);
@@ -71,7 +74,7 @@ bool SnapshotStore::synchroniseState()
         return false;
     if (! loadState(stored)) return false;
     lastState = stored;
-    if (ensureDefaultSlot()) persistState();
+    if (ensureDefaultSlot() || idsMade) persistState();
     return true;
 }
 
@@ -100,8 +103,21 @@ bool SnapshotStore::loadState(const juce::var& stored)
                 || (! slot.getProperty("gain").isDouble() && ! slot.getProperty("gain").isInt())
                 || ! std::isfinite(gain) || gain < snapshotGainMinimumDb || gain > snapshotGainMaximumDb
                 || (visible != "0" && visible != "1")) return false;
+            // A missing or a taken cell is replaced by the first free one.
+            auto cell = static_cast<int>(slot.getProperty("cell", -1));
+            if (! juce::isPositiveAndBelow(cell, cellCount) || loaded.findSnapshotInCell(cell) != noSlot)
+                cell = loaded.findFreeCell();
+            if (cell < 0) break;
             loaded.snapshots.emplace_back();
             const auto index = loaded.snapshots.size() - 1;
+            loaded.snapshots[index].cell = cell;
+            auto id = static_cast<int>(slot.getProperty("id", 0));
+            if (id <= 0 || loaded.findSnapshot(id) != noSlot)
+            {
+                id = loaded.makeSnapshotId();
+                loaded.idsMade = true;
+            }
+            loaded.snapshots[index].id = id;
             if (slot.hasProperty("data"))
             {
                 const auto* data = slot.getProperty("data").getBinaryData();
@@ -117,14 +133,64 @@ bool SnapshotStore::loadState(const juce::var& stored)
         }
     }
     snapshots = std::move(loaded.snapshots);
+    idsMade = loaded.idsMade;
     return true;
 }
 
-size_t SnapshotStore::addSnapshotSlot()
+size_t SnapshotStore::findSnapshotInCell(const int cell) const noexcept
+{
+    for (size_t index = 0; index < snapshots.size(); ++index)
+        if (snapshots[index].cell == cell) return index;
+    return noSlot;
+}
+
+int SnapshotStore::getSnapshotId(const size_t snapshotIndex) const noexcept
+{
+    return snapshotIndex < snapshots.size() ? snapshots[snapshotIndex].id : 0;
+}
+
+size_t SnapshotStore::findSnapshot(const int id) const noexcept
+{
+    for (size_t index = 0; index < snapshots.size(); ++index)
+        if (snapshots[index].id == id) return index;
+    return noSlot;
+}
+
+// Random, so that a new snapshot never takes the place of a deleted one in DOCK.
+int SnapshotStore::makeSnapshotId() const
+{
+    int id = 0;
+    while (id <= 0 || findSnapshot(id) != noSlot)
+        id = juce::Random::getSystemRandom().nextInt(std::numeric_limits<int>::max());
+    return id;
+}
+
+int SnapshotStore::findFreeCell() const noexcept
+{
+    for (int cell = 0; cell < cellCount; ++cell)
+        if (findSnapshotInCell(cell) == noSlot) return cell;
+    return -1;
+}
+
+int SnapshotStore::getSnapshotCell(const size_t snapshotIndex) const noexcept
+{
+    return snapshotIndex < snapshots.size() ? snapshots[snapshotIndex].cell : -1;
+}
+
+size_t SnapshotStore::addSnapshotSlot(int cell)
 {
     synchroniseState();
+    if (! juce::isPositiveAndBelow(cell, cellCount) || findSnapshotInCell(cell) != noSlot) cell = findFreeCell();
+    if (cell < 0) return noSlot;
+    // The first number that no other snapshot has.
+    size_t number = 0;
+    while (std::any_of(snapshots.begin(), snapshots.end(),
+               [&] (const auto& other) { return other.name == defaultSnapshotName(number); })) ++number;
+    const auto id = makeSnapshotId();
     snapshots.emplace_back();
-    snapshots.back().name = defaultSnapshotName(snapshots.size() - 1);
+    snapshots.back().id = id;
+    snapshots.back().name = defaultSnapshotName(number);
+    snapshots.back().cell = cell;
     persistState();
     return snapshots.size() - 1;
 }
@@ -140,15 +206,14 @@ bool SnapshotStore::removeSnapshotSlot(const size_t snapshotIndex)
     return true;
 }
 
-bool SnapshotStore::moveSnapshotSlot(size_t from, size_t to)
+bool SnapshotStore::moveSnapshotToCell(const size_t snapshotIndex, const int cell)
 {
     synchroniseState();
-    if (from == to || from >= snapshots.size() || to >= snapshots.size()) return false;
-
-    const auto source = snapshots.begin() + static_cast<std::ptrdiff_t>(from);
-    const auto destination = snapshots.begin() + static_cast<std::ptrdiff_t>(to);
-    if (source < destination) std::rotate(source, source + 1, destination + 1);
-    else std::rotate(destination, source, source + 1);
+    if (snapshotIndex >= snapshots.size() || ! juce::isPositiveAndBelow(cell, cellCount)
+        || snapshots[snapshotIndex].cell == cell) return false;
+    if (const auto other = findSnapshotInCell(cell); other != noSlot)
+        snapshots[other].cell = snapshots[snapshotIndex].cell;
+    snapshots[snapshotIndex].cell = cell;
     persistState();
     return true;
 }
@@ -297,6 +362,8 @@ bool SnapshotStore::readSnapshot(const size_t snapshotIndex, juce::InputStream& 
 
     loaded.hasData = true;
     loaded.name = snapshots[snapshotIndex].name;
+    loaded.cell = snapshots[snapshotIndex].cell;
+    loaded.id = snapshots[snapshotIndex].id;
     snapshots[snapshotIndex] = std::move(loaded);
     persistState();
     return true;

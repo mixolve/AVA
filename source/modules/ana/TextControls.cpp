@@ -1,7 +1,6 @@
 #include "Controls.h"
 #include "Theme.h"
 #include "ValueRange.h"
-#include "PopupFrame.h"
 #include "PointerInput.h"
 
 #include <algorithm>
@@ -14,9 +13,9 @@ AnaCopyPasteTextEditor::AnaCopyPasteTextEditor()
     setMouseCursor(juce::MouseCursor::NormalCursor);
     setIndents(2, 0);
     setBorder(juce::BorderSize<int>(1));
-    setColour(juce::CaretComponent::caretColourId, ana::ui::white);
+    setColour(juce::CaretComponent::caretColourId, ana::ui::background);
     setColour(juce::TextEditor::highlightColourId, juce::Colours::transparentBlack);
-    setColour(juce::TextEditor::highlightedTextColourId, ana::ui::black);
+    setColour(juce::TextEditor::highlightedTextColourId, ana::ui::white);
 }
 
 void AnaCopyPasteTextEditor::paint(juce::Graphics& g)
@@ -27,7 +26,7 @@ void AnaCopyPasteTextEditor::paint(juce::Graphics& g)
 
     const auto selection=getHighlightedRegion();
     if(selection.isEmpty()) return;
-    g.setColour(ana::ui::light.withMultipliedAlpha(hasKeyboardFocus(true)?1.0f:0.5f));
+    g.setColour(ana::ui::background.withMultipliedAlpha(hasKeyboardFocus(true)?1.0f:0.5f));
     g.reduceClipRegion(getLocalBounds().reduced(1));
     for(const auto& bounds:getTextBounds(selection))
         g.fillRect(bounds.reduced(0,juce::jmin(2,bounds.getHeight()/2)).withTrimmedTop(1));
@@ -44,22 +43,6 @@ juce::CaretComponent* AnaCopyPasteTextEditor::EditorLookAndFeel::createCaretComp
     auto* caret = new juce::CaretComponent(owner);
     caret->setColour(juce::CaretComponent::caretColourId, owner->findColour(juce::CaretComponent::caretColourId));
     return caret;
-}
-
-void AnaCopyPasteTextEditor::EditorLookAndFeel::drawTextEditorOutline(juce::Graphics& g,int width,int height,juce::TextEditor& editor)
-{
-    const auto focused=editor.hasKeyboardFocus(true) && !editor.isReadOnly();
-    const auto colour=editor.findColour(focused?juce::TextEditor::focusedOutlineColourId:juce::TextEditor::outlineColourId);
-    AnaControlAppearance style(false,0.0f,focused && !colour.isTransparent());
-    style.normalFrameVisible=!colour.isTransparent();style.normalBorder=colour;
-    style.paintFrame(g,juce::Rectangle<int>(0,0,width,height));
-}
-
-void AnaEllipsisLabel::paintOverChildren(juce::Graphics& g)
-{
-    AnaControlAppearance style(false, 0.0f, isBeingEdited());
-    style.normalFrameVisible=false;
-    style.paintFrame(g,getLocalBounds());
 }
 
 void AnaCopyPasteTextEditor::mouseDown(const juce::MouseEvent& event)
@@ -116,7 +99,6 @@ void AnaCopyPasteTextEditor::performPopupMenuAction(int id)
 
 AnaExplicitCommitTextEditor::AnaExplicitCommitTextEditor()
 {
-    setColour(juce::CaretComponent::caretColourId, ana::ui::white);
 }
 
 void AnaExplicitCommitTextEditor::inputAttemptWhenModal()
@@ -138,26 +120,22 @@ void AnaEllipsisLabel::paint(juce::Graphics& graphics)
     ava::manual_text::Scope manualText(*this, {}, false, ava::manual_text::isInsideSingleCell(*this));
     if (isBeingEdited())
     {
-        getLookAndFeel().drawLabel(graphics, *this);
+        ana::ui::paintReadoutEditing(graphics, getLocalBounds());
         return;
     }
 
-    if (hideWhenEmpty && getText().isEmpty())
+    if (isBlank())
         return;
 
-    const auto hoverAmount = hover.amount(isEnabled() && isEditable() && ana::ui::isMouseHovering(*this));
-    AnaControlAppearance style(false, hoverAmount);
-    graphics.fillAll(findColour(juce::Label::backgroundColourId));
-    if (hoverAmount > 0.0f)
-        style.paintBackground(graphics, getLocalBounds());
-    graphics.setColour(isEnabled() ? (hoverAmount > 0.0f ? style.contentColour()
-                                                       : findColour(juce::Label::textColourId))
-                                   : ana::ui::light);
-    graphics.setFont(getFont());
-    const auto bounds = getBorderSize().subtractedFrom(getLocalBounds()).translated(0, textVerticalOffset);
-    ana::ui::drawScrollableText(graphics, uppercaseText(getText()), bounds, getFont(), getJustificationType());
-    graphics.setColour(isEnabled() ? findColour(juce::Label::outlineColourId) : ana::ui::light);
-    graphics.drawRect(getLocalBounds());
+    if (!isEditable())
+    {
+        ana::ui::paintInfoField(graphics, getLocalBounds(), uppercaseText(getText()), getFont(),
+                                getJustificationType(), getBorderSize().getLeft());
+        return;
+    }
+    ana::ui::paintReadout(graphics, getLocalBounds(), uppercaseText(getText()), getFont(),
+        getJustificationType(), getBorderSize().getLeft(), isEnabled(),
+        hover.amount(isEnabled() && ana::ui::isMouseHovering(*this)));
 }
 
 void AnaEllipsisLabel::resized()
@@ -173,11 +151,8 @@ void AnaEllipsisLabel::alignEditorToPaintedText()
     if (editor == nullptr)
         return;
 
-    // Painted label text uses the border-inset bounds; JUCE centres the
-    // editor's own line box, so move the editor until both texts coincide.
-    const auto paintedText = getBorderSize().subtractedFrom(getLocalBounds());
     ana::ui::alignInlineEditorText(*editor, getLocalBounds(),
-        paintedText.getCentreY() + textVerticalOffset);
+        controlFaceTextBounds(getLocalBounds(), true).getCentreY() + ana::ui::readoutVerticalOffset());
 }
 
 juce::TextEditor* AnaEllipsisLabel::createEditorComponent()
@@ -185,14 +160,7 @@ juce::TextEditor* AnaEllipsisLabel::createEditorComponent()
     auto* editor = new AnaCopyPasteTextEditor();
     editor->setName(getName());
     editor->applyFontToAllText(getLookAndFeel().getLabelFont(*this));
-    copyAllExplicitColoursTo(*editor);
-    const auto copyEditingColour = [&](int from, int to)
-    {
-        if (isColourSpecified(from)) editor->setColour(to, findColour(from));
-    };
-    copyEditingColour(textWhenEditingColourId, juce::TextEditor::textColourId);
-    copyEditingColour(backgroundWhenEditingColourId, juce::TextEditor::backgroundColourId);
-    copyEditingColour(outlineWhenEditingColourId, juce::TextEditor::focusedOutlineColourId);
+    editor->setColour(juce::TextEditor::textColourId, ana::ui::background);
     return editor;
 }
 

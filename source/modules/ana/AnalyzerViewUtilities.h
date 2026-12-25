@@ -195,18 +195,13 @@ inline bool updateOfflineRevision(const AnaModuleProcessor& processor,
     return true;
 }
 
-inline void configureCursorReadoutLabel(AnaEllipsisLabel& label,
-                                        juce::Colour background = ana::ui::dark)
+inline void configureCursorReadoutLabel(AnaEllipsisLabel& label)
 {
     label.setFont(ana::ui::makeFont());
     label.setJustificationType(juce::Justification::centred);
     label.setHideWhenEmpty(true);
     label.setText("---", juce::dontSendNotification);
-    label.setColour(juce::Label::textColourId, ana::ui::white);
-    label.setColour(juce::Label::backgroundColourId, background);
-    label.setColour(juce::Label::outlineColourId, ana::ui::light);
     label.setBorderSize(juce::BorderSize<int>(1, ana::ui::gap.pixels(), 1, ana::ui::gap.pixels()));
-    label.setTextVerticalOffset(ana::ui::readoutTextVerticalOffset);
     label.setInterceptsMouseClicks(false, false);
 }
 }

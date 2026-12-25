@@ -493,11 +493,15 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     presetsControl = std::make_unique<PushControl>("PRESETS", false);
     presetsControl->setName("unit-presets");
     presetsControl->getProperties().set("unitWideDockControl", true);
-    presetsControl->getProperties().set("disableDockSelection", true);
     presetsControl->getProperties().set("controlHelp", "Opens the preset control");
     presetsControl->setBypassIndicatorVisible(false);
     presetsControl->getProperties().set("namePicked", true); // white while its page is open
-    presetsControl->setNameAction([this] { openPresets(); });
+    presetsControl->setNameAction([this]
+    {
+        // Its tile in DOCK belongs to the unit, the page opens where the user is.
+        if (isDockOnly()) setDockOnly(false);
+        getNavigationHost()->getVisibleEditor()->openPresets();
+    });
     unitMainRow.content.addAndMakeVisible(*presetsControl);
 
     routingControl = makePageTile("ROUTING", "opens-1", UnitPage::routing, "Opens the ROUTING page");

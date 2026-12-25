@@ -146,7 +146,10 @@ bool ControlSelectionGesture::finish(const juce::MouseEvent& event)
     {
         if (auto* editor = control->findParentComponentOfClass<AvaAudioProcessorEditor>())
         {
-            if (!(editor->isDockOnly() && control->getProperties().contains("dockSelectionKey")))
+            bool docked = false;
+            for (auto* part = control; part != nullptr && !docked; part = part->getParentComponent())
+                docked = part->getProperties().contains("dockSelectionKey");
+            if (!(docked && editor->isDockOnly()))
                 editor->toggleControlManualSelection(*control);
         }
         repaintValueOverlay(*control);

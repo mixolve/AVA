@@ -16,7 +16,7 @@ AnaOfflineSpecView::AnaOfflineSpecView(AnaModuleProcessor& processorRef,
     addAndMakeVisible(timeRangeSlider);
     for (auto* label : { &timeStartReadoutLabel, &timeEndReadoutLabel })
     {
-        configureCursorReadoutLabel(*label, ana::ui::dark);
+        configureCursorReadoutLabel(*label);
         label->setText("00:00.000", juce::dontSendNotification);
         addAndMakeVisible(*label);
     }

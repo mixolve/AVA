@@ -449,6 +449,7 @@ public:
             instance.name->setComponentID("routing.instance." + juce::String(id));
             instance.name->getProperties().set("tileRows", 1);
             instance.name->getProperties().set("menuOnlyFooter", true);
+            instance.name->getProperties().set("disableDockSelection", true); // a place in the diagram, not a control
             instance.name->getProperties().set("menuButtonsFirst", true); // RN MT / BP DL
             instance.name->setClickOnRelease(BoxTextButton::ClickOnRelease::withoutFlash);
             instance.name->getProperties().set("editControlCaption", true);

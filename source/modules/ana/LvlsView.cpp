@@ -76,7 +76,11 @@ LvlsMetricsLayout makeLvlsMetricsLayout(juce::Rectangle<int> bounds,juce::Rectan
     };
     constexpr int rowsBeforeDiffs = 2;
     const auto rowStep = ana::ui::controlHeight + gap;
-    layout.diffsHeader = layout.header.translated(0, (rowsBeforeDiffs + 1) * rowStep);
+    // DIFFS, a header and its rows, stands at the bottom of the page. A page that is
+    // too low for the space between keeps it right under OTHERS.
+    constexpr int diffsRows = 1 + static_cast<int>(metricNames.size()) / columns - rowsBeforeDiffs;
+    const auto diffsShift = std::max(0, bounds.getHeight() + gap - (rowsBeforeDiffs + diffsRows) * rowStep);
+    layout.diffsHeader = layout.header.translated(0, (rowsBeforeDiffs + 1) * rowStep + diffsShift);
     for (size_t index = 0; index < layout.cells.size(); ++index)
     {
         const auto rowIndex = static_cast<int>(index) / columns;
@@ -84,7 +88,7 @@ LvlsMetricsLayout makeLvlsMetricsLayout(juce::Rectangle<int> bounds,juce::Rectan
         if (juce::String(metricNames[index]).isEmpty())
             continue;
         const auto rowOffset = rowIndex * rowStep
-            + (rowIndex >= rowsBeforeDiffs ? rowStep : 0);
+            + (rowIndex >= rowsBeforeDiffs ? rowStep + diffsShift : 0);
         layout.cells[index].label = fieldBounds(2 * columnIndex, rowOffset);
         layout.cells[index].readout = fieldBounds(2 * columnIndex + 1, rowOffset);
     }
@@ -180,6 +184,7 @@ void AnaLvlsView::paint(juce::Graphics& graphics)
 {
     ava::manual_text::Scope manualText(*this);
     graphics.fillAll(ana::ui::windowBackground);
+    paintedBoxes.clear();
 
     const auto minimumLvlsColumnWidth = std::max(ana::lvls::meterWidth + 2, lvlsReadoutWidth());
     const auto minimumLoudnessColumnWidth = std::max(ana::lvls::meterWidth + 2, lvlsReadoutWidth());
@@ -267,17 +272,19 @@ void AnaLvlsView::paint(juce::Graphics& graphics)
                                   displayFont, juce::Justification::centredLeft);
         }
     };
-    // One text box of this page: titles use the whole box, values its readout area.
-    const auto drawBox = [&] (const juce::Rectangle<int> bounds, const juce::String& text, const bool readout)
+    // The text boxes of this page. Neither can be clicked: a caption is a dark
+    // recessed field, a value is the information field of the plugin.
+    const auto drawCaption = [&] (const juce::Rectangle<int> bounds, const juce::String& text)
     {
-        graphics.setColour(ana::ui::dark);
-        graphics.fillRect(bounds);
-        graphics.setColour(ana::ui::light);
-        graphics.drawRect(bounds, 1);
-        graphics.setFont(displayFont);
-        graphics.setColour(ana::ui::white);
-        ana::ui::drawScrollableText(graphics, text, readout ? ana::ui::readoutTextBounds(bounds) : bounds,
-                                    displayFont, juce::Justification::centred);
+        paintedBoxes.push_back(bounds);
+        ana::ui::paintDarkField(graphics, bounds);
+        ana::ui::paintFaceText(graphics, controlFaceTextBounds(bounds, true), text, displayFont,
+                               juce::Justification::centred, ana::ui::white, false);
+    };
+    const auto drawValue = [&] (const juce::Rectangle<int> bounds, const juce::String& text)
+    {
+        paintedBoxes.push_back(bounds);
+        ana::ui::paintInfoField(graphics, bounds, text, displayFont, juce::Justification::centred);
     };
     const auto levelText = [] (const float value)
     {
@@ -299,15 +306,16 @@ void AnaLvlsView::paint(juce::Graphics& graphics)
         const auto showReadout = bounds.getHeight() >= ana::ui::controlHeight * 4;
         const auto readoutBounds = bounds.removeFromBottom(ana::ui::controlHeight);
         ana::ui::gap.removeFromBottom(bounds);
-        const auto bar = bounds.toFloat().reduced(1.0f, 0.0f);
+        // The data stays inside the relief, so its edge cannot hide a level.
+        const auto bar = bounds.reduced(ava::ui_svg::controlBevelDepth).toFloat();
         if (bar.isEmpty())
             return;
+        paintedBoxes.push_back(bounds);
         const auto yFor = [&] (const float value)
         {
             return bar.getBottom() - normalise(value, meter.low, meter.high) * bar.getHeight();
         };
-        graphics.setColour(ana::ui::dark);
-        graphics.fillRect(bar);
+        ana::ui::paintDarkField(graphics, bounds);
         const auto top = yFor(meter.value);
         graphics.setColour(ana::ui::light);
         graphics.fillRect(bar.getX(), top, bar.getWidth(), bar.getBottom() - top);
@@ -316,10 +324,8 @@ void AnaLvlsView::paint(juce::Graphics& graphics)
         if (meter.hold)
             graphics.fillRect(bar.getX(), yFor(*meter.hold) - 0.5f, bar.getWidth(), 2.0f);
         drawScale(bar, meter.low, meter.high, meter.leftScale, meter.rightScale, meter.loudness);
-        graphics.setColour(ana::ui::light);
-        graphics.drawRect(bounds, 1);
         if (showReadout)
-            drawBox(readoutBounds, meter.readout, true);
+            drawValue(readoutBounds, meter.readout);
     };
     const auto drawPeakRmsLvls = [&] (const juce::Rectangle<int> bounds, const size_t channel,
                                        const bool leftScale, const bool rightScale)
@@ -335,9 +341,9 @@ void AnaLvlsView::paint(juce::Graphics& graphics)
                                     const float value, const float readoutValue, const float maximum,
                                     const bool leftScale, const bool rightScale)
     {
-        drawBox(reserveHeaderButtons(*this, bounds.removeFromTop(ana::ui::controlHeight)), title, false);
+        drawCaption(reserveHeaderButtons(*this, bounds.removeFromTop(ana::ui::controlHeight)), title);
         ana::ui::gap.removeFromTop(bounds);
-        drawBox(bounds.removeFromTop(ana::ui::controlHeight), lufsText(maximum), true);
+        drawValue(bounds.removeFromTop(ana::ui::controlHeight), lufsText(maximum));
         ana::ui::gap.removeFromTop(bounds);
         drawMeter(bounds, { value, lufsLow, lufsHigh, std::nullopt, lufsText(readoutValue),
                             leftScale, rightScale, true });
@@ -358,7 +364,7 @@ void AnaLvlsView::paint(juce::Graphics& graphics)
         for (const auto& label : peakLabels)
         {
             auto labelBounds = peakLabelRow.takeLeft(peakLvlsWidth);
-            drawBox(labelBounds, label, false);
+            drawCaption(labelBounds, label);
         }
         ana::ui::gap.removeFromTop(peakRmsBounds);
         auto peakMaximumBounds = peakRmsBounds.removeFromTop(ana::ui::controlHeight);
@@ -370,7 +376,7 @@ void AnaLvlsView::paint(juce::Graphics& graphics)
             const auto maximumBounds = peakMaximumRow.takeLeft(peakLvlsWidth);
             const auto valueIndex = peakChannelOffset + channel;
             const auto maximum = showPeakLvls ? peakMaximumValues[valueIndex] : rmsMaximumValues[valueIndex];
-            drawBox(maximumBounds, levelText(maximum), true);
+            drawValue(maximumBounds, levelText(maximum));
         }
         ana::ui::gap.removeFromTop(peakRmsBounds);
         peakRmsBounds.setX(peakLvlsHorizontalBounds.getX());
@@ -385,7 +391,7 @@ void AnaLvlsView::paint(juce::Graphics& graphics)
         const auto lufsGroupWidth = lufsLvlsHorizontalBounds.getWidth();
         auto loudnessHeader = loudnessHeaderBounds(lufsBounds);
         loudnessHeader.setRight(stereoInputButton.getX() - ana::ui::gap.pixels());
-        drawBox(loudnessHeader, "LOUDNESS", false);
+        drawCaption(loudnessHeader, "LOUDNESS");
         lufsBounds.removeFromTop(ana::ui::controlHeight);
         ana::ui::gap.removeFromTop(lufsBounds);
         lufsBounds.setX(lufsLvlsHorizontalBounds.getX());
@@ -402,9 +408,8 @@ void AnaLvlsView::paint(juce::Graphics& graphics)
     if (visibleParts[2] && ! metricsBounds.isEmpty())
     {
         const auto metrics = makeLvlsMetricsLayout(metricsBounds,reserveHeaderButtons(*this,metricsBounds.withHeight(ana::ui::controlHeight)));
-        graphics.setFont(displayFont);
-        drawBox(metrics.header, "OTHERS", false);
-        drawBox(metrics.diffsHeader, "DIFFS", false);
+        drawCaption(metrics.header, "OTHERS");
+        drawCaption(metrics.diffsHeader, "DIFFS");
         const std::array<juce::String, metricNames.size()> readouts {
             levelText(metricsTruePeak),
             formatReadoutLevel(loudnessRange),
@@ -419,15 +424,8 @@ void AnaLvlsView::paint(juce::Graphics& graphics)
             const auto& cell = metrics.cells[index];
             if (cell.label.isEmpty() || cell.readout.isEmpty())
                 continue;
-            graphics.setColour(ana::ui::light);
-            graphics.setColour(ana::ui::dark); graphics.fillRect(cell.label);
-            graphics.setColour(ana::ui::light); graphics.drawRect(cell.label, 1.0f);
-            graphics.setColour(ana::ui::dark); graphics.fillRect(cell.readout);
-            graphics.setColour(ana::ui::light); graphics.drawRect(cell.readout, 1.0f);
-            graphics.setColour(ana::ui::white);
-            ana::ui::drawScrollableText(graphics, metricNames[index], cell.label, displayFont, juce::Justification::centred);
-            ana::ui::drawScrollableText(graphics, readouts[index], ana::ui::readoutTextBounds(cell.readout),
-                              displayFont, juce::Justification::centred);
+            drawCaption(cell.label, metricNames[index]);
+            drawValue(cell.readout, readouts[index]);
         }
     }
 

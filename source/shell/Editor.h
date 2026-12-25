@@ -273,14 +273,11 @@ private:
     juce::Identifier controlSelectionStateKey(const juce::Component& component) const;
     struct PresetsSection;
     enum class UnitPage { main, about, routing, anaSnapshots, linking };
-    // ABOUT, CONNECT and ROUTING only take the place of the modules in the viewport.
-    bool hasViewportPage() const noexcept 
-    { return unitPage == UnitPage::about || unitPage == UnitPage::linking || unitPage == UnitPage::routing; }
-    bool hasUnitPage() const noexcept { return unitPage != UnitPage::main && !hasViewportPage(); }
+    // ABOUT, CONNECT, ROUTING and SNAPS take the place of the modules in the viewport.
+    bool hasViewportPage() const noexcept { return unitPage != UnitPage::main; }
     void closeViewportPage() { if (hasViewportPage()) showUnitPage(UnitPage::main); }
     void layoutLinkingPage();
     void showUnitPage(UnitPage page);
-    void layoutUnitPage(juce::Rectangle<int> bounds);
     void openRoutingInstance(int instanceId);
     void closeRoutingInstance();
 
@@ -482,8 +479,12 @@ private:
         // Destruction order removes the accessory before its parent field.
         std::unique_ptr<juce::Component> accessory;
         std::shared_ptr<juce::MouseListener> nameDrag;
+        bool hadSource = false;
     };
     std::vector<DockItem> dockItems;
+    bool refreshingDock = false;
+    int dockEditorInstance(const juce::Component& control) const;
+    int dockInstanceId(const juce::Component& control) const;
     juce::String dockOrderCache;
     std::unique_ptr<juce::TooltipWindow> dockTooltipWindow;
     std::unique_ptr<juce::Component> controlHelpClickShield;

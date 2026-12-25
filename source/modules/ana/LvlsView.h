@@ -23,7 +23,11 @@ public:
     void resized() override;
     void mouseDown(const juce::MouseEvent& event) override;
 
+    // The boxes this page painted itself: the shadows of the buttons stay off them.
+    const std::vector<juce::Rectangle<int>>& getPaintedBoxes() const noexcept { return paintedBoxes; }
+
 private:
+    std::vector<juce::Rectangle<int>> paintedBoxes;
     void updateFrame();
     void refreshPersistentViewState();
     void layoutPeakModeButtons();

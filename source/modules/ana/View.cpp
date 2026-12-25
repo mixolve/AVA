@@ -4,6 +4,7 @@
 #include "../../shell/ParameterControl.h"
 #include "../../shell/ChoiceControl.h"
 #include "../../shell/UiFrameClock.h"
+#include "../../shell/UiPaintCache.h"
 #include "../../shell/Style.h"
 #include "../../shell/ControlAppearance.h"
 #include "../../shell/WindowMoveGesture.h"
@@ -101,6 +102,7 @@ public:
     {
         setName(caption);
         getProperties().set("anaRangeActivityTile", true);
+        getProperties().set("framedTile", true); // casts the common tile shadow
         getProperties().set("tileRows", 2);
         addAndMakeVisible(nameButton);
     }
@@ -192,6 +194,7 @@ public:
     }
     void paint(juce::Graphics& g) override { g.fillAll(ana::ui::windowBackground); }
     void paintOverChildren(juce::Graphics& g) override {
+        paintShadows(g);
         AnaNumericValueBox::paintRangeIndicators(g,*this); g.setColour(ana::ui::background); g.drawRect(getLocalBounds(),2);
     }
     void resized() override {
@@ -291,6 +294,65 @@ public:
     AnaCorrView corr;
     AnaLvlsView lvls;
 private:
+    // The soft shadow of the plugin controls, in the gaps between the controls only.
+    // Fields that can only be read cast none.
+    void paintShadows(juce::Graphics& g)
+    {
+        if (animationBackdrop.isVisible()) return;
+        std::vector<juce::Rectangle<int>> frames, covers;
+        const auto add = [&](const juce::Component& item, bool clickable)
+        {
+            const auto frame = getLocalArea(&item, item.getLocalBounds());
+            if (!frame.isEmpty()) (clickable ? frames : covers).push_back(frame);
+        };
+        const auto visit = [&](const auto& self, const juce::Component& item) -> void
+        {
+            if (!item.isVisible()) return;
+            if (const auto* label = dynamic_cast<const AnaEllipsisLabel*>(&item))
+            {
+                if (!label->isBlank()) add(item, label->isEditable());
+                return;
+            }
+            if (dynamic_cast<const AnaControlButton*>(&item) != nullptr
+                || dynamic_cast<const AnaNumericValueBox*>(&item) != nullptr
+                || dynamic_cast<const AnaRangeSlider*>(&item) != nullptr
+                || dynamic_cast<const juce::Slider*>(&item) != nullptr)
+            {
+                add(item, !bool(item.getProperties()["passiveStatusIndicator"]));
+                return;
+            }
+            for (const auto* child : item.getChildren()) self(self, *child);
+        };
+        for (const auto* child : getChildren()) visit(visit, *child);
+        if (lvls.isVisible())
+            for (const auto& box : lvls.getPaintedBoxes())
+                covers.push_back(getLocalArea(&lvls, box));
+        if (frames.empty()) return;
+        const auto paintAll = [&](juce::Graphics& target)
+        {
+            juce::RectangleList<int> gaps(getLocalBounds());
+            for (const auto& frame : frames) gaps.subtract(frame);
+            for (const auto& cover : covers) gaps.subtract(cover);
+            const juce::Graphics::ScopedSaveState saved(target);
+            if (!target.reduceClipRegion(gaps)) return;
+            for (const auto& frame : frames) ava::ui_svg::paintControlFrameShadow(target, frame);
+        };
+        // The graphs repaint on every frame, the layout does not: keep all shadows in one image.
+        const auto size = ava::ui_paint_cache::physicalSize(g, getLocalBounds());
+        if (!size.usable()) { shadowImage = {}; paintAll(g); return; }
+        if (!shadowImage.isValid() || size.key() != shadowSize || frames != shadowFrames || covers != shadowCovers)
+        {
+            shadowImage = ava::ui_paint_cache::render(size, getLocalBounds(),
+                [&](juce::Graphics& target, juce::Rectangle<int>) { paintAll(target); });
+            shadowSize = size.key();
+            shadowFrames = std::move(frames);
+            shadowCovers = std::move(covers);
+        }
+        if (shadowImage.isValid()) ava::ui_paint_cache::draw(g, shadowImage, getLocalBounds(), size);
+    }
+    juce::Image shadowImage;
+    ava::ui_paint_cache::Size::Key shadowSize {};
+    std::vector<juce::Rectangle<int>> shadowFrames, shadowCovers;
     std::array<juce::Component*,4> views() { return {&scop,&spec,&corr,&lvls}; }
     Processor& processor;
     AnaControlButton updateButton { "UD" };
@@ -717,7 +779,23 @@ View::View(std::shared_ptr<WindowSession> s)
         group->setComponentID("ana-tile-" + juce::String(int(row)) + "-" + id);
         group->getProperties().set("anaTile", true);
     }
-    snapshotsButton->getProperties().set("anaTile", true);
+    // Lists and buttons without a parameter, and controls with their own menu, dock the same way.
+    for (size_t i = 0; i < fields.size(); ++i)
+        for (const auto& setting : fields[i])
+        {
+            auto& field = *setting.field;
+            const auto listed = [&field](const auto& list) { return std::find(list.begin(), list.end(), &field) != list.end(); };
+            if (listed(groupedFields) || std::any_of(groupAnchors.begin(), groupAnchors.end(),
+                    [&field](const auto& item) { return item.first == &field; })) continue;
+            const auto* number = dynamic_cast<ParameterControl*>(&field);
+            const auto* choice = dynamic_cast<ChoiceControl*>(&field);
+            const bool bound = number != nullptr || choice != nullptr;
+            if (bound && field.getLinkedMenuValues().empty() && field.getMenuItems().empty()) continue;
+            if (field.getComponentID().isEmpty())
+                field.setComponentID("ana-tile-" + juce::String(int(i)) + "-"
+                    + (number != nullptr ? number->getParameterId() : choice->getParameterId()));
+            field.getProperties().set("anaTile", true);
+        }
     // Every tile is two rows high.
     const auto twoRows = [](juce::Component& tile)
     {
@@ -845,7 +923,6 @@ void View::buildControls()
     auto* offlineMonitorField = addParameter(mainRow, P::offlineMonitorParameterId, "MONITOR", offlineReady);
     auto* keepField = addParameter(mainRow, P::offlineKeepSecondTakeParameterId, "KEEP2T", offlineReady);
     auto* refreshField = addAction(mainRow, "REFR", [this] { processor->forceOfflineRefresh(); }, offlineReady);
-    refreshField->setDisplayText("REFR");
     refreshField->getProperties().set("controlHelp", "Analyses the audio again");
     topControl = addLocalChoice(mainRow, "ONTOP", toggleChoices, [this](int index) {
         processor->getParameters().state.setProperty("ana.settings.alwaysOnTop", index != 0, nullptr);
@@ -986,6 +1063,16 @@ void View::buildControls()
     timeNote->getProperties().set("controlHelp", "How long a stretch the view spans, as a note length");
     };
 
+    // TIME is one tile, in milliseconds or in notes.
+    const auto shareTile = [](ParameterField& milliseconds, ParameterField& notes, const char* id)
+    {
+        for (auto* field : {&milliseconds, &notes})
+        {
+            field->setComponentID(id);
+            field->getProperties().set("dockIdentity", id);
+        }
+    };
+
     for (bool map : {false, true})
     {
         const auto row = map ? mapRow : freqRow;
@@ -1006,6 +1093,7 @@ void View::buildControls()
             groupedFields.push_back(mapBase);
             mapMs->addMenuValue(*mapBase);
             mapNote->addMenuValue(*mapBase);
+            shareTile(*mapMs, *mapNote, "ana-tile-map-time");
             add(P::specMapColourMapParameterId, "PALETTE");
             add(P::specMapHighQualityRenderingParameterId, "HQR");
             add(P::specFftSizeParameterId, "FFT-SZ");
@@ -1125,6 +1213,7 @@ void View::buildControls()
     groupedFields.push_back(timeBase);
     timeMs->addMenuValue(*timeBase);
     timeNote->addMenuValue(*timeBase);
+    shareTile(*timeMs, *timeNote, "ana-tile-scop-time");
     auto* slope = addParameter(scopRow, P::scopSlopeParameterId, "SLOPE", {}, {}, [this] {
         if (window) window->content.scop.refreshWaveform();
     });
@@ -1282,23 +1371,51 @@ int View::preferredHeight(int) const
     return int(rows.size()) * (tileHeightForRows(2) + getUiGap(*this)) - getUiGap(*this);
 }
 
-juce::Component* View::showOnlyTile(const juce::String& id)
+const std::vector<juce::Component*>& View::showOnlyTile(const juce::String& id)
 {
-    juce::Component* tile = snapshotsButton->getComponentID() == id ? snapshotsButton : nullptr;
+    soloTiles.clear();
+    if (snapshot_ui::SnapshotsPanel::ownsTile(id))
+    {
+        ensureAnalyzer();
+        if (window == nullptr) return soloTiles;
+        snapshotsPanel = std::make_unique<snapshot_ui::SnapshotsPanel>(window->content.spec);
+        if (snapshotsPanel->showOnlyTile(id) == nullptr) return soloTiles;
+        soloTiles.push_back(snapshotsPanel.get());
+    }
     for (const auto& group : groupedControls)
-        if (group->getComponentID() == id) tile = group.get();
-    if (tile == nullptr) return nullptr;
-    soloTile = tile;
-    addAndMakeVisible(*tile);
+        if (group->getComponentID() == id) soloTiles.push_back(group.get());
+    for (const auto& row : fields)
+        for (const auto& setting : row)
+            if (setting.field->getComponentID() == id) soloTiles.push_back(setting.field.get());
+    for (auto* tile : soloTiles) addAndMakeVisible(*tile);
     resized();
-    return tile;
+    return soloTiles;
+}
+
+void View::layoutSoloTile()
+{
+    for (auto* tile : soloTiles)
+    {
+        tile->setBounds(getLocalBounds());
+        for (const auto& row : fields)
+            for (const auto& setting : row)
+                if (setting.field.get() == tile && soloTiles.size() > 1 && setting.visible)
+                    tile->setVisible(setting.visible());
+    }
+}
+
+bool WindowSession::hasTile(const juce::String& id)
+{
+    if (!snapshot_ui::SnapshotsPanel::ownsTile(id)) return true;
+    ensureAnalyzer();
+    return window != nullptr && snapshot_ui::SnapshotsPanel::tileExists(window->content.spec, id);
 }
 
 void View::resized()
 {
-    if (soloTile != nullptr)
+    if (!soloTiles.empty())
     {
-        soloTile->setBounds(getLocalBounds());
+        layoutSoloTile();
         laidOutCorrMode = processor->getCorrModeIndex();
         laidOutMapNote = processor->isSpecMapTimeNoteBased();
         laidOutScopNote = processor->isScopTimeNoteBased();
@@ -1599,10 +1716,15 @@ void View::showSnapshots()
     ensureAnalyzer(); // Shared spectrum model; does not show WIND.
     if (!window) return;
     if (!snapshotsPanel)
-        snapshotsPanel = std::make_unique<snapshot_ui::SnapshotsPanel>(window->content.spec,
-            [safe = juce::Component::SafePointer<AvaAudioProcessorEditor>(editor)] {
-                if (safe) safe->closeAnaSnapshotsPage();
-            });
+    {
+        snapshotsPanel = std::make_unique<snapshot_ui::SnapshotsPanel>(window->content.spec);
+        // The page is not inside the module, so its tiles carry the module's identity for DOCK.
+        auto& page = snapshotsPanel->getProperties();
+        page.set("anaDockControl", true);
+        page.set("moduleSlotUid", session->screensetSlot);
+        page.set("moduleSlotBand", session->screensetBand);
+        page.set("dockInstance", session->screensetInstance);
+    }
     editor->openAnaSnapshotsPage(*snapshotsPanel);
 }
 }

@@ -1,38 +1,9 @@
 #pragma once
 
+#include "AddCell.h"
 #include "ModuleActions.h"
 #include "Editor.h"
 #include "FilterSection.h"
-
-// A free cell of FILTERS: a click adds a filter in this very cell.
-class EqlEmptyCell final : public juce::Component
-{
-public:
-    explicit EqlEmptyCell(std::function<void(int)> actionIn) : action(std::move(actionIn))
-    {
-        getProperties().set("emptyModuleCell", true);
-    }
-    void setCell(int index, bool canAdd)
-    {
-        cell = index;
-        getProperties().set("controlHelp", canAdd ? "Click to add a filter" : "");
-        setMouseCursor(canAdd ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
-    }
-    void paint(juce::Graphics& graphics) override
-    {
-        const ControlAppearance style;
-        style.paintBackground(graphics, getLocalBounds(), this);
-        style.paintFrame(graphics, getLocalBounds());
-    }
-    void mouseUp(const juce::MouseEvent& event) override
-    {
-        if (action && !event.mods.isPopupMenu() && getLocalBounds().contains(event.getPosition())) action(cell);
-    }
-
-private:
-    std::function<void(int)> action;
-    int cell = 0;
-};
 
 // The page of one EQL: the band's own one or an added one. It edits the
 // processor it is bound to and is rebound when the band or the state changes.
@@ -91,7 +62,7 @@ private:
     std::vector<int> cells; // the cell of every filter, in that order
     std::array<std::unique_ptr<FilterSection>, EqlModuleProcessor::maxFilterCount> sections;
     BoxTextButton sortButton;
-    std::vector<std::unique_ptr<EqlEmptyCell>> emptyCells;
+    std::vector<std::unique_ptr<AddCell>> emptyCells;
     std::vector<juce::Component*> field; // what stands in every cell of FILTERS
     HeaderControlRow row {*this};
 };

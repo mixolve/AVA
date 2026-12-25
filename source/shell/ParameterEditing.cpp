@@ -317,6 +317,7 @@ void ParameterField::bindAction(InternalControlButton& button, const Action& act
     if (action.slotTarget.isNotEmpty())
         button.slotAssignment = [this, target = action.slotTarget] { return parameter_control_support::makeSlotAssignment(*this, target); };
     button.getProperties().set("slotTarget", action.slotTarget);
+    button.getProperties().set("slotChoice", action.slotChoice);
     if (action.help.isNotEmpty()) button.getProperties().set("controlHelp", action.help);
 }
 
@@ -337,7 +338,7 @@ void ParameterField::setTileButtonText(int index, const juce::String& text)
     tileButtons[size_t(index)]->setButtonText(text);
 }
 
-void ParameterField::setActions(std::initializer_list<Action> newActions)
+void ParameterField::setActions(const std::vector<Action>& newActions)
 {
     // The same buttons keep their identity and only get the new callbacks.
     const bool same = std::equal(newActions.begin(), newActions.end(), actions.begin(), actions.end(),
@@ -393,10 +394,50 @@ void ParameterField::mirrorActions(const ParameterField& source)
     if (rebuild) resized();
 }
 
+juce::Array<juce::var> ParameterField::describeParameterActions() const
+{
+    juce::Array<juce::var> result;
+    const auto describe = [&result](const juce::Button& button, const juce::String& parameterId, int choice)
+    {
+        if (parameterId.isEmpty()) return;
+        auto* data = new juce::DynamicObject();
+        data->setProperty("label", button.getButtonText());
+        data->setProperty("id", parameterId);
+        data->setProperty("choice", choice);
+        data->setProperty("help", button.getProperties()["controlHelp"]);
+        result.add(juce::var(data));
+    };
+    for (const auto& button : actions)
+        describe(*button, button->getProperties()["slotTarget"].toString(), int(button->getProperties()["slotChoice"]));
+    for (const auto& button : menuButtons)
+        if (const auto* bound = dynamic_cast<const AccessoryButton*>(button.getComponent());
+            bound != nullptr && !bool(bound->getProperties().getWithDefault("ownMenuButton", false)))
+            describe(*bound, bound->getParameterId(), -1);
+    return result;
+}
+
+void ParameterField::restoreParameterActions(const juce::var& saved, juce::AudioProcessorValueTreeState& state)
+{
+    using namespace parameter_control_support;
+    std::vector<Action> restored;
+    if (const auto* list = saved.getArray())
+        for (const auto& item : *list)
+            if (auto* parameter = state.getParameter(item["id"].toString()))
+            {
+                const auto choice = int(item["choice"]);
+                const auto label = item["label"].toString();
+                restored.push_back(choice >= 0 ? makeChoiceAction(*parameter, choice, label)
+                                               : makeToggleAction(*parameter, label));
+                restored.back().help = item["help"].toString();
+            }
+    if (!restored.empty()) setActions(restored);
+}
+
 InternalControlButton* ParameterField::getActionButton(const juce::String& label) const
 {
-    for (const auto& button : actions)
-        if (button->getButtonText() == label) return button.get();
+    for (const auto* buttons : { &actions, &tileButtons })
+        for (const auto& button : *buttons)
+            if (button->getButtonText() == label) return button.get();
     return nullptr;
 }
 
@@ -424,5 +465,5 @@ ParameterField::Action parameter_control_support::makeChoiceAction(juce::RangedA
 {
     return {label, [&parameter, choice] { setWithGesture(parameter, float(choice)); },
             [&parameter, choice] { return juce::roundToInt(parameter.convertFrom0to1(parameter.getValue())) == choice; },
-            {}, parameter.getParameterID()};
+            {}, parameter.getParameterID(), false, choice};
 }

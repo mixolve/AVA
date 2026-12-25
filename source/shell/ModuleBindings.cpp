@@ -81,8 +81,7 @@ void AvaAudioProcessorEditor::rebindModuleEditors()
         }
 
         const auto* crossover = dynamic_cast<CrossoverModuleComponent*>(crossoverEditor.get());
-        editor->setVisible(moduleLoaded && !hasUnitPage()
-            && crossover != nullptr);
+        editor->setVisible(moduleLoaded && crossover != nullptr);
     };
 
     refreshModuleStateListeners();

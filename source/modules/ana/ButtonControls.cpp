@@ -1,7 +1,6 @@
 #include "Controls.h"
 #include "ValueRange.h"
 #include "PointerInput.h"
-#include "PopupFrame.h"
 #include "Theme.h"
 
 #include <algorithm>
@@ -75,27 +74,21 @@ void AnaControlButton::paintButton(juce::Graphics& graphics,
 {
     ava::manual_text::Scope manualText(*this);
     const auto bounds = getLocalBounds();
-    const auto hovered = isEnabled() && interactionEnabled && ana::ui::isMouseHovering(*this);
-    const auto active = (isEnabled() && interactionEnabled) && getToggleState();
-    const auto amount = hoverAnimation.amount(hovered);
-    AnaControlAppearance style(active, amount);
-    style.normalFrameVisible = drawBorder;
-    style.paint(graphics, bounds);
-    if (clickFlash && (isEnabled() && interactionEnabled))
-    {
-        graphics.setColour(juce::Colour(0xffffffff));
-        graphics.fillRect(bounds);
-    }
-    const bool passiveIndicator = bool(getProperties()["passiveStatusIndicator"]);
-    const auto foreground = (isEnabled() && (interactionEnabled || passiveIndicator))
-        ? (clickFlash ? juce::Colour(0xff222222) : style.contentColour())
-        : ana::ui::light;
-    graphics.setColour(foreground);
-    const auto font = ana::ui::makeFont();
-    graphics.setFont(font);
     const auto text = uppercaseText(getButtonText());
-    const auto textBounds = getLocalBounds().reduced(textHorizontalInset, 1);
-    ana::ui::drawScrollableText(graphics, text, textBounds, font);
+    if (bool(getProperties()["passiveStatusIndicator"]))
+    {
+        // A status, not a control: it cannot be clicked.
+        ana::ui::paintInfoField(graphics, bounds, text, ana::ui::makeFont(), juce::Justification::centred,
+                                textHorizontalInset);
+        return;
+    }
+    const bool enabled = isEnabled() && interactionEnabled;
+    const auto hover = hoverAnimation.amount(enabled && ana::ui::isMouseHovering(*this));
+    juce::Rectangle<int> field;
+    const auto colour = paintInternalControl(graphics, bounds, enabled, enabled && getToggleState(),
+                                             enabled && clickFlash, hover >= 0.5f, false, false, &field);
+    ana::ui::paintFaceText(graphics, field.reduced(textHorizontalInset, 0), text, ana::ui::makeFont(),
+                           juce::Justification::centred, colour);
 }
 
 AnaChoicePopup::AnaChoicePopup(juce::Rectangle<int> anchorBoundsIn,
@@ -137,7 +130,6 @@ AnaChoicePopup::AnaChoicePopup(juce::Rectangle<int> anchorBoundsIn,
     for (int index = 0; index < choices.size(); ++index)
     {
         auto button = std::make_unique<AnaControlButton>(choices[index]);
-        button->setDrawBorder(false);
         const auto enabled = enabledChoices.empty()
             || (static_cast<size_t>(index) < enabledChoices.size()
                 && enabledChoices[static_cast<size_t>(index)]);
@@ -152,16 +144,7 @@ AnaChoicePopup::AnaChoicePopup(juce::Rectangle<int> anchorBoundsIn,
 
 void AnaChoicePopup::paintOverChildren(juce::Graphics& graphics)
 {
-    juce::Graphics::ScopedSaveState saved(graphics);
-    graphics.reduceClipRegion(revealClip.getBounds());
-    graphics.setColour(ana::ui::white.withMultipliedAlpha(static_cast<float>(reveal.value())));
-    ana_popup_list::paintFrame(graphics,panelBounds.toFloat());
-    for(size_t index=1;index<choiceButtons.size();++index) {
-        const auto row=getLocalArea(&choiceContent,choiceButtons[index]->getBounds());
-        if(!row.isEmpty()) ana_popup_list::fillLine(graphics,float(panelBounds.getX()),
-            float(row.getY())-ana_popup_list::lineThickness,float(panelBounds.getRight()),float(row.getY()));
-    }
-
+    ava::ui_svg::paintControlFrameShadow(graphics, revealClip.getBounds());
 }
 
 void AnaChoicePopup::resized()

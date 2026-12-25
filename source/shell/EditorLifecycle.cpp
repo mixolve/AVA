@@ -285,7 +285,7 @@ void AvaAudioProcessorEditor::updateControlHelp()
         controlHelpText = std::move(hint);
         repaint();
     }
-    show(!visible->hasUnitPage());
+    show(true);
 }
 
 juce::Rectangle<int> AvaAudioProcessorEditor::getControlHelpBounds() const
@@ -323,7 +323,6 @@ bool AvaAudioProcessorEditor::keyPressed(const juce::KeyPress& key)
     if (auto* visible = getVisibleEditor(); visible != this && visible->isShowing())
         return visible->keyPressed(key);
 
-    if (hasUnitPage()) return false;
     if (key.isKeyCode(juce::KeyPress::escapeKey))
     {
         if (hasViewportPage()) { closeViewportPage(); return true; }

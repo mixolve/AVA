@@ -92,6 +92,10 @@ private:
     bool alwaysUseChoiceList = false;
 };
 
+// A list of two items bound to an on/off parameter.
+std::unique_ptr<LocalChoiceControl> makeSwitchList(juce::RangedAudioParameter& parameter,
+                                                   const juce::String& title, const juce::StringArray& choices);
+
 // A UI-only continuous parameter. The existing ValueBox / RangeIndicator handles
 // unbounded pointer dragging; without discrete choices the value is clamped,
 // never wrapped to the opposite end.
@@ -149,6 +153,7 @@ public:
     { valueBox->onMomentaryDrag = std::move(action); valueBox->onMomentaryDragCancelled = std::move(cancelled); }
     void setDragTargetHighlighted(bool highlighted) { valueBox->setDragTargetHighlighted(highlighted); }
     void setNameAction(std::function<void()> action) { valueBox->onNameClick = std::move(action); valueBox->repaint(); }
+    const std::function<void()>& getNameAction() const noexcept { return valueBox->onNameClick; }
     bool hasNameAction() const noexcept { return valueBox->onNameClick != nullptr; }
     std::function<void()> onTrigger;
 };

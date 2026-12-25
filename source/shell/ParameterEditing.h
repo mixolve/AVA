@@ -17,13 +17,17 @@ public:
         juce::String help {};
         juce::String slotTarget {}; // the parameter that Ctrl+Shift+click puts into a host slot
         bool passive = false; // only shows a state
+        int slotChoice = -1; // the list item it picks; -1 switches the parameter on and off
     };
     // The extra buttons of the control. They are read in the menu cell; only a
-    // tile of three rows (ANA SNAPS) also keeps them in its last row.
-    void setActions(std::initializer_list<Action> newActions);
+    // tile of three rows also keeps them in its last row.
+    void setActions(const std::vector<Action>& newActions);
     void setActionEnabled(const juce::String& label, bool enabled);
     InternalControlButton* getActionButton(const juce::String& label) const;
     void mirrorActions(const ParameterField& source);
+    // The menu buttons that switch a parameter, so DOCK can rebuild them without this page.
+    juce::Array<juce::var> describeParameterActions() const;
+    void restoreParameterActions(const juce::var& saved, juce::AudioProcessorValueTreeState& state);
     // Two more kinds of menu buttons: one bound to a parameter, others owned by the caller.
     void setAccessory(AccessoryButton* button);
     const AccessoryButton* getAccessory() const noexcept { return accessory; }

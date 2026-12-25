@@ -7,9 +7,6 @@
 class AnaSpecView final : public juce::Component, private juce::Timer
 {
 public:
-    static constexpr float snapshotGainMinimumDb = ana::spec::SnapshotStore::snapshotGainMinimumDb;
-    static constexpr float snapshotGainMaximumDb = ana::spec::SnapshotStore::snapshotGainMaximumDb;
-
     explicit AnaSpecView(AnaModuleProcessor& owner)
         : processor(owner),
           snapshots(&owner.getParameters().state),
@@ -44,20 +41,22 @@ public:
     size_t getSnapshotCount() const noexcept { return snapshots.size(); }
     juce::String getSnapshotName(size_t i) const { return snapshots.getName(i); }
     void setSnapshotName(size_t i, const juce::String& name) { snapshots.setName(i, name); }
-    std::function<void()> onSnapshotStateRestored;
-    size_t addSnapshotSlot() { return snapshots.addSnapshotSlot(); }
+    // Changes when the snapshots were replaced from the saved state.
+    unsigned getSnapshotRestoreCount() const noexcept { return snapshotRestores; }
+    // The snapshot that ONE loads and saves, on the page and in DOCK.
+    int selectedSnapshotId = 0;
+    int getSnapshotId(size_t i) const noexcept { return snapshots.getSnapshotId(i); }
+    size_t findSnapshot(int id) const noexcept { return snapshots.findSnapshot(id); }
+    size_t addSnapshotSlot(int cell = -1) { return snapshots.addSnapshotSlot(cell); }
+    int getSnapshotCell(size_t i) const noexcept { return snapshots.getSnapshotCell(i); }
+    size_t findSnapshotInCell(int cell) const noexcept { return snapshots.findSnapshotInCell(cell); }
     bool removeSnapshotSlot(size_t i)
     {
         const auto removed = snapshots.removeSnapshotSlot(i);
         repaintSnapshots();
         return removed;
     }
-    bool moveSnapshotSlot(size_t from, size_t to)
-    {
-        if (!snapshots.moveSnapshotSlot(from, to)) return false;
-        repaintSnapshots();
-        return true;
-    }
+    bool moveSnapshotToCell(size_t i, int cell) { return snapshots.moveSnapshotToCell(i, cell); }
     bool captureSnapshot(size_t i)
     {
         snapshots.synchroniseState();
@@ -84,7 +83,7 @@ public:
     {
         if (snapshots.synchroniseState() || forceNotify)
         {
-            if (onSnapshotStateRestored) onSnapshotStateRestored();
+            ++snapshotRestores;
             repaintSnapshots();
         }
     }
@@ -92,6 +91,7 @@ private:
     void timerCallback() override { if (isShowing()) refreshSnapshots(); }
     void repaintSnapshots() { realtime.repaint(); offline.repaint(); }
     AnaModuleProcessor& processor;
+    unsigned snapshotRestores = 0;
     ana::spec::SnapshotStore snapshots;
     AnaRealtimeSpecView realtime;
     AnaOfflineSpecView offline;

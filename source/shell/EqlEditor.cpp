@@ -283,9 +283,9 @@ void AvaAudioProcessorEditor::EqlEditor::updateLayout(const int width)
         else
         {
             if (spare >= int(emptyCells.size()))
-                emptyCells.push_back(std::make_unique<EqlEmptyCell>([this](int index) { addFilter(index); }));
+                emptyCells.push_back(std::make_unique<AddCell>([this](int index) { addFilter(index); }));
             auto& free = *emptyCells[size_t(spare++)];
-            free.setCell(cell, count < maxFilterCount);
+            free.setCell(cell, count < maxFilterCount, "Click to add a filter");
             item = &free;
         }
         field.push_back(item);
@@ -439,7 +439,7 @@ int AvaAudioProcessorEditor::EqlEditor::cellAt(juce::Point<float> screen) const
 
 void AvaAudioProcessorEditor::EqlEditor::dragFilter(const int index, juce::Point<float> screen, const bool released)
 {
-    if (owner.hasUnitPage() || !juce::isPositiveAndBelow(index, getFilterCount())) { cancelDrag(); return; }
+    if (!juce::isPositiveAndBelow(index, getFilterCount())) { cancelDrag(); return; }
     if (released && dragSource != index) return;
     if (!released && dragSource < 0) dragSource = index;
     auto& viewport = owner.filterViewport;

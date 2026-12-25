@@ -79,6 +79,7 @@ CrossoverModuleComponent::CrossoverModuleComponent(Config configIn)
             button->onClick = [this, range] { if (range < getActiveRangeCount()) selectCrossoverRange(range); };
             bandChoiceButtons[range] = &bandChoiceControl->add(std::move(button));
         }
+        bandChoiceControl->setDockTile("bands.choose");
         addAndMakeVisible(*bandChoiceControl);
         bandSoloControl = std::make_unique<ToggleGridControl>("BSOLOS", "Plays only the chosen frequency bands", 3);
         for (size_t range = 0; range < numRanges; ++range)
@@ -88,6 +89,7 @@ CrossoverModuleComponent::CrossoverModuleComponent(Config configIn)
             button->onClick = [this, range] { toggleManualSolo(range); };
             bandSoloButtons[range] = &bandSoloControl->add(std::move(button));
         }
+        bandSoloControl->setDockTile("bands.solo");
         addAndMakeVisible(*bandSoloControl);
         crossoverSettingsControls = makeCrossoverSettingsControls(*this);
     }

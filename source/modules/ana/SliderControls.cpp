@@ -6,6 +6,11 @@
 #include <algorithm>
 #include <cmath>
 
+namespace
+{
+constexpr int sliderGripLength = 8;
+}
+
 juce::Slider::SliderLayout AnaSliderLookAndFeel::getSliderLayout(juce::Slider& slider)
 {
     if (slider.getSliderStyle() == juce::Slider::LinearBarVertical)
@@ -21,33 +26,7 @@ void AnaSliderLookAndFeel::drawLinearSlider(juce::Graphics& graphics,
                                             const float maximumSliderPosition,
                                             const juce::Slider::SliderStyle style, juce::Slider& slider)
 {
-    ava::manual_text::Scope manualText(slider);
-    if (style == juce::Slider::LinearBarVertical)
-    {
-        const auto frameBounds = juce::Rectangle<int>(x, y, width, height);
-        const auto bounds = frameBounds.toFloat();
-        const auto markerY = juce::jlimit(bounds.getY(), bounds.getBottom(), sliderPosition);
-        const auto neutralProportion = static_cast<float>(slider.valueToProportionOfLength(0.0));
-        const auto neutralY = juce::jmap(neutralProportion, bounds.getBottom(), bounds.getY());
-        const auto fillTop = std::min(markerY, neutralY);
-        const auto fillBottom = std::max(markerY, neutralY);
-        graphics.setColour(ana::ui::dark);
-        graphics.fillRect(bounds);
-        graphics.setColour(slider.isEnabled() ? ana::ui::light : ana::ui::dark);
-        graphics.fillRect(bounds.withTop(fillTop).withBottom(fillBottom));
-        graphics.setColour(ana::ui::light);
-        graphics.fillRect(bounds.getX(), neutralY - 0.5f, bounds.getWidth(), 1.0f);
-        constexpr float markerThickness = 8.0f;
-        const auto markerTop = juce::jlimit(bounds.getY(), bounds.getBottom() - markerThickness,
-                                            markerY - markerThickness * 0.5f);
-        graphics.setColour(slider.isEnabled() ? ana::ui::white : ana::ui::light);
-        graphics.fillRect(bounds.getX(), markerTop, bounds.getWidth(), markerThickness);
-        graphics.setColour(ana::ui::light);
-        graphics.drawRect(frameBounds, 1);
-        return;
-    }
-
-    if (style != juce::Slider::LinearHorizontal && style != juce::Slider::LinearBar)
+    if (style != juce::Slider::LinearBarVertical)
     {
         juce::LookAndFeel_V4::drawLinearSlider(graphics, x, y, width, height,
                                                sliderPosition, minimumSliderPosition, maximumSliderPosition,
@@ -55,69 +34,21 @@ void AnaSliderLookAndFeel::drawLinearSlider(juce::Graphics& graphics,
         return;
     }
 
-    const auto frameBounds = juce::Rectangle<int>(x, y, width, height);
-    const auto bounds = frameBounds.toFloat();
-    const auto markerX = juce::jlimit(bounds.getX(), bounds.getRight(), sliderPosition);
-
-    graphics.setColour(ana::ui::dark);
-    graphics.fillRect(bounds);
-    if (! slider.isEnabled())
+    const juce::Rectangle<int> bounds(x, y, width, height);
+    const ana::ui::ZoomTrack track(graphics, bounds);
+    const auto marker = juce::jlimit(bounds.getY(), bounds.getBottom(), juce::roundToInt(sliderPosition));
+    const auto neutral = juce::roundToInt(juce::jmap(static_cast<float>(slider.valueToProportionOfLength(0.0)),
+                                                     static_cast<float>(bounds.getBottom()), static_cast<float>(bounds.getY())));
+    const auto inner = bounds.reduced(ava::ui_svg::controlBevelDepth, 0);
+    if (slider.isEnabled())
     {
         graphics.setColour(ana::ui::light);
-        graphics.drawRect(frameBounds, 1);
-        return;
+        graphics.fillRect(inner.withTop(std::min(marker, neutral)).withBottom(std::max(marker, neutral)));
+        graphics.fillRect(inner.withTop(neutral).withHeight(1));
     }
-
-    const auto originProportion =
-        slider.valueToProportionOfLength(juce::jlimit(slider.getMinimum(), slider.getMaximum(), 0.0));
-    const auto originX = juce::jmap(static_cast<float>(originProportion), bounds.getX(), bounds.getRight());
-    graphics.setColour(ana::ui::light);
-    graphics.fillRect(bounds.withLeft(std::min(markerX, originX))
-                           .withRight(std::max(markerX, originX)));
-    constexpr float markerThickness = 8.0f;
-    const auto markerLeft = juce::jlimit(bounds.getX(), bounds.getRight() - markerThickness,
-                                         markerX - markerThickness * 0.5f);
-    graphics.setColour(ana::ui::white);
-    graphics.fillRect(markerLeft, bounds.getY(), markerThickness, bounds.getHeight());
-    graphics.setColour(ana::ui::light);
-    graphics.drawRect(frameBounds, 1);
-
-    if (style == juce::Slider::LinearBar)
-    {
-        graphics.setColour(ana::ui::white);
-        graphics.setFont(ana::ui::makeFont());
-        ana::ui::drawScrollableText(graphics, slider.getTextFromValue(slider.getValue()),
-                          ana::ui::readoutTextBounds(bounds.toNearestInt().reduced(ana::ui::gap.pixels(), 1)),
-                          ana::ui::makeFont(), juce::Justification::centred);
-    }
-}
-
-void AnaSliderLookAndFeel::drawScrollbar(juce::Graphics& graphics,
-                                         juce::ScrollBar&,
-                                         const int x, const int y, const int width, const int height,
-                                         const bool isScrollbarVertical,
-                                         const int thumbStartPosition,
-                                         const int thumbSize,
-                                         const bool,
-                                         const bool isMouseDown)
-{
-    juce::ignoreUnused(isMouseDown);
-    graphics.setColour(ana::ui::white);
-    if (isScrollbarVertical)
-        graphics.fillRect(x, thumbStartPosition, width, thumbSize);
-    else graphics.fillRect(thumbStartPosition, y, thumbSize, height);
-}
-
-juce::Label* AnaSliderLookAndFeel::createSliderTextBox(juce::Slider& slider)
-{
-    auto* label = juce::LookAndFeel_V4::createSliderTextBox(slider);
-    label->setFont(ana::ui::makeFont());
-    label->setJustificationType(juce::Justification::centred);
-    label->setColour(juce::Label::backgroundColourId, ana::ui::dark);
-    label->setColour(juce::Label::outlineColourId, ana::ui::light);
-    label->setColour(juce::Label::textColourId, ana::ui::white);
-    label->setColour(juce::Label::textWhenEditingColourId, ana::ui::white);
-    return label;
+    track.paintGrip(bounds.withHeight(sliderGripLength).withY(juce::jlimit(
+        bounds.getY(), std::max(bounds.getY(), bounds.getBottom() - sliderGripLength),
+        marker - sliderGripLength / 2)), slider.isEnabled());
 }
 
 void AnaClickArmedSlider::mouseDown(const juce::MouseEvent& event)
@@ -147,50 +78,28 @@ void AnaClickArmedSlider::mouseWheelMove(const juce::MouseEvent& event,
 
 void AnaRangeSlider::paint(juce::Graphics& graphics)
 {
-    const auto frameBounds = getLocalBounds();
-    const auto bounds = frameBounds.reduced(1);
-    if (bounds.isEmpty())
+    const auto bounds = getLocalBounds();
+    if (bounds.reduced(1).isEmpty())
         return;
 
-    graphics.setColour(ana::ui::dark);
-    graphics.fillRect(bounds);
-    graphics.setColour(ana::ui::light);
-
-    constexpr int handleThickness = 8;
-
-    if (orientation == Orientation::horizontal)
+    const ana::ui::ZoomTrack track(graphics, bounds);
+    const bool horizontal = orientation == Orientation::horizontal;
+    const auto length = horizontal ? bounds.getWidth() : bounds.getHeight();
+    const auto start = juce::roundToInt(rangeStart * static_cast<float>(length));
+    const auto end = juce::roundToInt(rangeEnd * static_cast<float>(length));
+    const auto part = [&] (const int from, const int to)
     {
-        const auto startX = bounds.getX() + juce::roundToInt(rangeStart * static_cast<float>(bounds.getWidth()));
-        const auto endX = bounds.getX() + juce::roundToInt(rangeEnd * static_cast<float>(bounds.getWidth()));
-        graphics.fillRect(bounds.withLeft(startX).withRight(endX));
-
-        const auto handleX = [bounds] (const int centreX)
-        {
-            return juce::jlimit(bounds.getX(), bounds.getRight() - handleThickness,
-                                centreX - handleThickness / 2);
-        };
-        graphics.setColour(ana::ui::white);
-        graphics.fillRect(handleX(startX), bounds.getY(), handleThickness, bounds.getHeight());
-        graphics.fillRect(handleX(endX), bounds.getY(), handleThickness, bounds.getHeight());
-    }
-    else
+        return horizontal ? bounds.withLeft(from).withRight(to) : bounds.withTop(from).withBottom(to);
+    };
+    const auto paintHandle = [&] (const int centre)
     {
-        const auto startY = bounds.getY() + juce::roundToInt(rangeStart * static_cast<float>(bounds.getHeight()));
-        const auto endY = bounds.getY() + juce::roundToInt(rangeEnd * static_cast<float>(bounds.getHeight()));
-        graphics.fillRect(bounds.withTop(startY).withBottom(endY));
-
-        const auto handleY = [bounds] (const int centreY)
-        {
-            return juce::jlimit(bounds.getY(), bounds.getBottom() - handleThickness,
-                                centreY - handleThickness / 2);
-        };
-        graphics.setColour(ana::ui::white);
-        graphics.fillRect(bounds.getX(), handleY(startY), bounds.getWidth(), handleThickness);
-        graphics.fillRect(bounds.getX(), handleY(endY), bounds.getWidth(), handleThickness);
-    }
-
-    graphics.setColour(ana::ui::light);
-    graphics.drawRect(frameBounds, 1);
+        const auto from = juce::jlimit(0, std::max(0, length - sliderGripLength), centre - sliderGripLength / 2);
+        track.paintGrip(part(from, std::min(length, from + sliderGripLength)));
+    };
+    if (end > start)
+        track.paintRange(part(start, end));
+    paintHandle(start);
+    paintHandle(end);
 }
 
 void AnaRangeSlider::mouseDown(const juce::MouseEvent& event)

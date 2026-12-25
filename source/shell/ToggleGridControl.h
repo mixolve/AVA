@@ -39,6 +39,14 @@ public:
         return *buttons.back();
     }
 
+    // Docks as a whole tile under this name.
+    void setDockTile(const juce::String& id)
+    {
+        setComponentID("custom-" + id);
+        getProperties().set("customTile", id);
+        getProperties().set("customBand", -1);
+    }
+
     void resized() override
     {
         // In the name only column the buttons are in the menu cell.

@@ -307,12 +307,7 @@ protected:
             auto zoomValueLabel = std::make_unique<AnaEllipsisLabel>();
             zoomValueLabel->setFont(ana::ui::makeFont());
             zoomValueLabel->setJustificationType(juce::Justification::centred);
-            zoomValueLabel->setColour(juce::Label::textColourId, ana::ui::white);
-            zoomValueLabel->setColour(juce::Label::textWhenEditingColourId, ana::ui::white);
-            zoomValueLabel->setColour(juce::Label::backgroundColourId, ana::ui::dark);
-            zoomValueLabel->setColour(juce::Label::outlineColourId, ana::ui::light);
             zoomValueLabel->setBorderSize(juce::BorderSize<int>(1));
-            zoomValueLabel->setTextVerticalOffset(ana::ui::readoutTextVerticalOffset);
             zoomValueLabel->setEditable(true, false, false);
             zoomValueLabel->onTextChange = [this, bandIndex, label = zoomValueLabel.get()]
             {
