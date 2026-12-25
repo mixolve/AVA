@@ -8,4 +8,4 @@ NO MAGIC, JUST PREDICTABLE RESULTS.
 
 ![AVA](resources/screenshot_02.png)
 
-Copyright (C) 2026 mixolve. Licensed under AGPL-3.0-only.
+COPYRIGHT (C) 2026 MIXOLVE. LICENSED UNDER AGPL-3.0-ONLY.

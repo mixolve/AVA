@@ -17,11 +17,7 @@ if(WIN32 AND MINGW AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
     )
 endif()
 
-get_filename_component(AVA_PROJECT_ROOT_DIR "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
-if(NOT EXISTS "${AVA_PROJECT_ROOT_DIR}/source/shell/Style.cpp")
-    # Also support a standalone source archive, with CMakeLists.txt inside ava/.
-    set(AVA_PROJECT_ROOT_DIR "${CMAKE_CURRENT_LIST_DIR}")
-endif()
+set(AVA_PROJECT_ROOT_DIR "${CMAKE_CURRENT_LIST_DIR}")
 set(AVA_TEMP_DIR "${AVA_PROJECT_ROOT_DIR}/temp")
 # Resolve either the normal source/ tree or a standalone source checkout.
 if(EXISTS "${AVA_PROJECT_ROOT_DIR}/source/shell/Style.cpp")
