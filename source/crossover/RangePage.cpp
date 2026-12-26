@@ -48,7 +48,7 @@ void makeTwoRowTile(juce::Component& member)
 }
 
 // The last `pinned` tiles stand in the bottom right corner of the view:
-// free cells fill the grid before them.
+// skipped cells, which are not drawn, fill the grid before them.
 std::vector<ModuleControlItem> pinToCorner(const juce::Component& owner, std::vector<ModuleControlItem> controls,
                                            int pinned, int width, int viewHeight)
 {

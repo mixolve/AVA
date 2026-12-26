@@ -702,10 +702,7 @@ int HeaderControlRow::layoutModuleControls(juce::Rectangle<int> bounds,
             control->setBounds(grid.cells[index]);
             control->setVisible(true);
         }
-    std::vector<juce::Rectangle<int>> freeCells;
-    for (size_t index = 0; index < controls.size(); ++index)
-        if (controls[index].control == nullptr) freeCells.push_back(grid.cells[index]);
-    content.setEmptySlots(std::move(freeCells));
+    content.setEmptySlots({}); // a module shows no cells it has no control for
     viewport.setBounds(bounds.withHeight(grid.height));
     viewport.setViewPosition(0, 0);
     viewport.setVisible(true);
