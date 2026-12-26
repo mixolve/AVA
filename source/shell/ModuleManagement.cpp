@@ -190,7 +190,7 @@ void AvaAudioProcessor::parameterChanged(const juce::String& parameterID, const 
     // non-parameter chunk state, and need explicit host notification.
     if (!routingInstance && parameters.getParameter(parameterID) != nullptr)
         stateRevision.fetch_add(1, std::memory_order_relaxed);
-    else if (ava::modules::ana_module::Processor::isScopNormalization(parameterID))
+    else if (ava::modules::ana_module::Processor::isScopNormalizedZoom(parameterID))
         notifyHostOfViewChange();
     else
         notifyHostOfStateChange();

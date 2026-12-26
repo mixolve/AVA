@@ -204,15 +204,14 @@ public:
     void setScopSingleViewBand(int);
     void setScopFullSourceView(bool);
     void setScopChannelMode(size_t, ana::ScopChannelMode);
-    // NORM and the zoom it sets follow the signal: they are saved with the
-    // project but are no edits for HISTORY or the host's undo. A zoom set by
-    // hand is an edit.
-    static bool isScopNormalization(const juce::String& id)
+    // The zoom that NORM sets follows the signal: it is saved with the project
+    // but is no edit for HISTORY or the host's undo. NORM itself and a zoom
+    // set by hand are edits.
+    static bool isScopNormalizedZoom(const juce::String& id)
     {
-        const auto in = [&id](const auto& ids)
-        { return std::any_of(ids.begin(), ids.end(), [&id](const char* one) { return id == one; }); };
-        return id == scopLinkedNormalizeParameterId || in(scopNormalizeParameterIds)
-            || (settingNormalizedZoom && in(scopVerticalZoomParameterIds));
+        return settingNormalizedZoom
+            && std::any_of(scopVerticalZoomParameterIds.begin(), scopVerticalZoomParameterIds.end(),
+                           [&id](const char* zoom) { return id == zoom; });
     }
     void setScopNormalizedZoomDecibels(const size_t band, const float decibels)
     {
