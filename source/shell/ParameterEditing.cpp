@@ -278,10 +278,12 @@ void ParameterField::layoutButtons(juce::Rectangle<int> bounds)
         const auto readout = tileValue->getLeadingReadoutBounds();
         const auto area = bool(getProperties().getWithDefault("nameTabs", false)) ? tileValue->getSelectionNameBounds()
             : readout.isEmpty() ? tileValue->getValueEditBounds() : readout;
+        const auto side = tileValue->getSideButtonBounds();
+        const int count = int(tileButtons.size()) - (side.isEmpty() ? 0 : 1);
         for (int index = 0; index < int(tileButtons.size()); ++index)
         {
             auto& button = *tileButtons[size_t(index)];
-            button.setBounds(controlStripCell(area, index, int(tileButtons.size())));
+            button.setBounds(index < count ? controlStripCell(area, index, count) : side);
             button.toFront(false);
         }
     }

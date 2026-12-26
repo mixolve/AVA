@@ -32,8 +32,10 @@ void CrossoverModuleComponent::refreshRangeControls()
 void CrossoverModuleComponent::refreshExternalState()
 {
     const auto now = juce::Time::getMillisecondCounter();
-    if (!externalStateDirty.exchange(false) && now - lastAvailabilityRefresh < 1000) return;
-    lastAvailabilityRefresh = now;
+    const bool dirty = externalStateDirty.exchange(false);
+    const bool periodic = now - lastAvailabilityRefresh >= 1000;
+    if (!dirty && !periodic) return;
+    if (periodic) lastAvailabilityRefresh = now;
     restoreUiStateIfChanged();
 
     // MODULES reuses this editor for CHAIN and DYN. Their UI state is
@@ -41,10 +43,11 @@ void CrossoverModuleComponent::refreshExternalState()
     // every knob tick reflows the page while JUCE is processing its drag.
     // Refresh only dependent control policies here. A genuine visibility
     // change still triggers the page's own resized() path.
+    // A change reaches the pages on screen at once, the others within a second.
     if (config.moduleKey == "chain" || config.moduleKey == "dyn")
     {
         for (auto& page : rangePages)
-            if (page != nullptr) page->refreshExternalState();
+            if (page != nullptr && (periodic || page->isShowing())) page->refreshExternalState();
         return;
     }
 

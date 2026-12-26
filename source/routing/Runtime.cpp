@@ -1,4 +1,5 @@
 #include "Runtime.h"
+#include "../modules/shared/StateText.h"
 #include "ParallelWorkerPool.h"
 #include "../shell/Processor.h"
 #include "../modules/dyn/Processor.h"
@@ -717,11 +718,11 @@ void Runtime::writeProcessorStates(juce::ValueTree& state, const int excludedId)
         instance.processor->getStateInformation(binary);
         juce::ValueTree item("instance");
         item.setProperty("id", id, nullptr);
-        item.setProperty("state", binary.toBase64Encoding(), nullptr);
+        item.setProperty("state", ava::state_text::toBase64(binary), nullptr);
         stored.addChild(item, -1, nullptr);
     }
     if (const auto xml = stored.createXml())
-        state.setProperty(processorStatesKey, xml->toString(), nullptr);
+        state.setProperty(processorStatesKey, ava::state_text::toString(*xml), nullptr);
 }
 
 bool Runtime::restoreProcessorStates(const juce::ValueTree& state)

@@ -2,6 +2,7 @@
 #include "../shell/OscSettings.h"
 
 #include <algorithm>
+#include <array>
 #include <functional>
 #include <limits>
 #include <map>
@@ -477,9 +478,29 @@ static bool stepToNextInGroup(State& state, int& firstId)
 
 State readState(const juce::ValueTree& tree)
 {
-    State state;
-    decode(tree, state);
-    return state;
+    // The editor asks many times in every timer tick, so the text is parsed
+    // again only when it differs from the last one.
+    static juce::CriticalSection lock;
+    static std::array<juce::var, 5> last;
+    static State cached;
+    static bool valid = false;
+    const std::array<juce::var, 5> source {
+        tree.getProperty(instancesStateKey), tree.getProperty(nextInstanceIdStateKey),
+        tree.getProperty(rootInstanceIdStateKey), tree.getProperty(namesStateKey),
+        tree.getProperty(rootBypassStateKey) };
+    const juce::ScopedLock guard(lock);
+    bool same = valid;
+    for (size_t index = 0; same && index < source.size(); ++index)
+        same = source[index].equalsWithSameType(last[index]);
+    if (!same)
+    {
+        State state;
+        decode(tree, state);
+        cached = std::move(state);
+        last = source;
+        valid = true;
+    }
+    return cached;
 }
 
 juce::String getDisplayName(const State& state, const int instanceId)

@@ -1,4 +1,5 @@
 #include "ABCompareSerialization.h"
+#include "../modules/shared/StateText.h"
 
 namespace shell_state_serialization
 {
@@ -45,7 +46,7 @@ void storeABCompareState(juce::ValueTree& state, const AvaAudioProcessor& proces
         if (snapshot.isEmpty())
             state.removeProperty(property, nullptr);
         else
-            state.setProperty(property, snapshot.toBase64Encoding(), nullptr);
+            state.setProperty(property, ava::state_text::toBase64(snapshot), nullptr);
     };
 
     storeSnapshot(0, AvaAudioProcessor::abCompareSnapshotAStateKey);

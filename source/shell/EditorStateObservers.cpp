@@ -25,7 +25,8 @@ void AvaAudioProcessorEditor::parameterChanged(const juce::String& parameterID, 
     // parameters remain chunk-only and still need state notifications.
     const bool hostParameter = !audioProcessor.isRoutingInstance()
         && valueTreeState.getParameter(parameterID) != nullptr;
-    scheduleHistorySnapshot(!hostParameter);
+    if (!ava::modules::ana_module::Processor::isScopNormalization(parameterID))
+        scheduleHistorySnapshot(!hostParameter);
 }
 
 void AvaAudioProcessorEditor::scheduleModuleControlsRefresh(const bool rebind)

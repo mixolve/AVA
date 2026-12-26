@@ -117,9 +117,7 @@ bool AvaAudioProcessor::restoreStateInformation(const void* data,
         }
         if (liveXml == nullptr)
         {
-            juce::MemoryBlock liveData;
-            writeStateInformation(liveData, true);
-            liveXml = getXmlFromBinary(liveData.getData(), int(liveData.getSize()));
+            liveXml = createStateXml(true);
             liveRevision = getStateRevision();
             liveViewRevision = viewStateRevision.load(std::memory_order_relaxed);
         }
@@ -146,9 +144,7 @@ bool AvaAudioProcessor::restoreStateInformation(const void* data,
     // The incoming chunk is a complete snapshot, but existing processors and
     // APVTS attachments must not be discarded. Structural changes reconcile
     // only added/removed module UIDs and routing nodes.
-    juce::MemoryBlock liveData;
-    writeStateInformation(liveData, includeABCompareState);
-    const auto liveXml = getXmlFromBinary(liveData.getData(), int(liveData.getSize()));
+    const auto liveXml = createStateXml(includeABCompareState);
     if (liveXml == nullptr)
         return false;
     const auto currentState = juce::ValueTree::fromXml(*liveXml);
@@ -195,7 +191,6 @@ bool AvaAudioProcessor::restoreStateInformation(const void* data,
         suppressHostStateNotifications.store(previousSuppression, std::memory_order_release);
     }};
     cachedHostStateXml.reset();
-    cachedHostStateData.reset();
 
     bool success = true;
     bool graphChanged = false;

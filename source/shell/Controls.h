@@ -398,6 +398,7 @@ public:
     bool isMomentary() const noexcept { return momentaryAction != nullptr; }
     // A readout plate (one third of the name row) after the name (two thirds) when the owner asks for it.
     juce::Rectangle<int> getLeadingReadoutBounds() const;
+    juce::Rectangle<int> getSideButtonBounds() const;
     // White side marks on the value field of a link member: right with the group, left against it.
     // The same marks continue outside the frame as two slanted strips meeting in a point, half a gap deep.
     juce::Rectangle<int> getLinkTipBounds(juce::Rectangle<int> tileBounds) const;

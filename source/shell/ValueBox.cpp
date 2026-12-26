@@ -162,7 +162,21 @@ juce::Rectangle<int> ValueBoxComponent::getValueEditBounds() const
     const auto available = juce::jmax(0, area.getHeight() - controlInnerGap);
     const auto row = bool(getProperties().getWithDefault("embeddedValueRow", false)) ? available / 2
         : controlContentRowHeight(getHeight());
-    return area.removeFromBottom(juce::jmin(available, row));
+    auto value = area.removeFromBottom(juce::jmin(available, row));
+    if (const auto button = getSideButtonBounds(); !button.isEmpty())
+        value.setLeft(button.getRight() + controlInnerGap);
+    return value;
+}
+
+juce::Rectangle<int> ValueBoxComponent::getSideButtonBounds() const
+{
+    const auto* owner = getParentComponent();
+    if (owner == nullptr || !bool(owner->getProperties().getWithDefault("sideValueButton", false))) return {};
+    // The left third of the value row; the value keeps the other two thirds.
+    auto area = getControlTextBounds(*this, getValueBounds());
+    const auto available = juce::jmax(0, area.getHeight() - controlInnerGap);
+    auto row = area.removeFromBottom(juce::jmin(available, controlContentRowHeight(getHeight())));
+    return row.removeFromLeft((row.getWidth() - controlInnerGap) / 3);
 }
 
 bool ValueBoxComponent::selectsByName() const
@@ -845,7 +859,7 @@ void ValueBoxComponent::paintOverChildren(juce::Graphics& g)
             pushRow, toggleRow, pickRow, selectionHighlighted, selectedName, momentaryPressed, momentaryDragging,
             pressPreviewPosition >= 0.0, bodyHeld,
             fittedText, compact, squareCaption, getUiGap(*this), idleTextProvider != nullptr && showIdleContent,
-            splitValue, nameTabs, valueBounds.getY(), valueBounds.getHeight(), ava::manual_text::limitCellLines, text, singleLineValue);
+            splitValue, nameTabs, valueBounds.getY(), valueBounds.getWidth(), valueBounds.getHeight(), ava::manual_text::limitCellLines, text, singleLineValue);
         using Key = std::decay_t<decltype(key)>;
         static ava::ui_paint_cache::Cache<Key> cache(24u * 1024u * 1024u, 768);
         const auto image = cache.get(key, size.bytes(), [&]

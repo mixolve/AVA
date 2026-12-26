@@ -1,6 +1,9 @@
 #include "Editor.h"
 #include "EditorPreferences.h"
 #include "../modules/eql/RangeBank.h"
+#include "../modules/shared/StateText.h"
+
+#include <chrono>
 
 void AvaAudioProcessorEditor::scheduleHistorySnapshot(const bool notifyHost)
 {
@@ -18,6 +21,7 @@ void AvaAudioProcessorEditor::scheduleHistorySnapshot(const bool notifyHost)
 void AvaAudioProcessorEditor::commitPendingHistorySnapshot(const bool force)
 {
     if (audioProcessor.isRoutingInstance()) return;
+    if (!finishHistoryComparison(force)) return;
     if (! pendingHistorySnapshot.load(std::memory_order_relaxed) || suppressHistorySnapshots)
         return;
 
@@ -28,25 +32,39 @@ void AvaAudioProcessorEditor::commitPendingHistorySnapshot(const bool force)
     if (! force && now - lastChange < snapshotDebounceMs)
         return;
 
-    juce::MemoryBlock snapshot;
-    audioProcessor.getStateInformationForABCompareSnapshot(snapshot);
+    auto& history = audioProcessor.getHistoryState();
     pendingHistorySnapshot.store(false, std::memory_order_relaxed);
-
-    if (historySnapshotsMatchIgnoringViews(snapshot, committedHistorySnapshot))
+    history.comparedRevision = audioProcessor.getStateRevision();
+    audioProcessor.getStateInformationForABCompareSnapshot(history.compared);
+    history.comparison = std::async(std::launch::async, [before = committedHistorySnapshot, after = history.compared]
     {
-        committedHistorySnapshot = snapshot;
-        audioProcessor.getHistoryState().committedRevision = audioProcessor.getStateRevision();
-        updateUndoRedoButtons();
-        return;
+        AvaAudioProcessor::HistoryState::Comparison result;
+        result.matches = historySnapshotsMatchIgnoringViews(after, before);
+        result.filterPlacesDiffer = !result.matches && !before.isEmpty() && filterPlacesDiffer(before, after);
+        return result;
+    });
+    if (force) finishHistoryComparison(true);
+}
+
+// False while the comparison still runs and is not waited for.
+bool AvaAudioProcessorEditor::finishHistoryComparison(const bool wait)
+{
+    auto& history = audioProcessor.getHistoryState();
+    if (!history.comparison.valid()) return true;
+    if (!wait && history.comparison.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return false;
+
+    const auto result = history.comparison.get();
+    if (!result.matches)
+    {
+        if (! committedHistorySnapshot.isEmpty())
+            addUndoStep({ committedHistorySnapshot, result.filterPlacesDiffer });
+        redoHistory.clear();
     }
-
-    if (! committedHistorySnapshot.isEmpty())
-        addUndoStep({ committedHistorySnapshot, filterPlacesDiffer(committedHistorySnapshot, snapshot) });
-
-    committedHistorySnapshot = snapshot;
-    audioProcessor.getHistoryState().committedRevision = audioProcessor.getStateRevision();
-    redoHistory.clear();
+    committedHistorySnapshot = std::move(history.compared);
+    history.compared.reset();
+    history.committedRevision = history.comparedRevision;
     updateUndoRedoButtons();
+    return true;
 }
 
 void AvaAudioProcessorEditor::addUndoStep(AvaAudioProcessor::HistoryState::Entry step)
@@ -66,6 +84,7 @@ bool AvaAudioProcessorEditor::applyHistorySnapshot(const juce::MemoryBlock& snap
 {
     if (snapshot.isEmpty())
         return false;
+    finishHistoryComparison(true);
 
     auto mergedStateXml = AvaAudioProcessor::getXmlFromBinary(snapshot.getData(), static_cast<int>(snapshot.getSize()));
 
@@ -79,7 +98,7 @@ bool AvaAudioProcessorEditor::applyHistorySnapshot(const juce::MemoryBlock& snap
     preserveEditorWindowState(*mergedStateXml, valueTreeState.state);
 
     juce::MemoryBlock mergedSnapshot;
-    AvaAudioProcessor::copyXmlToBinary(*mergedStateXml, mergedSnapshot);
+    ava::state_text::copyXmlToBinary(*mergedStateXml, mergedSnapshot);
 
     const auto preservedFilterScrollY = filterViewport.getViewPositionY();
     auto* bypassParameter = valueTreeState.getParameter(AvaAudioProcessor::paramGlobalBypassId);

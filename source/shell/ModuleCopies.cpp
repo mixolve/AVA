@@ -1,4 +1,5 @@
 #include "Processor.h"
+#include "../modules/shared/StateText.h"
 #include "../modules/ana/Processor.h"
 #include "Editor.h"
 #include "../modules/shared/BlockChainProcessor.h"
@@ -364,7 +365,7 @@ void AvaAudioProcessor::saveModuleCopies(juce::ValueTree& state) const
         if (anaOriginals[band]) {
             juce::MemoryBlock bytes;
             anaOriginals[band]->getStateInformation(bytes);
-            if (!bytes.isEmpty()) put(range, "anaState", bytes.toBase64Encoding());
+            if (!bytes.isEmpty()) put(range, "anaState", ava::state_text::toBase64(bytes));
         }
         put(range, "slots", juce::var(slots));
         put(range, "lastCreated", juce::var(serials));
@@ -375,7 +376,7 @@ void AvaAudioProcessor::saveModuleCopies(juce::ValueTree& state) const
     for(const auto& [id,copy]:moduleCopies) {
         juce::var value=asObject();
         put(value,"id",id);
-        put(value,"state",copy->saveState().toBase64Encoding());
+        put(value,"state",ava::state_text::toBase64(copy->saveState()));
         copies.add(value);
     }
     put(root,"copies",juce::var(copies));

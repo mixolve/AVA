@@ -351,6 +351,7 @@ private:
     void setupShellControls();
     void scheduleHistorySnapshot(bool notifyHost = true);
     void commitPendingHistorySnapshot(bool force = false);
+    bool finishHistoryComparison(bool wait);
     void restoreUnitPresetName(const juce::MemoryBlock& snapshot);
     void addUndoStep(AvaAudioProcessor::HistoryState::Entry step);
     bool applyHistorySnapshot(const juce::MemoryBlock& snapshot, bool restoreFilterPlaces = false);

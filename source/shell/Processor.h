@@ -3,6 +3,7 @@
 #include "HostTrackContext.h"
 #include "HostSlotAssignmentResult.h"
 
+#include <future>
 #include <JuceHeader.h>
 #include <array>
 #include <atomic>
@@ -194,6 +195,13 @@ public:
         std::vector<Entry> undo, redo;
         std::atomic<bool> pending { false };
         std::atomic<uint32_t> lastChange { 0 };
+
+        // Whether the newest snapshot is an edit takes long to find out, so
+        // it is compared with the committed one away from the interface.
+        struct Comparison { bool matches = false, filterPlacesDiffer = false; };
+        std::future<Comparison> comparison;
+        juce::MemoryBlock compared;
+        uint64_t comparedRevision = 0;
     };
     HistoryState& getHistoryState() noexcept { return getRoutingOwner().history; }
     uint64_t getStateRevision() const noexcept { return getRoutingOwner().stateRevision.load(std::memory_order_relaxed); }
@@ -310,7 +318,7 @@ private:
     void applyPendingShellUpdates();
     void registerLoadedModuleStateListeners();
     void clearLoadedModuleStateListeners();
-    void writeStateInformation(juce::MemoryBlock& destData, bool includeABCompareState);
+    std::unique_ptr<juce::XmlElement> createStateXml(bool includeABCompareState);
     bool restoreStateInformation(const void* data, int sizeInBytes,
                                  bool includeABCompareState, bool restoreHostSlotValues = true,
                                  bool restoreUnitTextureSeed = false);
@@ -514,7 +522,6 @@ private:
     std::atomic<uint64_t> viewStateRevision { 0 };
     // Protected by processingLock; revision tags also detect audio-thread edits.
     std::unique_ptr<juce::XmlElement> cachedHostStateXml;
-    juce::MemoryBlock cachedHostStateData;
     uint64_t cachedHostAudioRevision = 0, cachedHostViewRevision = 0;
     std::atomic<bool> pendingHostStateNotification { false };
     // The root editor marks a mouse gesture as one logical state edit.

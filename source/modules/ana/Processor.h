@@ -34,6 +34,7 @@ public:
     static constexpr const char* scopStyleParameterId = "scop/style";
     static constexpr const char* scopOpacityParameterId = "scop/opacity";
     static constexpr const char* scopSlopeParameterId = "scop/slope";
+    inline static thread_local bool settingNormalizedZoom = false;
     static constexpr const char* scopHorizontalZoomControlsParameterId = "scop/zoom-horiz";
     static constexpr const char* scopVerticalZoomControlsParameterId = "scop/zoom-vert";
     static constexpr const char* scopVerticalReadoutsParameterId = "scop/ro-vert";
@@ -203,6 +204,21 @@ public:
     void setScopSingleViewBand(int);
     void setScopFullSourceView(bool);
     void setScopChannelMode(size_t, ana::ScopChannelMode);
+    // NORM and the zoom it sets follow the signal: they are saved with the
+    // project but are no edits for HISTORY or the host's undo. A zoom set by
+    // hand is an edit.
+    static bool isScopNormalization(const juce::String& id)
+    {
+        const auto in = [&id](const auto& ids)
+        { return std::any_of(ids.begin(), ids.end(), [&id](const char* one) { return id == one; }); };
+        return id == scopLinkedNormalizeParameterId || in(scopNormalizeParameterIds)
+            || (settingNormalizedZoom && in(scopVerticalZoomParameterIds));
+    }
+    void setScopNormalizedZoomDecibels(const size_t band, const float decibels)
+    {
+        const juce::ScopedValueSetter<bool> normalized(settingNormalizedZoom, true);
+        setScopVerticalZoomDecibels(band, decibels);
+    }
     void setScopVerticalZoomDecibels(size_t, float);
     void setScopBandNormalized(size_t, bool);
     void setScopLinkedNormalized(bool);

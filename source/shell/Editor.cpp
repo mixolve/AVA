@@ -368,13 +368,12 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     dockScrollControl->getProperties().set("tileRows", 2);
     dockScrollControl->getProperties().set("menuOnlyFooter", true);
     dockScrollControl->getProperties().set("nameTabs", true);
+    // The last button stands beside SCRL; the two before it replace the name.
+    dockScrollControl->getProperties().set("sideValueButton", true);
     dockScrollControl->setTileButtons({
-        {"DCK", [this]
-         {
-             if (juce::ModifierKeys::getCurrentModifiers().isCtrlDown()) setDockOnly(!isDockOnly());
-             else showDockTab(false);
-         }, [this] { return !linkNavigation; }, "Shows the docked controls. Ctrl+click: compact dock"},
-        {"PLK", [this] { showDockTab(true); }, [this] { return linkNavigation; }, "Link groups; ctrl+click a value: +, then -, then off"}});
+        {"DCK", [this] { showDockTab(false); }, [this] { return !linkNavigation; }, "Shows the docked controls"},
+        {"PLK", [this] { showDockTab(true); }, [this] { return linkNavigation; }, "Link groups; ctrl+click a value: +, then -, then off"},
+        {"C", [this] { setDockOnly(!isDockOnly()); }, [this] { return isDockOnly(); }, "Collapses the window to the dock or expands it"}});
     dockStrip.addAndMakeVisible(*dockScrollControl);
     // Marking remains visible at the source in the scrolling viewport;
     // mirrored dock controls use their ordinary neutral frame and rail.
@@ -536,6 +535,7 @@ AvaAudioProcessorEditor::AvaAudioProcessorEditor(AvaAudioProcessor& processorToE
     // Do not resnapshot the entire DSP model on every GUI open. The baseline
     // and both A/B slots are owned by the processor and outlive this editor.
     // Only capture after first creation or if parameters changed while closed.
+    if (!audioProcessor.isRoutingInstance()) finishHistoryComparison(true);
     auto& historyState = audioProcessor.getHistoryState();
     const bool needsHistoryBaseline = !audioProcessor.isRoutingInstance()
         && (committedHistorySnapshot.isEmpty()

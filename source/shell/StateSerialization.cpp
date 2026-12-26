@@ -3,6 +3,7 @@
 #include "ABCompareSerialization.h"
 
 #include "../modules/shared/BlockChainProcessor.h"
+#include "../modules/shared/StateText.h"
 #include "../modules/dyn/Processor.h"
 #include "../modules/eql/RangeBank.h"
 #include "../routing/Runtime.h"
@@ -24,7 +25,7 @@ void storeBinaryModuleState(juce::ValueTree& state,
     processor->getStateInformation(stateData);
 
     if (stateData.getSize() > 0)
-        state.setProperty(property, stateData.toBase64Encoding(), nullptr);
+        state.setProperty(property, ava::state_text::toBase64(stateData), nullptr);
     else
         state.removeProperty(property, nullptr);
 }
@@ -33,67 +34,26 @@ void storeBinaryModuleState(juce::ValueTree& state,
 
 void AvaAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
-    // A host may request the chunk when the editor opens. Do not repeat the
-    // expensive module/routing serialization if neither DSP nor view state
-    // has changed since the last coherent host snapshot.
-    std::unique_ptr<juce::XmlElement> snapshot;
-    bool cached = false;
-    {
-        const juce::ScopedLock ownerLock(getRoutingOwner().processingLock);
-        const juce::ScopedLock lock(processingLock);
-        if (cachedHostStateXml != nullptr && !cachedHostStateData.isEmpty()
-            && cachedHostAudioRevision == getStateRevision()
-            && cachedHostViewRevision == getRoutingOwner().viewStateRevision.load(std::memory_order_relaxed))
-        {
-            cached = true;
-            if (hostBypassParameter != nullptr)
-                snapshot = std::make_unique<juce::XmlElement>(*cachedHostStateXml);
-            else
-                destData = cachedHostStateData;
-        }
-    }
-    if (!cached)
-    {
-        writeStateInformation(destData, true);
-        if (hostBypassParameter != nullptr)
-            snapshot = getXmlFromBinary(destData.getData(), static_cast<int>(destData.getSize()));
-    }
+    const auto xml = createStateXml(true);
+    if (xml == nullptr) return;
     // This host-only field must not contaminate the cached internal snapshot.
-    if (snapshot != nullptr)
-    {
-        snapshot->setAttribute(hostBypassStateKey, isHostBypassed() ? 1 : 0);
-        copyXmlToBinary(*snapshot, destData);
-    }
+    if (hostBypassParameter != nullptr)
+        xml->setAttribute(hostBypassStateKey, isHostBypassed() ? 1 : 0);
+    ava::state_text::copyXmlToBinary(*xml, destData);
 }
 
 void AvaAudioProcessor::getStateInformationForABCompareSnapshot(juce::MemoryBlock& destData)
 {
-    // Reuse the last exact host chunk when it is current. Serializing every
-    // module again just because the editor was opened produces unnecessary
-    // work on the host's message thread. Do not reuse a stale view snapshot.
-    std::unique_ptr<juce::XmlElement> cachedXml;
-    {
-        const juce::ScopedLock ownerLock(getRoutingOwner().processingLock);
-        const juce::ScopedLock lock(processingLock);
-        if (cachedHostStateXml != nullptr
-            && cachedHostAudioRevision == getStateRevision()
-            && cachedHostViewRevision == getRoutingOwner().viewStateRevision.load(std::memory_order_relaxed))
-            cachedXml = std::make_unique<juce::XmlElement>(*cachedHostStateXml);
-    }
-    if (cachedXml != nullptr)
-    {
-        auto state = juce::ValueTree::fromXml(*cachedXml);
-        shell_state_serialization::removeABCompareStateProperties(state);
-        if (auto snapshot = state.createXml())
-        {
-            copyXmlToBinary(*snapshot, destData);
-            return;
-        }
-    }
-    writeStateInformation(destData, false);
+    // The host asks for the same state around every edit, so take the whole
+    // one, which is kept until the next change, and leave the A/B memories out.
+    const auto xml = createStateXml(!routingInstance);
+    if (xml == nullptr) return;
+    for (const auto* key : { abCompareSnapshotAStateKey, abCompareSnapshotBStateKey, abCompareActiveSlotStateKey })
+        xml->removeAttribute(key);
+    ava::state_text::copyXmlToBinary(*xml, destData);
 }
 
-void AvaAudioProcessor::writeStateInformation(juce::MemoryBlock& destData, const bool includeABCompareState)
+std::unique_ptr<juce::XmlElement> AvaAudioProcessor::createStateXml(const bool includeABCompareState)
 {
     const juce::ScopedLock ownerLock(getRoutingOwner().processingLock);
     const juce::ScopedLock lock(processingLock);
@@ -102,6 +62,13 @@ void AvaAudioProcessor::writeStateInformation(juce::MemoryBlock& destData, const
     // Range expansion is handled in prepareToPlay / the model-update path.
     const auto snapshotRevision = getStateRevision();
     const auto snapshotViewRevision = getRoutingOwner().viewStateRevision.load(std::memory_order_relaxed);
+    const bool cacheable = includeABCompareState && !routingInstance;
+    // Do not repeat the module/routing serialization if neither DSP nor view
+    // state has changed since the last coherent snapshot.
+    if (cacheable && cachedHostStateXml != nullptr && cachedHostAudioRevision == snapshotRevision
+        && cachedHostViewRevision == snapshotViewRevision)
+        return std::make_unique<juce::XmlElement>(*cachedHostStateXml);
+
     auto state = parameters.copyState();
     // Do not prune host-slot assignments from serialized snapshots merely
     // because a temporary offline render model cannot resolve the target.
@@ -120,18 +87,15 @@ void AvaAudioProcessor::writeStateInformation(juce::MemoryBlock& destData, const
     if (routingRuntime != nullptr)
         routingRuntime->writeProcessorStates(state);
 
-    if (auto stateXml = state.createXml())
+    auto xml = state.createXml();
+    if (xml != nullptr && cacheable && getStateRevision() == snapshotRevision
+        && viewStateRevision.load(std::memory_order_relaxed) == snapshotViewRevision)
     {
-        copyXmlToBinary(*stateXml, destData);
-        if (includeABCompareState && !routingInstance && getStateRevision() == snapshotRevision
-            && viewStateRevision.load(std::memory_order_relaxed) == snapshotViewRevision)
-        {
-            cachedHostStateXml = std::make_unique<juce::XmlElement>(*stateXml);
-            cachedHostStateData = destData;
-            cachedHostAudioRevision = snapshotRevision;
-            cachedHostViewRevision = snapshotViewRevision;
-        }
+        cachedHostStateXml = std::make_unique<juce::XmlElement>(*xml);
+        cachedHostAudioRevision = snapshotRevision;
+        cachedHostViewRevision = snapshotViewRevision;
     }
+    return xml;
 }
 
 // All non-parameter host state notifications are batched and sent by the

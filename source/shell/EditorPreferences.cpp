@@ -5,6 +5,8 @@
 #include "../modules/ana/Processor.h"
 
 #include <array>
+#include <mutex>
+#include <unordered_map>
 
 namespace
 {
@@ -170,6 +172,14 @@ bool transformAnaStackPositions(juce::XmlElement& target, const juce::XmlElement
     return changed;
 }
 
+// What a comparison of two history snapshots needs from one embedded state.
+struct Digest
+{
+    juce::String text;         // the state without its views
+    juce::StringArray places;  // the places of its EQL filters
+};
+std::shared_ptr<const Digest> digestEmbedded(const juce::String& value);
+
 // Module states are binary XML attributes; routing contains XML with further
 // binary instance states. Traverse both formats so nested windows obey history.
 bool transformEditorViews(juce::XmlElement& target, const juce::XmlElement* current, bool onlyAna = false,
@@ -210,6 +220,12 @@ bool transformEditorViews(juce::XmlElement& target, const juce::XmlElement* curr
     {
         const auto name = target.getAttributeName(i);
         if (!isEmbeddedState(name)) continue;
+        if (current == nullptr && !onlyAna && !keepFilterPlaces)
+        {
+            const auto digest = digestEmbedded(target.getStringAttribute(name));
+            if (target.getStringAttribute(name) != digest->text) { target.setAttribute(name, digest->text); changed = true; }
+            continue;
+        }
         auto nested = decodeEmbeddedState(target.getStringAttribute(name));
         if (nested.xml == nullptr) continue;
         auto source = current != nullptr ? decodeEmbeddedState(current->getStringAttribute(name)) : EmbeddedState {};
@@ -266,8 +282,7 @@ void collectFilterPlaces(const juce::XmlElement& state, juce::StringArray& place
         const auto& name = state.getAttributeName(i);
         if (isFilterPlaceProperty(name)) places.add(name + "=" + state.getAttributeValue(i));
         else if (isEmbeddedState(name))
-            if (const auto nested = decodeEmbeddedState(state.getAttributeValue(i)); nested.xml != nullptr)
-                collectFilterPlaces(*nested.xml, places);
+            places.addArray(digestEmbedded(state.getAttributeValue(i))->places);
     }
     for (const auto* child : state.getChildIterator())
         if (child->getNumAttributes() > 0 || child->getNumChildElements() > 0) collectFilterPlaces(*child, places);
@@ -277,24 +292,92 @@ std::unique_ptr<juce::XmlElement> decodeSnapshot(const juce::MemoryBlock& data)
 {
     return juce::AudioProcessor::getXmlFromBinary(data.getData(), static_cast<int>(data.getSize()));
 }
+
+// Unpacking a large state takes a good part of a second, and almost all of it
+// is the same from one history step to the next, so each embedded state is
+// unpacked once. HISTORY compares on its own thread, hence the lock.
+std::recursive_mutex& digestLock()
+{
+    static std::recursive_mutex mutex;
+    return mutex;
+}
+std::shared_ptr<const Digest> digestEmbedded(const juce::String& value)
+{
+    static std::unordered_map<juce::String, std::shared_ptr<const Digest>> known;
+    static size_t knownLength = 0;
+    const std::scoped_lock lock(digestLock());
+    if (const auto found = known.find(value); found != known.end()) return found->second;
+
+    auto digest = std::make_shared<Digest>();
+    digest->text = value;
+    if (auto nested = decodeEmbeddedState(value); nested.xml != nullptr)
+    {
+        collectFilterPlaces(*nested.xml, digest->places);
+        if (transformEditorViews(*nested.xml, nullptr))
+        {
+            if (nested.binary)
+            {
+                juce::MemoryBlock encoded;
+                juce::AudioProcessor::copyXmlToBinary(*nested.xml, encoded);
+                digest->text = encoded.toBase64Encoding();
+            }
+            else digest->text = nested.xml->toString();
+        }
+    }
+
+    // Old states pile up while editing; this bounds the memory they take.
+    constexpr size_t maximumKnownLength = 32 * 1024 * 1024;
+    const auto length = size_t(value.length()) + size_t(digest->text.length());
+    if (known.size() >= 1024 || knownLength + length > maximumKnownLength) { known.clear(); knownLength = 0; }
+    knownLength += length;
+    known.emplace(value, digest);
+    return digest;
+}
+
+struct SnapshotDigest
+{
+    juce::MemoryBlock data;
+    std::unique_ptr<juce::XmlElement> xml; // without its views
+    juce::StringArray places;
+};
+
+// The last two snapshots: the new one of a step is the old one of the next.
+std::shared_ptr<const SnapshotDigest> digestSnapshot(const juce::MemoryBlock& data)
+{
+    static std::array<std::shared_ptr<const SnapshotDigest>, 2> recent;
+    const std::scoped_lock lock(digestLock());
+    for (size_t index = 0; index < recent.size(); ++index)
+        if (recent[index] != nullptr && recent[index]->data == data)
+        {
+            if (index != 0) std::swap(recent[0], recent[index]);
+            return recent[0];
+        }
+
+    auto digest = std::make_shared<SnapshotDigest>();
+    digest->data = data;
+    digest->xml = decodeSnapshot(data);
+    if (digest->xml != nullptr)
+    {
+        collectFilterPlaces(*digest->xml, digest->places);
+        transformEditorViews(*digest->xml, nullptr);
+    }
+    recent[1] = std::move(recent[0]);
+    recent[0] = std::move(digest);
+    return recent[0];
+}
 }
 
 bool filterPlacesDiffer(const juce::MemoryBlock& a, const juce::MemoryBlock& b)
 {
-    juce::StringArray first, second;
-    if (const auto xml = decodeSnapshot(a)) collectFilterPlaces(*xml, first);
-    if (const auto xml = decodeSnapshot(b)) collectFilterPlaces(*xml, second);
-    return first != second;
+    return digestSnapshot(a)->places != digestSnapshot(b)->places;
 }
 
 bool historySnapshotsMatchIgnoringViews(const juce::MemoryBlock& a, const juce::MemoryBlock& b)
 {
     if (a == b) return true;
-    auto first = decodeSnapshot(a), second = decodeSnapshot(b);
-    if (first == nullptr || second == nullptr) return false;
-    transformEditorViews(*first, nullptr);
-    transformEditorViews(*second, nullptr);
-    return first->isEquivalentTo(second.get(), true);
+    const auto first = digestSnapshot(a), second = digestSnapshot(b);
+    if (first->xml == nullptr || second->xml == nullptr) return false;
+    return first->xml->isEquivalentTo(second->xml.get(), true);
 }
 void preserveEditorViewState(juce::XmlElement& target, const juce::XmlElement& current, const bool keepFilterPlaces)
 {

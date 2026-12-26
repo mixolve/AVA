@@ -1,4 +1,5 @@
 #pragma once
+#include <unordered_map>
 #include "../../shell/UiFrameClock.h"
 #include "../../shell/ManualText.h"
 
@@ -111,8 +112,14 @@ inline void alignInlineEditorText(juce::TextEditor& editor,
 
 inline int textControlWidth(const juce::String& text) noexcept
 {
-    return borderWidth * 2 + textPadding * 2
-        + getTextPixelWidth(makeFont(), text);
+    // Layouts ask on every frame and shaping text is slow, so each text is
+    // measured once. Only the message thread lays controls out.
+    static std::unordered_map<juce::String, int> widths;
+    if (const auto found = widths.find(text); found != widths.end()) return found->second;
+    if (widths.size() >= 512) widths.clear(); // texts with numbers would pile up
+    const auto width = borderWidth * 2 + textPadding * 2 + getTextPixelWidth(makeFont(), text);
+    widths.emplace(text, width);
+    return width;
 }
 
 inline int textControlWidth(const int characterCount) noexcept

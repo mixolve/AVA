@@ -384,8 +384,12 @@ public:
     void checkBounds(juce::Rectangle<int>& bounds, const juce::Rectangle<int>& previousBounds,
                      const juce::Rectangle<int>& limits, bool top, bool left, bool bottom, bool right) override
     {
+        // Shift keeps the shape of the AVA window, so screenshots of both match.
+        // Screen snapping would break the shape, so it waits for a free resize.
+        const bool locked = juce::ModifierKeys::getCurrentModifiers().isShiftDown();
+        setFixedAspectRatio(locked ? double(getExpandedEditorWidth()) / expandedHeightForRows(editorRows) : 0.0);
         juce::ComponentBoundsConstrainer::checkBounds(bounds, previousBounds, limits, top, left, bottom, right);
-        if (targets.empty() || !(top || left || bottom || right)) return;
+        if (locked || targets.empty() || !(top || left || bottom || right)) return;
         const auto snapped = window_geometry::snapResize(window_geometry::toSnapBounds(bounds), targets,
             { left, top, right, bottom },
             { getMinimumWidth(), getMinimumHeight(), getMaximumWidth(), getMaximumHeight() });
@@ -1226,7 +1230,7 @@ void View::buildControls()
             for (size_t band = 0; band < P::scopNormalizeParameterIds.size(); ++band)
             {
                 if (enabled) processor->setScopBandNormalized(band, false);
-                else processor->setScopVerticalZoomDecibels(band, 0.0f);
+                else processor->setScopNormalizedZoomDecibels(band, 0.0f);
             }
         }
     };

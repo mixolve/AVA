@@ -540,7 +540,7 @@ protected:
             < ana::scop::verticalZoomStepDecibels * 0.5f)
             return false;
 
-        processor.setScopVerticalZoomDecibels(bandIndex, zoom);
+        processor.setScopNormalizedZoomDecibels(bandIndex, zoom);
         return true;
     }
 
@@ -637,7 +637,7 @@ protected:
         if (processor.isScopBandNormalized(bandIndex))
         {
             processor.setScopBandNormalized(bandIndex, false);
-            processor.setScopVerticalZoomDecibels(bandIndex, 0.0f);
+            processor.setScopNormalizedZoomDecibels(bandIndex, 0.0f);
         }
         else if (const auto zoom = calculateNormalizedZoom(bandIndex))
         {

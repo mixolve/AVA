@@ -15,6 +15,7 @@ bool AvaAudioProcessorEditor::restoreABStateSnapshot(const juce::MemoryBlock& sn
 {
     if (snapshot.isEmpty())
         return false;
+    finishHistoryComparison(true);
 
     auto stateXml = AvaAudioProcessor::getXmlFromBinary(snapshot.getData(), static_cast<int>(snapshot.getSize()));
 

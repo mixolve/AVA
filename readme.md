@@ -6,6 +6,6 @@ NO MAGIC, JUST PREDICTABLE RESULTS.
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/J3J81WXJW3)
 
 
-![AVA](resources/screenshot_02.png)
+![AVA](screenshots/screenshot_03.png)
 
 COPYRIGHT (C) 2026 MIXOLVE. LICENSED UNDER AGPL-3.0-ONLY.

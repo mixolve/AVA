@@ -191,6 +191,11 @@ void AvaAudioProcessorEditor::ensureUnitPresets()
     unitPresets->renameButton->onClick = [this]
     {
         const auto name = unitPresets->getSelectedPresetName();
+        // The field opens over the value of the tile, which shows the name.
+        ValueBoxComponent* value = nullptr;
+        for (auto* child : unitPresets->presetChoice.getChildren())
+            if ((value = dynamic_cast<ValueBoxComponent*>(child)) != nullptr) break;
+        if (value == nullptr) return;
         showTextPrompt(name,
             [this, name](const juce::String& renamed)
             {
@@ -198,7 +203,7 @@ void AvaAudioProcessorEditor::ensureUnitPresets()
                 setUnitPresetName(renamed.trim());
                 return true;
             },
-            getLocalArea(&unitPresets->presetChoice, unitPresets->presetChoice.getLocalBounds()), {}, {}, true);
+            getLocalArea(value, value->getLocalBounds()), {}, {}, true, nullptr, {}, {}, {}, value);
     };
     unitPresets->defaultButton->onClick = [this]
     {
